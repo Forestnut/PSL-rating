@@ -1,1 +1,266 @@
+# FaceLab — project guidelines
 
+This document is the contract for how FaceLab is built. Read it before making a significant change, and update it
+when an architectural decision changes. It describes *intent and rules*, not an inventory of finished features —
+see `README.md` for the product tour and `docs/development-log.md` for what was built when and what is verified.
+
+---
+
+## 1. What this is
+
+FaceLab is a local-first facial anthropometry workbench: import photographs, place or detect landmarks, measure
+geometry deterministically, score against declared assessment profiles, track change over time, and optionally ask a
+language model to explain what the numbers mean.
+
+**What it is not:** a medical device, a diagnostic tool, a health assessment, an attractiveness oracle, or a
+statement about a person's worth. Every screen that shows a score must make that clear in context, not only in a
+footer.
+
+---
+
+## 2. Non-negotiable rules
+
+1. **Geometry is deterministic.** Every distance, angle, ratio and index is computed from coordinates by pure code in
+   `src/domain`. A language model never produces, adjusts, rounds or overrides a measurement or a score.
+2. **Provenance is always visible.** A value is exactly one of: `measured` (deterministic geometry), `derived`
+   (score from a declared profile), `manual` (human input/override) or `ai` (model output). Never blend them
+   silently; overrides must be labelled where the number is shown, not only in a settings screen.
+3. **No invented data.** If a landmark is missing, a metric reports *missing*, not a guess. If detection fails, the
+   UI says so and offers manual placement. If no AI provider is configured, AI features explain what is missing
+   instead of producing filler. Test fixtures are never shipped to the app.
+4. **Reference bands are evidence-tagged.** Every band carries `established | contested | heuristic` plus an optional
+   source and note, and the tag is rendered next to the value. A heuristic band may never be presented as a norm.
+5. **Profiles are models, not standards.** "PSL" is one configurable assessment model reconstructed from publicly
+   discussed criteria. There is no single authoritative algorithm; copies are the unit of customisation, and a
+   snapshot stores the exact profile version used.
+6. **No arbitrary code execution.** User formulas run in the typed expression language in `src/domain/expression`
+   (fixed function set, static type check, guarded division). Never `eval`, `new Function`, or a `mathjs`-style
+   escape hatch.
+7. **Privacy by architecture.** Images never leave the device unless the user enables remote vision *and* confirms
+   per-provider consent. API keys live on the server (`src/server/vault.ts`) and the browser only receives a masked
+   hint. Users can export everything and delete everything.
+8. **Uncertainty is stated.** Low landmark reliability, poor image quality, contested evidence and profile choice are
+   surfaced next to the numbers they affect.
+
+---
+
+## 3. Route map
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Dashboard: stat tiles, latest analysis, score trend, analysis grid, onboarding |
+| `/new` | Image intake: staged blobs, roles, quality report, profile + reference setup |
+| `/history` | Snapshot timeline and per-analysis progress charts |
+| `/compare` | Two states (current or snapshot) side by side with metric deltas |
+| `/facegpt` | Grounded chat over one analysis, saved conversations, model switching |
+| `/library` | Custom metrics (expression DSL), metric catalogue, reference lines, saved prompts |
+| `/profiles` | Scoring profiles: weights, curves, aggregation, trust, regions, scale |
+| `/settings` | Providers + vault, task routing, defaults, privacy/export, detection, interface |
+| `/analysis/[id]` | Overview: images, coverage, pillars, highlights, snapshots, danger zone |
+| `/analysis/[id]/editor` | Landmark editor: detect, place, drag, measure, quality, undo/redo |
+| `/analysis/[id]/harmony` | Front + side harmony, symmetry |
+| `/analysis/[id]/angularity` | Mandible/chin/malar geometry with overlay construction |
+| `/analysis/[id]/dimorphism` | Sex-typical trait positions against the selected presentation |
+| `/analysis/[id]/features` | Observable feature ratings (manual + vision), evidence, notes |
+| `/analysis/[id]/scoring` | Score explanation, pillar/region overrides, snapshots |
+| `/analysis/[id]/ai` | Interpretations, task routing, stored model output |
+| `/analysis/[id]/report` | Print/PDF-ready report, Markdown/CSV/JSON export |
+| `/api/ai/*` | Server routes: providers, keys, models, chat, interpret, features |
+
+Navigation is code-driven in `src/components/layout/navigation.ts`. Adding a page means adding it there so the
+sidebar, command palette and mobile nav stay in sync.
+
+---
+
+## 4. Architecture & dependency direction
+
+```
+src/domain      pure TypeScript. No React, no browser APIs, no fetch, no imports from above.
+src/lib         browser infrastructure: IndexedDB, image decoding, detection, settings, export.
+src/store       zustand stores (UI, settings, analysis). Single write path for analyses.
+src/ai          provider catalogue + browser transport for /api/ai.
+src/hooks       reusable React reads over stores/domain (useAnalysisData, useAI).
+src/components  presentational + interaction components, grouped by product area.
+src/app         Next.js App Router: route composition only.
+src/server      server-only code: credential vault, provider transport, prompts.
+```
+
+Rules:
+
+- **Domain is pure.** It may import nothing from `src/lib`, `src/store`, `src/components`, `src/app` or `src/server`.
+  It is the only place measurement, scoring and expression evaluation logic may live.
+- **Metric definitions are data, never UI.** A metric exists once in `src/domain/metrics/*` and is drawn through the
+  registry. The UI must not hardcode a label, formula or band.
+- **One write path for analyses.** All mutations go through `useAnalysisStore.patch`, which updates `updatedAt`,
+  keeps the library index coherent and schedules persistence. Direct store writes bypass provenance and autosave —
+  don't add them.
+- **Components stay small.** A page composes; it does not compute. If a component passes ~300 lines, extract the
+  panel, the row or the state hook.
+- **Server code never leaks.** `src/server/*` may only be imported by route handlers (or other server modules).
+  Prompts belong on the server so they can be tightened without shipping a client bundle.
+- **No cycles.** `domain → lib → store → hooks → components → app`. If you need the reverse, pass props or use a
+  store selector.
+
+---
+
+## 5. Measurement pipeline
+
+```
+File → decode (createImageBitmap) → quality report (pixels + landmarks) → storage blob (downscaled)
+     → landmarks (MediaPipe or manual) → LandmarkSet per view
+     → LandmarkResolver (confidence-weighted access, missing-core tracking)
+     → MetricDef.compute(resolver) → MetricResult (value, score, reliability, provenance, reference)
+     → ScoringEngine (profile) → ScoreReport (pillars, regions, layers, coverage, explanation)
+     → AnalysisSnapshot (immutable) → history / compare / report
+```
+
+Conventions that must not drift:
+
+- Image pixel coordinates, origin top-left. Angles are interior degrees 0–180; signed angles state their axis.
+- Front views use an estimated facial axis (pupil/zygion midline); profile views use the Frankfurt horizontal
+  (tragion → orbitale). A metric must not mix the two frames.
+- Profile-only landmarks are marked `manualOnly` where no frontal mesh can observe them. Never synthesise them.
+- Reliability combines landmark confidence, view suitability and (for scores) profile trust weights.
+- A metric with no reference band produces a value and no score — that is valid and must render as such.
+- Additions to the pipeline require a unit test with known geometry (see `tests/fixtures.ts`).
+
+---
+
+## 6. Scoring rules
+
+- The engine contains **no profile-specific logic**. A profile is a serialisable object: scale, curve, aggregation,
+  category weights, metric weights, trust weights, missing-data policy, region layer, layer blend.
+- Scores are 0–100 internally; the display scale is a projection (`min`, `max`, `decimals`, `suffix`, `label`).
+- Falloff outside a band is smooth (Gaussian by default) so a value barely outside cannot collapse to zero.
+- Missing inputs follow the profile policy: `renormalize` (default) or `penalize` with an explicit penalty value.
+- Manual pillar/region overrides replace the computed value and must be labelled `manual` everywhere.
+- Every report exposes `explanation[]`: a step-by-step trail produced by the engine, not prose written afterwards.
+- Changing a profile after the fact must never rewrite history: use snapshots, which clone the profile.
+
+---
+
+## 7. AI rules
+
+- Providers are pluggable: Ollama, OpenAI, Anthropic, Mistral, any OpenAI-compatible endpoint, plus an explicitly
+  labelled offline demo. Capability and locality are declared in `src/ai/catalog.ts`.
+- Credentials are resolved server-side (`src/server/vault.ts`), env vars first, then `.facelab/keys.json` (0600,
+  git-ignored). The browser receives `hasKey`, a masked hint and the source only.
+- Each task (`vision`, `interpretation`, `facegpt`, `recommendation`, `landmark`) can be routed to its own
+  provider/model. "Auto" resolves to the first configured provider.
+- Prompts live in `src/server/prompts.ts` and always include house rules: do not recompute, do not diagnose, do not
+  invent, state evidence levels, state uncertainty.
+- Remote providers require `settings.ai.consentExternalImages` for any image payload. Local providers are exempt.
+  The consent gate is enforced on the server as well as in the UI.
+- AI outputs are stored with `provider`, `model`, `at`, `durationMs` and a fingerprint of the inputs. They are
+  rendered in the AI colour with an `ai` provenance badge and can always be deleted.
+- Never make a feature depend on an AI provider to be usable. Explanations are additive.
+
+---
+
+## 8. Data & privacy
+
+- IndexedDB database `facelab` v1: `images`, `analyses`, `profiles`, `settings`, `chats`, `prompts`.
+- Images are stored as blobs (long edge downscaled) and exposed only through cached object URLs.
+- Deleting an analysis cascades to its blobs. "Delete all local data" clears every store and the settings key.
+- Retention (`settings.privacy.retentionDays`) prunes untouched analyses at hydrate time and says so in the UI.
+- Export produces one JSON file with base64 images; import validates `version === 1` before writing.
+- Analytics, telemetry and third-party scripts are absent by design. Do not add them.
+
+---
+
+## 9. Design system
+
+- Premium, dense, analytical. Data first; decoration never competes with numbers.
+- Semantic CSS-variable tokens only (`bg-panel`, `text-muted`, `border-line`, …). No raw hex in components except
+  image-processing overlays. No gradient text, no glassmorphism cards, no decorative blobs.
+- Provenance is the visual identity: `measured` cyan, `manual` violet, `ai` amber; good/warn/bad for outcomes.
+- Typography: Inter for UI, JetBrains Mono via `numeric` for every number, `micro-label` for section eyebrows.
+- Reuse primitives in `src/components/ui` (`Button`, `Indicators`, `Surfaces`, `Controls`, `Overlay`, `DataViz`).
+  A new visual pattern should become a primitive before it is used twice.
+- Every interactive element needs a keyboard path and an `aria-label`. Contrast must hold at the darkest surfaces.
+- English UI, standard anthropometric terminology (`bizygomatic`, `exocanthion`, `pogonion`, …); explain jargon in
+  the metric detail panel.
+
+---
+
+## 10. Code conventions
+
+- TypeScript strict; no `any` in application code (vendor boundaries may use `unknown` + narrowing).
+- Files export named symbols; default exports only for Next.js pages/layouts.
+- Prefer pure functions in domain and hooks over class state in components.
+- Comments explain *why* (rules, invariants, physical meaning), never *what* the next line does.
+- Keep ≲300 lines per component file; extract sub-panels instead of nesting further.
+- Never duplicate a landmark id, metric id, band or provider label — import it.
+- Commit in logical units with English messages: `feat(editor): …`, `fix(scoring): …`, `docs: …`, `test: …`.
+
+---
+
+## 11. Testing & verification
+
+- `npm run typecheck` must be clean.
+- `npm test` (vitest, node environment) covers geometry, metrics, expression DSL, scoring, image quality, AI prompt
+  parsing, grounding and exports. Add a test with every new metric or engine rule; use `tests/fixtures.ts` synthetic
+  geometry so assertions are exact.
+- `npm run build` must succeed before a change is considered done.
+- Manual checklist for UI changes: dashboard, new analysis, editor (drag/pick/undo/quality), each analysis section,
+  compare two snapshots, export JSON/CSV/Markdown, print report, settings round-trip, empty states, and a reload to
+  prove persistence.
+- **No browser automation in this environment** (no headless Chromium). Visual and interaction verification is
+  manual; state this honestly in the development log rather than claiming UI coverage.
+- Detection itself needs a real browser with the model file (or CDN access). The sandbox cannot verify it; the
+  manual-placement path and the typed failure path are what the tests cover.
+
+---
+
+## 12. Adding a metric
+
+1. Add a `MetricDef` in the appropriate `src/domain/metrics/*.ts` file: stable `id`, label, abbreviation, category,
+   group, views, unit, formula string, description, low/typical/high interpretation, `evidence`, `source`,
+   `sources` (landmark ids), optional `reference`, default weight, `compute`, optional `overlay`.
+2. Declare a reference band only with an honest evidence tag; if the literature does not agree, say `contested`, and
+   if it is FaceLab's own modelling, say `heuristic` with a note.
+3. Register it (the module is already aggregated in `registry.ts`).
+4. Add a geometry test asserting the value on the fixture and, where relevant, a missing-landmark case.
+5. If it belongs in a curated section, add it to `METRIC_COLLECTIONS`.
+6. Check the UI needs no change: tables, overlays, scoring and the report all read the registry.
+
+---
+
+## 13. Adding an AI provider
+
+1. Add a `ProviderDefinition` to `src/ai/catalog.ts` (kind, base URL, key requirement, locality, vision models,
+   suggestions, docs).
+2. Extend `resolveCredentials` + env maps in `src/server/vault.ts` if it needs a key or base URL.
+3. Implement a transport branch in `src/server/providers.ts` (normalise to `ChatResult`; throw `ProviderError` with
+   a useful message and upstream detail).
+4. Support `listModels` when the API allows it; otherwise fall back to the catalogue.
+5. Add the provider to the settings UI only through the catalogue — never hardcode labels there.
+
+---
+
+## 14. Definition of done
+
+- Typecheck, tests and production build pass.
+- Domain changes have tests; UI changes were exercised manually and the checklist above was followed.
+- Provenance, evidence and uncertainty are visible where the new value appears.
+- Empty, error and missing-data states exist and explain themselves.
+- No placeholder text, no fake numbers, no "coming soon" dressed as functionality.
+- `README.md`, this file and `docs/development-log.md` describe the state accurately — including what is unverified.
+
+---
+
+## 15. Known gaps (keep this list honest)
+
+- Visual/interaction QA is manual only in this environment; no automated browser tests.
+- MediaPipe detection cannot be exercised here (model asset + browser required). The manual path is first-class.
+- PDF export is the browser print pipeline (print stylesheet), not a server-rendered PDF generator.
+- Recommendations / "Your plan" and simulation previews from the reference product are not implemented; feature
+  ratings and the report are the current equivalents.
+- No multi-user, sync or cloud storage: by design, local-first.
+- Persistence schema versioning exists but no migration runner yet; bump `version` and migrate in `getDB` when the
+  shape changes.
+
+## 16. Maintaining this document
+
+Update the relevant section in the same commit as the change it describes. If a rule is deliberately broken, record
+the exception and the reason here rather than leaving the code and the document in conflict.

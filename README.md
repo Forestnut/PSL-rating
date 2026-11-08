@@ -1,1 +1,140 @@
-# PSL-rating
+# FaceLab
+
+A local-first facial anthropometry workbench. Import photographs, place landmarks (or detect them in the browser),
+measure facial geometry deterministically, score against editable assessment profiles, compare snapshots over time
+and — optionally — ask a language model to explain the numbers.
+
+> **FaceLab reports experimental aesthetic assessments.** It is not a medical device, not a diagnosis, not a health
+> assessment and says nothing about a person's worth. Reference ranges are population summaries with wide variation,
+> and every one of them is tagged with how well-supported it is.
+
+---
+
+## What it does
+
+**Measurement**
+- In-browser landmark detection (MediaPipe Face Landmarker, WASM) with graceful fallback to manual placement.
+- A real landmark editor: drag, add/delete custom points, group visibility, arrow-key nudge, zoom/pan, display
+  rotation, undo/redo, confidence colouring, dependency highlighting ("used by 6 metrics") and guided placement of
+  missing core landmarks.
+- Manual geometry tools: distance, angle, ratio, reference line, parallel, perpendicular, midpoint, symmetry offset,
+  plus one-click presets (facial midline, interpupillary line, E-line, S-line, jawlines, mandibular plane).
+- ~140 declared metrics across front harmony, side harmony, symmetry, angularity and dimorphism. Each one carries a
+  formula, source landmarks, reference band, evidence tag, reliability and a visual overlay.
+
+**Interpretation**
+- Provenance is first-class: measured (cyan), manual (violet), AI (amber), derived scores. Overrides are labelled
+  where the number is shown.
+- Configurable scoring profiles: scale (0–10, 1–10, custom), curve kind and steepness, aggregation method, category
+  and per-metric weights, trust weights per provenance, missing-data policy, region layer, pillar/region overrides.
+- Snapshots freeze values, scores, feature ratings and the profile together — history, compare and progress charts
+  operate on immutable states.
+- Feature analysis for what geometry cannot see (skin, under-eye area, eyes, brows, lips, teeth, hair) with explicit
+  rating anchors, manual or vision-model ratings, notes and attribution.
+- Reusable metric detail panel: value, range, score, formula, overlay construction, source-landmark confidences,
+  history, interpretation and stored AI explanation.
+
+**Assistant**
+- Provider-independent AI: Ollama (local), OpenAI, Anthropic, Mistral, any OpenAI-compatible endpoint, plus a clearly
+  labelled offline demo. Per-task model routing, server-side keys, consent-gated remote vision.
+- FaceGPT: grounded chat over one analysis, saved conversations, model switching, and a "show what the model sees"
+  view of the exact grounding payload.
+
+**Data**
+- Everything lives in IndexedDB in your browser. Images are local blobs behind object URLs.
+- Export everything as one JSON file (including images), import a backup, export metrics as CSV, report as Markdown,
+  or print to PDF. Full local deletion with a confirmation step.
+
+---
+
+## Screens
+
+| | |
+| --- | --- |
+| Dashboard | library overview, score trend, next steps |
+| New analysis | drag-and-drop intake, role assignment, quality report, profile setup |
+| Editor | landmarks, measurements, quality, detection |
+| Harmony / Angularity / Dimorphism | metric explorers, overlays, trait positions |
+| Features | rated features with anchors and provenance |
+| Scoring | explanation trail, overrides, snapshots |
+| AI analysis | explanations, routing, storage |
+| Report | print-ready document + exports |
+| History / Compare / FaceGPT / Library / Profiles / Settings | progress, diffs, chat, custom metrics, models, configuration |
+
+---
+
+## Quick start
+
+```bash
+npm install          # also copies MediaPipe WASM into public/mediapipe/wasm
+npm run dev          # http://localhost:3000
+```
+
+Optional landmark model (otherwise place landmarks manually, or set a URL in Settings → Detection):
+
+```bash
+mkdir -p public/models
+curl -L -o public/models/face_landmarker.task \
+  https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+```
+
+### Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Development server on `0.0.0.0:3000` |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Vitest unit suite |
+| `npm run lint` | Next lint |
+
+---
+
+## AI configuration (optional)
+
+Keys are **never** stored in the browser. Provide them to the server through environment variables or the settings
+screen, which writes `.facelab/keys.json` (mode 0600, git-ignored).
+
+```bash
+# .env.local or the process environment
+FACELAB_OPENAI_KEY=...
+FACELAB_ANTHROPIC_KEY=...
+FACELAB_MISTRAL_KEY=...
+FACELAB_OLLAMA_URL=http://127.0.0.1:11434        # local server
+FACELAB_COMPATIBLE_URL=http://127.0.0.1:8080/v1  # LM Studio, vLLM, llama.cpp…
+```
+
+Local providers (Ollama, local OpenAI-compatible servers) never send data off the machine and are exempt from the
+remote-image consent gate. Remote vision requires an explicit toggle in **Settings → AI**.
+
+Without any provider, the app is fully functional: measurements, scoring, features (manual), compare, history,
+reports and exports all work. AI actions explain what is missing instead of pretending.
+
+---
+
+## Architecture at a glance
+
+```
+src/domain      pure geometry, landmarks, metrics, scoring, expression DSL, analysis model
+src/lib         IndexedDB, image pipeline, detection, settings, export
+src/store       zustand: ui, settings, analysis (single write path)
+src/ai          provider catalogue + browser transport for /api/ai
+src/hooks       useAnalysisData, useAI
+src/components  ui primitives, layout shell, analysis/metric/editor/feature panels
+src/app         App Router pages + /api/ai route handlers
+src/server      credential vault, provider transport, prompt templates
+tests           vitest: geometry, metrics, expression, scoring, quality, AI parsing, exports
+```
+
+Read `PROJECT_GUIDELINES.md` before changing the domain, scoring or AI layers — it states the invariants
+(deterministic geometry, provenance separation, evidence tags, no arbitrary code execution, privacy). The development
+history and honest verification status live in `docs/development-log.md`.
+
+---
+
+## Status
+
+- Typecheck clean, 109 unit tests passing, production build succeeds.
+- UI verified through server rendering and route smoke checks; **no browser automation is available in this
+  environment**, so interaction and visual QA remain manual.
+- Landmark detection requires a real browser with the model asset; the manual placement path is fully supported.
