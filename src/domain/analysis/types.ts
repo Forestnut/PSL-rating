@@ -1,0 +1,215 @@
+/**
+ * Analysis session model.
+ *
+ * An analysis is an immutable-in-spirit snapshot: it owns its images, landmark sets, measurements,
+ * ratings, metric overrides *and* a full copy of the scoring profile it was evaluated with. Later
+ * edits to profiles or metric definitions therefore cannot rewrite past results.
+ */
+import type { FeatureRating } from "../features/catalog";
+import type { LandmarkSet, ViewType } from "../landmarks/types";
+import type { MetricResult } from "../metrics/types";
+import type { MetricOverride } from "../metrics/evaluate";
+import type { ReferenceRange } from "../metrics/reference";
+import type { RegionOverride, ScoreReport, ScoringProfile } from "../scoring/types";
+
+export type ImageRole = ViewType;
+
+export interface ImageTransform {
+  /** Degrees, applied for display only. Landmarks stay in original image coordinates. */
+  rotation: number;
+  /** Normalised crop rectangle in original image space (0–1). Display only. */
+  crop?: { x: number; y: number; width: number; height: number };
+  /** User zoom/pan defaults for the editor (view state, never affects geometry). */
+  view?: { zoom: number; offsetX: number; offsetY: number };
+}
+
+export interface HeadPose {
+  yaw: number;
+  pitch: number;
+  roll: number;
+}
+
+export interface QualityIssue {
+  id: string;
+  severity: "info" | "warn" | "error";
+  message: string;
+  hint?: string;
+}
+
+export interface ImageQualityReport {
+  /** 0–100 overall suitability for anthropometric measurement. */
+  overall: number;
+  sharpness: number;
+  exposure: number;
+  contrast: number;
+  resolution: number;
+  faceCoverage: number | null;
+  headPose: HeadPose | null;
+  /** 0–1 suitability per perspective. */
+  suitability: Record<ViewType, number>;
+  issues: QualityIssue[];
+  raw: {
+    laplacianVariance: number;
+    meanLuma: number;
+    clippedHighlights: number;
+    clippedShadows: number;
+    megapixels: number;
+    landmarkCoverage: number;
+    yaw: number | null;
+    roll: number | null;
+    pitch: number | null;
+  };
+  measuredAt: number;
+  /** Which detector produced the pose information, if any. */
+  poseSource?: "mediapipe" | "landmarks" | "none";
+}
+
+export interface AnalysisImage {
+  id: string;
+  /** IDB record id of the stored blob, or a session-scoped temporary id before persistence. */
+  blobId: string;
+  role: ImageRole;
+  width: number;
+  height: number;
+  fileName?: string;
+  mimeType: string;
+  sizeBytes: number;
+  addedAt: number;
+  transform: ImageTransform;
+  quality?: ImageQualityReport;
+  note?: string;
+}
+
+export type MeasurementKind =
+  | "distance"
+  | "angle"
+  | "ratio"
+  | "line"
+  | "parallel"
+  | "perpendicular"
+  | "midpoint"
+  | "symmetry";
+
+export interface Measurement {
+  id: string;
+  name: string;
+  kind: MeasurementKind;
+  /** Landmark ids in the order the tool expects them. */
+  landmarkIds: string[];
+  /** Optional reference ids for ratio/parallel/perpendicular tools (second pair). */
+  secondaryIds?: string[];
+  view: ViewType;
+  visible: boolean;
+  /** Marks canonical anatomical reference lines (midline, eye line, E-line, …). */
+  referenceRole?: string;
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CustomMetricDef {
+  id: string;
+  name: string;
+  description: string;
+  formula: string;
+  category: "custom";
+  group: string;
+  unit: "ratio" | "percent" | "deg" | "index";
+  views: ViewType[];
+  reference?: ReferenceRange;
+  weight: number;
+  createdAt: number;
+  updatedAt: number;
+  /** Normalisation note shown in the metric detail panel. */
+  normalization?: string;
+  /** Last compile error, shown in the library UI. */
+  error?: string;
+}
+
+export interface AIInterpretation {
+  /** Metric id, region id, or "overall" / "summary". */
+  targetId: string;
+  text: string;
+  model: string;
+  provider: string;
+  at: number;
+  durationMs: number;
+  /** Prompt/config fingerprint so a stale interpretation can be identified. */
+  fingerprint?: string;
+}
+
+export interface AnalysisSnapshot {
+  id: string;
+  createdAt: number;
+  engineVersion: string;
+  profile: ScoringProfile;
+  /** Metric results per view at snapshot time. */
+  results: Record<ViewType, MetricResult[]>;
+  scores: ScoreReport;
+  features: FeatureRating[];
+  /** Reliability-weighted summary used for history charts. */
+  summary: {
+    overall: number | null;
+    pillars: Record<string, number | null>;
+    regions: Record<string, number | null>;
+    coverage: number;
+  };
+}
+
+export interface Analysis {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  status: "draft" | "ready";
+  notes: string;
+  tags: string[];
+  images: AnalysisImage[];
+  landmarkSets: Partial<Record<ViewType, LandmarkSet>>;
+  measurements: Measurement[];
+  customMetrics: CustomMetricDef[];
+  featureRatings: FeatureRating[];
+  metricOverrides: Record<string, MetricOverride>;
+  regionOverrides: Record<string, RegionOverride>;
+  /** Frozen copy of the profile used for scoring this analysis. */
+  profile: ScoringProfile;
+  settings: {
+    targetSex: "male" | "female" | null;
+    /** Reference selection sex; defaults to targetSex. */
+    referenceSex: "male" | "female" | null;
+    showConfidence: boolean;
+    preferredView: ViewType;
+  };
+  interpretations: Record<string, AIInterpretation>;
+  /** Snapshots taken over time; the newest is also mirrored in `snapshot`. */
+  snapshots: AnalysisSnapshot[];
+  snapshot?: AnalysisSnapshot;
+}
+
+export const ENGINE_VERSION = "0.5.0";
+
+export const emptyAnalysis = (id: string, profile: ScoringProfile): Analysis => ({
+  id,
+  name: "Untitled analysis",
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
+  status: "draft",
+  notes: "",
+  tags: [],
+  images: [],
+  landmarkSets: {},
+  measurements: [],
+  customMetrics: [],
+  featureRatings: [],
+  metricOverrides: {},
+  regionOverrides: {},
+  profile: structuredClone(profile),
+  settings: {
+    targetSex: null,
+    referenceSex: null,
+    showConfidence: true,
+    preferredView: "front",
+  },
+  interpretations: {},
+  snapshots: [],
+});

@@ -1,0 +1,228 @@
+/**
+ * Reference ranges and the value→score transform.
+ *
+ * Design rules:
+ *  - A reference range is *evidence-tagged*. We never present a heuristic band as if it were
+ *    anthropometric consensus. The UI surfaces the tag next to every range.
+ *  - The score is a smooth, monotonic function of the distance from the band, so a metric that
+ *    is 0.01 outside its range cannot collapse to zero. That keeps aggregates meaningful.
+ *  - Everything here is pure and unit-tested; no AI participates in scoring.
+ */
+
+export type EvidenceLevel = "established" | "contested" | "heuristic";
+
+export const EVIDENCE_LABEL: Record<EvidenceLevel, string> = {
+  established: "Established",
+  contested: "Contested",
+  heuristic: "Heuristic",
+};
+
+export const EVIDENCE_HINT: Record<EvidenceLevel, string> = {
+  established: "Widely used range in clinical anthropometry or cephalometric literature for adults.",
+  contested: "Plausible and commonly cited, but the literature does not agree on a single normative range.",
+  heuristic: "Derived from the platform's own modelling of typical proportions. Treat as a guide, not a norm.",
+};
+
+export type ReferenceKind = "band" | "minimum" | "maximum" | "target";
+
+export interface ReferenceRange {
+  kind: ReferenceKind;
+  /** Inclusive bounds for `band`; lower bound for `minimum`; upper bound for `maximum`. */
+  min?: number;
+  max?: number;
+  /** Centre of the ideal value for `target`. */
+  target?: number;
+  /**
+   * Distance from the reference at which the score has fallen to ~61 % (one Gaussian sigma).
+   * When omitted, 15 % of the reference width is used, which keeps falloff proportional.
+   */
+  tolerance?: number;
+  evidence: EvidenceLevel;
+  /** Short human-readable provenance, e.g. "Ricketts 1968; Powell & Humphreys". */
+  source?: string;
+  /** Shown in the metric detail panel under the range. */
+  note?: string;
+  /** Ranges can differ by the assessed biological sex; keys are lowercase. */
+  bySex?: Record<string, Omit<ReferenceRange, "bySex">>;
+}
+
+export const referenceForSex = (ref: ReferenceRange | undefined, sex?: string | null): ReferenceRange | undefined => {
+  if (!ref?.bySex || !sex) return ref;
+  const key = sex.toLowerCase();
+  const override = ref.bySex[key];
+  if (!override) return ref;
+  const { bySex: _ignored, ...base } = ref;
+  return { ...base, ...override };
+};
+
+export const referenceWidth = (ref: ReferenceRange): number => {
+  if (ref.kind === "band" && ref.min !== undefined && ref.max !== undefined) {
+    return Math.max(1e-6, ref.max - ref.min);
+  }
+  if (ref.kind === "target") return Math.max(1e-6, (ref.tolerance ?? 0.1) * 2);
+  if (ref.kind === "minimum" && ref.min !== undefined) return Math.max(1e-6, Math.abs(ref.min) * 0.15);
+  if (ref.kind === "maximum" && ref.max !== undefined) return Math.max(1e-6, Math.abs(ref.max) * 0.15);
+  return 1;
+};
+
+export const defaultSigma = (ref: ReferenceRange): number => {
+  if (ref.tolerance !== undefined && ref.tolerance > 0) return ref.tolerance;
+  const w = referenceWidth(ref);
+  return Math.max(w * 0.5, 1e-6);
+};
+
+/** Signed distance outside the accepted region; 0 when inside. */
+export const outOfRangeDistance = (value: number, ref: ReferenceRange): number => {
+  switch (ref.kind) {
+    case "band": {
+      const { min, max } = ref;
+      if (min !== undefined && value < min) return value - min;
+      if (max !== undefined && value > max) return value - max;
+      return 0;
+    }
+    case "minimum":
+      return ref.min !== undefined && value < ref.min ? value - ref.min : 0;
+    case "maximum":
+      return ref.max !== undefined && value > ref.max ? value - ref.max : 0;
+    case "target": {
+      const t = ref.target ?? (ref.min !== undefined && ref.max !== undefined ? (ref.min + ref.max) / 2 : value);
+      const lo = ref.min ?? t;
+      const hi = ref.max ?? t;
+      if (value < lo) return value - lo;
+      if (value > hi) return value - hi;
+      return 0;
+    }
+    default:
+      return 0;
+  }
+};
+
+export type CurveKind = "gaussian" | "linear" | "step";
+
+export interface CurveOptions {
+  kind?: CurveKind;
+  /** Multiplies the default sigma (i.e. how forgiving the metric is). */
+  sigmaScale?: number;
+  /** Absolute sigma override in metric units. */
+  sigma?: number;
+}
+
+/**
+ * Convert a measured value into a 0–100 score.
+ * `gaussian` (default) is continuously differentiable and never reaches 0 until very far out.
+ */
+export const scoreValue = (value: number, ref: ReferenceRange, options: CurveOptions = {}): number => {
+  if (!Number.isFinite(value)) return 0;
+  const d = Math.abs(outOfRangeDistance(value, ref));
+  if (d === 0) return 100;
+  const kind = options.kind ?? "gaussian";
+  const sigma = Math.max(1e-6, options.sigma ?? defaultSigma(ref) * (options.sigmaScale ?? 1));
+  let raw: number;
+  if (kind === "step") {
+    raw = sigma > 0 && d <= sigma ? 0.72 : d <= sigma * 2 ? 0.38 : 0.12;
+  } else if (kind === "linear") {
+    raw = Math.max(0, 1 - d / (sigma * 2.5));
+  } else {
+    raw = Math.exp(-0.5 * (d / sigma) ** 2);
+  }
+  return Math.round(Math.max(0, Math.min(1, raw)) * 1000) / 10;
+};
+
+/** Signed deviation from the reference, in metric units and as a fraction of the band width. */
+export interface Deviation {
+  signed: number;
+  absolute: number;
+  /** Units of the reference width (or sigma for target metrics). */
+  relative: number;
+  direction: "inside" | "below" | "above";
+}
+
+export const deviationFromReference = (value: number, ref: ReferenceRange): Deviation => {
+  const signed = outOfRangeDistance(value, ref);
+  const scale = referenceWidth(ref);
+  return {
+    signed,
+    absolute: Math.abs(signed),
+    relative: Math.abs(signed) / scale,
+    direction: signed === 0 ? "inside" : signed < 0 ? "below" : "above",
+  };
+};
+
+/** 0–1 position of a value on a display axis that spans the reference plus soft margins. */
+export const positionOnRange = (value: number, ref: ReferenceRange): number => {
+  const sigma = defaultSigma(ref);
+  let lo: number;
+  let hi: number;
+  switch (ref.kind) {
+    case "band":
+      lo = (ref.min ?? 0) - sigma * 3;
+      hi = (ref.max ?? 1) + sigma * 3;
+      break;
+    case "minimum":
+      lo = (ref.min ?? 0) - sigma * 6;
+      hi = (ref.min ?? 0) + sigma * 6;
+      break;
+    case "maximum":
+      lo = (ref.max ?? 0) - sigma * 6;
+      hi = (ref.max ?? 0) + sigma * 6;
+      break;
+    case "target":
+      lo = (ref.target ?? 0) - sigma * 6;
+      hi = (ref.target ?? 0) + sigma * 6;
+      break;
+    default:
+      lo = 0;
+      hi = 1;
+  }
+  if (hi - lo < 1e-9) return 0.5;
+  return Math.max(0, Math.min(1, (value - lo) / (hi - lo)));
+};
+
+export type ScoreBand = "optimal" | "near" | "off" | "far";
+
+export const scoreBand = (score: number): ScoreBand =>
+  score >= 90 ? "optimal" : score >= 70 ? "near" : score >= 40 ? "off" : "far";
+
+export const SCORE_BAND_LABEL: Record<ScoreBand, string> = {
+  optimal: "Within reference",
+  near: "Slightly off",
+  off: "Notably off",
+  far: "Far out",
+};
+
+/** Meaningful display precision per unit. */
+export const formatValue = (value: number | null, unit: string): string => {
+  if (value === null || !Number.isFinite(value)) return "—";
+  switch (unit) {
+    case "deg":
+      return `${value.toFixed(1)}°`;
+    case "percent":
+      return `${(value * 100).toFixed(1)}%`;
+    case "ratio":
+      return value.toFixed(3);
+    case "mm":
+      return `${value.toFixed(1)} mm`;
+    default:
+      return value.toFixed(2);
+  }
+};
+
+export const formatReference = (ref: ReferenceRange | undefined, unit: string): string => {
+  if (!ref) return "No reference";
+  const f = (v: number) => formatValue(v, unit);
+  switch (ref.kind) {
+    case "band":
+      if (ref.min !== undefined && ref.max !== undefined) return `${f(ref.min)} – ${f(ref.max)}`;
+      if (ref.min !== undefined) return `≥ ${f(ref.min)}`;
+      if (ref.max !== undefined) return `≤ ${f(ref.max)}`;
+      return "—";
+    case "minimum":
+      return `≥ ${f(ref.min ?? 0)}`;
+    case "maximum":
+      return `≤ ${f(ref.max ?? 0)}`;
+    case "target":
+      return `≈ ${f(ref.target ?? 0)}`;
+    default:
+      return "—";
+  }
+};
