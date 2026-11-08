@@ -199,7 +199,8 @@ Conventions that must not drift:
 
 - `npm run typecheck` must be clean.
 - `npm test` (vitest, node environment) covers geometry, metrics, expression DSL, scoring, image quality, AI prompt
-  parsing, grounding and exports. Add a test with every new metric or engine rule; use `tests/fixtures.ts` synthetic
+  parsing, grounding and exports, plus server-render smoke tests for the metric table, explorer, charts,
+  indicator primitives, feature card and landmark panel (real, empty and null inputs). Add a test with every new metric or engine rule; use `tests/fixtures.ts` synthetic
   geometry so assertions are exact.
 - `npm run build` must succeed before a change is considered done.
 - Manual checklist for UI changes: dashboard, new analysis, editor (drag/pick/undo/quality), each analysis section,

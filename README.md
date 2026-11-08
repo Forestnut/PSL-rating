@@ -134,7 +134,7 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 109 unit tests passing, production build succeeds.
+- Typecheck clean, 118 unit tests passing, production build succeeds.
 - UI verified through server rendering and route smoke checks; **no browser automation is available in this
   environment**, so interaction and visual QA remain manual.
 - Landmark detection requires a real browser with the model asset; the manual placement path is fully supported.

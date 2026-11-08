@@ -164,6 +164,11 @@ const EditorContent = ({ id }: { id: string }) => {
       setDrag(null);
       return;
     }
+    // A click without movement must not rewrite provenance or add an undo step.
+    if (Math.abs(point.x - drag.x) < 0.5 && Math.abs(point.y - drag.y) < 0.5) {
+      setDrag(null);
+      return;
+    }
     const finalPoint = { x: drag.x, y: drag.y };
     edit((draft) => {
       draft.points[drag.id] = {

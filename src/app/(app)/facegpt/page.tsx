@@ -69,6 +69,12 @@ export default function FaceGPTPage() {
     return buildGrounding(activeAnalysis, computeAnalysis(activeAnalysis));
   }, [activeAnalysis]);
 
+  // Deep link from the metric detail panel: /facegpt?q=…
+  React.useEffect(() => {
+    const query = new URLSearchParams(window.location.search).get("q");
+    if (query) setInput(query);
+  }, []);
+
   // Load chats and saved prompts.
   React.useEffect(() => {
     if (!settings.privacy.rememberChats) return;

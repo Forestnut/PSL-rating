@@ -40,7 +40,9 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ### Verified here
 - `npx tsc --noEmit` clean.
-- `npx vitest run` → **109 passing** (added AI prompt/parse, grounding, export tests).
+- `npx vitest run` → **118 passing** (added AI prompt/parse, grounding, export tests, plus
+  server-render smoke tests that exercise the metric table, explorer, charts, indicators, feature card
+  and landmark panel with real computed results and with empty/null inputs).
 - `npx next build` succeeds; all 17 routes + 6 API routes compile; first-load JS 168–186 kB per route.
 - `next dev` served every route with HTTP 200 (dashboard, new, history, compare, library, profiles, settings,
   facegpt, analysis overview, editor, harmony, angularity, dimorphism, features, scoring, ai, report).
