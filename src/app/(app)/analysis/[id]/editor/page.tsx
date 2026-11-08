@@ -15,8 +15,10 @@ import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
 import { CORE_LANDMARKS_BY_VIEW, LANDMARK_BY_ID, LANDMARK_CATALOG } from "@/domain/landmarks/catalog";
+import { LandmarkResolver } from "@/domain/landmarks/resolver";
 import { VIEW_LABEL } from "@/domain/landmarks/types";
-import { MEASUREMENT_ARITY, REFERENCE_LINE_PRESETS } from "@/domain/analysis/measurements";
+import { MEASUREMENT_ARITY, REFERENCE_LINE_PRESETS, evaluateMeasurement, measurementOverlay } from "@/domain/analysis/measurements";
+import { guidesForView, type GuideId } from "@/domain/analysis/guides";
 import { composeQuality } from "@/domain/analysis/quality";
 import type { LandmarkGroup, LandmarkPoint, LandmarkSet, ViewType } from "@/domain/landmarks/types";
 import type { Measurement } from "@/domain/analysis/types";
@@ -57,6 +59,8 @@ const EditorContent = ({ id }: { id: string }) => {
   const [hiddenGroups, setHiddenGroups] = React.useState<Set<LandmarkGroup>>(new Set());
   const [showLabels, setShowLabels] = React.useState(false);
   const [drag, setDrag] = React.useState<DragPreview | null>(null);
+  const [activeGuides, setActiveGuides] = React.useState<Set<GuideId>>(() => new Set<GuideId>(["thirds", "midline"]));
+  const [focusedMeasurementId, setFocusedMeasurementId] = React.useState<string | null>(null);
   const [past, setPast] = React.useState<LandmarkSet[]>([]);
   const [future, setFuture] = React.useState<LandmarkSet[]>([]);
   const [detecting, setDetecting] = React.useState(false);
@@ -77,12 +81,23 @@ const EditorContent = ({ id }: { id: string }) => {
   const set = analysis?.landmarkSets[view] ?? null;
   const imageUrl = useImageUrl(image?.blobId);
 
+  // A resolver over the *previewed* landmark positions, so guides and measurement annotations follow a
+  // point while it is being dragged instead of snapping into place only after the drop is committed.
+  const liveResolver = React.useMemo(() => {
+    if (!set || !image) return null;
+    const points = drag && set.points[drag.id]
+      ? { ...set.points, [drag.id]: { ...set.points[drag.id], x: drag.x, y: drag.y } }
+      : set.points;
+    return new LandmarkResolver({ ...set, points }, { width: image.width, height: image.height });
+  }, [set, image, drag]);
+
   React.useEffect(() => {
     setSelectedId(null);
     setPending([]);
     setPast([]);
     setFuture([]);
     setPlacingQueue([]);
+    setFocusedMeasurementId(null);
   }, [view]);
 
   const edit = React.useCallback(
@@ -140,6 +155,15 @@ const EditorContent = ({ id }: { id: string }) => {
     });
     setSelectedId(null);
     toast.info("Landmark removed", "Dependent metrics now report a missing input.");
+  };
+
+  const toggleMeasurementVisible = (measurement: Measurement) => {
+    patch((draft) => {
+      const target = draft.measurements.find((item) => item.id === measurement.id);
+      if (!target) return;
+      target.visible = !target.visible;
+      target.updatedAt = Date.now();
+    });
   };
 
   const nudge = (dx: number, dy: number, step = 1) => {
@@ -413,20 +437,43 @@ const EditorContent = ({ id }: { id: string }) => {
   }
   const pendingLabels = pending.map((landmarkId) => LANDMARK_BY_ID[landmarkId]?.name ?? landmarkId);
 
+  // Annotated constructions: values are recomputed against the live resolver so a drag previews the
+  // number as well as the geometry. `measurementOverlay` is the same function the analysis pages use.
   const measurementPrimitives: OverlayPrimitive[] = computation.measurements
     .filter((result) => result.measurement.view === view && result.measurement.visible)
     .flatMap((result) => {
-      const primitives: OverlayPrimitive[] = result.segments.map((segment) => ({
-        kind: "segment" as const,
-        from: segment.a,
-        to: segment.b,
-        dashed: true,
-        tone: "muted" as const,
-      }));
-      if (result.measurement.kind === "midpoint" && result.points.length >= 2) {
-        primitives.push({ kind: "point", at: result.points[result.points.length - 1], tone: "accent" });
-      }
-      return primitives;
+      const overlay = measurementOverlay(liveResolver ? evaluateMeasurement(result.measurement, liveResolver) : result);
+      if (!focusedMeasurementId || result.measurement.id === focusedMeasurementId) return overlay;
+      // Isolating one measurement dims the others: geometry stays visible for context, values do not compete.
+      return overlay.flatMap((primitive) =>
+        primitive.kind === "label"
+          ? []
+          : ([{ ...primitive, tone: "muted", label: undefined }] as OverlayPrimitive[])
+      );
+    });
+
+  // Every guide is built on each render: availability (missing landmarks) has to be known before the
+  // user toggles it, and the constructions are cheap and pure.
+  const guideStates =
+    liveResolver && image
+      ? guidesForView(view).map((guide) => ({
+          guide,
+          result: guide.build({ resolver: liveResolver, width: image.width, height: image.height }),
+        }))
+      : [];
+  const guidePrimitives: OverlayPrimitive[] = guideStates
+    .filter((state) => activeGuides.has(state.guide.id))
+    .flatMap((state) => state.result.primitives);
+  const activeCaptions = guideStates
+    .filter((state) => activeGuides.has(state.guide.id) && state.result.caption)
+    .map((state) => state.result.caption as string);
+
+  const toggleGuide = (guideId: GuideId) =>
+    setActiveGuides((current) => {
+      const next = new Set(current);
+      if (next.has(guideId)) next.delete(guideId);
+      else next.add(guideId);
+      return next;
     });
 
   const imageRotation = image?.transform.rotation ?? 0;
@@ -529,6 +576,48 @@ const EditorContent = ({ id }: { id: string }) => {
         </div>
       )}
 
+      {/* geometry layers — guides are built from the same resolver the metrics use, so what is drawn is
+          exactly the construction behind the numbers */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-panel/30 px-3 py-1.5">
+        <span className="micro-label mr-0.5">Layers</span>
+        {guideStates.map(({ guide, result }) => {
+          const active = activeGuides.has(guide.id);
+          const ready = result.primitives.length > 0;
+          const missingLabel = result.missing.map((landmarkId) => LANDMARK_BY_ID[landmarkId]?.name ?? landmarkId).join(", ");
+          const title = ready
+            ? `${guide.label} — ${guide.description}`
+            : missingLabel
+              ? `${guide.label} needs: ${missingLabel}.`
+              : `${guide.label} is not available for this view yet.`;
+          return (
+            <button
+              key={guide.id}
+              type="button"
+              onClick={() => toggleGuide(guide.id)}
+              disabled={!ready}
+              title={title}
+              aria-pressed={active && ready}
+              className={cn(
+                "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px] transition-colors",
+                active && ready
+                  ? "border-accent/50 bg-accent/10 text-accent"
+                  : ready
+                    ? "border-line text-muted hover:border-faint/60 hover:text-ink"
+                    : "cursor-not-allowed border-line/60 text-faint/60"
+              )}
+            >
+              <StatusDot tone={active && ready ? "good" : ready ? "neutral" : "warn"} />
+              {guide.short}
+            </button>
+          );
+        })}
+        <span className="ml-auto hidden text-[10px] text-faint sm:inline">
+          {measurementPrimitives.length > 0
+            ? `${measurementPrimitives.length} annotated construction${measurementPrimitives.length === 1 ? "" : "s"}`
+            : "No measurements yet"}
+        </span>
+      </div>
+
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_340px]">
         <div className="relative flex min-h-[420px] flex-col gap-2 p-2">
           {!image ? (
@@ -551,7 +640,7 @@ const EditorContent = ({ id }: { id: string }) => {
               selectedId={selectedId}
               pendingIds={pending}
               highlightIds={highlight}
-              primitives={measurementPrimitives}
+              primitives={[...guidePrimitives, ...measurementPrimitives]}
               rotation={imageRotation}
               showLabels={showLabels}
               drag={drag}
@@ -592,6 +681,16 @@ const EditorContent = ({ id }: { id: string }) => {
                 setSelectedId(null);
               }}
             />
+          )}
+
+          {activeCaptions.length > 0 && (
+            <div className="space-y-0.5 rounded-md border border-line/70 bg-panel/40 px-2 py-1 text-[10px] leading-relaxed text-faint">
+              {activeCaptions.map((caption) => (
+                <div key={caption} className="truncate" title={caption}>
+                  {caption}
+                </div>
+              ))}
+            </div>
           )}
 
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-panel/60 px-2 py-1.5 text-[10.5px]">
@@ -673,6 +772,9 @@ const EditorContent = ({ id }: { id: string }) => {
                 onRemove={removeMeasurement}
                 onAddPreset={addPreset}
                 existingSignatures={existingSignatures}
+                focusedId={focusedMeasurementId}
+                onFocus={setFocusedMeasurementId}
+                onToggleVisible={toggleMeasurementVisible}
               />
             )}
             {tab === "quality" && (

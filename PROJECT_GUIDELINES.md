@@ -124,6 +124,24 @@ Conventions that must not drift:
 - A metric with no reference band produces a value and no score — that is valid and must render as such.
 - Additions to the pipeline require a unit test with known geometry (see `tests/fixtures.ts`).
 
+### 5.1 Overlay & guide contract
+
+- `domain/metrics/overlay.ts` is the **single drawing vocabulary**: `point`, `segment` (optional `arrow`), `line`,
+  `arc` (optional `radius`) and `label` (optional `align`, `boxed`). Any primitive may carry a `label`, and the
+  renderer must draw it. Pages must not draw ad-hoc SVG geometry of their own.
+- `components/analysis/ImageWithOverlay.tsx` is the only renderer. It compensates marker and text sizes by the
+  fitted display scale so a dot stays ~5 px and a label ~11 px on screen at any image resolution, draws labels
+  on a dark chip, and renders an arc as the **minor** arc with the value at the bisector. Arrowheads come from
+  per-tone markers sized in screen pixels.
+- `domain/analysis/measurements.ts#measurementOverlay` is the **only** place a measurement becomes geometry. The
+  editor and every preview call it, so a value drawn on the canvas cannot disagree with the side panel.
+- `domain/analysis/guides.ts` holds the structural guides (thirds, fifths, symmetry axis, interpupillary line,
+  profile planes). A guide is pure: `(resolver, width, height) → { primitives, missing, caption, values }`.
+  It reports the landmarks it is waiting for instead of drawing a partial construction, and must be
+  deterministic for identical input.
+- Guides and metric overlays must not read the store or hold React state. If a guide needs new data, extend
+  `LandmarkResolver`, never the component.
+
 ---
 
 ## 6. Scoring rules
@@ -199,8 +217,10 @@ Conventions that must not drift:
 
 - `npm run typecheck` must be clean.
 - `npm test` (vitest, node environment) covers geometry, metrics, expression DSL, scoring, image quality, AI prompt
-  parsing, grounding and exports, plus server-render smoke tests for the metric table, explorer, charts,
-  indicator primitives, feature card and landmark panel (real, empty and null inputs). Add a test with every new metric or engine rule; use `tests/fixtures.ts` synthetic
+  parsing, grounding and exports, geometry guides (thirds, fifths, symmetry axis, eye line, profile planes),
+  annotated measurement overlays, plus server-render smoke tests for the metric table, explorer, charts,
+  indicator primitives, feature card, measurement panel, overlay renderer (labels, arcs, arrowheads) and
+  landmark panel (real, empty and null inputs). Add a test with every new metric or engine rule; use `tests/fixtures.ts` synthetic
   geometry so assertions are exact.
 - `npm run build` must succeed before a change is considered done.
 - Manual checklist for UI changes: dashboard, new analysis, editor (drag/pick/undo/quality), each analysis section,
@@ -247,6 +267,8 @@ Conventions that must not drift:
 - Provenance, evidence and uncertainty are visible where the new value appears.
 - Empty, error and missing-data states exist and explain themselves.
 - No placeholder text, no fake numbers, no "coming soon" dressed as functionality.
+- Every new overlay primitive carries a label where a number is drawn, and the label is visible in the renderer,
+  not only in a panel.
 - `README.md`, this file and `docs/development-log.md` describe the state accurately — including what is unverified.
 
 ---
@@ -258,6 +280,9 @@ Conventions that must not drift:
 - PDF export is the browser print pipeline (print stylesheet), not a server-rendered PDF generator.
 - Recommendations / "Your plan" and simulation previews from the reference product are not implemented; feature
   ratings and the report are the current equivalents.
+- No absolute scale calibration yet: displayed distances are image pixels, and the UI says so. Proportions are the
+  cross-photograph-comparable quantities.
+- Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
 - No multi-user, sync or cloud storage: by design, local-first.
 - Persistence schema versioning exists but no migration runner yet; bump `version` and migrate in `getDB` when the
   shape changes.

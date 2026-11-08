@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Ruler, Trash2, X } from "lucide-react";
+import { Eye, EyeOff, Ruler, Trash2, X } from "lucide-react";
 import { MEASURE_TOOLS, TOOL_BY_ID, type ToolId } from "./tools";
 import { MEASUREMENT_KIND_LABEL, REFERENCE_LINE_PRESETS, type MeasurementResult } from "@/domain/analysis/measurements";
 import type { Measurement } from "@/domain/analysis/types";
@@ -22,6 +22,9 @@ export const MeasurementPanel = ({
   onRemove,
   onAddPreset,
   existingSignatures,
+  focusedId,
+  onFocus,
+  onToggleVisible,
 }: {
   view: ViewType;
   tool: ToolId;
@@ -33,6 +36,10 @@ export const MeasurementPanel = ({
   onRemove: (id: string) => void;
   onAddPreset: (presetId: string) => void;
   existingSignatures: Set<string>;
+  /** Isolated measurement id, or null when all constructions are shown. */
+  focusedId: string | null;
+  onFocus: (id: string | null) => void;
+  onToggleVisible: (measurement: Measurement) => void;
 }) => {
   const activeTool = TOOL_BY_ID[tool];
   const presets = REFERENCE_LINE_PRESETS.filter((preset) => preset.view === view || preset.view === "front");
@@ -112,7 +119,9 @@ export const MeasurementPanel = ({
       <div className="min-h-0 flex-1">
         <div className="flex items-center justify-between px-2.5 py-1.5">
           <span className="micro-label">Measurements</span>
-          <span className="numeric text-[9.5px] text-faint">{results.length}</span>
+          <span className="numeric text-[9.5px] text-faint">
+            {focusedId ? "1 isolated" : results.length}
+          </span>
         </div>
         {results.length === 0 ? (
           <div className="px-3 pb-6 pt-2 text-center text-[11px] leading-relaxed text-faint">
@@ -120,37 +129,76 @@ export const MeasurementPanel = ({
           </div>
         ) : (
           <div className="divide-y divide-line/60">
-            {results.map((result) => (
-              <div key={result.measurement.id} className="group flex items-start gap-2 px-2.5 py-1.5 hover:bg-raised/30">
-                <Ruler className="mt-0.5 h-3 w-3 shrink-0 text-faint" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[11.5px] text-ink">{result.measurement.name}</span>
-                    <span className="rounded border border-line px-1 text-[8.5px] uppercase tracking-wide text-faint">
-                      {MEASUREMENT_KIND_LABEL[result.measurement.kind]}
-                    </span>
-                  </div>
-                  <div className="numeric text-[11px] text-accent">{result.formatted}</div>
-                  {result.details && result.details.length > 0 && (
-                    <div className="mt-0.5 space-y-0 text-[9.5px] text-faint">
-                      {result.details.slice(0, 2).map((detail) => (
-                        <div key={detail}>{detail}</div>
-                      ))}
-                    </div>
+            {results.map((result) => {
+              const id = result.measurement.id;
+              const focused = focusedId === id;
+              const hidden = !result.measurement.visible;
+              return (
+                <div
+                  key={id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={focused}
+                  onClick={() => onFocus(focused ? null : id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onFocus(focused ? null : id);
+                    }
+                  }}
+                  className={cn(
+                    "group flex cursor-pointer items-start gap-2 px-2.5 py-1.5 transition-colors",
+                    focused ? "bg-accent/[0.07]" : "hover:bg-raised/30",
+                    hidden && "opacity-60"
                   )}
-                  {result.error && <div className="text-[9.5px] text-warn">{result.error}</div>}
-                </div>
-                <IconButton
-                  label="Delete measurement"
-                  size="xs"
-                  variant="ghost"
-                  className="opacity-0 transition-opacity group-hover:opacity-100"
-                  onClick={() => onRemove(result.measurement.id)}
                 >
-                  <Trash2 className="h-3 w-3" />
-                </IconButton>
-              </div>
-            ))}
+                  <Ruler className={cn("mt-0.5 h-3 w-3 shrink-0", focused ? "text-accent" : "text-faint")} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-[11.5px] text-ink">{result.measurement.name}</span>
+                      <span className="rounded border border-line px-1 text-[8.5px] uppercase tracking-wide text-faint">
+                        {MEASUREMENT_KIND_LABEL[result.measurement.kind]}
+                      </span>
+                    </div>
+                    <div className={cn("numeric text-[11px]", hidden ? "text-faint" : focused ? "text-accent" : "text-accent/90")}>
+                      {result.formatted}
+                    </div>
+                    {result.details && result.details.length > 0 && (
+                      <div className="mt-0.5 space-y-0 text-[9.5px] text-faint">
+                        {result.details.slice(0, 2).map((detail) => (
+                          <div key={detail}>{detail}</div>
+                        ))}
+                      </div>
+                    )}
+                    {result.error && <div className="text-[9.5px] text-warn">{result.error}</div>}
+                  </div>
+                  <IconButton
+                    label={hidden ? "Show measurement on image" : "Hide measurement on image"}
+                    size="xs"
+                    variant="ghost"
+                    className={hidden ? "" : "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onToggleVisible(result.measurement);
+                    }}
+                  >
+                    {hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                  </IconButton>
+                  <IconButton
+                    label="Delete measurement"
+                    size="xs"
+                    variant="ghost"
+                    className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onRemove(id);
+                    }}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </IconButton>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

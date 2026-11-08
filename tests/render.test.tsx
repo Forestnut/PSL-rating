@@ -7,11 +7,14 @@ import { MetricTable, MetricHighlights } from "../src/components/metric/MetricTa
 import { MetricExplorer } from "../src/components/metric/MetricExplorer";
 import { FeatureCard } from "../src/components/features/FeatureCard";
 import { LandmarkPanel } from "../src/components/editor/LandmarkPanel";
+import { ImageWithOverlay } from "../src/components/analysis/ImageWithOverlay";
+import { MeasurementPanel } from "../src/components/editor/MeasurementPanel";
+import { evaluateMeasurement } from "../src/domain/analysis/measurements";
 import { computeAnalysis } from "../src/domain/analysis/compute";
 import { emptyAnalysis } from "../src/domain/analysis/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "../src/domain/scoring/profiles";
 import { FEATURE_BY_ID } from "../src/domain/features/catalog";
-import { frontSet } from "./fixtures";
+import { frontResolver, frontSet } from "./fixtures";
 
 const analysis = (() => {
   const a = emptyAnalysis("render", cloneProfile(BUILT_IN_PROFILES[0]));
@@ -120,6 +123,65 @@ describe("component rendering (server)", () => {
     );
     expect(html).toContain("Skin clarity");
     expect(html).toContain("Not rated");
+  });
+
+  it("renders overlay labels, arcs, arrowheads and chips", () => {
+    const html = renderToString(
+      <ImageWithOverlay
+        src={null}
+        width={1000}
+        height={1200}
+        primitives={[
+          { kind: "segment", from: { x: 100, y: 100 }, to: { x: 300, y: 100 }, label: "120.0 px", arrow: "both" },
+          { kind: "arc", vertex: { x: 200, y: 300 }, from: { x: 100, y: 300 }, to: { x: 200, y: 200 }, label: "90.0°" },
+          { kind: "label", at: { x: 50, y: 50 }, text: "1/5", align: "end" },
+        ]}
+        points={[{ id: "menton", point: { x: 500, y: 900 }, label: "Me", selected: true }]}
+        showLabels
+      />
+    );
+    expect(html).toContain('viewBox="0 0 1000 1200"');
+    expect(html).toContain("120.0 px");
+    expect(html).toContain("90.0°");
+    expect(html).toContain("1/5");
+    expect(html).toContain("marker-end");
+    expect(html).toContain("Me");
+  });
+
+  it("renders measurements with their values and isolation state", () => {
+    const resolver = frontResolver();
+    const measurement = {
+      id: "m-render",
+      name: "Interpupillary distance",
+      kind: "distance" as const,
+      landmarkIds: ["pupil.l", "pupil.r"],
+      view: "front" as const,
+      visible: true,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const result = evaluateMeasurement(measurement, resolver);
+    const html = renderToString(
+      <MeasurementPanel
+        view="front"
+        tool="distance"
+        onToolSelect={() => undefined}
+        pending={[]}
+        pendingLabels={[]}
+        onCancelPending={() => undefined}
+        results={[result]}
+        onRemove={() => undefined}
+        onAddPreset={() => undefined}
+        existingSignatures={new Set()}
+        focusedId="m-render"
+        onFocus={() => undefined}
+        onToggleVisible={() => undefined}
+      />
+    );
+    expect(html).toContain("Interpupillary distance");
+    expect(html).toContain("220.0 px");
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain("1 isolated");
   });
 
   it("renders the landmark panel and reports core completeness", () => {

@@ -161,6 +161,20 @@ input[type="range"]::-moz-range-thumb {
   cursor: grab;
 }
 
+/* Overlay geometry fades in when a layer is toggled; the reduced-motion rule below disables it. */
+.fl-overlay-layer {
+  animation: fl-overlay-fade 160ms ease-out;
+}
+
+@keyframes fl-overlay-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

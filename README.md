@@ -17,6 +17,12 @@ and — optionally — ask a language model to explain the numbers.
 - A real landmark editor: drag, add/delete custom points, group visibility, arrow-key nudge, zoom/pan, display
   rotation, undo/redo, confidence colouring, dependency highlighting ("used by 6 metrics") and guided placement of
   missing core landmarks.
+- Geometry instrument layer: toggleable facial thirds, fifths, symmetry axis (with per-pair asymmetry connectors),
+  interpupillary line and — on profile — Frankfurt horizontal, facial plane and mandibular plane. Constructions
+  update live while a landmark is dragged, report the landmarks they are waiting for, and are built from the same
+  resolver the metrics use.
+- Annotated geometry: measurement values, angle arcs, arrowheads and reference-line labels are drawn on the
+  photograph (not only in the side panel), with marker and text sizes that stay constant on screen at any resolution.
 - Manual geometry tools: distance, angle, ratio, reference line, parallel, perpendicular, midpoint, symmetry offset,
   plus one-click presets (facial midline, interpupillary line, E-line, S-line, jawlines, mandibular plane).
 - 91 declared metrics (43 front harmony, 19 side harmony, 6 symmetry, 13 angularity, 10 dimorphism) across five
@@ -116,7 +122,7 @@ reports and exports all work. AI actions explain what is missing instead of pret
 ## Architecture at a glance
 
 ```
-src/domain      pure geometry, landmarks, metrics, scoring, expression DSL, analysis model
+src/domain      pure geometry, landmarks, metrics, scoring, expression DSL, analysis model, geometry guides
 src/lib         IndexedDB, image pipeline, detection, settings, export
 src/store       zustand: ui, settings, analysis (single write path)
 src/ai          provider catalogue + browser transport for /api/ai
@@ -135,7 +141,7 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 123 unit tests passing, production build succeeds.
+- Typecheck clean, 141 unit tests passing, production build succeeds.
 - UI verified through server rendering and route smoke checks; **no browser automation is available in this
   environment**, so interaction and visual QA remain manual.
 - Landmark detection requires a real browser with the model asset; the manual placement path is fully supported.

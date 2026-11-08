@@ -6,6 +6,7 @@ import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/
 import { METRIC_BY_ID } from "@/domain/metrics/registry";
 import type { ViewType } from "@/domain/landmarks/types";
 import type { OverlayPrimitive } from "@/domain/metrics/overlay";
+import { measurementOverlay } from "@/domain/analysis/measurements";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,10 +45,8 @@ export const OverlayPreview = ({
   if (measurementId && computation) {
     const result = computation.measurements.find((m) => m.measurement.id === measurementId);
     if (result) {
-      primitives = result.segments.map((segment) => ({ kind: "segment", from: segment.a, to: segment.b, tone: "accent" }));
-      if (result.measurement.kind === "midpoint" && result.points.length >= 2) {
-        primitives.push({ kind: "point", at: result.points[result.points.length - 1], tone: "manual" });
-      }
+      // Same annotation function as the editor, so a preview can never disagree with the canvas.
+      primitives = measurementOverlay(result);
       effectiveCaption = `${result.measurement.name}: ${result.formatted}`;
     }
   }

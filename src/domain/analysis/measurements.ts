@@ -12,6 +12,7 @@ import {
   type Segment,
 } from "../geometry";
 import type { LandmarkResolver } from "../landmarks/resolver";
+import type { OverlayPrimitive } from "../metrics/overlay";
 import type { Measurement, MeasurementKind } from "./types";
 
 export interface MeasurementResult {
@@ -197,6 +198,122 @@ export const evaluateMeasurement = (measurement: Measurement, resolver: Landmark
     default:
       return { ...base, value: null, unit: "none", formatted: "—", label: "Unsupported", error: "Unknown measurement kind" };
   }
+};
+
+/**
+ * Annotated overlay for one evaluated measurement.
+ *
+ * Measurements used to be drawn as bare segments on the canvas, so the number lived only in the side
+ * panel. This is the single place that turns a result into labelled geometry — the editor and the
+ * analysis previews both use it, so the drawn value can never disagree with the panel.
+ */
+export const measurementOverlay = (result: MeasurementResult): OverlayPrimitive[] => {
+  const { measurement, value, formatted, label, segments, points } = result;
+  if (segments.length === 0) return [];
+
+  const short = label || formatted;
+  const primitives: OverlayPrimitive[] = [];
+
+  switch (measurement.kind) {
+    case "distance": {
+      const [segment] = segments;
+      primitives.push({
+        kind: "segment",
+        from: segment.a,
+        to: segment.b,
+        tone: "accent",
+        label: formatted,
+        arrow: "both",
+      });
+      break;
+    }
+    case "angle": {
+      const [first, second] = segments;
+      primitives.push({ kind: "segment", from: first.a, to: first.b, tone: "accent" });
+      primitives.push({ kind: "segment", from: second.a, to: second.b, tone: "accent" });
+      if (value !== null && second) {
+        primitives.push({
+          kind: "arc",
+          vertex: first.b,
+          from: first.a,
+          to: second.b,
+          label: formatted,
+          tone: "accent",
+        });
+      }
+      break;
+    }
+    case "ratio": {
+      const [numerator, denominator] = segments;
+      primitives.push({
+        kind: "segment",
+        from: numerator.a,
+        to: numerator.b,
+        tone: "accent",
+        label: formatted,
+      });
+      if (denominator) {
+        primitives.push({ kind: "segment", from: denominator.a, to: denominator.b, tone: "muted", dashed: true });
+      }
+      break;
+    }
+    case "line": {
+      const [segment] = segments;
+      primitives.push({
+        kind: "line",
+        through: segment,
+        tone: "accent",
+        dashed: false,
+        label: measurement.name,
+      });
+      primitives.push({
+        kind: "label",
+        at: midpoint(segment.a, segment.b),
+        text: formatted,
+        align: "middle",
+        tone: "accent",
+      });
+      break;
+    }
+    case "parallel":
+    case "perpendicular": {
+      const [first, second] = segments;
+      primitives.push({ kind: "segment", from: first.a, to: first.b, tone: "accent" });
+      if (second) {
+        primitives.push({ kind: "segment", from: second.a, to: second.b, tone: "manual" });
+        const anchor = midpoint(midpoint(first.a, first.b), midpoint(second.a, second.b));
+        primitives.push({ kind: "label", at: anchor, text: short, align: "middle", tone: "accent" });
+      }
+      break;
+    }
+    case "midpoint": {
+      const [segment] = segments;
+      primitives.push({ kind: "segment", from: segment.a, to: segment.b, tone: "muted", dashed: true });
+      const constructed = points[points.length - 1];
+      if (constructed) {
+        primitives.push({ kind: "point", at: constructed, tone: "accent" });
+        primitives.push({
+          kind: "label",
+          at: { x: constructed.x, y: constructed.y },
+          text: measurement.name,
+          tone: "accent",
+        });
+      }
+      break;
+    }
+    case "symmetry": {
+      const [pair, mismatch] = segments;
+      primitives.push({ kind: "segment", from: pair.a, to: pair.b, tone: "muted", dashed: true });
+      if (mismatch) {
+        primitives.push({ kind: "segment", from: mismatch.a, to: mismatch.b, tone: "warn", label: formatted });
+      }
+      break;
+    }
+    default:
+      break;
+  }
+
+  return primitives;
 };
 
 const normalisationNote = (r: LandmarkResolver, value: number): string[] => {

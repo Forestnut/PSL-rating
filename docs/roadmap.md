@@ -1,0 +1,140 @@
+# FaceLab roadmap
+
+Live document. It is a **direction, not a contract**: phases are ordered by dependency and value, and items
+can move between phases when a better opportunity appears. Every item names the modules it touches so a
+change stays modular.
+
+- Audit behind the priorities: [`docs/audit.md`](./audit.md)
+- Architectural rules that must survive any change: [`PROJECT_GUIDELINES.md`](../PROJECT_GUIDELINES.md)
+- What was actually verified, per pass: [`docs/development-log.md`](./development-log.md)
+
+Status legend: ☑ done · ◐ in progress · ☐ planned · ◇ stretch / idea
+
+---
+
+## Phase 0 — Foundation (complete)
+
+☑ Deterministic measurement engine (51 landmarks, 91 metrics, evidence-tagged bands)
+☑ Landmark editor with detection, manual placement, measurements, undo/redo
+☑ Scoring profiles, reliability weighting, coverage and overrides
+☑ Server-side AI transport with a grounded context and consent gate
+☑ Local-first storage, export/report, compare, history, profiles, settings
+☑ 123 unit + SSR tests, production build green
+
+---
+
+## Phase 1 — The instrument (current)
+
+Goal: the analysed face and its geometry become one readable surface. Overlays stop being decoration and
+start carrying the numbers.
+
+### Functional
+
+☑ **Geometry guide layer** — facial thirds, fifths, symmetry axis with mirror connectors, interpupillary
+line, and (profile) Frankfurt horizontal, facial plane and mandibular plane. Deterministic, built from the
+same `LandmarkResolver` the metrics use; each guide reports which landmarks it is waiting for.
+☑ **Annotated measurements** — distance, ratio, angle, midpoint and symmetry constructions draw their value
+on the canvas; angles get a real arc at the vertex.
+☑ **Canvas label rendering** — labels on points, segments, lines and arcs with legible chips; the primitive
+model finally renders what it declares.
+☑ **Arrowheads** for directed segments (facial planes, vectors).
+☑ **Live guides while editing** — toggle any guide in the editor; the geometry follows drags in real time.
+
+### Technical
+
+☑ `domain/analysis/guides.ts`: pure guide builders returning `OverlayPrimitive[]` + missing-landmark
+reporting + captions; no React, no store access.
+☑ `measurementOverlay()` in `domain/analysis/measurements.ts`: one function produces the annotated
+primitives used by the editor *and* the analysis pages, so values cannot diverge.
+☑ Arc sweep-direction fix (cross-product based, always the minor arc).
+☑ Unit tests for guide geometry, guide determinism, missing-input reporting and measurement annotations.
+
+### Visual
+
+☑ Segment/arc labels with dark chips and non-scaling strokes; points get a subtle halo when active.
+☑ Guide styling stays muted so it never competes with landmark points.
+☐ Per-layer opacity control (deferred: the tone system already de-emphasises guides).
+
+---
+
+## Phase 2 — Precision
+
+Goal: landmark accuracy becomes measurable and improvable, not a matter of luck.
+
+☐ **Loupe** — magnified circular inset tracking the cursor / dragged point, with a crosshair and pixel grid.
+☐ **Snapping** — to the symmetry axis, to vertical/horizontal reference lines, to a neighbour's axis, with
+   a visual snap indicator and modifier-key override.
+☐ **Mirror editing** — moving a landmark optionally moves its homologous partner about the estimated axis.
+☐ **Wheel zoom, pinch zoom, fit-to-face, double-click reset**; keyboard shortcut overlay (`?`).
+☐ **Landmark search & jump** — search the catalogue, select, auto-centre the canvas on that point.
+☐ **Placement guidance** — the full catalogue description, region crop and "what it is used for" list while
+   placing; confidence override per point.
+☐ **Point locking** and multi-select (box select, group nudge).
+
+### Technical
+
+☐ Editor state persistence (tool, layer toggles, zoom) per analysis, with an explicit reset.
+☐ Interaction tests (headless browser) for drag → commit → undo → redo, measurement creation, guide toggles.
+☐ Landmark-set fingerprint + incremental computation cache.
+
+---
+
+## Phase 3 — Explanation
+
+Goal: every number can be traced to geometry, evidence and consequence in one click.
+
+☐ **Metric focus mode in the editor** — choose any metric; its construction, value, band and reliability are
+   shown while landmarks move; a "pin" keeps the overlay across views.
+☐ **Expandable metric stories** — construction (already), reference provenance, sensitivity to landmarks,
+   and "what would move this value" guidance, structured as sections rather than one paragraph.
+☐ **Overlay everywhere** — metric rows in Harmony / Dimorphism / Features open the construction in place,
+   with zoom; no page navigation.
+☐ **Feature anchors** — low/typical/high reference descriptors per feature and a cropped image view.
+☐ **Sensitivity report** — perturb landmarks ±1–2 px, recompute, show per-metric and per-pillar intervals;
+   surface "this score is within measurement noise" explicitly.
+
+---
+
+## Phase 4 — Comparison & progress
+
+Goal: change over time and between states is a first-class visual, not a table.
+
+☐ Draggable swipe comparison of the same view (two states, shared framing).
+☐ Overlay difference view: landmarks of state A vs B, displacement vectors with labels.
+☐ Per-metric trend charts (any metric, any number of snapshots), with band shading.
+☐ Three-way compare (current + two snapshots) and comparison export (Markdown/CSV).
+☐ Cross-analysis dashboard: all profiles/periods on one timeline.
+
+---
+
+## Phase 5 — AI depth
+
+Goal: use the solid transport layer for more than single-shot chat.
+
+☐ Streaming responses with cancellation.
+☐ Per-metric "explain" batching with grounding that cites metric ids, deep-linked to their screens.
+☐ Structured "next steps" that open the relevant tool (calibrate, re-place landmark, re-shoot).
+☐ Retry/backoff and provider budget accounting.
+☐ Evaluation harness for the feature-rating contract (fixtures, schema drift detection).
+
+---
+
+## Phase 6 — Hardening & refinement
+
+☐ IndexedDB migration runner with schema versioning and export compatibility checks.
+☐ Performance budget: virtualised metric lists, memoised computation, overlay diffing.
+☐ Visual refinement pass: typography scale for overlays, motion (reduced-motion aware), focus rings,
+   print/PDF layout with annotated figures.
+☐ Accessibility: keyboard-only editing path, screen-reader summaries of metric tables, contrast audit.
+☐ Diagnostics bundle (versions, engine, landmark counts, provider status) for bug reports.
+
+---
+
+## Ideas parking lot
+
+◇ Absolute scale calibration from a printed reference or interpupillary distance (promoted to Phase 2 if a
+  reliable landmark pair is confirmed).
+◇ Session-level "undo history" persisted across reloads.
+◇ Side-by-side front/profile linked cursor (hover a landmark in one view, highlight its counterpart).
+◇ Import from external landmark formats (MediaPipe blendshapes, OpenFace CSVs) for repeatability studies.
+◇ Guard-rails: automatic duplicate-landmark detection, impossible-geometry warnings (e.g. canthi crossing).

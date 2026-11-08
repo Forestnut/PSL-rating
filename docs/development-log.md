@@ -74,3 +74,63 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 - Recommendation/plan module and simulation previews (explicitly out of scope so far).
 - Vendor the MediaPipe model optionally behind a download prompt with a checksum.
 - Per-metric interpretation caching keyed by an input fingerprint (the data is already stored).
+
+---
+
+## 2026-11-08 · Phase 1: the geometry instrument layer
+
+### What was built
+- **Product & codebase audit** (`docs/audit.md`): every module rated by what a user can do, with the concrete
+  evidence for each rating and eight cross-cutting findings. **Development roadmap** (`docs/roadmap.md`) with six
+  phases, functional/technical/visual axes, status markers and a parking lot.
+- **Structural guides** (`src/domain/analysis/guides.ts`): facial thirds (perpendicular to the estimated facial
+  axis, with span shares), fifths (equal bands of bizygomatic width plus the measured intercanthal comparison),
+  symmetry axis (minor asymmetry connectors with per-pair percentages), interpupillary line (IPD, width share,
+  signed tilt) and profile planes (Frankfurt horizontal, facial plane, mandibular plane, arc at the FH/mandibular
+  intersection). Each guide returns primitives, the landmarks it is missing, a caption and structured readouts;
+  all are deterministic and covered by 16 new tests.
+- **Annotated measurements** (`measurementOverlay` in `domain/analysis/measurements.ts`): distance, ratio, angle,
+  line, parallel/perpendicular, midpoint and symmetry constructions now carry their values on the image; angles
+  get a real arc at the vertex. The editor and `OverlayPreview` share this function, so drawn values cannot drift
+  from panel values.
+- **Renderer upgrade** (`components/analysis/ImageWithOverlay.tsx`): labels for every primitive kind (chips with
+  dark backdrops), arrowhead markers per tone, a corrected minor-arc path with the value at the bisector, marker
+  and text sizes compensated by the fitted display scale (constant on-screen size at any image resolution), point
+  halos, and a reduced-motion-aware fade when a layer appears. This also makes the 21 metric overlays that already
+  declared labels visibly labelled for the first time.
+- **Editor integration**: a Layers bar with per-guide availability (missing landmarks are named in the tooltip),
+  guide captions under the canvas, a live `LandmarkResolver` built from the drag preview so guides *and*
+  measurement values update while a point is being dragged, measurement isolation (click a row to emphasise one
+  construction and mute the rest) and a per-measurement visibility toggle that uses the existing `visible` flag.
+
+### Verified here
+- `npx tsc --noEmit` clean.
+- `npx vitest run` → **141 passing** (8 files): new `tests/guides.test.ts` (guide geometry, missing-input
+  reporting, determinism, annotated measurement overlays) and new render assertions for overlay labels, arcs,
+  arrowheads, chips and the measurement panel's isolation state.
+- `npx next build` succeeds (after a clean `.next`), 17 pages + 6 API routes; first-load JS unchanged at ~176–186 kB.
+- Dev server compiles the editor route with the new layers bar and returns HTTP 200.
+
+### Not verified (be explicit)
+- **Still no browser automation**: the visual result of the chips, arcs and guides was checked only through
+  server-rendered markup and numeric assertions, not in a real browser. Interaction feel (drag previews, arc
+  legibility at low zoom) needs a human pass.
+- Guide appearance on real photographs (clutter over hair/background, label collisions on small faces) is not
+  tuned yet — this is the next visual refinement task, not a claim of completion.
+- Detection and live AI calls remain unverified here, as before.
+
+### Decisions worth remembering
+- Guides live in the domain, not in the component: they are pure functions over `LandmarkResolver`, testable with
+  the same synthetic fixtures as the metrics, and reusable by any screen.
+- One renderer, one primitive vocabulary. Pages must not hand-draw SVG geometry; if a construction needs a new
+  visual, extend `OverlayPrimitive`.
+- The editor computes a *preview resolver* during drag instead of committing intermediate states, so undo history
+  stays one step per gesture while the numbers still update live.
+- Measurement focus is an isolate-and-mute interaction (no per-primitive opacity), which keeps the renderer simple
+  and the intent obvious.
+
+### Next improvements
+- Precise next steps are now sequenced in [`docs/roadmap.md`](./roadmap.md) Phase 2: loupe, snapping, mirror
+  editing, wheel/pinch zoom, fit-to-face, landmark search and placement guidance, then interaction tests.
+- A metric-focus mode in the editor (pick any of the 91 metrics and inspect its construction while dragging) is the
+  natural Phase 3 opener; the live-resolver plumbing it needs now exists.
