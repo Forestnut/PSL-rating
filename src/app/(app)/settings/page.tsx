@@ -1,0 +1,665 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { CheckCircle2, Download, HardDrive, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
+import { useSettingsStore } from "@/store/settings";
+import { useAnalysisStore } from "@/store/analysis";
+import { toast } from "@/store/ui";
+import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, PROVIDERS, type AITask, type ModelInfo, type ProviderStatus } from "@/ai/catalog";
+import { clearProviderKey, fetchModels, fetchProviders, probeProvider, saveProviderCredentials, AIError } from "@/ai/client";
+import { clearAllData, exportAllData, importAllData } from "@/lib/db";
+import { releaseAll } from "@/lib/imageCache";
+import { downloadJson } from "@/lib/export";
+import { cn, formatRelative } from "@/lib/utils";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Badge, StatusDot, ConfidenceBar } from "@/components/ui/Indicators";
+import { Callout, Divider, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { Field, Input, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
+import { Modal } from "@/components/ui/Overlay";
+
+type Tab = "ai" | "defaults" | "privacy" | "detection" | "interface" | "about";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "ai", label: "AI providers" },
+  { id: "defaults", label: "Analysis defaults" },
+  { id: "privacy", label: "Privacy & data" },
+  { id: "detection", label: "Detection" },
+  { id: "interface", label: "Interface" },
+  { id: "about", label: "About" },
+];
+
+const ProviderCard = ({
+  definition,
+  status,
+  onRefresh,
+}: {
+  definition: (typeof PROVIDERS)[number];
+  status?: ProviderStatus;
+  onRefresh: () => Promise<void>;
+}) => {
+  const [apiKey, setApiKey] = React.useState("");
+  const [baseUrl, setBaseUrl] = React.useState(status?.baseUrl ?? definition.defaultBaseUrl);
+  const [saving, setSaving] = React.useState(false);
+  const [testing, setTesting] = React.useState(false);
+  const [models, setModels] = React.useState<ModelInfo[] | null>(null);
+  const [probe, setProbe] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setBaseUrl(status?.baseUrl ?? definition.defaultBaseUrl);
+  }, [status?.baseUrl, definition.defaultBaseUrl]);
+
+  const isDemo = definition.id === "demo";
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await saveProviderCredentials({
+        providerId: definition.id,
+        apiKey: apiKey ? apiKey : undefined,
+        baseUrl: baseUrl !== definition.defaultBaseUrl ? baseUrl : undefined,
+      });
+      setApiKey("");
+      await onRefresh();
+      toast.success(`${definition.label} saved`, "The key is stored on the server and never sent to the browser again.");
+    } catch (error) {
+      toast.error("Could not save credentials", error instanceof AIError ? error.message : "Unknown error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const test = async () => {
+    setTesting(true);
+    setProbe(null);
+    try {
+      const result = await probeProvider(definition.id);
+      setProbe(
+        result.reachable
+          ? `Reachable at ${result.baseUrl ?? baseUrl} · ${result.modelCount} models`
+          : result.detail ?? "Reachable check completed without a model list."
+      );
+      const list = await fetchModels(definition.id).catch(() => null);
+      if (list) setModels(list.models.slice(0, 12));
+    } catch (error) {
+      setProbe(error instanceof AIError ? `${error.message}${error.detail ? ` — ${error.detail}` : ""}` : "Connection failed");
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const clear = async () => {
+    try {
+      await clearProviderKey(definition.id);
+      await onRefresh();
+      toast.info(`${definition.label} key cleared`);
+    } catch (error) {
+      toast.error("Could not clear key", error instanceof AIError ? error.message : "Unknown error");
+    }
+  };
+
+  return (
+    <Panel className="p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-1.5">
+            <StatusDot tone={isDemo || status?.hasKey || !definition.requiresKey ? "good" : "neutral"} />
+            <span className="text-[12px] text-ink">{definition.label}</span>
+            {definition.local && <Badge tone="good">local</Badge>}
+            {status?.source === "environment" && <Badge tone="measured">env</Badge>}
+            {status?.source === "vault" && <Badge tone="manual">vault</Badge>}
+          </div>
+          <p className="mt-0.5 max-w-lg text-[10px] leading-relaxed text-faint">{definition.notes}</p>
+        </div>
+        <a href={definition.docsUrl} target="_blank" rel="noreferrer" className="text-[10px] text-accent hover:underline">
+          docs
+        </a>
+      </div>
+
+      {!isDemo && (
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <Field label="Base URL">
+            <Input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder={definition.defaultBaseUrl} />
+          </Field>
+          {definition.requiresKey && (
+            <Field label={status?.hasKey ? `API key (stored ${status.keyHint ?? ""})` : "API key"} hint="Sent once to the server; never persisted in the browser.">
+              <Input
+                type="password"
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                placeholder={status?.hasKey ? "•••••••• (unchanged)" : "sk-…"}
+                autoComplete="off"
+              />
+            </Field>
+          )}
+          {!definition.requiresKey && (
+            <Field label="Authentication" hint="Ollama and local OpenAI-compatible servers usually need no key.">
+              <Input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="optional bearer token" autoComplete="off" />
+            </Field>
+          )}
+        </div>
+      )}
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {!isDemo && (
+          <>
+            <Button size="xs" variant="primary" onClick={() => void save()} loading={saving} leadingIcon={!saving ? <KeyRound className="h-3 w-3" /> : undefined}>
+              Save
+            </Button>
+            <Button size="xs" variant="secondary" onClick={() => void test()} loading={testing} leadingIcon={!testing ? <RefreshCw className="h-3 w-3" /> : undefined}>
+              Test connection
+            </Button>
+            {status?.hasKey && status.source === "vault" && (
+              <Button size="xs" variant="ghost" onClick={() => void clear()}>
+                Remove key
+              </Button>
+            )}
+          </>
+        )}
+        {isDemo && <Badge tone="neutral">Always available · no network</Badge>}
+        {status?.updatedAt && <span className="text-[9px] text-faint">updated {formatRelative(status.updatedAt)}</span>}
+      </div>
+
+      {probe && <div className={cn("mt-1.5 rounded border px-2 py-1 text-[10px]", probe.startsWith("Reachable") ? "border-good/30 text-good" : "border-warn/30 text-warn")}>{probe}</div>}
+      {models && models.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {models.map((model) => (
+            <span key={model.id} className="numeric rounded border border-line px-1 py-0.5 text-[9px] text-muted">
+              {model.id}
+              {model.vision ? " · vision" : ""}
+            </span>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+};
+
+export default function SettingsPage() {
+  const { settings, update, reset } = useSettingsStore();
+  const hydrate = useSettingsStore((s) => s.hydrate);
+  const refreshLibrary = useAnalysisStore((s) => s.refreshLibrary);
+  const [tab, setTab] = React.useState<Tab>("ai");
+  const [providers, setProviders] = React.useState<ProviderStatus[]>([]);
+  const [modelCache, setModelCache] = React.useState<Record<string, ModelInfo[]>>({});
+  const [loadingProviders, setLoadingProviders] = React.useState(true);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [usage, setUsage] = React.useState<{ used: number; quota: number } | null>(null);
+  const [importing, setImporting] = React.useState(false);
+
+  React.useEffect(() => {
+    hydrate();
+  }, [hydrate]);
+
+  const refreshProviders = React.useCallback(async () => {
+    setLoadingProviders(true);
+    try {
+      setProviders(await fetchProviders());
+    } catch {
+      setProviders([]);
+    } finally {
+      setLoadingProviders(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void refreshProviders();
+  }, [refreshProviders]);
+
+  React.useEffect(() => {
+    if (typeof navigator !== "undefined" && navigator.storage?.estimate) {
+      void navigator.storage.estimate().then((estimate) => setUsage({ used: estimate.usage ?? 0, quota: estimate.quota ?? 0 }));
+    }
+  }, []);
+
+  const loadModels = async (providerId: string) => {
+    if (!providerId || modelCache[providerId]) return;
+    try {
+      const result = await fetchModels(providerId);
+      setModelCache((cache) => ({ ...cache, [providerId]: result.models }));
+    } catch {
+      /* fall back to suggested models below */
+    }
+  };
+
+  const bindingSelect = (task: AITask) => {
+    const binding = settings.ai.taskBindings[task];
+    const providerId = binding?.providerId ?? "";
+    const options = modelCache[providerId] ?? (providerId ? (PROVIDER_BY_ID[providerId]?.suggestedModels ?? []).map((id) => ({ id, label: id })) : []);
+    return (
+      <div key={task} className="rounded border border-line bg-canvas/30 p-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] text-ink">{AI_TASK_LABEL[task]}</span>
+          {binding && (
+            <IconButton label="Clear binding" size="xs" onClick={() => update((draft) => void (draft.ai.taskBindings[task] = null))}>
+              <XCircle className="h-3 w-3" />
+            </IconButton>
+          )}
+        </div>
+        <p className="mt-0.5 text-[9.5px] leading-snug text-faint">{AI_TASK_DESCRIPTION[task]}</p>
+        <div className="mt-1.5 flex gap-1">
+          <Select
+            value={providerId}
+            onChange={(event) => {
+              const nextProvider = event.target.value;
+              update((draft) => {
+                draft.ai.taskBindings[task] = nextProvider ? { providerId: nextProvider, model: "" } : null;
+              });
+              void loadModels(nextProvider);
+            }}
+            className="h-7 flex-1 text-[10.5px]"
+          >
+            <option value="">auto</option>
+            {PROVIDERS.filter((provider) => provider.id !== "demo").map((provider) => (
+              <option key={provider.id} value={provider.id}>
+                {provider.label}
+              </option>
+            ))}
+          </Select>
+          <Select
+            value={binding?.model ?? ""}
+            onChange={(event) => update((draft) => void (draft.ai.taskBindings[task] = { providerId, model: event.target.value }))}
+            className="h-7 flex-1 text-[10.5px]"
+            disabled={!providerId}
+          >
+            <option value="">first available</option>
+            {options.map((model) => (
+              <option key={model.id} value={model.id}>
+                {model.id}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="mx-auto max-w-[1100px] space-y-4 p-4 lg:p-6">
+      <div>
+        <div className="micro-label">Configuration</div>
+        <h1 className="text-[19px] font-medium tracking-tight text-ink">Settings</h1>
+        <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+          Preferences are stored in this browser only. Provider credentials are written to a server-side vault and are
+          never returned to the browser after saving.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-1" id="ai">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            onClick={() => setTab(item.id)}
+            className={cn(
+              "rounded-md border px-2.5 py-1 text-[11px] transition-colors",
+              tab === item.id ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink"
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "ai" && (
+        <div className="space-y-3">
+          <Callout tone="accent" title="Keys stay on the server" icon={<ShieldCheck className="h-4 w-4" />}>
+            FaceLab writes credentials to <code className="text-ink">.facelab/keys.json</code> (mode 0600, outside git) on the
+            machine running the app, or reads them from environment variables such as <code>FACELAB_OPENAI_KEY</code>.
+            The browser only learns a masked hint and whether a provider is configured.
+          </Callout>
+
+          {loadingProviders && (
+            <div className="flex items-center gap-2 text-[11px] text-faint">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> reading provider status…
+            </div>
+          )}
+
+          <div className="grid gap-2 md:grid-cols-2">
+            {PROVIDERS.map((definition) => (
+              <ProviderCard
+                key={definition.id}
+                definition={definition}
+                status={providers.find((provider) => provider.id === definition.id)}
+                onRefresh={refreshProviders}
+              />
+            ))}
+          </div>
+
+          <Panel>
+            <PanelHeader
+              title="Task routing"
+              subtitle="Which provider and model handle each task. “Auto” picks the first configured provider."
+              action={
+                <Button size="xs" variant="ghost" onClick={() => void refreshProviders()} leadingIcon={<RefreshCw className="h-3 w-3" />}>
+                  Refresh
+                </Button>
+              }
+            />
+            <div className="grid gap-2 p-3 md:grid-cols-2 xl:grid-cols-3">
+              {(Object.keys(AI_TASK_LABEL) as AITask[]).map(bindingSelect)}
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader title="Model behaviour" dense />
+            <div className="grid gap-3 p-3 sm:grid-cols-2">
+              <Field label={`Temperature ${settings.ai.temperature.toFixed(2)}`} hint="Lower is more literal; useful for explanations.">
+                <Slider value={settings.ai.temperature} min={0} max={1} step={0.05} onChange={(value) => update((draft) => void (draft.ai.temperature = value))} />
+              </Field>
+              <Field label={`Max tokens ${settings.ai.maxTokens}`}>
+                <Slider value={settings.ai.maxTokens} min={200} max={4000} step={100} onChange={(value) => update((draft) => void (draft.ai.maxTokens = value))} />
+              </Field>
+              <Field label={`Request timeout ${Math.round(settings.ai.requestTimeoutMs / 1000)} s`}>
+                <Slider value={settings.ai.requestTimeoutMs / 1000} min={15} max={300} step={5} onChange={(value) => update((draft) => void (draft.ai.requestTimeoutMs = value * 1000))} />
+              </Field>
+              <Field label="External image processing">
+                <Switch
+                  checked={settings.ai.consentExternalImages}
+                  onChange={(checked) => update((draft) => void (draft.ai.consentExternalImages = checked))}
+                  label="Allow sending photos to remote providers"
+                />
+                <p className="mt-1 text-[9.5px] leading-snug text-faint">
+                  Off by default. Local providers (Ollama, local OpenAI-compatible servers) are exempt because nothing
+                  leaves the machine.
+                </p>
+              </Field>
+              <Field label="Include image in interpretation">
+                <Switch
+                  checked={settings.ai.includeImageInInterpretation}
+                  onChange={(checked) => update((draft) => void (draft.ai.includeImageInInterpretation = checked))}
+                  label="Attach the photo to metric explanations"
+                />
+              </Field>
+            </div>
+          </Panel>
+        </div>
+      )}
+
+      {tab === "defaults" && (
+        <div className="space-y-3">
+          <Panel>
+            <PanelHeader title="New analysis defaults" subtitle="Applied when you import images; every analysis can override them." dense />
+            <div className="grid gap-3 p-3 sm:grid-cols-2">
+              <Field label="Reference presentation">
+                <Select
+                  value={settings.analysis.referenceSex ?? "none"}
+                  onChange={(event) =>
+                    update((draft) => {
+                      const value = event.target.value === "none" ? null : (event.target.value as "male" | "female");
+                      draft.analysis.referenceSex = value;
+                      draft.analysis.targetSex = value;
+                    })
+                  }
+                >
+                  <option value="none">pooled / not specified</option>
+                  <option value="female">women</option>
+                  <option value="male">men</option>
+                </Select>
+              </Field>
+              <Field label="Show confidence">
+                <Switch checked={settings.analysis.showConfidence} onChange={(checked) => update((draft) => void (draft.analysis.showConfidence = checked))} label="Display reliability on every metric" />
+              </Field>
+              <Field label="Auto-detect on import">
+                <Switch checked={settings.analysis.autoDetectOnUpload} onChange={(checked) => update((draft) => void (draft.analysis.autoDetectOnUpload = checked))} label="Run landmark detection automatically after import" />
+              </Field>
+              <Field label="Auto-snapshot on save">
+                <Switch checked={settings.analysis.autoSnapshotOnSave} onChange={(checked) => update((draft) => void (draft.analysis.autoSnapshotOnSave = checked))} label="Freeze a snapshot each time you save" />
+              </Field>
+              <Field label="Default profile">
+                <Select value={settings.analysis.defaultProfileId} onChange={(event) => update((draft) => void (draft.analysis.defaultProfileId = event.target.value))}>
+                  <option value="psl.classic">PSL classic (0–10)</option>
+                  <option value="harmony.balanced">Harmony balanced (0–100)</option>
+                </Select>
+                <p className="mt-1 text-[9.5px] text-faint">
+                  Manage profiles in <Link href="/profiles" className="text-accent hover:underline">Scoring profiles</Link>.
+                </p>
+              </Field>
+            </div>
+          </Panel>
+        </div>
+      )}
+
+      {tab === "privacy" && (
+        <div className="space-y-3">
+          <Panel>
+            <PanelHeader title="Local data" subtitle="Analyses, images, chats and settings live in this browser's IndexedDB." dense />
+            <div className="space-y-3 p-3">
+              <div className="flex items-center gap-2">
+                <HardDrive className="h-3.5 w-3.5 text-faint" />
+                <span className="text-[11px] text-muted">Storage used</span>
+                <span className="numeric text-[11px] text-ink">
+                  {usage ? `${(usage.used / 1e6).toFixed(1)} MB of ${(usage.quota / 1e6).toFixed(0)} MB` : "not reported"}
+                </span>
+                {usage && usage.quota > 0 && (
+                  <span className="w-32">
+                    <ConfidenceBar value={Math.min(1, usage.used / usage.quota)} />
+                  </span>
+                )}
+              </div>
+              <Divider />
+              <div className="rounded border border-line/70 bg-canvas/30 px-2 py-1.5">
+                <div className="text-[11px] text-ink">Photographs stay in this browser</div>
+                <p className="mt-0.5 text-[9.5px] leading-relaxed text-faint">
+                  Images are stored as local IndexedDB blobs and exposed to the UI only through short-lived object URLs.
+                  They are never uploaded by the measurement pipeline; only the vision features can send them, and only
+                  with the consent toggle above. Deleting an analysis deletes its images.
+                </p>
+              </div>
+              <Field label="Remember conversations">
+                <Switch checked={settings.privacy.rememberChats} onChange={(checked) => update((draft) => void (draft.privacy.rememberChats = checked))} label="Store FaceGPT chats locally" />
+              </Field>
+              <Field label="Retention" hint="Deletes analyses older than the selected window when the app starts.">
+                <Select
+                  value={settings.privacy.retentionDays ?? "never"}
+                  onChange={(event) => update((draft) => void (draft.privacy.retentionDays = event.target.value === "never" ? null : Number(event.target.value)))}
+                >
+                  <option value="never">keep everything</option>
+                  <option value="30">30 days</option>
+                  <option value="90">90 days</option>
+                  <option value="365">1 year</option>
+                </Select>
+              </Field>
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader title="Export & import" subtitle="A single JSON file contains analyses, images, profiles, chats and prompts." dense />
+            <div className="flex flex-wrap gap-2 p-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                leadingIcon={<Download className="h-3.5 w-3.5" />}
+                onClick={async () => {
+                  try {
+                    const data = await exportAllData();
+                    downloadJson(data, `facelab-backup-${new Date().toISOString().slice(0, 10)}.json`);
+                    toast.success("Backup exported", `${data.analyses.length} analyses, ${data.images.length} images`);
+                  } catch (error) {
+                    toast.error("Export failed", error instanceof Error ? error.message : "Unknown error");
+                  }
+                }}
+              >
+                Export everything
+              </Button>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 text-[11px] text-muted hover:text-ink">
+                <Upload className="h-3.5 w-3.5" />
+                {importing ? "Importing…" : "Import backup"}
+                <input
+                  type="file"
+                  accept="application/json"
+                  className="hidden"
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file) return;
+                    setImporting(true);
+                    try {
+                      const parsed = JSON.parse(await file.text());
+                      await importAllData(parsed, { includeImages: true });
+                      await refreshLibrary();
+                      toast.success("Backup imported", "Reopen an analysis to see the restored data.");
+                    } catch (error) {
+                      toast.error("Import failed", error instanceof Error ? error.message : "Invalid file");
+                    } finally {
+                      setImporting(false);
+                    }
+                  }}
+                />
+              </label>
+              <Button
+                size="sm"
+                variant="danger"
+                leadingIcon={<Trash2 className="h-3.5 w-3.5" />}
+                onClick={() => setDeleteOpen(true)}
+              >
+                Delete all local data
+              </Button>
+            </div>
+          </Panel>
+        </div>
+      )}
+
+      {tab === "detection" && (
+        <Panel>
+          <PanelHeader title="Landmark detection" subtitle="MediaPipe Face Landmarker runs in the browser via WASM." dense />
+          <div className="grid gap-3 p-3">
+            <Field label="Model URLs" hint="Tried in order. Leave empty to use the bundled path and the official CDN fallback.">
+              <Textarea
+                rows={3}
+                value={settings.detection.modelUrls.join("\n")}
+                onChange={(event) =>
+                  update((draft) => {
+                    draft.detection.modelUrls = event.target.value
+                      .split("\n")
+                      .map((line) => line.trim())
+                      .filter(Boolean);
+                  })
+                }
+                placeholder="/models/face_landmarker.task"
+                className="font-mono text-[10.5px]"
+              />
+            </Field>
+            <Field label="Delegate">
+              <Select value={settings.detection.delegate} onChange={(event) => update((draft) => void (draft.detection.delegate = event.target.value as "GPU" | "CPU"))}>
+                <option value="GPU">GPU (faster, larger memory)</option>
+                <option value="CPU">CPU (slower, more compatible)</option>
+              </Select>
+            </Field>
+            <Field label="Auto-run">
+              <Switch checked={settings.detection.autoRunOnOpen} onChange={(checked) => update((draft) => void (draft.detection.autoRunOnOpen = checked))} label="Detect automatically when the editor opens" />
+            </Field>
+            <p className="text-[10px] leading-relaxed text-faint">
+              The model file is downloaded once and cached by the browser. Without it, detection fails with an explicit
+              message and you can place every landmark manually — measurements work identically either way.
+            </p>
+          </div>
+        </Panel>
+      )}
+
+      {tab === "interface" && (
+        <Panel>
+          <PanelHeader title="Appearance" dense />
+          <div className="grid gap-3 p-3 sm:grid-cols-2">
+            <Field label="Density">
+              <Select value={settings.ui.density} onChange={(event) => update((draft) => void (draft.ui.density = event.target.value as "comfortable" | "compact"))}>
+                <option value="comfortable">comfortable</option>
+                <option value="compact">compact</option>
+              </Select>
+            </Field>
+            <Field label="Overlays">
+              <Switch checked={settings.ui.showOverlays} onChange={(checked) => update((draft) => void (draft.ui.showOverlays = checked))} label="Show metric overlays on images" />
+            </Field>
+            <Field label="Landmark labels">
+              <Switch checked={settings.ui.showLandmarkLabels} onChange={(checked) => update((draft) => void (draft.ui.showLandmarkLabels = checked))} label="Label landmarks in the editor by default" />
+            </Field>
+            <Field label="Motion">
+              <Switch checked={settings.ui.reduceMotion} onChange={(checked) => update((draft) => void (draft.ui.reduceMotion = checked))} label="Reduce animations" />
+            </Field>
+            <Field label="Onboarding">
+              <Button size="xs" variant="secondary" onClick={() => update((draft) => void (draft.onboardingDismissed = false))}>
+                Show the guided start again
+              </Button>
+            </Field>
+            <Field label="Reset preferences">
+              <Button size="xs" variant="ghost" onClick={() => { reset(); toast.info("Preferences reset"); }}>
+                Restore defaults
+              </Button>
+            </Field>
+          </div>
+        </Panel>
+      )}
+
+      {tab === "about" && (
+        <div className="space-y-3">
+          <Panel className="p-3">
+            <div className="text-[12px] text-ink">FaceLab</div>
+            <div className="numeric text-[10px] text-faint">app 0.1.0 · engine 0.5.0 · Next.js / React / TypeScript</div>
+            <p className="mt-1.5 max-w-2xl text-[10.5px] leading-relaxed text-muted">
+              An experimental facial anthropometry workbench. Geometry is computed deterministically from landmarks;
+              models only explain what the engine already produced. Reference bands are drawn from clinical
+              anthropometry, published aesthetic literature and clearly-labelled heuristics — each metric declares
+              which.
+            </p>
+            <div className="mt-2 grid gap-1 text-[10px] text-faint sm:grid-cols-2">
+              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Deterministic measurements</div>
+              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Local-first storage</div>
+              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Provenance on every value</div>
+              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> No key in the browser</div>
+              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Optional AI, never required</div>
+              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Full export and deletion</div>
+            </div>
+          </Panel>
+          <Panel className="p-3">
+            <div className="micro-label mb-1">Not medical</div>
+            <p className="text-[10.5px] leading-relaxed text-muted">
+              FaceLab does not diagnose, does not assess health and does not rate human worth. It is a measurement and
+              visualisation tool for aesthetic self-study. Scores express agreement with a declared model, nothing more.
+            </p>
+          </Panel>
+        </div>
+      )}
+
+      <Modal
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title="Delete all local data?"
+        description="Every analysis, image, profile, chat, prompt and preference stored by FaceLab in this browser will be removed. Server-side API keys are not touched — remove those from the AI tab."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                try {
+                  await clearAllData();
+                  releaseAll();
+                  try {
+                    localStorage.removeItem("facelab.settings.v2");
+                  } catch {
+                    /* storage may be blocked */
+                  }
+                  reset();
+                  await refreshLibrary();
+                  setDeleteOpen(false);
+                  toast.success("Local data deleted");
+                } catch (error) {
+                  toast.error("Deletion failed", error instanceof Error ? error.message : "Unknown error");
+                }
+              }}
+            >
+              Delete everything
+            </Button>
+          </>
+        }
+      >
+        <div className="flex items-center gap-2 text-[11.5px] text-muted">
+          <ShieldCheck className="h-4 w-4 text-warn" />
+          Export a backup first if you might want this data later.
+        </div>
+      </Modal>
+    </div>
+  );
+}

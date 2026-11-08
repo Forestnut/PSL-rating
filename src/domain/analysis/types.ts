@@ -171,6 +171,8 @@ export interface Analysis {
   featureRatings: FeatureRating[];
   metricOverrides: Record<string, MetricOverride>;
   regionOverrides: Record<string, RegionOverride>;
+  /** Human overrides applied to a whole pillar (category) before aggregation. */
+  pillarOverrides: Record<string, RegionOverride>;
   /** Frozen copy of the profile used for scoring this analysis. */
   profile: ScoringProfile;
   settings: {
@@ -203,6 +205,7 @@ export const emptyAnalysis = (id: string, profile: ScoringProfile): Analysis => 
   featureRatings: [],
   metricOverrides: {},
   regionOverrides: {},
+  pillarOverrides: {},
   profile: structuredClone(profile),
   settings: {
     targetSex: null,

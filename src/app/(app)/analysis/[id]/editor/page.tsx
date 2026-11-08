@@ -1,0 +1,754 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { ArrowLeft, Command, Eye, EyeOff, Layers, Redo2, ScanFace, Sparkles, Undo2, Wand2, X } from "lucide-react";
+import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
+import { EditorCanvas, type DragPreview } from "@/components/editor/EditorCanvas";
+import { LandmarkPanel } from "@/components/editor/LandmarkPanel";
+import { MeasurementPanel, measurementSignature } from "@/components/editor/MeasurementPanel";
+import { QualityPanel } from "@/components/editor/QualityPanel";
+import { TOOLS, TOOL_BY_ID, type ToolId } from "@/components/editor/tools";
+import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
+import { useAnalysisStore } from "@/store/analysis";
+import { useSettingsStore } from "@/store/settings";
+import { toast } from "@/store/ui";
+import { CORE_LANDMARKS_BY_VIEW, LANDMARK_BY_ID, LANDMARK_CATALOG } from "@/domain/landmarks/catalog";
+import { VIEW_LABEL } from "@/domain/landmarks/types";
+import { MEASUREMENT_ARITY, REFERENCE_LINE_PRESETS } from "@/domain/analysis/measurements";
+import { composeQuality } from "@/domain/analysis/quality";
+import type { LandmarkGroup, LandmarkPoint, LandmarkSet, ViewType } from "@/domain/landmarks/types";
+import type { Measurement } from "@/domain/analysis/types";
+import type { OverlayPrimitive } from "@/domain/metrics/overlay";
+import { ALL_METRICS } from "@/domain/metrics/registry";
+import { detectLandmarks, toLandmarkSet } from "@/lib/detection";
+import { getImage } from "@/lib/db";
+import { decodeBlob, pixelStats } from "@/lib/image";
+import { cn, formatRelative, uid } from "@/lib/utils";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Badge, StatusDot } from "@/components/ui/Indicators";
+import { Modal } from "@/components/ui/Overlay";
+import { Field } from "@/components/ui/Controls";
+
+type PanelTab = "landmarks" | "measure" | "quality";
+
+const VIEW_ORDER: ViewType[] = ["front", "side", "threeQuarter"];
+
+const landmarkName = (id: string, set: LandmarkSet | null) =>
+  LANDMARK_BY_ID[id]?.abbr ?? set?.customDefs.find((c) => c.id === id)?.name ?? id;
+
+const EditorContent = ({ id }: { id: string }) => {
+  const analysis = useActiveAnalysis();
+  const computation = useAnalysisComputation();
+  const settings = useSettingsStore((s) => s.settings);
+
+  const setLandmarkSet = useAnalysisStore((s) => s.setLandmarkSet);
+  const patch = useAnalysisStore((s) => s.patch);
+  const addMeasurement = useAnalysisStore((s) => s.addMeasurement);
+  const removeMeasurement = useAnalysisStore((s) => s.removeMeasurement);
+  const save = useAnalysisStore((s) => s.save);
+
+  const [view, setView] = React.useState<ViewType>("front");
+  const [tab, setTab] = React.useState<PanelTab>("landmarks");
+  const [tool, setTool] = React.useState<ToolId>("select");
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState<string[]>([]);
+  const [hiddenGroups, setHiddenGroups] = React.useState<Set<LandmarkGroup>>(new Set());
+  const [showLabels, setShowLabels] = React.useState(false);
+  const [drag, setDrag] = React.useState<DragPreview | null>(null);
+  const [past, setPast] = React.useState<LandmarkSet[]>([]);
+  const [future, setFuture] = React.useState<LandmarkSet[]>([]);
+  const [detecting, setDetecting] = React.useState(false);
+  const [detectError, setDetectError] = React.useState<string | null>(null);
+  const [recomputing, setRecomputing] = React.useState(false);
+  const [customPoint, setCustomPoint] = React.useState<{ x: number; y: number } | null>(null);
+  const [customName, setCustomName] = React.useState("");
+  const [placingQueue, setPlacingQueue] = React.useState<string[]>([]);
+  const autoRan = React.useRef(false);
+
+  // View from the query string (set by the "open in editor" deep links) without needing Suspense.
+  React.useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("view");
+    if (requested === "front" || requested === "side" || requested === "threeQuarter") setView(requested);
+  }, []);
+
+  const image = analysis?.images.find((i) => i.role === view);
+  const set = analysis?.landmarkSets[view] ?? null;
+  const imageUrl = useImageUrl(image?.blobId);
+
+  React.useEffect(() => {
+    setSelectedId(null);
+    setPending([]);
+    setPast([]);
+    setFuture([]);
+    setPlacingQueue([]);
+  }, [view]);
+
+  const edit = React.useCallback(
+    (recipe: (draft: LandmarkSet) => void) => {
+      const current = useAnalysisStore.getState().active?.landmarkSets[view];
+      if (!current) return;
+      setPast((p) => [...p.slice(-49), current]);
+      setFuture([]);
+      const next: LandmarkSet = {
+        ...current,
+        points: { ...current.points },
+        customDefs: [...current.customDefs],
+      };
+      recipe(next);
+      setLandmarkSet(view, next);
+    },
+    [setLandmarkSet, view]
+  );
+
+  const undo = React.useCallback(() => {
+    const previous = past[past.length - 1];
+    const current = useAnalysisStore.getState().active?.landmarkSets[view];
+    if (!previous) return;
+    if (current) setFuture((f) => [current, ...f]);
+    setPast((p) => p.slice(0, -1));
+    setLandmarkSet(view, previous);
+  }, [past, setLandmarkSet, view]);
+
+  const redo = React.useCallback(() => {
+    const next = future[0];
+    const current = useAnalysisStore.getState().active?.landmarkSets[view];
+    if (!next) return;
+    if (current) setPast((p) => [...p, current]);
+    setFuture((f) => f.slice(1));
+    setLandmarkSet(view, next);
+  }, [future, setLandmarkSet, view]);
+
+  const placeLandmark = (landmarkId: string, point: { x: number; y: number }, extra?: Partial<LandmarkPoint>) => {
+    const current = useAnalysisStore.getState().active?.landmarkSets[view];
+    const base: LandmarkSet = current ?? { view, points: {}, customDefs: [] };
+    setPast((p) => [...p.slice(-49), base]);
+    setFuture([]);
+    const next: LandmarkSet = {
+      ...base,
+      points: { ...base.points, [landmarkId]: { ...point, confidence: 1, source: "manual", ...extra } },
+      customDefs: [...base.customDefs],
+    };
+    setLandmarkSet(view, next);
+  };
+
+  const removeLandmark = (landmarkId: string) => {
+    edit((draft) => {
+      delete draft.points[landmarkId];
+      draft.customDefs = draft.customDefs.filter((c) => c.id !== landmarkId);
+    });
+    setSelectedId(null);
+    toast.info("Landmark removed", "Dependent metrics now report a missing input.");
+  };
+
+  const nudge = (dx: number, dy: number, step = 1) => {
+    if (!selectedId) return;
+    const point = set?.points[selectedId];
+    if (!point) return;
+    edit((draft) => {
+      draft.points[selectedId] = {
+        ...point,
+        x: point.x + dx * step,
+        y: point.y + dy * step,
+        source: point.source === "detected" ? "adjusted" : point.source,
+        confidence: point.source === "detected" ? point.confidence : point.confidence,
+      };
+    });
+  };
+
+  const commitDrag = () => {
+    if (!drag) return;
+    const point = useAnalysisStore.getState().active?.landmarkSets[view]?.points[drag.id];
+    if (!point) {
+      setDrag(null);
+      return;
+    }
+    const finalPoint = { x: drag.x, y: drag.y };
+    edit((draft) => {
+      draft.points[drag.id] = {
+        ...point,
+        ...finalPoint,
+        source: point.source === "detected" ? "adjusted" : point.source,
+      };
+    });
+    setDrag(null);
+  };
+
+  const pickLandmark = (landmarkId: string) => {
+    const activeTool = TOOL_BY_ID[tool];
+    if (!activeTool.measurementKind) return;
+    const next = [...pending, landmarkId];
+    if (next.length >= activeTool.picks) {
+      createMeasurement(next, activeTool.measurementKind);
+      setPending([]);
+    } else {
+      setPending(next);
+    }
+  };
+
+  const createMeasurement = (ids: string[], kind: Measurement["kind"], nameOverride?: string) => {
+    const arity = MEASUREMENT_ARITY[kind];
+    const primary = ids.slice(0, arity.primary);
+    const secondary = ids.slice(arity.primary, arity.primary + arity.secondary);
+    const label = ids.map((landmarkId) => landmarkName(landmarkId, set)).join(kind === "angle" ? " – " : " → ");
+    const measurement: Measurement = {
+      id: uid("m"),
+      name: nameOverride ?? `${label}`,
+      kind,
+      landmarkIds: primary,
+      secondaryIds: secondary.length ? secondary : undefined,
+      view,
+      visible: true,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    addMeasurement(measurement);
+    toast.success("Measurement created", `${measurement.name} is now live and updates with the landmarks.`);
+  };
+
+  const addPreset = (presetId: string) => {
+    const preset = REFERENCE_LINE_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    const missing = [...preset.landmarkIds, ...(preset.secondaryIds ?? [])].filter((landmarkId) => !set?.points[landmarkId]);
+    if (missing.length) {
+      toast.warn("Landmarks missing", `Place ${missing.map((landmarkId) => LANDMARK_BY_ID[landmarkId]?.name ?? landmarkId).join(", ")} first.`);
+      return;
+    }
+    const targetView = preset.view === "side" && analysis?.landmarkSets.side ? "side" : view;
+    const measurement: Measurement = {
+      id: uid("m"),
+      name: preset.name,
+      kind: preset.kind,
+      landmarkIds: preset.landmarkIds,
+      secondaryIds: preset.secondaryIds,
+      view: targetView,
+      visible: true,
+      referenceRole: preset.id,
+      note: preset.description,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    addMeasurement(measurement);
+    toast.success("Reference line added", preset.description);
+  };
+
+  const startGuidedPlacement = () => {
+    const core = CORE_LANDMARKS_BY_VIEW[view];
+    const missing = core.filter((landmarkId) => !set?.points[landmarkId]);
+    if (missing.length === 0) {
+      toast.info("Core landmarks complete", "Every core landmark for this view is placed.");
+      return;
+    }
+    setTab("landmarks");
+    setTool("add");
+    setPlacingQueue(missing);
+    setCustomPoint(null);
+    toast.info("Guided placement", `Place ${missing.length} landmarks: click each named point in order.`);
+  };
+
+  const runDetection = React.useCallback(
+    async (silent = false) => {
+      if (!image) return;
+      setDetecting(true);
+      setDetectError(null);
+      try {
+        const record = await getImage(image.blobId);
+        if (!record) throw new Error("The stored image could not be read. Re-import it from the library.");
+        const bitmap = await decodeBlob(record.blob);
+        const result = await detectLandmarks(bitmap, view, {
+          modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
+          delegate: settings.detection.delegate,
+        });
+        const nextSet = toLandmarkSet(view, result, useAnalysisStore.getState().active?.landmarkSets[view]);
+        setPast((p) => {
+          const current = useAnalysisStore.getState().active?.landmarkSets[view];
+          return current ? [...p.slice(-49), current] : p;
+        });
+        setFuture([]);
+        setLandmarkSet(view, nextSet);
+
+        const stats = pixelStats(bitmap);
+        const quality = composeQuality({
+          stats,
+          set: nextSet,
+          imageWidth: image.width,
+          imageHeight: image.height,
+          pose: result.pose,
+          poseSource: "mediapipe",
+        });
+        patch((draft) => {
+          const target = draft.images.find((i) => i.id === image.id);
+          if (target) target.quality = quality;
+        });
+        bitmap.close?.();
+        if (!silent) {
+          toast.success(
+            "Landmarks detected",
+            `${Object.keys(result.points).length} points in ${result.runtimeMs} ms · ${result.modelUrl.split("/").pop()}`
+          );
+          for (const warning of result.warnings.slice(0, 2)) toast.warn("Detector note", warning);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown detection error";
+        setDetectError(message);
+        if (!silent) toast.error("Detection failed", message);
+      } finally {
+        setDetecting(false);
+      }
+    },
+    [image, patch, setLandmarkSet, settings.detection.delegate, settings.detection.modelUrls, view]
+  );
+
+  // Auto-detect once when arriving from the import flow with ?autodetect=1.
+  React.useEffect(() => {
+    if (autoRan.current || !analysis || !image) return;
+    const wants = new URLSearchParams(window.location.search).get("autodetect") === "1";
+    if (!wants) return;
+    const hasPoints = Object.keys(analysis.landmarkSets[view]?.points ?? {}).length > 0;
+    if (hasPoints) return;
+    autoRan.current = true;
+    void runDetection(true);
+  }, [analysis, image, runDetection, view]);
+
+  const recomputeQuality = async () => {
+    if (!image) return;
+    setRecomputing(true);
+    try {
+      const record = await getImage(image.blobId);
+      if (!record) throw new Error("Stored image missing");
+      const bitmap = await decodeBlob(record.blob);
+      const report = composeQuality({
+        stats: pixelStats(bitmap),
+        set,
+        imageWidth: image.width,
+        imageHeight: image.height,
+        pose: set?.pose ?? null,
+        poseSource: set?.pose ? "mediapipe" : "landmarks",
+      });
+      patch((draft) => {
+        const target = draft.images.find((i) => i.id === image.id);
+        if (target) target.quality = report;
+      });
+      bitmap.close?.();
+      toast.success("Quality re-analysed", `Overall ${report.overall}/100`);
+    } catch (error) {
+      toast.error("Could not re-analyse", error instanceof Error ? error.message : "Unknown error");
+    } finally {
+      setRecomputing(false);
+    }
+  };
+
+  const rotate = (delta: number) => {
+    patch((draft) => {
+      const target = draft.images.find((i) => i.role === view);
+      if (target) target.transform = { ...target.transform, rotation: ((target.transform.rotation ?? 0) + delta) % 360 };
+    });
+  };
+
+  // Keyboard shortcuts: tools, nudge, undo/redo, cancel.
+  React.useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
+      const key = event.key.toLowerCase();
+      if ((event.metaKey || event.ctrlKey) && key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (key === "escape") {
+        setPending([]);
+        setPlacingQueue([]);
+        setTool("select");
+        setCustomPoint(null);
+        return;
+      }
+      if (selectedId && key.startsWith("arrow")) {
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        if (key === "arrowleft") nudge(-1, 0, step);
+        if (key === "arrowright") nudge(1, 0, step);
+        if (key === "arrowup") nudge(0, -1, step);
+        if (key === "arrowdown") nudge(0, 1, step);
+        return;
+      }
+      const shortcut = TOOLS.find((t) => t.hotkey?.toLowerCase() === key);
+      if (shortcut) setTool(shortcut.id);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [nudge, redo, selectedId, undo]);
+
+  if (!analysis || !computation) return null;
+
+  const activeTool = TOOL_BY_ID[tool];
+  const missingCore = CORE_LANDMARKS_BY_VIEW[view].filter((landmarkId) => !set?.points[landmarkId]);
+  const placingAs = placingQueue[0] ?? null;
+
+  const affectedMetrics: Record<string, string[]> = {};
+  for (const metric of ALL_METRICS) {
+    for (const source of metric.sources) {
+      (affectedMetrics[source] ??= []).push(metric.label);
+    }
+  }
+
+  const visibleIds = new Set<string>(
+    LANDMARK_CATALOG.filter((def) => def.views.includes(view) && !hiddenGroups.has(def.group)).map((def) => def.id)
+  );
+  for (const def of set?.customDefs ?? []) if (!hiddenGroups.has("custom")) visibleIds.add(def.id);
+
+  const highlight = new Set<string>(selectedId ? [selectedId] : []);
+  if (selectedId) {
+    for (const pair of LANDMARK_CATALOG) {
+      if (pair.mirrorOf === selectedId) highlight.add(pair.id);
+      if (selectedId === pair.id && pair.mirrorOf) highlight.add(pair.mirrorOf);
+    }
+  }
+  const pendingLabels = pending.map((landmarkId) => LANDMARK_BY_ID[landmarkId]?.name ?? landmarkId);
+
+  const measurementPrimitives: OverlayPrimitive[] = computation.measurements
+    .filter((result) => result.measurement.view === view && result.measurement.visible)
+    .flatMap((result) => {
+      const primitives: OverlayPrimitive[] = result.segments.map((segment) => ({
+        kind: "segment" as const,
+        from: segment.a,
+        to: segment.b,
+        dashed: true,
+        tone: "muted" as const,
+      }));
+      if (result.measurement.kind === "midpoint" && result.points.length >= 2) {
+        primitives.push({ kind: "point", at: result.points[result.points.length - 1], tone: "accent" });
+      }
+      return primitives;
+    });
+
+  const imageRotation = image?.transform.rotation ?? 0;
+  const existingSignatures = new Set(analysis.measurements.filter((m) => m.view === view).map(measurementSignature));
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {/* toolbar */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
+        <Link href={`/analysis/${id}`} className="text-faint transition-colors hover:text-ink" aria-label="Back to overview">
+          <ArrowLeft className="h-4 w-4" />
+        </Link>
+        <div className="mr-1">
+          <div className="text-[12.5px] font-medium leading-tight text-ink">Landmark editor</div>
+          <div className="text-[10px] text-faint">
+            {analysis.name} · {formatRelative(analysis.updatedAt)}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-0.5 rounded-md border border-line bg-canvas/60 p-0.5">
+          {VIEW_ORDER.map((v) => {
+            const has = analysis.images.some((i) => i.role === v);
+            return (
+              <button
+                key={v}
+                onClick={() => setView(v)}
+                className={cn(
+                  "rounded px-2 py-1 text-[11px] transition-colors",
+                  view === v ? "bg-raised text-ink" : has ? "text-muted hover:text-ink" : "text-faint/60"
+                )}
+                title={has ? VIEW_LABEL[v] : `No ${VIEW_LABEL[v].toLowerCase()} image`}
+              >
+                {VIEW_LABEL[v].split("-")[0]}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-0.5 rounded-md border border-line bg-canvas/60 p-0.5">
+          {TOOLS.map((toolDef) => (
+            <button
+              key={toolDef.id}
+              onClick={() => {
+                setTool(toolDef.id);
+                setPending([]);
+                setPlacingQueue([]);
+              }}
+              title={`${toolDef.label}${toolDef.hotkey ? ` (${toolDef.hotkey})` : ""} — ${toolDef.hint}`}
+              className={cn(
+                "rounded px-1.5 py-1 text-[10.5px] transition-colors",
+                tool === toolDef.id ? "bg-accent/15 text-accent" : "text-muted hover:text-ink"
+              )}
+            >
+              {toolDef.short}
+            </button>
+          ))}
+        </div>
+
+        <div className="ml-auto flex items-center gap-1">
+          <IconButton label="Undo (⌘Z)" size="sm" onClick={undo} disabled={past.length === 0}>
+            <Undo2 className="h-3.5 w-3.5" />
+          </IconButton>
+          <IconButton label="Redo (⇧⌘Z)" size="sm" onClick={redo} disabled={future.length === 0}>
+            <Redo2 className="h-3.5 w-3.5" />
+          </IconButton>
+          <IconButton
+            label={showLabels ? "Hide landmark labels" : "Show landmark labels"}
+            size="sm"
+            active={showLabels}
+            onClick={() => setShowLabels((v) => !v)}
+          >
+            {showLabels ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          </IconButton>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void runDetection()}
+            loading={detecting}
+            leadingIcon={!detecting ? <ScanFace className="h-3.5 w-3.5" /> : undefined}
+          >
+            Detect
+          </Button>
+          <Button size="sm" variant="primary" onClick={() => void save().then(() => toast.success("Saved"))}>
+            Save
+          </Button>
+        </div>
+      </div>
+
+      {placingAs && (
+        <div className="flex items-center gap-2 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-[11px]">
+          <Sparkles className="h-3.5 w-3.5 text-accent" />
+          <span className="text-ink">
+            Placing <strong>{LANDMARK_BY_ID[placingAs]?.name ?? placingAs}</strong>
+          </span>
+          <span className="text-faint">— {LANDMARK_BY_ID[placingAs]?.description?.slice(0, 110)}…</span>
+          <span className="numeric ml-auto text-faint">{placingQueue.length} left</span>
+          <IconButton label="Stop guided placement" size="xs" onClick={() => setPlacingQueue([])}>
+            <X className="h-3 w-3" />
+          </IconButton>
+        </div>
+      )}
+
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_340px]">
+        <div className="relative flex min-h-[420px] flex-col gap-2 p-2">
+          {!image ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line text-center">
+              <Layers className="h-5 w-5 text-faint" />
+              <div className="text-[12px] text-muted">No {VIEW_LABEL[view].toLowerCase()} image in this analysis</div>
+              <Link href="/new">
+                <Button size="xs" variant="secondary">
+                  Add an image
+                </Button>
+              </Link>
+            </div>
+          ) : (
+            <EditorCanvas
+              imageUrl={imageUrl}
+              imageWidth={image.width}
+              imageHeight={image.height}
+              set={set}
+              visibleIds={visibleIds}
+              selectedId={selectedId}
+              pendingIds={pending}
+              highlightIds={highlight}
+              primitives={measurementPrimitives}
+              rotation={imageRotation}
+              showLabels={showLabels}
+              drag={drag}
+              onDragStart={(landmarkId) => {
+                const point = set?.points[landmarkId];
+                if (point) setDrag({ id: landmarkId, x: point.x, y: point.y });
+              }}
+              onDragMove={(point) => setDrag((current) => (current ? { ...current, x: point.x, y: point.y } : current))}
+              onDragEnd={commitDrag}
+              onRotate={rotate}
+              onPointPointerDown={(landmarkId) => {
+                if (activeTool.group === "measure") {
+                  pickLandmark(landmarkId);
+                  return false;
+                }
+                if (tool === "delete") {
+                  removeLandmark(landmarkId);
+                  return false;
+                }
+                setSelectedId(landmarkId);
+                return tool === "select";
+              }}
+              onSurfaceClick={(point) => {
+                if (tool === "add") {
+                  if (placingAs) {
+                    placeLandmark(placingAs, point);
+                    setPlacingQueue((queue) => queue.slice(1));
+                    return;
+                  }
+                  setCustomPoint(point);
+                  setCustomName("");
+                  return;
+                }
+                if (activeTool.group === "measure") {
+                  toast.info("Pick a landmark", "Click an existing landmark dot to use it in the measurement.");
+                  return;
+                }
+                setSelectedId(null);
+              }}
+            />
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-panel/60 px-2 py-1.5 text-[10.5px]">
+            <StatusDot tone={missingCore.length === 0 ? "good" : "warn"} />
+            <span className="text-muted">
+              {missingCore.length === 0 ? "Core landmarks complete" : `${missingCore.length} core landmarks missing`}
+            </span>
+            {missingCore.length > 0 && (
+              <button onClick={startGuidedPlacement} className="inline-flex items-center gap-1 text-accent hover:underline">
+                <Wand2 className="h-3 w-3" /> Place missing
+              </button>
+            )}
+            <span className="ml-auto hidden items-center gap-1 text-faint sm:flex">
+              <Command className="h-3 w-3" /> {activeTool.hint.split(".")[0]}.
+            </span>
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-col border-l border-line bg-panel/40">
+          <div className="flex border-b border-line">
+            {(
+              [
+                { id: "landmarks" as PanelTab, label: "Landmarks" },
+                { id: "measure" as PanelTab, label: "Measure" },
+                { id: "quality" as PanelTab, label: "Quality" },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                className={cn(
+                  "flex-1 border-b-2 px-2 py-2 text-[11px] transition-colors",
+                  tab === item.id ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"
+                )}
+              >
+                {item.label}
+                {item.id === "measure" && computation.measurements.filter((m) => m.measurement.view === view).length > 0 && (
+                  <span className="numeric ml-1 text-[9px] text-faint">
+                    {computation.measurements.filter((m) => m.measurement.view === view).length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {tab === "landmarks" && (
+              <LandmarkPanel
+                set={set}
+                view={view}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onDelete={removeLandmark}
+                hiddenGroups={hiddenGroups}
+                onToggleGroup={(group) =>
+                  setHiddenGroups((current) => {
+                    const next = new Set(current);
+                    if (next.has(group)) next.delete(group);
+                    else next.add(group);
+                    return next;
+                  })
+                }
+                onNudge={(dx, dy) => nudge(dx, dy)}
+                affectedMetrics={affectedMetrics}
+              />
+            )}
+            {tab === "measure" && (
+              <MeasurementPanel
+                view={view}
+                tool={tool}
+                onToolSelect={(nextTool) => {
+                  setTool(nextTool);
+                  setPending([]);
+                  setPlacingQueue([]);
+                }}
+                pending={pending}
+                pendingLabels={pendingLabels}
+                onCancelPending={() => setPending([])}
+                results={computation.measurements.filter((m) => m.measurement.view === view)}
+                onRemove={removeMeasurement}
+                onAddPreset={addPreset}
+                existingSignatures={existingSignatures}
+              />
+            )}
+            {tab === "quality" && (
+              <QualityPanel
+                report={image?.quality}
+                onRecompute={() => void recomputeQuality()}
+                recomputing={recomputing}
+                onDetect={() => void runDetection()}
+                detecting={detecting}
+                detectError={detectError}
+                modelInfo={set?.detection?.model ?? null}
+                hasLandmarks={Object.keys(set?.points ?? {}).length > 0}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      <Modal
+        open={!!customPoint}
+        onClose={() => setCustomPoint(null)}
+        title="New custom landmark"
+        description="Custom landmarks are available to your own formulas and measurements. They are never merged into the anatomical catalogue."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setCustomPoint(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!customName.trim()}
+              onClick={() => {
+                if (!customPoint) return;
+                const label = customName.trim();
+                const landmarkId = `custom.${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${uid("x").slice(-4)}`;
+                const current = useAnalysisStore.getState().active?.landmarkSets[view] ?? { view, points: {}, customDefs: [] };
+                setPast((p) => [...p.slice(-49), current]);
+                setFuture([]);
+                setLandmarkSet(view, {
+                  ...current,
+                  points: { ...current.points, [landmarkId]: { ...customPoint, confidence: 1, source: "custom" } },
+                  customDefs: [
+                    ...current.customDefs,
+                    { id: landmarkId, name: label, group: "custom", createdAt: Date.now() },
+                  ],
+                });
+                setCustomPoint(null);
+                setSelectedId(landmarkId);
+                toast.success("Landmark added", `${label} can now be used in measurements and custom metrics.`);
+              }}
+            >
+              Add landmark
+            </Button>
+          </>
+        }
+      >
+        <Field label="Landmark name" hint="For example: “left alar crease” or “cervical point”.">
+          <input
+            value={customName}
+            onChange={(event) => setCustomName(event.target.value)}
+            autoFocus
+            placeholder="Landmark name"
+            className="w-full rounded border border-line bg-canvas px-2 py-1.5 text-[12px] text-ink outline-none focus:border-accent/60"
+          />
+        </Field>
+        {customPoint && (
+          <div className="numeric mt-2 text-[10.5px] text-faint">
+            x {customPoint.x.toFixed(1)} · y {customPoint.y.toFixed(1)}
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+};
+
+export default function EditorPage() {
+  const params = useParams<{ id: string }>();
+  return (
+    <AnalysisGuard id={params.id}>
+      <EditorContent id={params.id} />
+    </AnalysisGuard>
+  );
+}

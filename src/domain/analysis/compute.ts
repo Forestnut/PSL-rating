@@ -169,7 +169,8 @@ export const computeAnalysis = (analysis: Analysis): AnalysisComputation => {
     profile: analysis.profile,
     results: [...scoringResults, ...customResults],
     features: analysis.featureRatings,
-    regionOverrides: analysis.regionOverrides,
+    regionOverrides: analysis.regionOverrides ?? {},
+    pillarOverrides: analysis.pillarOverrides ?? {},
   });
 
   const measurements = analysis.measurements

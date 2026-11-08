@@ -1,0 +1,92 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Check, ChevronDown, Plus } from "lucide-react";
+import { useAnalysisStore } from "@/store/analysis";
+import { cn, formatRelative } from "@/lib/utils";
+import { StatusDot } from "@/components/ui/Indicators";
+
+export const AnalysisSwitcher = () => {
+  const router = useRouter();
+  const library = useAnalysisStore((s) => s.library);
+  const active = useAnalysisStore((s) => s.active);
+  const createAnalysis = useAnalysisStore((s) => s.createAnalysis);
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handler = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-8 max-w-[240px] items-center gap-2 rounded-md border border-line bg-canvas/70 px-2.5 text-left text-xs text-ink transition-colors hover:border-faint/60"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        <StatusDot tone={active?.status === "ready" ? "good" : "warn"} />
+        <span className="truncate">{active?.name ?? "Select analysis"}</span>
+        <ChevronDown className="h-3 w-3 shrink-0 text-faint" />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-[300px] animate-fade-in overflow-hidden rounded-lg border border-line bg-panel shadow-pop">
+          <div className="max-h-[320px] overflow-y-auto py-1">
+            {library.length === 0 && <div className="px-3 py-4 text-center text-xs text-faint">No analyses yet</div>}
+            {library.slice(0, 12).map((analysis) => (
+              <button
+                key={analysis.id}
+                onClick={() => {
+                  router.push(`/analysis/${analysis.id}`);
+                  setOpen(false);
+                }}
+                className={cn(
+                  "flex w-full items-start gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-raised",
+                  active?.id === analysis.id && "bg-raised/60"
+                )}
+              >
+                <span className="mt-1.5">
+                  <StatusDot tone={analysis.status === "ready" ? "good" : "warn"} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12.5px] text-ink">{analysis.name}</span>
+                  <span className="block text-[10px] text-faint">
+                    {formatRelative(analysis.updatedAt)} · {analysis.images.length} image{analysis.images.length === 1 ? "" : "s"}
+                  </span>
+                </span>
+                {active?.id === analysis.id && <Check className="mt-1 h-3 w-3 text-accent" />}
+              </button>
+            ))}
+          </div>
+          <div className="border-t border-line p-1.5">
+            <button
+              onClick={async () => {
+                const id = await createAnalysis({});
+                router.push(`/analysis/${id}/editor`);
+                setOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12.5px] text-muted hover:bg-raised hover:text-ink"
+            >
+              <Plus className="h-3.5 w-3.5" /> New analysis
+            </button>
+            <Link
+              href="/history"
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[12.5px] text-muted hover:bg-raised hover:text-ink"
+            >
+              View all analyses
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

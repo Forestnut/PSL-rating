@@ -76,6 +76,10 @@ export interface LandmarkSet {
   view: ViewType;
   points: Record<string, LandmarkPoint>;
   customDefs: CustomLandmarkDef[];
+  /** Head pose reported by the detector, when available. */
+  pose?: { yaw: number; pitch: number; roll: number };
+  /** Optional detector blendshapes (expression coefficients) for occlusion/expression hints. */
+  blendshapes?: Record<string, number>;
   /** Detector provenance for reproducibility. */
   detection?: {
     provider: "mediapipe" | "manual" | "template" | "imported";
