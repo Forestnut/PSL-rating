@@ -19,7 +19,8 @@ and — optionally — ask a language model to explain the numbers.
   missing core landmarks.
 - Manual geometry tools: distance, angle, ratio, reference line, parallel, perpendicular, midpoint, symmetry offset,
   plus one-click presets (facial midline, interpupillary line, E-line, S-line, jawlines, mandibular plane).
-- ~140 declared metrics across front harmony, side harmony, symmetry, angularity and dimorphism. Each one carries a
+- 91 declared metrics (43 front harmony, 19 side harmony, 6 symmetry, 13 angularity, 10 dimorphism) across five
+  categories. Each one carries a
   formula, source landmarks, reference band, evidence tag, reliability and a visual overlay.
 
 **Interpretation**
@@ -134,7 +135,7 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 118 unit tests passing, production build succeeds.
+- Typecheck clean, 123 unit tests passing, production build succeeds.
 - UI verified through server rendering and route smoke checks; **no browser automation is available in this
   environment**, so interaction and visual QA remain manual.
 - Landmark detection requires a real browser with the model asset; the manual placement path is fully supported.

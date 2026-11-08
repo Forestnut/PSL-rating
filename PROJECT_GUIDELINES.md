@@ -215,12 +215,13 @@ Conventions that must not drift:
 
 ## 12. Adding a metric
 
-1. Add a `MetricDef` in the appropriate `src/domain/metrics/*.ts` file: stable `id`, label, abbreviation, category,
+1. Add a `MetricDef` in the appropriate `src/domain/metrics/*.ts` file (`extensions.ts` holds the additional
+   harmony/profile/regional-symmetry definitions that do not belong to the original core modules): stable `id`, label, abbreviation, category,
    group, views, unit, formula string, description, low/typical/high interpretation, `evidence`, `source`,
    `sources` (landmark ids), optional `reference`, default weight, `compute`, optional `overlay`.
 2. Declare a reference band only with an honest evidence tag; if the literature does not agree, say `contested`, and
    if it is FaceLab's own modelling, say `heuristic` with a note.
-3. Register it (the module is already aggregated in `registry.ts`).
+3. Register it (every category module is aggregated in `registry.ts`; `EXTRA_METRICS` is already included).
 4. Add a geometry test asserting the value on the fixture and, where relevant, a missing-landmark case.
 5. If it belongs in a curated section, add it to `METRIC_COLLECTIONS`.
 6. Check the UI needs no change: tables, overlays, scoring and the report all read the registry.

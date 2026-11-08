@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { METRIC_BY_ID, ALL_METRICS, validateRegistry } from "../src/domain/metrics/registry";
+import { METRIC_BY_ID, ALL_METRICS, METRIC_COLLECTIONS, validateRegistry } from "../src/domain/metrics/registry";
 import { evaluateMetric, evaluateMetrics } from "../src/domain/metrics/evaluate";
 import { frontResolver, sideResolver } from "./fixtures";
 
@@ -115,6 +115,56 @@ describe("side-view metrics on the synthetic profile", () => {
     expect(angle).not.toBeNull();
     expect(angle!).toBeGreaterThan(50);
     expect(angle!).toBeLessThan(160);
+  });
+});
+
+describe("extended harmony, profile and symmetry registry", () => {
+  it("covers the harmony and proportion catalogue the product promises", () => {
+    expect(ALL_METRICS.length).toBeGreaterThanOrEqual(90);
+    expect(METRIC_COLLECTIONS["harmony.front"].metricIds.length).toBeGreaterThanOrEqual(40);
+    expect(METRIC_COLLECTIONS["harmony.side"].metricIds.length).toBeGreaterThanOrEqual(18);
+    expect(METRIC_COLLECTIONS.symmetry.metricIds.length).toBeGreaterThanOrEqual(6);
+    const harmonyTotal =
+      METRIC_COLLECTIONS["harmony.front"].metricIds.length + METRIC_COLLECTIONS["harmony.side"].metricIds.length;
+    expect(harmonyTotal).toBeGreaterThanOrEqual(60);
+  });
+
+  it("validates cleanly", () => {
+    const errors = validateRegistry().filter((i) => i.severity === "error");
+    expect(errors).toEqual([]);
+  });
+
+  it("computes every definition without throwing on the synthetic faces", () => {
+    const front = evaluateMetrics(frontResolver(), ALL_METRICS.map((m) => m.id), { view: "front" });
+    const side = evaluateMetrics(sideResolver(), ALL_METRICS.map((m) => m.id), { view: "side" });
+    for (const result of [...front, ...side]) {
+      expect(result.value === null || Number.isFinite(result.value), `${result.metricId} produced a non-finite value`).toBe(true);
+    }
+    // The synthetic front view is fully populated, so most front metrics must resolve.
+    const resolvedFront = front.filter((r) => r.value !== null).length;
+    expect(resolvedFront).toBeGreaterThanOrEqual(40);
+  });
+
+  it("decomposes symmetry by region", () => {
+    for (const id of ["symmetry.eyes", "symmetry.brows", "symmetry.nose", "symmetry.mouth", "symmetry.jaw"]) {
+      const v = value(id);
+      expect(v, `${id} should resolve on the synthetic face`).not.toBeNull();
+      expect(v!).toBeGreaterThanOrEqual(0);
+      expect(v!).toBeLessThan(0.05);
+    }
+  });
+
+  it("keeps new proportions in sane ranges", () => {
+    for (const id of ["harmony.thirds.upperToMiddle", "harmony.philtrumShare", "harmony.chinShare", "harmony.noseToMouthWidth"]) {
+      const v = value(id);
+      expect(v).not.toBeNull();
+      expect(v!).toBeGreaterThan(0);
+      expect(v!).toBeLessThan(3);
+    }
+    const tip = value("profile.nasalTipAngle", sideResolver(), "side");
+    expect(tip).not.toBeNull();
+    expect(tip!).toBeGreaterThan(45);
+    expect(tip!).toBeLessThan(160);
   });
 });
 

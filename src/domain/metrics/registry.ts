@@ -8,6 +8,7 @@ import { FRONT_METRICS } from "./front";
 import { SIDE_METRICS } from "./side";
 import { ANGULARITY_METRICS } from "./angularity";
 import { DIMORPHISM_METRICS } from "./dimorphism";
+import { EXTRA_METRICS } from "./extensions";
 import type { MetricCategory, MetricDef } from "./types";
 import { LANDMARK_BY_ID } from "../landmarks/catalog";
 import { METRIC_CATEGORY_LABEL } from "../scoring/types";
@@ -17,6 +18,7 @@ export const ALL_METRICS: readonly MetricDef[] = Object.freeze([
   ...SIDE_METRICS,
   ...ANGULARITY_METRICS,
   ...DIMORPHISM_METRICS,
+  ...EXTRA_METRICS,
 ]);
 
 export const METRIC_BY_ID: Readonly<Record<string, MetricDef>> = Object.freeze(
@@ -51,7 +53,8 @@ export const METRIC_COLLECTIONS: Record<string, MetricCollection> = {
     metricIds: [
       ...ALL_METRICS.filter((m) => m.category === "angularity").map((m) => m.id),
       "harmony.bigonialWidth",
-      "angularity.jawTaper",
+      "harmony.malarWidth",
+      "harmony.chinWidth",
     ],
   },
   dimorphism: {
@@ -63,8 +66,8 @@ export const METRIC_COLLECTIONS: Record<string, MetricCollection> = {
   symmetry: {
     id: "symmetry",
     label: "Symmetry",
-    description: "Bilateral deviation of homologous landmarks from the estimated facial midline.",
-    metricIds: ["symmetry.overall"],
+    description: "Bilateral deviation of homologous landmarks from the estimated facial midline, overall and per region.",
+    metricIds: ALL_METRICS.filter((m) => m.category === "symmetry").map((m) => m.id),
   },
 };
 

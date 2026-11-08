@@ -7,8 +7,7 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  // tsconfig keeps jsx: "preserve" for Next, so tests need explicit JSX transformation.
-  esbuild: { jsx: "automatic" },
+  // JSX in tests is compiled by @vitejs/plugin-react above (tsconfig keeps jsx: "preserve" for Next).
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],

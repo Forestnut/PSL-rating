@@ -7,11 +7,12 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 ## 2026-11-08 — Application layer, AI integration, verification
 
 ### Domain foundation (commit `cb96b5f`)
-- Pure geometry (`point`, `lines`), landmark catalogue (~120 anatomical points with mesh indices, view flags,
+- Pure geometry (`point`, `lines`), landmark catalogue (51 anatomical points with mesh indices, view flags,
   `manualOnly`/`hiddenInProfile` markers), confidence-aware resolver.
 - Metric registry: front harmony (thirds, fifths, eye/brow/nose/mouth ratios, canthal tilt, fWHR…), side harmony
   (convexity, nasofrontal/nasolabial/mentolabial angles, E-line, S-line, gonial, cervicomental…), angularity,
-  dimorphism, symmetry (~140 metrics total), each with formula, sources, evidence-tagged band and optional overlay.
+  dimorphism and symmetry (62 metrics), each with formula, sources, evidence-tagged band and optional overlay; a later
+  pass added 29 more harmony/profile/regional-symmetry metrics (`domain/metrics/extensions.ts`) for 91 total.
 - Scoring engine: data-only profiles, Gaussian/linear/step falloff, weighted/geometric/trimmed aggregation, trust
   weights, missing-data policy, region layer, explanation trail.
 - Safe expression language: tokenizer → Pratt parser → static type check → evaluation with fixed function library,
