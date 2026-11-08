@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { CheckCircle2, Download, HardDrive, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
 import { useSettingsStore } from "@/store/settings";
-import { useAnalysisStore } from "@/store/analysis";
+import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { toast } from "@/store/ui";
 import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, PROVIDERS, type AITask, type ModelInfo, type ProviderStatus } from "@/ai/catalog";
 import { clearProviderKey, fetchModels, fetchProviders, probeProvider, saveProviderCredentials, AIError } from "@/ai/client";
@@ -179,6 +179,7 @@ export default function SettingsPage() {
   const { settings, update, reset } = useSettingsStore();
   const hydrate = useSettingsStore((s) => s.hydrate);
   const refreshLibrary = useAnalysisStore((s) => s.refreshLibrary);
+  const profiles = useProfiles();
   const [tab, setTab] = React.useState<Tab>("ai");
   const [providers, setProviders] = React.useState<ProviderStatus[]>([]);
   const [modelCache, setModelCache] = React.useState<Record<string, ModelInfo[]>>({});
@@ -407,8 +408,15 @@ export default function SettingsPage() {
               </Field>
               <Field label="Default profile">
                 <Select value={settings.analysis.defaultProfileId} onChange={(event) => update((draft) => void (draft.analysis.defaultProfileId = event.target.value))}>
-                  <option value="psl.classic">PSL classic (0–10)</option>
-                  <option value="harmony.balanced">Harmony balanced (0–100)</option>
+                  {profiles.length === 0 && <option value={settings.analysis.defaultProfileId}>Built-in default</option>}
+                  {profiles.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.name} ({profile.scale.min}–{profile.scale.max})
+                    </option>
+                  ))}
+                  {profiles.length > 0 && !profiles.some((p) => p.id === settings.analysis.defaultProfileId) && (
+                    <option value={settings.analysis.defaultProfileId}>Missing profile — {settings.analysis.defaultProfileId}</option>
+                  )}
                 </Select>
                 <p className="mt-1 text-[9.5px] text-faint">
                   Manage profiles in <Link href="/profiles" className="text-accent hover:underline">Scoring profiles</Link>.
