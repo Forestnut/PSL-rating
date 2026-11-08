@@ -9,6 +9,8 @@ import { FeatureCard } from "../src/components/features/FeatureCard";
 import { LandmarkPanel } from "../src/components/editor/LandmarkPanel";
 import { ImageWithOverlay } from "../src/components/analysis/ImageWithOverlay";
 import { MeasurementPanel } from "../src/components/editor/MeasurementPanel";
+import { MetricFocusBanner } from "../src/components/editor/MetricFocusBanner";
+import { METRIC_BY_ID } from "../src/domain/metrics/registry";
 import { evaluateMeasurement } from "../src/domain/analysis/measurements";
 import { computeAnalysis } from "../src/domain/analysis/compute";
 import { emptyAnalysis } from "../src/domain/analysis/types";
@@ -182,6 +184,25 @@ describe("component rendering (server)", () => {
     expect(html).toContain("220.0 px");
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain("1 isolated");
+  });
+
+  it("renders the metric focus banner with value, score and provenance of the construction", () => {
+    const definition = METRIC_BY_ID["harmony.thirds.balance"];
+    const result = computation.resultsByView.front.find((r) => r.metricId === definition.id)!;
+    const html = renderToString(
+      <MetricFocusBanner
+        definition={definition}
+        result={result}
+        view="front"
+        hasConstruction={false}
+        onClear={() => undefined}
+        onOpenDetail={() => undefined}
+      />
+    );
+    expect(html).toContain(definition.label);
+    expect(html).toContain(result.formatted);
+    expect(html).toContain("source landmarks shown");
+    expect(html).toContain("Details");
   });
 
   it("renders the landmark panel and reports core completeness", () => {

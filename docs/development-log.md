@@ -98,6 +98,10 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
   and text sizes compensated by the fitted display scale (constant on-screen size at any image resolution), point
   halos, and a reduced-motion-aware fade when a layer appears. This also makes the 21 metric overlays that already
   declared labels visibly labelled for the first time.
+- **Metric focus**: `components/editor/MetricFocusBanner.tsx` plus editor wiring; the selected metric's own
+  `overlay()` is built against the live resolver, with value/score/reliability/formula and a link to the detail
+  drawer. Metrics without an overlay draw their declared source landmarks, never an invented construction. The
+  metric detail drawer now deep-links into the editor (`?view=…&metric=…`).
 - **Editor integration**: a Layers bar with per-guide availability (missing landmarks are named in the tooltip),
   guide captions under the canvas, a live `LandmarkResolver` built from the drag preview so guides *and*
   measurement values update while a point is being dragged, measurement isolation (click a row to emphasise one
@@ -105,7 +109,7 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ### Verified here
 - `npx tsc --noEmit` clean.
-- `npx vitest run` → **141 passing** (8 files): new `tests/guides.test.ts` (guide geometry, missing-input
+- `npx vitest run` → **142 passing** (8 files): new `tests/guides.test.ts` (guide geometry, missing-input
   reporting, determinism, annotated measurement overlays) and new render assertions for overlay labels, arcs,
   arrowheads, chips and the measurement panel's isolation state.
 - `npx next build` succeeds (after a clean `.next`), 17 pages + 6 API routes; first-load JS unchanged at ~176–186 kB.

@@ -23,6 +23,9 @@ and — optionally — ask a language model to explain the numbers.
   resolver the metrics use.
 - Annotated geometry: measurement values, angle arcs, arrowheads and reference-line labels are drawn on the
   photograph (not only in the side panel), with marker and text sizes that stay constant on screen at any resolution.
+- Metric focus in the editor: select any of the 91 metrics and its own construction is drawn live while you drag
+  landmarks, with the current value, score, reliability and formula shown alongside. Measurements can be isolated
+  or hidden per row without deleting them.
 - Manual geometry tools: distance, angle, ratio, reference line, parallel, perpendicular, midpoint, symmetry offset,
   plus one-click presets (facial midline, interpupillary line, E-line, S-line, jawlines, mandibular plane).
 - 91 declared metrics (43 front harmony, 19 side harmony, 6 symmetry, 13 angularity, 10 dimorphism) across five
@@ -141,7 +144,7 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 141 unit tests passing, production build succeeds.
+- Typecheck clean, 142 unit tests passing, production build succeeds.
 - UI verified through server rendering and route smoke checks; **no browser automation is available in this
   environment**, so interaction and visual QA remain manual.
 - Landmark detection requires a real browser with the model asset; the manual placement path is fully supported.

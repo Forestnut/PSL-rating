@@ -260,6 +260,14 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
             showLabels
           />
           {overlay.caption && <p className="mt-1.5 text-[11px] leading-snug text-faint">{overlay.caption}</p>}
+          {analysis && (
+            <Link
+              href={`/analysis/${analysis.id}/editor?view=${activeView}&metric=${def.id}`}
+              className="mt-1.5 inline-block text-[10.5px] text-accent hover:underline"
+            >
+              Inspect in the editor with live landmarks →
+            </Link>
+          )}
         </div>
       )}
 

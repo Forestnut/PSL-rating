@@ -7,6 +7,7 @@ import { ArrowLeft, Command, Eye, EyeOff, Layers, Redo2, ScanFace, Sparkles, Und
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { EditorCanvas, type DragPreview } from "@/components/editor/EditorCanvas";
 import { LandmarkPanel } from "@/components/editor/LandmarkPanel";
+import { MetricFocusBanner } from "@/components/editor/MetricFocusBanner";
 import { MeasurementPanel, measurementSignature } from "@/components/editor/MeasurementPanel";
 import { QualityPanel } from "@/components/editor/QualityPanel";
 import { TOOLS, TOOL_BY_ID, type ToolId } from "@/components/editor/tools";
@@ -23,7 +24,7 @@ import { composeQuality } from "@/domain/analysis/quality";
 import type { LandmarkGroup, LandmarkPoint, LandmarkSet, ViewType } from "@/domain/landmarks/types";
 import type { Measurement } from "@/domain/analysis/types";
 import type { OverlayPrimitive } from "@/domain/metrics/overlay";
-import { ALL_METRICS } from "@/domain/metrics/registry";
+import { ALL_METRICS, METRIC_BY_ID } from "@/domain/metrics/registry";
 import { detectLandmarks, toLandmarkSet } from "@/lib/detection";
 import { getImage } from "@/lib/db";
 import { decodeBlob, pixelStats } from "@/lib/image";
@@ -31,7 +32,8 @@ import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, StatusDot } from "@/components/ui/Indicators";
 import { Modal } from "@/components/ui/Overlay";
-import { Field } from "@/components/ui/Controls";
+import { Field, Select } from "@/components/ui/Controls";
+import { useUIStore } from "@/store/ui";
 
 type PanelTab = "landmarks" | "measure" | "quality";
 
@@ -61,6 +63,8 @@ const EditorContent = ({ id }: { id: string }) => {
   const [drag, setDrag] = React.useState<DragPreview | null>(null);
   const [activeGuides, setActiveGuides] = React.useState<Set<GuideId>>(() => new Set<GuideId>(["thirds", "midline"]));
   const [focusedMeasurementId, setFocusedMeasurementId] = React.useState<string | null>(null);
+  const [focusedMetricId, setFocusedMetricId] = React.useState<string | null>(null);
+  const openMetricDetail = useUIStore((s) => s.openMetricDetail);
   const [past, setPast] = React.useState<LandmarkSet[]>([]);
   const [future, setFuture] = React.useState<LandmarkSet[]>([]);
   const [detecting, setDetecting] = React.useState(false);
@@ -73,8 +77,11 @@ const EditorContent = ({ id }: { id: string }) => {
 
   // View from the query string (set by the "open in editor" deep links) without needing Suspense.
   React.useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("view");
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get("view");
     if (requested === "front" || requested === "side" || requested === "threeQuarter") setView(requested);
+    const metric = params.get("metric");
+    if (metric && METRIC_BY_ID[metric]) setFocusedMetricId(metric);
   }, []);
 
   const image = analysis?.images.find((i) => i.role === view);
@@ -98,6 +105,11 @@ const EditorContent = ({ id }: { id: string }) => {
     setFuture([]);
     setPlacingQueue([]);
     setFocusedMeasurementId(null);
+    // Metric focus only survives a view switch when the metric is defined for that view.
+    setFocusedMetricId((current) => {
+      if (!current) return current;
+      return METRIC_BY_ID[current]?.views.includes(view) ? current : null;
+    });
   }, [view]);
 
   const edit = React.useCallback(
@@ -468,6 +480,49 @@ const EditorContent = ({ id }: { id: string }) => {
     .filter((state) => activeGuides.has(state.guide.id) && state.result.caption)
     .map((state) => state.result.caption as string);
 
+  // Metric focus: draw the construction the selected metric actually uses, against the live resolver.
+  const focusDef = focusedMetricId ? METRIC_BY_ID[focusedMetricId] ?? null : null;
+  const focusResult = focusDef
+    ? (computation.resultsByView[view].find((result) => result.metricId === focusDef.id) ??
+        [...computation.resultsByView.front, ...computation.resultsByView.side, ...computation.resultsByView.threeQuarter].find(
+          (result) => result.metricId === focusDef.id
+        ))
+    : undefined;
+  let focusPrimitives: OverlayPrimitive[] = [];
+  let focusHasConstruction = false;
+  if (focusDef && liveResolver && focusDef.views.includes(view)) {
+    try {
+      const explicit = focusDef.overlay?.(liveResolver) ?? null;
+      focusHasConstruction = !!explicit;
+      if (explicit) {
+        focusPrimitives = explicit.primitives;
+      } else {
+        // No dedicated overlay: show the source landmarks the metric declares, never an invented drawing.
+        const points = focusDef.sources
+          .map((landmarkId) => ({ id: landmarkId, point: liveResolver.get(landmarkId) }))
+          .filter((entry): entry is { id: string; point: { x: number; y: number } } => !!entry.point);
+        focusPrimitives = points.map((entry) => ({
+          kind: "point" as const,
+          at: entry.point,
+          label: LANDMARK_BY_ID[entry.id]?.abbr ?? entry.id,
+          tone: "accent" as const,
+        }));
+        if (points.length === 2) {
+          focusPrimitives.push({
+            kind: "segment",
+            from: points[0].point,
+            to: points[1].point,
+            tone: "accent",
+            dashed: true,
+          });
+        }
+      }
+    } catch {
+      focusPrimitives = [];
+      focusHasConstruction = false;
+    }
+  }
+
   const toggleGuide = (guideId: GuideId) =>
     setActiveGuides((current) => {
       const next = new Set(current);
@@ -611,12 +666,40 @@ const EditorContent = ({ id }: { id: string }) => {
             </button>
           );
         })}
-        <span className="ml-auto hidden text-[10px] text-faint sm:inline">
-          {measurementPrimitives.length > 0
-            ? `${measurementPrimitives.length} annotated construction${measurementPrimitives.length === 1 ? "" : "s"}`
-            : "No measurements yet"}
-        </span>
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className="hidden text-[10px] text-faint md:inline">Metric focus</span>
+          <Select
+            value={focusedMetricId ?? ""}
+            onChange={(event) => setFocusedMetricId(event.target.value || null)}
+            className="h-7 w-[190px] text-[10.5px]"
+            aria-label="Focus a metric construction"
+          >
+            <option value="">None</option>
+            {ALL_METRICS.filter((metric) => metric.views.includes(view)).map((metric) => (
+              <option key={metric.id} value={metric.id}>
+                {metric.label}
+              </option>
+            ))}
+          </Select>
+          <span className="hidden text-[10px] text-faint lg:inline">
+            {measurementPrimitives.length > 0
+              ? `${measurementPrimitives.length} annotation${measurementPrimitives.length === 1 ? "" : "s"}`
+              : "No measurements yet"}
+          </span>
+        </div>
       </div>
+
+      {focusDef && (
+        <MetricFocusBanner
+          definition={focusDef}
+          result={focusResult}
+          view={view}
+          focusedView={focusResult?.view}
+          hasConstruction={focusHasConstruction}
+          onClear={() => setFocusedMetricId(null)}
+          onOpenDetail={() => openMetricDetail(focusDef.id, view)}
+        />
+      )}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_340px]">
         <div className="relative flex min-h-[420px] flex-col gap-2 p-2">
@@ -640,7 +723,7 @@ const EditorContent = ({ id }: { id: string }) => {
               selectedId={selectedId}
               pendingIds={pending}
               highlightIds={highlight}
-              primitives={[...guidePrimitives, ...measurementPrimitives]}
+              primitives={[...focusPrimitives, ...guidePrimitives, ...measurementPrimitives]}
               rotation={imageRotation}
               showLabels={showLabels}
               drag={drag}

@@ -39,6 +39,9 @@ on the canvas; angles get a real arc at the vertex.
 model finally renders what it declares.
 ☑ **Arrowheads** for directed segments (facial planes, vectors).
 ☑ **Live guides while editing** — toggle any guide in the editor; the geometry follows drags in real time.
+☑ **Metric focus** (pulled forward from Phase 3) — pick any metric defined for the current view; its own
+construction is drawn over the image against a live resolver, with value, score, reliability, formula and a
+deep link to the detail drawer. Metrics without an overlay draw their declared source landmarks instead.
 
 ### Technical
 
@@ -83,8 +86,9 @@ Goal: landmark accuracy becomes measurable and improvable, not a matter of luck.
 
 Goal: every number can be traced to geometry, evidence and consequence in one click.
 
-☐ **Metric focus mode in the editor** — choose any metric; its construction, value, band and reliability are
-   shown while landmarks move; a "pin" keeps the overlay across views.
+☑ **Metric focus mode in the editor** — delivered in Phase 1 (construction, value, score, reliability, deep link).
+☐ **Pin across views** — keep a focused metric visible when switching front/profile, with an explicit
+   "not defined for this view" state instead of silently clearing it.
 ☐ **Expandable metric stories** — construction (already), reference provenance, sensitivity to landmarks,
    and "what would move this value" guidance, structured as sections rather than one paragraph.
 ☐ **Overlay everywhere** — metric rows in Harmony / Dimorphism / Features open the construction in place,
