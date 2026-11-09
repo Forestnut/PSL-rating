@@ -2,7 +2,8 @@
 
 This document is the contract for how FaceLab is built. Read it before making a significant change, and update it
 when an architectural decision changes. It describes *intent and rules*, not an inventory of finished features —
-see `README.md` for the product tour and `docs/development-log.md` for what was built when and what is verified.
+see `README.md` for the product tour, **`docs/PROJECT_STATE.md` for the current state and the exact next task**,
+and `docs/development-log.md` for what was built when and what is verified.
 
 ---
 
@@ -142,6 +143,20 @@ Conventions that must not drift:
 - Guides and metric overlays must not read the store or hold React state. If a guide needs new data, extend
   `LandmarkResolver`, never the component.
 
+### 5.2 Browser capabilities and failure surfaces
+
+- Anything optional must degrade instead of throwing: clipboard, detection, WASM, GPU delegates.
+  `lib/clipboard.ts` always resolves to a result object; a blocked write falls back to `execCommand` and then
+  to a dialog with the value selected. Never call `navigator.clipboard` directly from a component.
+- Detection failures are **typed** (`DetectionError` with `invalid-input | unsupported-environment | wasm-load |
+  model-load | inference | no-face`). Every error carries a diagnostics snapshot and an actionable hint; the UI
+  shows the message and offers a copyable report. Never swallow a detector error or retry silently forever.
+- Detection input is normalised to a canvas (≤1024 px edge) and calls are **serialised**: MediaPipe tasks are not
+  re-entrant and `ImageBitmap` support varies between browser/WASM combinations.
+- The detector is probed before use: a missing local model asset is skipped instead of producing a noisy failure.
+  Probe results expire so a model added at runtime is picked up.
+- Image bitmaps are closed on every path, including failures.
+
 ---
 
 ## 6. Scoring rules
@@ -228,6 +243,8 @@ Conventions that must not drift:
   prove persistence.
 - **No browser automation in this environment** (no headless Chromium). Visual and interaction verification is
   manual; state this honestly in the development log rather than claiming UI coverage.
+- Clipboard and detection fallbacks are unit-tested at the contract level (`tests/clipboard.test.ts`,
+  `tests/detection.test.ts`); the browser integration itself is not.
 - Detection itself needs a real browser with the model file (or CDN access). The sandbox cannot verify it; the
   manual-placement path and the typed failure path are what the tests cover.
 
@@ -283,6 +300,9 @@ Conventions that must not drift:
 - No absolute scale calibration yet: displayed distances are image pixels, and the UI says so. Proportions are the
   cross-photograph-comparable quantities.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
+- No loupe, snapping or mirror-pair editing yet; wheel zoom and drag-to-pan exist, pinch zoom does not.
+- The MediaPipe model asset is not vendored; detection needs `public/models/face_landmarker.task` or CDN access.
+  The in-app "Detector diagnostics" panel reports which assets and capabilities are available in a real session.
 - No multi-user, sync or cloud storage: by design, local-first.
 - Persistence schema versioning exists but no migration runner yet; bump `version` and migrate in `getDB` when the
   shape changes.

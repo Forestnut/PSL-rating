@@ -183,7 +183,8 @@ const buildFifths = ({ resolver: r }: GuideContext): GuideResult => {
     primitives.push({ kind: "segment", from: rule.a, to: rule.b, tone: "muted", dashed: true });
     primitives.push({
       kind: "label",
-      at: { x: rule.b.x + up.x * span * 0.02, y: rule.b.y + up.y * span * 0.02 },
+      // Just inside the top edge: outside the rule would fall off-frame when the face fills the shot.
+      at: { x: rule.b.x - up.x * span * 0.035, y: rule.b.y - up.y * span * 0.035 },
       text: `${fifth}/5`,
       align: "middle",
       tone: "muted",
@@ -237,7 +238,8 @@ const buildMidline = ({ resolver: r, width, height }: GuideContext): GuideResult
 
   const line = acrossImage(axis, width, height);
   const primitives: OverlayPrimitive[] = [
-    { kind: "line", through: line, tone: "accent", label: "symmetry axis" },
+    { kind: "line", through: line, tone: "accent" },
+    { kind: "label", at: edgeLabelPoint(line, width, height), text: "symmetry axis", align: "middle", tone: "accent" },
   ];
 
   const pairs: { left: string; right: string; deviation: number; normalized: number }[] = [];
@@ -285,6 +287,22 @@ const buildMidline = ({ resolver: r, width, height }: GuideContext): GuideResult
       { label: "Pairs measured", value: `${pairs.length}` },
     ],
   };
+};
+
+/**
+ * A point on the extended reference line near the top edge of the image, so the label sits at the
+ * margin instead of on top of the face. Falls back to the line midpoint.
+ */
+const edgeLabelPoint = (line: Segment, width: number, height: number): Point => {
+  const dir = normalize(sub(line.b, line.a));
+  if (Math.abs(dir.y) > 1e-3) {
+    for (const y of [height * 0.045, height * 0.955]) {
+      const t = (y - line.a.y) / dir.y;
+      const x = line.a.x + dir.x * t;
+      if (x >= 0 && x <= width) return { x, y };
+    }
+  }
+  return midpoint(line.a, line.b);
 };
 
 const signedDistance = (point: Point, axis: Segment): number => {

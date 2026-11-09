@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, Check, Copy, Plus, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Plus, Search, Trash2 } from "lucide-react";
 import { useActiveAnalysis, useAnalysisComputation } from "@/hooks/useAnalysisData";
 import { useAnalysisStore } from "@/store/analysis";
 import { toast } from "@/store/ui";
@@ -16,6 +16,7 @@ import { EVIDENCE_HINT, EVIDENCE_LABEL, type EvidenceLevel } from "@/domain/metr
 import { deletePrompt, listPrompts, savePrompt, type SavedPrompt } from "@/lib/db";
 import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
+import { CopyButton } from "@/components/ui/CopyButton";
 import { Badge, EvidenceBadge } from "@/components/ui/Indicators";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/Controls";
@@ -291,17 +292,15 @@ const CustomMetrics = () => {
           <div className="max-h-[280px] overflow-y-auto p-2.5">
             <div className="flex flex-wrap gap-1">
               {LANDMARK_CATALOG.map((landmark) => (
-                <button
+                <CopyButton
                   key={landmark.id}
-                  onClick={() => {
-                    navigator.clipboard?.writeText(landmark.id);
-                    toast.info("Copied", landmark.id);
-                  }}
+                  value={landmark.id}
+                  label={`Copy ${landmark.id}`}
                   title={landmark.description}
-                  className="numeric rounded border border-line px-1 py-0.5 text-[9px] text-muted hover:border-accent/40 hover:text-ink"
+                  className="numeric rounded border border-line px-1 py-0.5 text-[9px] text-muted transition-colors hover:border-accent/40 hover:text-ink"
                 >
                   {landmark.id}
-                </button>
+                </CopyButton>
               ))}
             </div>
           </div>
@@ -364,16 +363,7 @@ const Catalogue = () => {
                 <div className="flex items-center gap-1.5">
                   <span className="text-faint">formula</span>
                   <code className="text-accent">{metric.formula}</code>
-                  <IconButton
-                    label="Copy formula"
-                    size="xs"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(metric.formula);
-                      toast.info("Copied", metric.formula);
-                    }}
-                  >
-                    <Copy className="h-3 w-3" />
-                  </IconButton>
+                  <CopyButton value={metric.formula} label="Copy formula" iconOnly />
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {metric.sources.map((source) => (

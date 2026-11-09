@@ -259,19 +259,13 @@ export const measurementOverlay = (result: MeasurementResult): OverlayPrimitive[
     }
     case "line": {
       const [segment] = segments;
+      // A single chip: two labels on the same line would overlap when the construction is short.
       primitives.push({
         kind: "line",
         through: segment,
         tone: "accent",
         dashed: false,
-        label: measurement.name,
-      });
-      primitives.push({
-        kind: "label",
-        at: midpoint(segment.a, segment.b),
-        text: formatted,
-        align: "middle",
-        tone: "accent",
+        label: `${measurement.name} · ${formatted}`,
       });
       break;
     }

@@ -25,7 +25,7 @@ import type { LandmarkGroup, LandmarkPoint, LandmarkSet, ViewType } from "@/doma
 import type { Measurement } from "@/domain/analysis/types";
 import type { OverlayPrimitive } from "@/domain/metrics/overlay";
 import { ALL_METRICS, METRIC_BY_ID } from "@/domain/metrics/registry";
-import { detectLandmarks, toLandmarkSet } from "@/lib/detection";
+import { DetectionError, detectLandmarks, formatDetectionReport, toLandmarkSet } from "@/lib/detection";
 import { getImage } from "@/lib/db";
 import { decodeBlob, pixelStats } from "@/lib/image";
 import { cn, formatRelative, uid } from "@/lib/utils";
@@ -64,11 +64,15 @@ const EditorContent = ({ id }: { id: string }) => {
   const [activeGuides, setActiveGuides] = React.useState<Set<GuideId>>(() => new Set<GuideId>(["thirds", "midline"]));
   const [focusedMeasurementId, setFocusedMeasurementId] = React.useState<string | null>(null);
   const [focusedMetricId, setFocusedMetricId] = React.useState<string | null>(null);
+  const [annotateGuides, setAnnotateGuides] = React.useState(true);
   const openMetricDetail = useUIStore((s) => s.openMetricDetail);
   const [past, setPast] = React.useState<LandmarkSet[]>([]);
   const [future, setFuture] = React.useState<LandmarkSet[]>([]);
   const [detecting, setDetecting] = React.useState(false);
   const [detectError, setDetectError] = React.useState<string | null>(null);
+  const [detectHint, setDetectHint] = React.useState<string | null>(null);
+  const [detectReport, setDetectReport] = React.useState<string | null>(null);
+  const detectingRef = React.useRef(false);
   const [recomputing, setRecomputing] = React.useState(false);
   const [customPoint, setCustomPoint] = React.useState<{ x: number; y: number } | null>(null);
   const [customName, setCustomName] = React.useState("");
@@ -290,13 +294,17 @@ const EditorContent = ({ id }: { id: string }) => {
 
   const runDetection = React.useCallback(
     async (silent = false) => {
-      if (!image) return;
+      if (!image || detectingRef.current) return;
+      detectingRef.current = true;
       setDetecting(true);
       setDetectError(null);
+      setDetectHint(null);
+      setDetectReport(null);
+      let bitmap: ImageBitmap | null = null;
       try {
         const record = await getImage(image.blobId);
         if (!record) throw new Error("The stored image could not be read. Re-import it from the library.");
-        const bitmap = await decodeBlob(record.blob);
+        bitmap = await decodeBlob(record.blob);
         const result = await detectLandmarks(bitmap, view, {
           modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
           delegate: settings.detection.delegate,
@@ -322,7 +330,6 @@ const EditorContent = ({ id }: { id: string }) => {
           const target = draft.images.find((i) => i.id === image.id);
           if (target) target.quality = quality;
         });
-        bitmap.close?.();
         if (!silent) {
           toast.success(
             "Landmarks detected",
@@ -333,8 +340,15 @@ const EditorContent = ({ id }: { id: string }) => {
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown detection error";
         setDetectError(message);
+        if (error instanceof DetectionError) {
+          setDetectHint(error.hint ?? null);
+          setDetectReport(formatDetectionReport(error.diagnostics));
+        }
         if (!silent) toast.error("Detection failed", message);
       } finally {
+        // The bitmap is closed on every path: a failed detection used to leak it.
+        bitmap?.close?.();
+        detectingRef.current = false;
         setDetecting(false);
       }
     },
@@ -427,6 +441,15 @@ const EditorContent = ({ id }: { id: string }) => {
   const activeTool = TOOL_BY_ID[tool];
   const missingCore = CORE_LANDMARKS_BY_VIEW[view].filter((landmarkId) => !set?.points[landmarkId]);
   const placingAs = placingQueue[0] ?? null;
+  const canvasHint = placingAs
+    ? `Placing ${LANDMARK_BY_ID[placingAs]?.name ?? placingAs} — click its anatomical position (${placingQueue.length} left)`
+    : activeTool.group === "measure"
+      ? pending.length > 0
+        ? `${activeTool.label}: ${pending.length} of ${activeTool.picks} picked — Esc cancels`
+        : `${activeTool.label}: pick ${activeTool.picks} landmarks`
+      : tool === "add"
+        ? "Click anywhere on the image to place a custom landmark"
+        : null;
 
   const affectedMetrics: Record<string, string[]> = {};
   for (const metric of ALL_METRICS) {
@@ -522,6 +545,12 @@ const EditorContent = ({ id }: { id: string }) => {
       focusHasConstruction = false;
     }
   }
+
+  /** Removes every text element and label from a primitive list (geometry only). */
+  const withoutAnnotations = (primitives: OverlayPrimitive[]): OverlayPrimitive[] =>
+    primitives.flatMap((primitive) =>
+      primitive.kind === "label" ? [] : ([{ ...primitive, label: undefined }] as OverlayPrimitive[])
+    );
 
   const toggleGuide = (guideId: GuideId) =>
     setActiveGuides((current) => {
@@ -666,6 +695,21 @@ const EditorContent = ({ id }: { id: string }) => {
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setAnnotateGuides((value) => !value)}
+          aria-pressed={annotateGuides}
+          title="Show or hide values and names drawn on guides and the focused construction"
+          className={cn(
+            "rounded border px-1.5 py-0.5 text-[10.5px] transition-colors",
+            annotateGuides
+              ? "border-line text-muted hover:text-ink"
+              : "border-line/60 text-faint/70 hover:text-muted"
+          )}
+        >
+          {annotateGuides ? "Values on" : "Values off"}
+        </button>
+
         <div className="ml-auto flex items-center gap-1.5">
           <span className="hidden text-[10px] text-faint md:inline">Metric focus</span>
           <Select
@@ -723,7 +767,11 @@ const EditorContent = ({ id }: { id: string }) => {
               selectedId={selectedId}
               pendingIds={pending}
               highlightIds={highlight}
-              primitives={[...focusPrimitives, ...guidePrimitives, ...measurementPrimitives]}
+              primitives={[
+                ...(annotateGuides ? focusPrimitives : withoutAnnotations(focusPrimitives)),
+                ...(annotateGuides ? guidePrimitives : withoutAnnotations(guidePrimitives)),
+                ...measurementPrimitives,
+              ]}
               rotation={imageRotation}
               showLabels={showLabels}
               drag={drag}
@@ -734,6 +782,7 @@ const EditorContent = ({ id }: { id: string }) => {
               onDragMove={(point) => setDrag((current) => (current ? { ...current, x: point.x, y: point.y } : current))}
               onDragEnd={commitDrag}
               onRotate={rotate}
+              hint={canvasHint}
               onPointPointerDown={(landmarkId) => {
                 if (activeTool.group === "measure") {
                   pickLandmark(landmarkId);
@@ -851,7 +900,9 @@ const EditorContent = ({ id }: { id: string }) => {
                 pending={pending}
                 pendingLabels={pendingLabels}
                 onCancelPending={() => setPending([])}
-                results={computation.measurements.filter((m) => m.measurement.view === view)}
+                results={computation.measurements
+                  .filter((m) => m.measurement.view === view)
+                  .map((m) => (liveResolver ? evaluateMeasurement(m.measurement, liveResolver) : m))}
                 onRemove={removeMeasurement}
                 onAddPreset={addPreset}
                 existingSignatures={existingSignatures}
@@ -868,6 +919,12 @@ const EditorContent = ({ id }: { id: string }) => {
                 onDetect={() => void runDetection()}
                 detecting={detecting}
                 detectError={detectError}
+                detectHint={detectHint}
+                detectReport={detectReport}
+                detectorConfig={{
+                  modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
+                  delegate: settings.detection.delegate,
+                }}
                 modelInfo={set?.detection?.model ?? null}
                 hasLandmarks={Object.keys(set?.points ?? {}).length > 0}
               />

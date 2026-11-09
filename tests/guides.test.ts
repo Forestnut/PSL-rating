@@ -135,6 +135,42 @@ describe("profile planes guide", () => {
   });
 });
 
+describe("annotation placement", () => {
+  it("keeps guide labels and drawn segments inside the image frame", () => {
+    for (const guide of GUIDES) {
+      const context = guide.views.includes("side") ? sideContext() : frontContext();
+      const result = guide.build(context);
+      for (const primitive of result.primitives) {
+        if (primitive.kind === "label" || primitive.kind === "point") {
+          expect(primitive.at.x, `${guide.id} label x`).toBeGreaterThanOrEqual(0);
+          expect(primitive.at.x, `${guide.id} label x`).toBeLessThanOrEqual(1000);
+          expect(primitive.at.y, `${guide.id} label y`).toBeGreaterThanOrEqual(0);
+          expect(primitive.at.y, `${guide.id} label y`).toBeLessThanOrEqual(1200);
+        }
+        if (primitive.kind === "segment") {
+          for (const point of [primitive.from, primitive.to]) {
+            expect(point.x, `${guide.id} segment x`).toBeGreaterThanOrEqual(0);
+            expect(point.x, `${guide.id} segment x`).toBeLessThanOrEqual(1000);
+            expect(point.y, `${guide.id} segment y`).toBeGreaterThanOrEqual(0);
+            expect(point.y, `${guide.id} segment y`).toBeLessThanOrEqual(1200);
+          }
+        }
+      }
+    }
+  });
+
+  it("labels the symmetry axis at the frame edge instead of on the face", () => {
+    const result = GUIDE_BY_ID.midline.build(frontContext());
+    const axisLabel = result.primitives.find(
+      (primitive) => primitive.kind === "label" && primitive.text === "symmetry axis"
+    );
+    expect(axisLabel).toBeDefined();
+    if (axisLabel && axisLabel.kind === "label") {
+      expect(axisLabel.at.y).toBeLessThan(1200 * 0.2);
+    }
+  });
+});
+
 describe("guide determinism", () => {
   it("returns identical primitives for identical input", () => {
     for (const guide of GUIDES) {
@@ -172,6 +208,14 @@ describe("annotated measurement overlays", () => {
     const arc = primitives.find((primitive) => primitive.kind === "arc");
     expect(arc).toBeDefined();
     expect((arc as OverlayPrimitive & { label: string }).label).toMatch(/°$/);
+  });
+
+  it("uses a single chip for a reference line so labels cannot overlap", () => {
+    const primitives = overlayFor(makeMeasurement("line", ["glabella", "menton"]));
+    const chipPrimitives = primitives.filter((primitive) => primitive.kind === "label");
+    expect(chipPrimitives).toEqual([]);
+    const line = primitives.find((primitive) => primitive.kind === "line");
+    expect(line).toMatchObject({ label: expect.stringContaining("Test measurement") });
   });
 
   it("labels the numerator of a ratio and keeps the denominator muted", () => {

@@ -209,3 +209,25 @@ Ordered by functional impact × architectural leverage. Effort is relative, not 
 **Decision:** #1 is the highest-value coherent feature and the prerequisite for #3, #8 and #15. It is
 implemented in this pass (see `docs/development-log.md` and `docs/roadmap.md` Phase 1). #2 and #3 are the
 next natural steps and are sequenced directly after it.
+
+---
+
+## Post-audit changes (2026-11-08, later the same day)
+
+Resolved while stabilising the geometry module; statuses above are otherwise unchanged.
+
+- **Clipboard** — `lib/clipboard.ts` + `components/ui/CopyButton.tsx`. The two direct
+  `navigator.clipboard.writeText` call sites (library landmark ids, metric formula) now go through a fallback
+  chain and a manual-copy dialog. The `NotAllowedError` can no longer surface as an unhandled rejection. The
+  library screen therefore moves from "Basic" to "Basic (no known broken affordance)".
+- **Detection** — `lib/detection.ts` rewritten around typed failures and diagnostics: canvas input at ≤1024 px,
+  serialised calls, GPU→CPU retry at inference time, model URL probing, bitmap cleanup on every path, and a
+  copyable environment report. The editor no longer leaks the decoded bitmap on failure, and the Quality tab
+  gains a "Detector diagnostics" runner (WASM, SIMD, WebGL2, asset reachability). Browser verification is still
+  outstanding, so the module remains "hardened but unverified here".
+- **Landmark editor** — wheel zoom anchored at the cursor, drag-to-pan from empty canvas with a click threshold,
+  double-click reset, guide/value annotation toggle, live measurement values in the side panel during a drag,
+  a contextual instruction chip over the canvas, landmark tooltips, and a single-chip reference-line label
+  (previously two labels overlapped). Still missing: loupe, snapping, mirror editing, pinch zoom, landmark search.
+- **Roadmap** — Phase 1 gains the annotation toggle; Phase 2 records the delivered zoom/pan work and keeps the
+  precision tools as the next task.

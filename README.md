@@ -26,6 +26,11 @@ and — optionally — ask a language model to explain the numbers.
 - Metric focus in the editor: select any of the 91 metrics and its own construction is drawn live while you drag
   landmarks, with the current value, score, reliability and formula shown alongside. Measurements can be isolated
   or hidden per row without deleting them.
+- Instrument-grade canvas interaction: cursor-anchored wheel zoom, drag-to-pan from empty space (a click still
+  means "deselect"), double-click reset, and an annotation toggle for crowded photographs.
+- Resilient browser integration: clipboard writes fall back to a manual copy dialog when a permissions policy
+  blocks them; landmark detection normalises the image, serialises calls, retries on the CPU delegate and reports
+  a copyable diagnostics snapshot when it cannot run.
 - Manual geometry tools: distance, angle, ratio, reference line, parallel, perpendicular, midpoint, symmetry offset,
   plus one-click presets (facial midline, interpupillary line, E-line, S-line, jawlines, mandibular plane).
 - 91 declared metrics (43 front harmony, 19 side harmony, 6 symmetry, 13 angularity, 10 dimorphism) across five
@@ -80,7 +85,9 @@ npm install          # also copies MediaPipe WASM into public/mediapipe/wasm
 npm run dev          # http://localhost:3000
 ```
 
-Optional landmark model (otherwise place landmarks manually, or set a URL in Settings → Detection):
+Optional landmark model (otherwise place landmarks manually, or set a URL in Settings → Detection). Without it
+detection is skipped and the app says so — use Settings → Detection or the editor's Quality tab to see exactly
+which assets and browser capabilities are available:
 
 ```bash
 mkdir -p public/models
@@ -144,7 +151,7 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 142 unit tests passing, production build succeeds.
+- Typecheck clean, 156 unit tests passing, production build succeeds.
 - UI verified through server rendering and route smoke checks; **no browser automation is available in this
   environment**, so interaction and visual QA remain manual.
 - Landmark detection requires a real browser with the model asset; the manual placement path is fully supported.

@@ -39,6 +39,7 @@ on the canvas; angles get a real arc at the vertex.
 model finally renders what it declares.
 ☑ **Arrowheads** for directed segments (facial planes, vectors).
 ☑ **Live guides while editing** — toggle any guide in the editor; the geometry follows drags in real time.
+☑ **Annotation toggle** — hide every guide/value label and keep the geometry when the image gets busy.
 ☑ **Metric focus** (pulled forward from Phase 3) — pick any metric defined for the current view; its own
 construction is drawn over the image against a live resolver, with value, score, reliability, formula and a
 deep link to the detail drawer. Metrics without an overlay draw their declared source landmarks instead.
@@ -64,11 +65,14 @@ primitives used by the editor *and* the analysis pages, so values cannot diverge
 
 Goal: landmark accuracy becomes measurable and improvable, not a matter of luck.
 
-☐ **Loupe** — magnified circular inset tracking the cursor / dragged point, with a crosshair and pixel grid.
+☐ **Loupe** — magnified circular inset tracking the cursor / dragged point, with a crosshair and pixel grid
+   (next task; see `docs/PROJECT_STATE.md` §9).
 ☐ **Snapping** — to the symmetry axis, to vertical/horizontal reference lines, to a neighbour's axis, with
    a visual snap indicator and modifier-key override.
 ☐ **Mirror editing** — moving a landmark optionally moves its homologous partner about the estimated axis.
-☐ **Wheel zoom, pinch zoom, fit-to-face, double-click reset**; keyboard shortcut overlay (`?`).
+☑ **Wheel zoom (cursor-anchored), drag-to-pan from empty canvas, double-click reset** — delivered with the
+   clipboard/detection stabilisation pass.
+☐ **Pinch zoom**, fit-to-face shortcut and a keyboard shortcut overlay (`?`).
 ☐ **Landmark search & jump** — search the catalogue, select, auto-centre the canvas on that point.
 ☐ **Placement guidance** — the full catalogue description, region crop and "what it is used for" list while
    placing; confidence override per point.

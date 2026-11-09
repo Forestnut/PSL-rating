@@ -9,7 +9,7 @@
  * mouse move.
  */
 import * as React from "react";
-import { ZoomIn, ZoomOut, Maximize2, RotateCw, Crosshair } from "lucide-react";
+import { Crosshair, Maximize2, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { ImageWithOverlay, type OverlayPoint } from "@/components/analysis/ImageWithOverlay";
 import type { LandmarkSet } from "@/domain/landmarks/types";
 import type { OverlayPrimitive } from "@/domain/metrics/overlay";
@@ -43,6 +43,7 @@ export const EditorCanvas = ({
   onSurfaceClick,
   onPointPointerDown,
   onRotate,
+  hint,
   className,
   disabled,
 }: {
@@ -64,14 +65,56 @@ export const EditorCanvas = ({
   onSurfaceClick: (point: Point) => void;
   onPointPointerDown: (id: string, event: React.PointerEvent<SVGElement>) => boolean;
   onRotate: (delta: number) => void;
+  /** Contextual instruction shown over the canvas (measurement picking, guided placement). */
+  hint?: string | null;
   className?: string;
   disabled?: boolean;
 }) => {
   const svgRef = React.useRef<SVGSVGElement>(null);
+  const containerRef = React.useRef<HTMLDivElement>(null);
   const dragging = React.useRef(false);
   const [zoom, setZoom] = React.useState(1);
   const [pan, setPan] = React.useState({ x: 0, y: 0 });
-  const panRef = React.useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
+  // Latest handlers, so the window listeners below are attached once per gesture instead of on every
+  // pointermove (the previous version re-subscribed on each move because `drag` was a dependency).
+  const handlers = React.useRef({ onDragMove, onDragEnd });
+  handlers.current = { onDragMove, onDragEnd };
+
+  /** Zooms around a screen point so the geometry under the cursor stays put. */
+  const zoomAt = React.useCallback((nextZoom: number, clientX?: number, clientY?: number) => {
+    setZoom((current) => {
+      const target = Math.max(0.5, Math.min(5, nextZoom));
+      if (target === current) return current;
+      if (clientX === undefined || clientY === undefined) return target;
+      const container = containerRef.current;
+      if (!container) return target;
+      const rect = container.getBoundingClientRect();
+      const px = clientX - (rect.left + rect.width / 2);
+      const py = clientY - (rect.top + rect.height / 2);
+      setPan((currentPan) => ({
+        x: px - ((px - currentPan.x) / current) * target,
+        y: py - ((py - currentPan.y) / current) * target,
+      }));
+      return target;
+    });
+  }, []);
+
+  // Wheel zoom needs a non-passive listener to prevent the page from scrolling. The handler reads
+  // the latest zoom from a ref so the listener is registered once, not on every zoom step.
+  const zoomRef = React.useRef(zoom);
+  zoomRef.current = zoom;
+  React.useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const onWheel = (event: WheelEvent) => {
+      if (disabled) return;
+      event.preventDefault();
+      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+      zoomAt(zoomRef.current * factor, event.clientX, event.clientY);
+    };
+    container.addEventListener("wheel", onWheel, { passive: false });
+    return () => container.removeEventListener("wheel", onWheel);
+  }, [zoomAt, disabled]);
 
   const points: OverlayPoint[] = React.useMemo(() => {
     if (!set) return [];
@@ -115,8 +158,11 @@ export const EditorCanvas = ({
     return { x: mapped.x, y: mapped.y };
   }, []);
 
+  // One listener registration per drag gesture. Depends on whether a drag is active, not on the
+  // preview coordinates, so a 60 Hz drag no longer detaches and re-attaches window listeners.
+  const dragActive = drag !== null;
   React.useEffect(() => {
-    if (!dragging.current) return;
+    if (!dragActive) return;
     const move = (event: PointerEvent) => {
       const svg = svgRef.current;
       if (!svg) return;
@@ -126,11 +172,14 @@ export const EditorCanvas = ({
       p.x = event.clientX;
       p.y = event.clientY;
       const mapped = p.matrixTransform(ctm.inverse());
-      onDragMove({ x: Math.max(0, Math.min(imageWidth, mapped.x)), y: Math.max(0, Math.min(imageHeight, mapped.y)) });
+      handlers.current.onDragMove({
+        x: Math.max(0, Math.min(imageWidth, mapped.x)),
+        y: Math.max(0, Math.min(imageHeight, mapped.y)),
+      });
     };
     const up = () => {
       dragging.current = false;
-      onDragEnd();
+      handlers.current.onDragEnd();
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -138,35 +187,47 @@ export const EditorCanvas = ({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     };
-  }, [onDragMove, onDragEnd, imageWidth, imageHeight, drag]);
+  }, [dragActive, imageWidth, imageHeight]);
 
+  /**
+   * Surface interaction: modifier/middle-button drags pan immediately, a plain drag pans after a
+   * small threshold, and a click (no movement) keeps its tool meaning. Without this, the background
+   * looked draggable but only clicked.
+   */
   const handleSurfacePointerDown = (point: Point, event: React.PointerEvent<SVGSVGElement>) => {
     if (disabled) return;
-    if (event.button === 1 || event.shiftKey || event.altKey) {
-      // Pan gesture
-      panRef.current = { startX: event.clientX, startY: event.clientY, originX: pan.x, originY: pan.y };
-      const move = (moveEvent: PointerEvent) => {
-        if (!panRef.current) return;
-        setPan({
-          x: panRef.current.originX + (moveEvent.clientX - panRef.current.startX),
-          y: panRef.current.originY + (moveEvent.clientY - panRef.current.startY),
-        });
-      };
-      const up = () => {
-        panRef.current = null;
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
-      };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
-      return;
-    }
-    onSurfaceClick(point);
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const origin = pan;
+    const explicitPan = event.button === 1 || event.shiftKey || event.altKey;
+    let moved = false;
+
+    const move = (moveEvent: PointerEvent) => {
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+      if (!moved && !explicitPan && Math.hypot(dx, dy) < 3) return;
+      moved = true;
+      setPan({ x: origin.x + dx, y: origin.y + dy });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (!moved && !explicitPan) onSurfaceClick(point);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   };
 
   return (
     <div className={cn("relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-line bg-[#06070800]", className)}>
-      <div className="relative min-h-0 flex-1">
+      <div
+        ref={containerRef}
+        className="relative min-h-0 flex-1 cursor-grab active:cursor-grabbing"
+        onDoubleClick={() => {
+          setZoom(1);
+          setPan({ x: 0, y: 0 });
+        }}
+      >
         <div className="absolute inset-0 flex items-center justify-center overflow-hidden p-2">
           <div
             className="relative h-full w-full transition-transform"
@@ -199,14 +260,14 @@ export const EditorCanvas = ({
 
         {/* zoom / rotate controls */}
         <div className="absolute bottom-2 right-2 flex flex-col gap-1 rounded-md border border-line bg-panel/90 p-1 backdrop-blur">
-          <IconButton label="Zoom in" size="xs" onClick={() => setZoom((z) => Math.min(4, z * 1.25))}>
+          <IconButton label="Zoom in (scroll up)" size="xs" onClick={() => zoomAt(zoom * 1.25)}>
             <ZoomIn className="h-3.5 w-3.5" />
           </IconButton>
-          <IconButton label="Zoom out" size="xs" onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}>
+          <IconButton label="Zoom out (scroll down)" size="xs" onClick={() => zoomAt(zoom / 1.25)}>
             <ZoomOut className="h-3.5 w-3.5" />
           </IconButton>
           <IconButton
-            label="Reset view"
+            label="Reset view (double-click)"
             size="xs"
             onClick={() => {
               setZoom(1);
@@ -224,8 +285,14 @@ export const EditorCanvas = ({
           <Crosshair className="h-3 w-3" />
           <span className="numeric">{Math.round(zoom * 100)}%</span>
           <span className="text-line">|</span>
-          <span>{points.length} points visible</span>
+          <span>{points.length} points</span>
         </div>
+
+        {hint && (
+          <div className="pointer-events-none absolute bottom-2 left-1/2 max-w-[70%] -translate-x-1/2 rounded-md border border-accent/40 bg-panel/95 px-2.5 py-1 text-center text-[10.5px] leading-snug text-ink shadow-lg backdrop-blur">
+            {hint}
+          </div>
+        )}
       </div>
     </div>
   );

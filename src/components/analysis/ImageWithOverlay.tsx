@@ -391,6 +391,7 @@ export const ImageWithOverlay = ({
             const r = p.active || p.selected ? dotRadius * 1.5 : dotRadius;
             return (
               <g key={p.id} className="pointer-events-auto">
+                <title>{`${p.label ?? p.id} · ${Math.round(p.point.x)}, ${Math.round(p.point.y)}`}</title>
                 {(p.active || p.selected) && (
                   <circle cx={p.point.x} cy={p.point.y} r={r * 2.1} fill={color} fillOpacity={0.12} />
                 )}

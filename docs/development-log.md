@@ -138,3 +138,70 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
   editing, wheel/pinch zoom, fit-to-face, landmark search and placement guidance, then interaction tests.
 - A metric-focus mode in the editor (pick any of the 91 metrics and inspect its construction while dragging) is the
   natural Phase 3 opener; the live-resolver plumbing it needs now exists.
+
+---
+
+## 2026-11-08 · Stabilisation: clipboard, detection, geometry UX
+
+### Reported issues and root-cause work
+
+**1. `NotAllowedError: writeText` (clipboard blocked by permissions policy).**
+Two call sites used `navigator.clipboard?.writeText(...)` without awaiting or catching, so a blocked write became
+an unhandled rejection. Added `src/lib/clipboard.ts` (async API → `execCommand` fallback → resolved failure) and
+`src/components/ui/CopyButton.tsx` (toast on success, manual-copy dialog with the value selected on failure). The
+library's landmark ids and metric formulas now use it; no component calls the Clipboard API directly.
+
+**2. `Created TensorFlow Lite XNNPACK delegate for CPU`.**
+Not an error: it is MediaPipe's informational line emitted when the CPU delegate initialises. It is left visible
+(it is useful evidence that inference started) and documented here as such. No code change.
+
+**3. `instance.detect(bitmap)` threw during landmark detection.**
+Could not be reproduced in this sandbox (no browser, no model asset). Instead of suppressing it, the pipeline was
+rebuilt around the plausible causes and made self-diagnosing:
+
+- input is now a 2D **canvas** at ≤1024 px (ImageBitmap handling differs across browser/WASM builds, and large
+  textures are a common GPU-delegate failure), with coordinates mapped back to the original pixel space;
+- `detect()` calls are **serialised** — MediaPipe tasks are not re-entrant and overlapping calls (double click,
+  auto-detect plus manual click) abort the shared WASM graph;
+- a GPU instance that fails **during inference** is disposed and the image retried once on **CPU** (previously
+  only creation failures were retried);
+- model URLs are **probed** first, so the missing local asset is skipped rather than producing a 404 and a slow
+  failure; probe results expire after 30 s;
+- the decoded `ImageBitmap` is now closed on **every** path (it leaked whenever detection threw);
+- every failure is a typed `DetectionError` (`invalid-input`, `unsupported-environment`, `wasm-load`,
+  `model-load`, `inference`, `no-face`) with an actionable hint and a copyable diagnostics snapshot (stage, model,
+  delegate, input/prepared size, WASM/SIMD/WebGL2/secure-context/cores/memory, user agent, cause + stack);
+- new **Detector diagnostics** in the editor's Quality tab probes WASM, SIMD, WebGL2, the WASM fileset and each
+  model URL without running inference, and copies a report.
+
+### Geometry UX refinements
+- Cursor-anchored wheel zoom (non-passive listener, page no longer scrolls), double-click reset, drag-to-pan from
+  empty canvas with a 3 px click threshold so a click still deselects, cursor feedback.
+- Drag listeners now attach once per gesture instead of re-subscribing on every pointermove.
+- "Values on/off" toggle hides guide and focus annotations for crowded photographs.
+- Measurement values in the side panel now update live during a drag (same preview resolver as the canvas).
+- Contextual instruction chip over the canvas ("Distance: pick 2 landmarks", "Placing … — 3 left").
+- Landmark tooltips (name + pixel coordinates).
+- Reference-line measurements use one chip (`name · value`) instead of two overlapping labels.
+- Guide label placement: fifths labels moved inside the frame; the symmetry-axis label sits at the frame edge
+  instead of across the nose.
+
+### Verified here
+- `npx tsc --noEmit` clean.
+- `npx vitest run` → **156 passing** (10 files). New: `tests/clipboard.test.ts` (4 contract tests) and
+  `tests/detection.test.ts` (7: typed errors, hint mapping, report contents, URL probing, pose math), plus guide
+  frame-bounds/axis-label tests and the single-chip reference-line test.
+- `npx next build` succeeds (clean `.next`); all routes 200 on the dev server, including the editor and the
+  metric-focus deep link.
+
+### Not verified (be explicit)
+- **The reported `detect()` exception was not reproduced.** The fixes address the plausible causes; confirming the
+  root cause needs the user's diagnostics report from a real browser session.
+- Visual/interaction QA is still manual-only: no headless browser. The new zoom/pan/label behaviour is covered by
+  reasoning and unit tests, not by pointer automation.
+- Clipboard fallback was exercised in unit tests with mocked `navigator`/`document`, not in the actual preview
+  iframe whose permissions policy blocks the async API.
+
+### Next
+- Phase 2 precision layer: loupe, snapping (axis/vertical/neighbour) with preview-only transforms, mirror-pair
+  editing, landmark search/jump, pinch zoom.
