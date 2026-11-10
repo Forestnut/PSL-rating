@@ -114,7 +114,7 @@ probing (`available | missing | blocked | unknown`), load timeout, typed `Detect
 Branch: `arena/3fc77b43-psl-rating` (the only branch this session pushes to).
 
 ```
-fdf22eb  feat(persistence): cloud-ready data boundary; harden detection; declutter editor
+b69f75f  feat(persistence): cloud-ready data boundary; harden detection; declutter editor
 a277610  fix: clipboard fallback, hardened detection, geometry canvas UX
 8c63453  feat(editor): metric focus — inspect any metric's construction over live landmarks
 dfe50c3  feat(editor): geometry instrument layer — guides, annotated measurements, overlay renderer
