@@ -53,9 +53,18 @@ const legacyCopy = (text: string): CopyResult => {
  * Resolves — never rejects — so callers can branch on `ok` without a try/catch.
  */
 export const copyText = async (text: string): Promise<CopyResult> => {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+  // Reading `navigator.clipboard` itself can throw under a restrictive policy, and `writeText` can
+  // throw synchronously (not just reject) in some browsers. Both are treated as "try the legacy path".
+  let clipboard: Clipboard | undefined;
+  try {
+    clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  } catch {
+    clipboard = undefined;
+  }
+
+  if (clipboard && typeof clipboard.writeText === "function") {
     try {
-      await navigator.clipboard.writeText(text);
+      await clipboard.writeText(text);
       return { ok: true, method: "clipboard" };
     } catch (error) {
       // Permissions policy / focus / insecure context: fall through to the legacy path.

@@ -77,7 +77,8 @@ sidebar, command palette and mobile nav stay in sync.
 
 ```
 src/domain      pure TypeScript. No React, no browser APIs, no fetch, no imports from above.
-src/lib         browser infrastructure: IndexedDB, image decoding, detection, settings, export.
+src/lib         browser infrastructure: `persistence/` (repositories + migrations), image decoding,
+                detection, settings, export.
 src/store       zustand stores (UI, settings, analysis). Single write path for analyses.
 src/ai          provider catalogue + browser transport for /api/ai.
 src/hooks       reusable React reads over stores/domain (useAnalysisData, useAI).
@@ -97,6 +98,9 @@ Rules:
   don't add them.
 - **Components stay small.** A page composes; it does not compute. If a component passes ~300 lines, extract the
   panel, the row or the state hook.
+- **Persistence is a boundary, not a detail.** Nothing outside `src/lib/persistence` may reference `indexedDB`,
+  `openDB` or an object-store name. Pages call `repositories.*` (or the named bindings in `persistence/index.ts`);
+  they never assume a local database. See §8.
 - **Server code never leaks.** `src/server/*` may only be imported by route handlers (or other server modules).
   Prompts belong on the server so they can be tightened without shipping a client bundle.
 - **No cycles.** `domain → lib → store → hooks → components → app`. If you need the reverse, pass props or use a
@@ -192,11 +196,47 @@ Conventions that must not drift:
 
 ## 8. Data & privacy
 
-- IndexedDB database `facelab` v1: `images`, `analyses`, `profiles`, `settings`, `chats`, `prompts`.
-- Images are stored as blobs (long edge downscaled) and exposed only through cached object URLs.
+### 8.1 Local-first, cloud-ready
+
+The product is private today (one owner, one browser) and must be able to become a multi-user service later
+**without rewriting the analysis engine**. The rule is: *boundaries now, infrastructure later.*
+
+What exists now:
+
+- IndexedDB database `facelab` at **schema v2**, stores: `images`, `analyses`, `profiles`, `settings`, `chats`,
+  `prompts`, `meta`. `meta.schema` records the version, the migration time and any rows a migration could not read.
+- `src/lib/persistence/` owns the only adapter (`indexeddb.ts`), the contracts (`types.ts`) and the pure record
+  migrations (`migrations.ts`). A cloud adapter implements `Repositories`; no page, store or domain module changes.
+- Records carry their own identity and access boundary: `Analysis.ownerId`, `visibility` (`private` | `shared`) and
+  a record-level `schemaVersion`, so a record is meaningful outside this database.
+- Settings are scoped: `app` (installation-wide: provider bindings, density) versus `user` (namespaced
+  `user:<ownerId>:<key>`), so accounts can later carry their own preferences without a migration.
+- The **portable export** is self-describing (`format: "facelab.backup"`, `version`, `schemaVersion`, `engineVersion`,
+  `owner`, `counts`) and versioned independently of the database. Import accepts every historical layout, migrates
+  record by record, and reports what it skipped instead of failing the whole file.
+
+Rules:
+
+- **Never edit an applied migration.** Add the next one; bump `DATABASE_SCHEMA_VERSION`; keep migrations idempotent
+  and test them against a real (fake-indexeddb) v1 database.
+- **Every persisted shape has one migration entry point.** The IndexedDB upgrade and the portable import must use
+  the same function (`migrateAnalysis`, `migrateSetting`, `migrateChat`, `migratePrompt`).
+- **Ownership is not inferable from the UI.** Write `ownerId` into the record; do not derive it per screen.
+- **Do not add cloud services, auth, payments or an API surface until the core product is finished.** The point of
+  the boundary is that adding them later is a new adapter plus an auth gate, not a refactor.
+
+Deliberately **not** decided yet (do not invent semantics): merging two workspaces, re-owning imported analyses,
+fine-grained per-analysis sharing, image lifecycle in object storage, and conflict resolution.
+
+### 8.2 Privacy defaults
+
+- Images are stored as blobs (long edge downscaled) and exposed only through cached object URLs — there is no
+  public URL for a face photo.
 - Deleting an analysis cascades to its blobs. "Delete all local data" clears every store and the settings key.
 - Retention (`settings.privacy.retentionDays`) prunes untouched analyses at hydrate time and says so in the UI.
-- Export produces one JSON file with base64 images; import validates `version === 1` before writing.
+- Nothing is uploaded by the measurement or detection pipeline. Only vision features can send an image, only through
+  a route handler, and only with the explicit consent toggle.
+- Detection never leaves the device; the model file is downloaded once and cached.
 - Analytics, telemetry and third-party scripts are absent by design. Do not add them.
 
 ---
@@ -231,8 +271,9 @@ Conventions that must not drift:
 ## 11. Testing & verification
 
 - `npm run typecheck` must be clean.
-- `npm test` (vitest, node environment) covers geometry, metrics, expression DSL, scoring, image quality, AI prompt
-  parsing, grounding and exports, geometry guides (thirds, fifths, symmetry axis, eye line, profile planes),
+- `npm test` (vitest, node environment) covers geometry, viewport maths, metrics, expression DSL, scoring, image
+  quality, AI prompt parsing, grounding and exports, record/database migrations (via fake-indexeddb), portable
+  import round-trips, geometry guides (thirds, fifths, symmetry axis, eye line, profile planes),
   annotated measurement overlays, plus server-render smoke tests for the metric table, explorer, charts,
   indicator primitives, feature card, measurement panel, overlay renderer (labels, arcs, arrowheads) and
   landmark panel (real, empty and null inputs). Add a test with every new metric or engine rule; use `tests/fixtures.ts` synthetic
@@ -301,6 +342,10 @@ Conventions that must not drift:
   cross-photograph-comparable quantities.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
 - No loupe, snapping or mirror-pair editing yet; wheel zoom and drag-to-pan exist, pinch zoom does not.
+- Persistence is single-owner: `ownerId`/`visibility` exist and are written, but nothing enforces access, there is no
+  share file, no multi-workspace merge, and no image lifecycle abstraction beyond the local blob store.
+- The detection pipeline has never been observed running inference in the development sandbox (no browser). The
+  in-app "Test pipeline" self-test exists specifically so a real session can prove it in one click.
 - The MediaPipe model asset is not vendored; detection needs `public/models/face_landmarker.task` or CDN access.
   The in-app "Detector diagnostics" panel reports which assets and capabilities are available in a real session.
 - No multi-user, sync or cloud storage: by design, local-first.

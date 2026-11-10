@@ -205,3 +205,82 @@ rebuilt around the plausible causes and made self-diagnosing:
 ### Next
 - Phase 2 precision layer: loupe, snapping (axis/vertical/neighbour) with preview-only transforms, mirror-pair
   editing, landmark search/jump, pinch zoom.
+
+---
+
+## 2026-11-08 · Local-first, cloud-ready data boundary + detection self-test + editor declutter
+
+### Persistence (the main architectural change)
+
+`src/lib/db.ts` became `src/lib/persistence/`: `types.ts` (repository contracts + record types), `indexeddb.ts` (the
+only module that touches `indexedDB`, plus the upgrade path), `migrations.ts` (pure, idempotent, shared by the upgrade
+and by import), `index.ts` (facade). All call sites (6 pages, the analysis store, the image cache) now import the
+boundary instead of a database module.
+
+- **Schema v2** (`meta` store records version, migration time and unreadable rows): analyses gain `schemaVersion`,
+  `ownerId` (default `local`), `visibility` (`private` | `shared`) and a `by-owner` index; settings records gain
+  `scope`/`ownerId`/`updatedAt` and a `by-scope` index; chats gain `ownerId`. Migration happens in place on open, and
+  a row that cannot be migrated is left untouched and reported instead of bricking the workspace.
+- **Settings are scoped**: `app` (installation) versus `user` (namespaced `user:<ownerId>:<key>`), so accounts can
+  later carry preferences without a data migration.
+- **Portable export v2**: `format: "facelab.backup"`, `version`, `schemaVersion`, `engineVersion`, `owner`, `counts`,
+  scoped settings, base64 images, and a `skipped` list. Import accepts v1 and v2, migrates per record, preserves
+  recorded ownership, and returns a summary the Settings screen now shows (counts, skipped records with reasons,
+  foreign owners). Settings also displays the live schema version and record counts.
+- Repository contracts cover analyses (with owner filtering), images, profiles, settings, chats, prompts and the
+  broader data operations. A cloud adapter would implement `Repositories`; no domain or component change is implied.
+
+Deliberately **not** implemented (no invented semantics): multi-owner merge, re-owning imported analyses, per-analysis
+sharing, image namespacing/object storage lifecycle, conflict resolution. These need product decisions.
+
+### Detection
+
+- `detectLandmarks()` now accepts a canvas directly (`DetectionSource`), the input preparation reports a closed
+  bitmap as a typed `invalid-input` instead of a DOM exception, and model creation has a 45 s typed timeout that
+  disposes a late-arriving instance.
+- Model probing distinguishes `missing` (404/410) from `blocked` (reachable but not CORS-readable — MediaPipe cannot
+  download it either) and surfaces that in diagnostics.
+- **New in-app pipeline self-test** (`runDetectionSelfTest`): draws a synthetic face locally, runs the real detector on
+  it, and reports "pipeline works" when inference runs (a drawn face legitimately yields `no-face`), or names the
+  failing stage (model, WASM runtime, inference) with a copyable report. It is the one-click way for a real browser
+  session to prove — or disprove — the pipeline, without using a personal photograph.
+- The editor now classifies detection failures: "no face detected" (neutral), "detection is not available"
+  (model/WASM), and "automatic detection failed" (inference). Diagnostics moved behind a disclosure in the Quality
+  panel so the normal workflow is not a wall of probes.
+
+### Geometry / editor
+
+- Viewport maths extracted to `domain/geometry/viewport.ts` and tested as properties: the content under the cursor
+  does not move while zooming, pan is bounded so the image cannot be lost, scale is clamped, and the default viewport
+  is identifiable. The previous implementation mutated pan inside a `setZoom` updater (a side effect React may run
+  twice) and animated the transform, which made dragging lag behind the cursor; both are gone.
+- Markers, labels and chips are divided by the zoom factor, so a point stays ~5 px on screen at 5× instead of growing
+  into a blob; the viewport resets when the photograph changes.
+- Toolbar decluttered: editing tools stay on the canvas, the eight measurement tools live in the Measurements panel
+  behind a single "Measure" control that also shows the active tool.
+
+### Verified here
+
+- `npx tsc --noEmit` clean.
+- `npx vitest run` → **182 tests / 12 files**. New: `tests/persistence.test.ts` (13 — v1 record migration,
+  idempotence, missing-profile rejection, v1→v2 backup migration, skipped records, newer-format rejection, **upgrade of
+  a real v1 IndexedDB database via fake-indexeddb**, owner filtering, settings scoping, export/import round-trip with
+  an image, cascade delete) and `tests/viewport.test.ts` (8 — zoom anchoring across repeated zooms, clamping, pan
+  bounds). Extended: `tests/detection.test.ts` (probe `blocked`, self-test without a DOM), `tests/clipboard.test.ts`
+  (throwing clipboard getter, synchronous `writeText` throw, throwing `execCommand`).
+- `npx next build` green; routes 200 on the dev server.
+
+### Not verified (be explicit)
+
+- **Inference still has not run in this sandbox.** The self-test exists to close that gap in a real session; until a
+  report exists, the `detect()` failure is addressed by cause, not confirmed.
+- No browser automation: zoom/pan feel, snapping-free dragging, label readability and the new toolbar arrangement were
+  reasoned and unit-tested, not observed.
+- Clipboard behaviour inside an iframe with a restrictive permissions policy is still only covered by mocked tests.
+- The v1→v2 upgrade is covered against fake-indexeddb, not against a browser that already holds a large real database;
+  the first real open after this change is worth watching (the `meta` store records what happened).
+
+### Next
+
+Editor precision layer: loupe, snapping with a visible indicator, landmark search/jump, pinch zoom — then confirm
+detection in a real browser and reconcile this log with the evidence.

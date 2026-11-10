@@ -8,6 +8,7 @@ import {
   poseFromMatrix,
   prepareDetectionInput,
   probeModelUrl,
+  runDetectionSelfTest,
 } from "../src/lib/detection";
 
 /**
@@ -91,13 +92,36 @@ describe("detection failure contract", () => {
       .fn()
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      // HEAD fails, then the no-cors retry fails too: nothing conclusive.
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockRejectedValueOnce(new TypeError("Failed to fetch"));
     vi.stubGlobal("fetch", fetchMock);
     await clearDetectionCaches();
     expect(await probeModelUrl("/probe/missing.task")).toBe("missing");
     expect(await probeModelUrl("/probe/present.task")).toBe("available");
-    // CORS/network failures are inconclusive: MediaPipe should still get a chance to load the URL.
     expect(await probeModelUrl("https://example.test/model.task")).toBe("unknown");
+  });
+
+  it("distinguishes a reachable but unreadable asset from a missing one", async () => {
+    const fetchMock = vi
+      .fn()
+      // A server that answers but forbids the method.
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      // HEAD blocked by CORS, but an opaque no-cors GET succeeds: the file exists.
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ ok: true, status: 0, type: "opaque" } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    await clearDetectionCaches();
+    expect(await probeModelUrl("/probe/forbidden.task")).toBe("blocked");
+    expect(await probeModelUrl("https://cdn.test/model.task")).toBe("blocked");
+  });
+
+  it("self-test reports the missing DOM instead of claiming success", async () => {
+    const result = await runDetectionSelfTest();
+    expect(result.ok).toBe(false);
+    expect(result.outcome).toBe("input-failed");
+    expect(result.report).toContain("environment: wasm=true");
+    expect(result.report).not.toMatch(/data:image/);
   });
 
   it("derives bounded head pose from the transformation matrix", () => {

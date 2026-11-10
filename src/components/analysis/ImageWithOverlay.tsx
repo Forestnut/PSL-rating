@@ -81,6 +81,7 @@ export const ImageWithOverlay = ({
   width,
   height,
   rotation = 0,
+  viewportScale = 1,
   points = [],
   primitives = [],
   className,
@@ -97,6 +98,11 @@ export const ImageWithOverlay = ({
   width: number;
   height: number;
   rotation?: number;
+  /**
+   * CSS scale applied by an ancestor (the editor's zoom). Marker radii, label sizes and chip padding
+   * are divided by it, so a dot stays ~5 px and a label ~11 px on screen at any zoom level.
+   */
+  viewportScale?: number;
   points?: OverlayPoint[];
   primitives?: OverlayPrimitive[];
   className?: string;
@@ -112,7 +118,9 @@ export const ImageWithOverlay = ({
   const wrapRef = React.useRef<HTMLDivElement>(null);
   const fit = useFitScale(wrapRef, width, height);
   // Image-space units that render as one screen pixel, so strokes and text keep a constant size.
-  const unit = 1 / (fit || 1);
+  // `viewportScale` folds in the editor's zoom, which is a CSS transform outside this component and
+  // therefore invisible to `fit`.
+  const unit = 1 / ((fit || 1) * (viewportScale > 0 ? viewportScale : 1));
   const dotRadius = 4.4 * unit;
   const labelSize = 11 * unit;
   const chipPad = 3 * unit;

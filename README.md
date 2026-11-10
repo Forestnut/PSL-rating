@@ -133,7 +133,7 @@ reports and exports all work. AI actions explain what is missing instead of pret
 
 ```
 src/domain      pure geometry, landmarks, metrics, scoring, expression DSL, analysis model, geometry guides
-src/lib         IndexedDB, image pipeline, detection, settings, export
+src/lib         persistence (contracts + IndexedDB adapter + migrations), image pipeline, detection, settings, export
 src/store       zustand: ui, settings, analysis (single write path)
 src/ai          provider catalogue + browser transport for /api/ai
 src/hooks       useAnalysisData, useAI
@@ -143,6 +143,12 @@ src/server      credential vault, provider transport, prompt templates
 tests           vitest: geometry, metrics, expression, scoring, quality, AI parsing, exports
 ```
 
+**Local-first, cloud-ready.** Analyses, images, chats and settings live in this browser. Everything the app needs
+from storage is behind `src/lib/persistence` (repository contracts, a single IndexedDB adapter, versioned record
+migrations), records carry their own `ownerId`/`visibility`/`schemaVersion`, and backups are self-describing files that
+can be re-imported years later. Adding accounts or cloud storage later means a new adapter and an auth gate — not a
+rewrite of the analysis engine. Nothing is uploaded today.
+
 Read `PROJECT_GUIDELINES.md` before changing the domain, scoring or AI layers — it states the invariants
 (deterministic geometry, provenance separation, evidence tags, no arbitrary code execution, privacy). The development
 history and honest verification status live in `docs/development-log.md`.
@@ -151,7 +157,11 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 156 unit tests passing, production build succeeds.
+- Typecheck clean, 182 unit tests passing (including migration of a real v1 database and a portable round-trip),
+  production build succeeds.
 - UI verified through server rendering and route smoke checks; **no browser automation is available in this
   environment**, so interaction and visual QA remain manual.
 - Landmark detection requires a real browser with the model asset; the manual placement path is fully supported.
+  If detection misbehaves, open an analysis → Quality → *Detector diagnostics* → **Test pipeline**: it runs the real
+  detector on a generated image and names the failing stage (WASM, model download, inference) in a copyable report.
+- Backups exported by the previous build (format v1) still import; the import summary reports anything it had to skip.

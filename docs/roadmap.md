@@ -19,7 +19,8 @@ Status legend: ☑ done · ◐ in progress · ☐ planned · ◇ stretch / idea
 ☑ Scoring profiles, reliability weighting, coverage and overrides
 ☑ Server-side AI transport with a grounded context and consent gate
 ☑ Local-first storage, export/report, compare, history, profiles, settings
-☑ 123 unit + SSR tests, production build green
+☑ Persistence boundary + schema v2 migrations + ownership fields + portable backup v2
+☑ 182 unit + SSR tests (incl. migration of a real v1 database), production build green
 
 ---
 
@@ -71,7 +72,8 @@ Goal: landmark accuracy becomes measurable and improvable, not a matter of luck.
    a visual snap indicator and modifier-key override.
 ☐ **Mirror editing** — moving a landmark optionally moves its homologous partner about the estimated axis.
 ☑ **Wheel zoom (cursor-anchored), drag-to-pan from empty canvas, double-click reset** — delivered with the
-   clipboard/detection stabilisation pass.
+   clipboard/detection stabilisation pass, now backed by pure viewport maths (`domain/geometry/viewport.ts`)
+   with bounded pan and constant-size markers at any zoom.
 ☐ **Pinch zoom**, fit-to-face shortcut and a keyboard shortcut overlay (`?`).
 ☐ **Landmark search & jump** — search the catalogue, select, auto-centre the canvas on that point.
 ☐ **Placement guidance** — the full catalogue description, region crop and "what it is used for" list while
@@ -129,7 +131,10 @@ Goal: use the solid transport layer for more than single-shot chat.
 
 ## Phase 6 — Hardening & refinement
 
-☐ IndexedDB migration runner with schema versioning and export compatibility checks.
+☑ IndexedDB migration runner (schema v2, `meta` store, idempotent record migrations shared with import)
+☑ Export compatibility: self-describing v2 format that still imports v1 files, reporting skipped records
+◐ Cloud-readiness (architecture only): repositories/contracts in place; auth, storage namespacing and
+   multi-owner merge remain deliberately undecided
 ☐ Performance budget: virtualised metric lists, memoised computation, overlay diffing.
 ☐ Visual refinement pass: typography scale for overlays, motion (reduced-motion aware), focus rings,
    print/PDF layout with annotated figures.

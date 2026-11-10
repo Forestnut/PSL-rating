@@ -73,4 +73,48 @@ describe("copyText", () => {
     expect(result.ok).toBe(false);
     expect(result.error).toContain("rejected");
   });
+
+  it("survives a navigator whose clipboard getter throws", async () => {
+    vi.stubGlobal("navigator", {
+      get clipboard(): Clipboard {
+        throw new DOMException("Blocked by permissions policy", "SecurityError");
+      },
+    });
+    const result = await copyText("value");
+    expect(result.ok).toBe(false);
+    expect(result.method).toBeNull();
+  });
+
+  it("survives writeText throwing synchronously", async () => {
+    const writeText = vi.fn(() => {
+      throw new TypeError("Illegal invocation");
+    });
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const result = await copyText("value");
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("Illegal invocation");
+  });
+
+  it("reports a throwing execCommand instead of propagating it", async () => {
+    vi.stubGlobal("navigator", {});
+    vi.stubGlobal("document", {
+      execCommand: () => {
+        throw new Error("execCommand is not supported");
+      },
+      createElement: () => ({
+        value: "",
+        style: {},
+        setAttribute: () => undefined,
+        focus: () => undefined,
+        select: () => undefined,
+        setSelectionRange: () => undefined,
+        remove: () => undefined,
+      }),
+      body: { appendChild: () => undefined },
+    });
+    const result = await copyText("value");
+    expect(result.ok).toBe(false);
+    expect(result.method).toBeNull();
+    expect(result.error).toContain("execCommand is not supported");
+  });
 });

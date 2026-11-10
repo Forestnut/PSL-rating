@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowLeft, Camera, Check, ImagePlus, Loader2, Trash2, Up
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
-import { putImage } from "@/lib/db";
+import { putImage } from "@/lib/persistence";
 import { primeImageUrl } from "@/lib/imageCache";
 import { composeQuality, suggestView } from "@/domain/analysis/quality";
 import type { ImageRole, ImageQualityReport } from "@/domain/analysis/types";

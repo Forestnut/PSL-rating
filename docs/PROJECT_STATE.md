@@ -1,174 +1,200 @@
 # FaceLab — project state
 
-Continuity document for a new development session. Read this first, then the linked documents.
+Handover document. A new session should be able to continue from this file plus the repository alone.
 Last updated: 2026-11-08.
 
-- Vision and long-term direction → this file (§1)
-- Architecture rules that must survive any change → [`PROJECT_GUIDELINES.md`](../PROJECT_GUIDELINES.md)
-- Module-by-module status and prioritised improvements → [`docs/audit.md`](./audit.md)
-- Phased plan (functional / technical / visual) → [`docs/roadmap.md`](./roadmap.md)
-- What was built and verified, per pass → [`docs/development-log.md`](./development-log.md)
+| Question | Read |
+|---|---|
+| What is this product, and what must not break architecturally? | §1, §2 |
+| What works today, module by module? | §3 |
+| Why does it work that way? | §4 |
+| Where did the last iteration stop? | §5, §6 |
+| What is broken or unverified? | §7 |
+| What should I do next? | §8, §9 |
+| How do I run and verify it? | §10 |
+
+Rules that must survive any change: [`PROJECT_GUIDELINES.md`](../PROJECT_GUIDELINES.md).
+Module-level critique and improvement ideas: [`docs/audit.md`](./audit.md).
+Phased plan: [`docs/roadmap.md`](./roadmap.md). History of what was verified: [`docs/development-log.md`](./development-log.md).
 
 ---
 
-## 1. Vision
+## 1. What FaceLab is
 
-FaceLab is a local-first facial anthropometry workbench: import photographs, place or detect landmarks,
-measure geometry deterministically, score it against explicit, evidence-tagged reference models, and explain
-every number. It starts as a personal tool and should stay **architecturally** ready for a professional,
-possibly commercial product (accounts, sync, 3D scanning, client workflows) **without building those now**.
+A local-first facial anthropometry workbench: import photographs, place or detect 51 landmarks, compute 91 metrics
+deterministically, score them against evidence-tagged reference models, explain every number, and track change over
+time. Landmarks are the source of truth; manual placement is first-class and works without any AI or model download.
 
-Long-term possibilities that guide architecture but are **not** current scope: 3D scanning/reconstruction,
-3D morphology, AI reference models and simulations, stronger CV, professional reports, accounts and workspaces,
-cloud sync, subscriptions, education, community, client workflows.
+**Current stage:** private tool for the author and a few friends — single owner, no accounts, no server-side data,
+no subscriptions. Analyses can be created, edited, scored, compared, exported and imported.
 
-Rules that protect that future, in practice:
+**Long-term ambition (architecture only, not scope):** professional/commercial platform — accounts, workspaces,
+cloud database and image storage, controlled sharing, client workflows, subscriptions, admin tooling, 3D scanning and
+morphology, stronger CV. None of that is built. What *is* built is the boundary that would let it be added without
+rewriting the engine.
 
-- Domain logic is pure and presentation-free (no React, no store, no DOM in `src/domain`).
-- Storage is accessed only through `src/lib/db.ts` (IndexedDB today) — no direct `idb` calls in components.
-- AI providers are interchangeable behind `src/server/*` + `src/ai/catalog.ts`; keys never reach the browser.
-- Configuration (app defaults, providers) is separate from user data (analyses, images, snapshots).
-- Every export path (JSON, CSV, Markdown) is versioned and portable — data must never be trapped.
-- Do not add abstractions without a concrete need. Boundaries yes, speculative frameworks no.
+**Explicitly out of scope for now:** auth, payments, cloud storage, community, education portal, 3D scanning,
+admin panel, single-analysis share files. Do not start them because a doc mentions them.
 
-## 2. Architecture overview
+## 2. Architecture
+
+Dependency direction (no cycles): `domain → lib → store → hooks → components → app`.
 
 ```
-src/domain      pure: geometry, landmarks (+resolver), metrics (91), scoring, features, expression DSL,
-                analysis compute/measurements/guides/quality, types
-src/lib         IndexedDB (db), image pipeline, detection (MediaPipe), settings, export, clipboard, caches
-src/store       zustand: ui (drawer/toasts), settings, analysis (single write path, hydrate/save/prune)
+src/domain      pure: geometry (+ viewport maths), landmarks & resolver, 91 metrics, overlay primitives,
+                scoring engine & profiles, features, expression DSL, analysis compute/measurements/guides/quality
+src/lib         persistence/ (contracts, IndexedDB adapter, migrations, portable export), image decode/encode,
+                detection (MediaPipe), settings, export (JSON/CSV/Markdown), clipboard, object-URL cache
+src/store       zustand: analysis (single write path, undo/redo, autosave), settings, ui
 src/ai          provider catalogue + browser transport for /api/ai (no prompts, no secrets)
-src/server      credential vault, provider transport, prompt templates, HTTP helpers (server-only)
+src/server      credential vault, provider transport, prompts, HTTP helpers (server-only)
 src/hooks       useAnalysisData (memoised computation), useAI
-src/components  ui primitives, layout shell, analysis panels, metric/editor/feature panels
-src/app         App Router pages + /api/ai route handlers
-tests           vitest: geometry, metrics, guides, measurements, expression, scoring, quality, AI, exports,
-                SSR rendering. No browser automation available in this sandbox.
+src/components  ui primitives, layout shell, analysis panels, editor (canvas, panels), metric & feature views
+src/app         App Router pages + /api/ai handlers (composition only)
+tests           vitest, node environment; fake-indexeddb for persistence
 ```
 
-Dependency direction: `domain → lib → store → hooks → components → app`. No cycles.
+**Persistence boundary (new this iteration).** `src/lib/persistence` is the only module that knows `indexedDB`.
 
-## 3. Module status (short form; evidence in `docs/audit.md`)
+- `types.ts` — repository contracts (`AnalysisRepository`, `ImageRepository`, `SettingsRepository`, `DataRepository`,
+  …), record types, `PortableExport`, `DATABASE_SCHEMA_VERSION` (2), `PORTABLE_VERSION` (2).
+- `indexeddb.ts` — the adapter, the upgrade path, the `meta` store, `repositories` singleton, named bindings.
+- `migrations.ts` — pure, idempotent migrations shared by the database upgrade and the portable import.
+- `index.ts` — facade re-exporting the old helper names (`saveAnalysis`, `putImage`, …) so call sites stay readable.
 
-| Module | Status | Note |
+**Record identity and ownership.** `Analysis` carries `schemaVersion`, `ownerId` (default `"local"`), `visibility`
+(`private | shared`) and optional `importedFrom`. Settings records carry `scope` (`app | user`), `ownerId` and
+`updatedAt`. Images inherit ownership from the analysis that references them; there is no separate blob namespace yet.
+
+**Portable data.** Export = one JSON document (`format: "facelab.backup"`, version 2) with manifest, analyses,
+profiles, chats, prompts, scoped settings and base64 images. Import accepts v1 and v2, migrates per record, and returns
+a summary (counts, skipped records with reasons, foreign owners).
+
+**Detection.** `src/lib/detection.ts`: canvas input ≤1024 px, serialised calls, GPU→CPU retry at inference, model URL
+probing (`available | missing | blocked | unknown`), load timeout, typed `DetectionError`
+(`invalid-input | unsupported-environment | wasm-load | model-load | inference | no-face`), copyable diagnostics and a
+`runDetectionSelfTest()` that runs the real pipeline on a generated image.
+
+## 3. Module status
+
+| Module | Status | Notes |
 |---|---|---|
-| Facial Analysis overview | Basic–Solid | complete pipeline, stat-heavy overview |
-| Landmark editor | Basic → improving | guides, annotated measurements, metric focus, wheel zoom, drag-pan now in place; no loupe/snapping yet |
-| Geometry & measurements | Solid core | deterministic, tested; px only (no absolute calibration) |
-| Harmony | Basic | explorer is solid; no inline overlays |
-| Angularity | Basic–Solid | curated focus metrics with construction preview |
-| Dimorphism | Basic | reference-sex bands, no spatial view |
-| Features | Partial | manual + AI ratings with provenance; no anchors/crops |
-| PSL scoring | Solid | profiles, reliability, coverage, overrides, explanation trail |
-| AI integration | Solid technically / unverified live | server-side keys, 6 providers, consent gate, strict JSON |
-| FaceGPT | Basic–Solid | grounded context, no citations/streaming |
-| Compare | Basic–Solid | deltas table, no swipe/overlay diff |
-| History | Basic–Solid | snapshot timeline, pillar trend only |
-| Profiles | Basic–Solid | deep editor, no live preview |
-| Settings | Solid breadth | providers, detection, privacy, data round-trip |
-| Detection (MediaPipe) | Hardened, still unverified in this sandbox | canvas input, serialised calls, GPU→CPU retry, diagnostics panel |
+| Persistence | Solid (new) | schema v2 + migrations + ownership + portable v2, tested against a real v1 database |
+| Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
+| Landmark editor | Solid–Basic | guides, annotated measurements, metric focus, zoom/pan, annotation toggle; no loupe/snapping yet |
+| Measurement tools | Solid | 8 kinds incl. ratio/parallel/perpendicular/symmetry; one chip per measurement |
+| Detection (MediaPipe) | Hardened, unverified in sandbox | self-test + diagnostics exist precisely because inference cannot be observed here |
+| Scoring / PSL | Solid | profiles, reliability, coverage, overrides, explanation trail, snapshots |
+| Harmony / Angularity / Dimorphism | Basic–Solid | metric explorers; limited spatial explanation |
+| Features | Partial | manual + AI ratings with provenance; no crops/anchors |
+| AI integration | Solid technically, unverified live | server-side keys, 6 providers, consent gate, strict JSON |
+| FaceGPT | Basic–Solid | grounded context; no streaming, no citations |
+| Compare / History | Basic–Solid | delta tables, snapshot timeline; no visual diff |
+| Library / Profiles / Settings | Solid | formulas, prompt library, provider config, data round-trip |
+| Editor UX | Improving | toolbar decluttered (measurement tools moved to their panel), diagnostics behind a disclosure |
 
-## 4. Decisions worth knowing
+## 4. Key decisions
 
-- **Measurement engine is pixel-space and scale-free by design**; absolute units need calibration (roadmap).
-- **Front views use an estimated facial axis; profiles use the Frankfurt horizontal.** Metrics never mix frames.
-- **Overlay primitives are the only drawing vocabulary.** `domain/metrics/overlay.ts` → `ImageWithOverlay`.
-  Labels must render; pages must not hand-draw SVG geometry.
-- **Guides are pure domain functions** (`domain/analysis/guides.ts`): thirds, fifths, symmetry axis, eye line,
-  profile planes. They report missing landmarks instead of drawing partial constructions.
-- **`measurementOverlay()` is the only measurement→geometry converter**; the editor and previews share it.
-- **Editor uses a live preview resolver during drag**, so guides/values follow the drag without polluting undo.
-- **Snapshots clone the scoring profile** so historical scores stay interpretable.
-- **AI is optional and separated**: deterministic geometry first; explanations are additive and labelled.
-- **Detection never pretends to work**: typed `DetectionError` (invalid-input/unsupported/wasm-load/model-load/
-  inference/no-face), plus a copyable diagnostics report and a manual fallback.
-- **Clipboard access may be denied** (permissions policy): `lib/clipboard.ts` always resolves, falls back to
-  `execCommand`, then to a manual copy dialog. No unhandled rejections.
-- Tooling constraints: TypeScript pinned 5.9 (TS 7 breaks Next 15); `next.config.mjs` (not `.ts`).
+- **Measurement engine is pixel-space and scale-free.** Absolute units need camera calibration (roadmap).
+- **Front views use an estimated facial axis; profiles use the Frankfurt horizontal.** Frames are never mixed.
+- **Overlay primitives are the only drawing vocabulary.** `domain/metrics/overlay.ts` → `ImageWithOverlay`; pages never
+  hand-draw SVG geometry. Landmark marker/label sizes are compensated for both fit scale *and* editor zoom.
+- **Guides are pure domain functions** and report missing landmarks instead of drawing partial constructions.
+- **The editor prefers a live preview resolver during drag**, so guides and values follow the drag without polluting
+  undo; commits happen once on pointer up.
+- **Snapshots clone the scoring profile**, so historical scores stay interpretable.
+- **Viewport maths is pure** (`domain/geometry/viewport.ts`): zoom is cursor-anchored, pan is bounded, the image can
+  never be lost, and none of it can affect a measurement.
+- **Data outlives the build:** record-level and file-level versions are independent; migrations are additive.
+- **Errors are typed and visible.** No swallowed detector/clipboard failures; the UI always has a manual path.
+- Tooling: TypeScript pinned to 5.9 (Next 15 toolchain), `next.config.mjs`, Tailwind 3.
 
 ## 5. Branch and commits
 
-Branch: `arena/3fc77b43-psl-rating` (push only to this branch).
-
-Recent history (newest first):
+Branch: `arena/3fc77b43-psl-rating` (the only branch this session pushes to).
 
 ```
-45418aa  fix: clipboard fallback, hardened detection, geometry canvas UX
+fdf22eb  feat(persistence): cloud-ready data boundary; harden detection; declutter editor
+a277610  fix: clipboard fallback, hardened detection, geometry canvas UX
 8c63453  feat(editor): metric focus — inspect any metric's construction over live landmarks
 dfe50c3  feat(editor): geometry instrument layer — guides, annotated measurements, overlay renderer
 47d5bd0  fix(settings): list real scoring profiles in the default-profile select
-94e8372  feat(metrics): extend harmony, profile and regional symmetry to 91 definitions
 ```
 
-Run `git log --oneline -5` for the authoritative list.
+Run `git log --oneline -6` for the authoritative list.
 
-## 6. Completed work (summary)
+## 6. Completed in the last iteration
 
-- Full app: import/quality, detection + manual editor, analysis sections, scoring with profiles and overrides,
-  features, FaceGPT, compare, history, library, profiles, settings, report export/print.
-- Geometry instrument: labelled/annotated overlays, arrowheads, arcs, structural guides with live updates,
-  metric focus, measurement isolation/visibility, wheel zoom, drag-pan, guide annotation toggle.
-- Reliability: hardened detection pipeline with diagnostics; clipboard fallback; typed error surfaces.
-- 156 unit/SSR tests, clean typecheck, production build green.
+1. **Clipboard** — `lib/clipboard.ts` never rejects (async API → `execCommand` → resolved failure, guarded against a
+   throwing `navigator.clipboard` getter and synchronous throws); `CopyButton` falls back to a manual-copy dialog.
+   Root cause of the reported `NotAllowedError`: an unhandled rejected promise at two call sites.
+2. **Detection** — pipeline rebuilt around plausible causes of `detect()` failing: canvas input instead of raw
+   bitmap, serialised calls, GPU→CPU retry at inference, model probing with TTL, load timeout with typed error, bitmap
+   closed on every path, diagnostics panel, and now a **self-test** that runs the real detector on a generated image.
+3. **Geometry** — cursor-anchored zoom, bounded pan, double-click reset, viewport reset on image change, markers that
+   keep their screen size under zoom, single-chip measurement labels, guide labels inside the frame.
+4. **Persistence** — schema v2 with in-place migration, ownership/visibility on records, scoped settings, portable
+   export v2 with per-record migrations, storage description in Settings, import summary with skipped records.
+5. **UX** — editing tools on the canvas and measurement tools in their panel, diagnostics behind a disclosure,
+   detection errors classified as "no face" / "unavailable" / "failed" instead of one alarming message.
 
-## 7. Outstanding issues / known limitations
+Verification performed: `tsc --noEmit` clean; **182 tests / 12 files** pass (incl. migration of a real v1 database,
+portable round-trip, viewport invariants, clipboard failure modes); production build green; routes return 200.
 
-- **No browser automation in this sandbox** — no visual or pointer-interaction verification. This is the
-  single biggest risk for editor work; treat any "looks fine" claim as unverified.
-- **MediaPipe detection cannot be reproduced here** (no model asset, no browser). The pipeline is hardened and
-  instrumented, but the user's specific failure needs their diagnostics report to confirm the cause.
-- Local model file is absent (`public/models/face_landmarker.task` 404 → CDN fallback). README documents the
-  download; the diagnostics panel shows which assets are reachable.
-- Pixel units only; no absolute calibration. Guide/overlay clutter on small faces is not tuned.
-- No IndexedDB migration runner yet; no interactions tests; no pinch zoom; loupe/snapping/mirror editing not done.
-- AI hosted calls unverified (no keys here); streaming not implemented.
-- Editor preferences (tool, layers, zoom) do not persist between visits.
+## 7. Known limitations and open risks
+
+- **No browser automation in this sandbox.** No visual, pointer, clipboard or inference verification. The detection
+  self-test and diagnostics panel exist so a real session can produce that evidence; ask for the copied report.
+- **Inference has never been observed here.** Model file `public/models/face_landmarker.task` is absent (404), so
+  local detection needs the download or the CDN fallback.
+- **Single-owner only.** `ownerId`/`visibility` are written but nothing enforces access; no share file, no merge,
+  no conflict handling, no image namespace. Those are decisions still to be made with the product owner.
+- Pixel units only; no absolute calibration; overlay density is not tuned for small faces.
+- No loupe, snapping, mirror-pair editing, pinch zoom, or landmark search in the editor.
+- Editor preferences (tool/layer/zoom) are not persisted between visits.
+- AI calls are unverified (no keys in this environment); streaming and citations are missing.
+- No retry/rollback UI for a partially failed import (the summary explains what was skipped).
 
 ## 8. Current priorities
 
-Follow the "finish things properly" rule: one module → understand → improve thoroughly → test → refine UX →
-document → only then move on. **Do not start new modules to add surface area.**
+Finish the core product properly, one module at a time; UX is part of each task, not a later phase.
 
-1. Stabilise the geometry/editor module (this iteration's goal): verify, fix, refine — not expand.
-2. Then Phase 2 precision tools (loupe, snapping, mirror editing, landmark search, wheel/pinch zoom).
-3. Then metric-focus depth and per-metric explanations (Phase 3).
-4. UX is part of each task, not a later phase: hierarchy, contextual controls, progressive disclosure.
+1. **Landmark editor precision layer** — loupe, snapping, mirror pairs, landmark search, pinch zoom.
+2. **Explain the geometry visually** — per-metric construction explanations and label de-collision.
+3. **Detection confirmation in a real browser** — one self-test run plus a real photograph; then fix whatever the
+   report shows.
+4. **Only then** consider sharing/accounts boundaries (still not implementation without an explicit decision).
 
-## 9. Exact next recommended task
+## 9. Exact next task
 
-**Finish the geometry module's precision layer.** Concretely:
+**Implement the editor precision layer (loupe + snapping + landmark jump), keeping the current interaction contract:**
 
-1. Add a **loupe**: a magnified inset that follows the dragged/most recently selected landmark (canvas region
-   around the point, 4× scale, crosshair, pixel grid every 10 px).
-2. Add **snapping** with a visible indicator: to the symmetry axis, to the vertical through a nearby landmark,
-   and to horizontal alignment with a neighbour; modifier key disables it. Snapping must be a preview-only
-   transform committed on drop (same pattern as the drag preview).
-3. Add **landmark search/jump** in the editor side panel: filter the catalogue, select a point, centre the
-   canvas on it (pan + zoom), so a 51-point catalogue stops being a scrolling list.
-4. Add **interaction tests** if a browser becomes available (Playwright): drag → commit → undo → redo,
-   measurement creation, guide toggles, isolation.
-5. Re-run `npm run typecheck`, `npm test`, `npm run build`; update this file, the roadmap marks and the log.
+1. Loupe: a magnified inset (≈4×) following the selected/dragged landmark, with crosshair and a 10-px grid.
+2. Snapping with a visible indicator: to the symmetry axis, to a vertical/horizontal through a nearby landmark, and to
+   the image centre line; a modifier key disables it. Snapping is a preview-only transform committed on drop.
+3. Landmark search/jump in the Landmarks panel: filter the catalogue, select a point, centre the viewport on it
+   (reuse `zoomViewportAt` so the maths stays in one place).
+4. Tests: snapping geometry as pure functions; viewport centring.
+5. Re-run `npm run typecheck`, `npm test`, `npm run build`; update this file, the roadmap and the log.
 
-Before adding anything else, ask: does the geometry module now feel complete and reliable? If not, keep
-iterating on it.
+Do not start sharing/auth/cloud work. If a product decision is needed (e.g. "should a shared analysis keep the
+original owner?"), ask first.
 
-## 10. How to continue in a new session
+## 10. Running and verifying
 
-1. `git status` and `git log --oneline -5`; work only on `arena/3fc77b43-psl-rating`.
-2. Read this file, then `PROJECT_GUIDELINES.md` (§5 overlay/guide contract, §11 testing).
-3. Install and verify:
-   ```
-   npm install
-   npm run typecheck
-   npm test          # 156 tests at time of writing
-   npm run build     # stop any running `next dev` first: both use .next
-   npm run dev       # Next dev on 0.0.0.0:3000 for a live preview
-   ```
-4. **Do not run `next build` while `next dev` is running** — the build wipes `.next` and the dev server starts
-   returning 500s until restarted.
-5. Detection: the app needs `public/models/face_landmarker.task` (README) or CDN access. Without a browser you
-   cannot verify detection; use the in-app "Detector diagnostics" to collect facts from a real session.
-6. Keep docs synced: `docs/PROJECT_STATE.md` (this file), `docs/development-log.md` (what was verified / not),
-   `docs/roadmap.md` (status markers), `docs/audit.md` (status table + post-audit notes).
-7. Commit on the branch with a message that says what changed and what was verified. Push to the same branch only.
+```bash
+npm install            # postinstall syncs MediaPipe WASM into public/mediapipe
+npm run typecheck      # must be clean
+npm test               # 182 tests / 12 files at the time of writing
+npm run build          # stop `next dev` first — both use .next
+npm run dev            # Next dev on 0.0.0.0:3000 (live preview)
+```
+
+- **Never run `next build` while `next dev` is running**: the build wipes `.next` and the dev server starts 500-ing.
+- Detection needs a browser. To gather evidence: open an analysis → Quality tab → open *Detector diagnostics* →
+  **Test pipeline**, then copy the report. It names the failing stage (WASM, model, inference) and the environment.
+- Clipboard cannot be verified headlessly; the fallback dialog is the guarantee.
+- Keep docs in sync: this file (state/next task), `docs/development-log.md` (what was verified vs not),
+  `docs/roadmap.md` (status markers), `docs/audit.md` (status table + post-audit notes), `PROJECT_GUIDELINES.md` (rules).
+- Commit on `arena/3fc77b43-psl-rating` with a message saying what changed **and what was verified**. Push to the same
+  branch only.

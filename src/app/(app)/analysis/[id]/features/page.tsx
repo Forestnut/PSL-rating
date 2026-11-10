@@ -13,7 +13,7 @@ import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
 import { FEATURES, FEATURE_CATEGORIES, FEATURE_CATEGORY_LABEL, featuresByCategory } from "@/domain/features/catalog";
-import { getImage } from "@/lib/db";
+import { getImage } from "@/lib/persistence";
 import { decodeBlob, encodeForVision } from "@/lib/image";
 import { assessFeatures, AIError } from "@/ai/client";
 import { Button } from "@/components/ui/Button";

@@ -8,7 +8,7 @@ import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { toast } from "@/store/ui";
 import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, PROVIDERS, type AITask, type ModelInfo, type ProviderStatus } from "@/ai/catalog";
 import { clearProviderKey, fetchModels, fetchProviders, probeProvider, saveProviderCredentials, AIError } from "@/ai/client";
-import { clearAllData, exportAllData, importAllData } from "@/lib/db";
+import { clearAllData, describeStorage, exportAllData, importAllData, type StorageDescription } from "@/lib/persistence";
 import { releaseAll } from "@/lib/imageCache";
 import { downloadJson } from "@/lib/export";
 import { cn, formatRelative } from "@/lib/utils";
@@ -187,6 +187,7 @@ export default function SettingsPage() {
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [usage, setUsage] = React.useState<{ used: number; quota: number } | null>(null);
   const [importing, setImporting] = React.useState(false);
+  const [storage, setStorage] = React.useState<StorageDescription | null>(null);
 
   React.useEffect(() => {
     hydrate();
@@ -211,6 +212,9 @@ export default function SettingsPage() {
     if (typeof navigator !== "undefined" && navigator.storage?.estimate) {
       void navigator.storage.estimate().then((estimate) => setUsage({ used: estimate.usage ?? 0, quota: estimate.quota ?? 0 }));
     }
+    void describeStorage()
+      .then(setStorage)
+      .catch(() => setStorage(null));
   }, []);
 
   const loadModels = async (providerId: string) => {
@@ -444,6 +448,13 @@ export default function SettingsPage() {
                   </span>
                 )}
               </div>
+              {storage && (
+                <p className="numeric text-[9.5px] text-faint">
+                  schema v{storage.schemaVersion} · {storage.counts.analyses} analyses · {storage.counts.images} images ·{" "}
+                  {storage.counts.profiles} profiles
+                  {storage.migratedAt ? ` · migrated ${formatRelative(storage.migratedAt)}` : ""}
+                </p>
+              )}
               <Divider />
               <div className="rounded border border-line/70 bg-canvas/30 px-2 py-1.5">
                 <div className="text-[11px] text-ink">Photographs stay in this browser</div>
@@ -481,7 +492,10 @@ export default function SettingsPage() {
                   try {
                     const data = await exportAllData();
                     downloadJson(data, `facelab-backup-${new Date().toISOString().slice(0, 10)}.json`);
-                    toast.success("Backup exported", `${data.analyses.length} analyses, ${data.images.length} images`);
+                    toast.success(
+                      "Backup exported",
+                      `Format v${data.version} · ${data.analyses.length} analyses · ${data.images.length} images`
+                    );
                   } catch (error) {
                     toast.error("Export failed", error instanceof Error ? error.message : "Unknown error");
                   }
@@ -503,9 +517,25 @@ export default function SettingsPage() {
                     setImporting(true);
                     try {
                       const parsed = JSON.parse(await file.text());
-                      await importAllData(parsed, { includeImages: true });
+                      const summary = await importAllData(parsed, { includeImages: true });
                       await refreshLibrary();
-                      toast.success("Backup imported", "Reopen an analysis to see the restored data.");
+                      toast.success(
+                        "Backup imported",
+                        `${summary.analyses} analyses · ${summary.images} images · ${summary.profiles} profiles`
+                      );
+                      if (summary.skipped.length) {
+                        const first = summary.skipped[0];
+                        toast.warn(
+                          "Some records were skipped",
+                          `${summary.skipped.length} unreadable record(s), starting with ${first.kind} "${first.id}": ${first.reason}`
+                        );
+                      }
+                      if (summary.foreignOwners.length) {
+                        toast.info(
+                          "Imported from another owner",
+                          `${summary.foreignOwners.join(", ")} — ownership is preserved as recorded in the file.`
+                        );
+                      }
                     } catch (error) {
                       toast.error("Import failed", error instanceof Error ? error.message : "Invalid file");
                     } finally {

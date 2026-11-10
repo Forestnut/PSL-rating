@@ -52,6 +52,13 @@ export const DEFAULT_WASM_BASE = "/mediapipe/wasm";
 /** Upper bound for the detection texture; landmarks are normalised, so no precision is lost. */
 export const DETECTION_MAX_EDGE = 1024;
 
+/**
+ * Anything the detector can accept. A canvas is produced internally from bitmaps; the self-test passes
+ * a canvas directly. Kept narrow on purpose: MediaPipe's own `ImageSource` union is much wider than
+ * the formats FaceLab actually produces.
+ */
+export type DetectionSource = ImageBitmap | HTMLCanvasElement;
+
 export type DetectionErrorCode =
   | "invalid-input"
   | "unsupported-environment"
@@ -188,7 +195,13 @@ export const hintForFailure = (error: unknown): string => {
 
 // ------------------------------------------------------------------------------------- model URLs
 
-type ProbeStatus = "available" | "missing" | "unknown";
+/**
+ * `available` — reachable and readable (CORS included).
+ * `missing` — the server answered 404/410.
+ * `blocked` — reachable, but unreadable cross-origin: MediaPipe cannot download it either.
+ * `unknown` — the probe itself failed; let MediaPipe try anyway.
+ */
+export type ProbeStatus = "available" | "missing" | "blocked" | "unknown";
 const probeCache = new Map<string, { promise: Promise<ProbeStatus>; at: number }>();
 /** Negative results expire: a user can add the model file while the app is open. */
 const PROBE_TTL_MS = 30_000;
@@ -201,13 +214,20 @@ export const probeModelUrl = (url: string): Promise<ProbeStatus> => {
   if (cached && Date.now() - cached.at < PROBE_TTL_MS) return cached.promise;
   const probe = (async (): Promise<ProbeStatus> => {
     try {
-      const response = await fetch(url, { method: "HEAD", cache: "force-cache" });
+      const response = await fetch(url, { method: "HEAD", cache: "no-store" });
       if (response.ok) return "available";
       if (response.status === 404 || response.status === 410) return "missing";
+      if (response.status === 403 || response.status === 405) return "blocked";
       return "unknown";
     } catch {
-      // CORS/network failures are inconclusive: still let MediaPipe try the URL.
-      return "unknown";
+      // A CORS or network failure is ambiguous. Distinguish "the host answers but the response is
+      // opaque" (asset exists, no CORS headers → MediaPipe cannot fetch it) from "nothing there".
+      try {
+        await fetch(url, { mode: "no-cors", cache: "no-store" });
+        return "blocked";
+      } catch {
+        return "unknown";
+      }
     }
   })();
   probeCache.set(url, { promise: probe, at: Date.now() });
@@ -231,10 +251,10 @@ export interface PreparedInput {
   scaled: boolean;
 }
 
-const validateBitmap = (bitmap: ImageBitmap | null | undefined): { width: number; height: number } => {
-  if (!bitmap) throw new DetectionError("invalid-input", "No image was provided for detection.", { stage: "prepare" });
-  const width = bitmap.width ?? 0;
-  const height = bitmap.height ?? 0;
+const validateSource = (source: DetectionSource | null | undefined): { width: number; height: number } => {
+  if (!source) throw new DetectionError("invalid-input", "No image was provided for detection.", { stage: "prepare" });
+  const width = source.width ?? 0;
+  const height = source.height ?? 0;
   if (!width || !height) {
     throw new DetectionError(
       "invalid-input",
@@ -251,8 +271,8 @@ const validateBitmap = (bitmap: ImageBitmap | null | undefined): { width: number
  * A canvas is the most consistently supported `ImageSource` across browsers and it keeps GPU
  * texture uploads predictable, which removes a whole class of `detect()` failures.
  */
-export const prepareDetectionInput = (bitmap: ImageBitmap, maxEdge = DETECTION_MAX_EDGE): PreparedInput => {
-  const { width, height } = validateBitmap(bitmap);
+export const prepareDetectionInput = (source: DetectionSource, maxEdge = DETECTION_MAX_EDGE): PreparedInput => {
+  const { width, height } = validateSource(source);
   if (typeof document === "undefined") {
     throw new DetectionError("unsupported-environment", "Detection needs a browser environment with a DOM canvas.", {
       stage: "prepare",
@@ -273,7 +293,17 @@ export const prepareDetectionInput = (bitmap: ImageBitmap, maxEdge = DETECTION_M
     });
   }
   context.imageSmoothingQuality = "high";
-  context.drawImage(bitmap, 0, 0, preparedWidth, preparedHeight);
+  try {
+    context.drawImage(source, 0, 0, preparedWidth, preparedHeight);
+  } catch (error) {
+    // A closed ImageBitmap throws here. Say so instead of leaking a raw DOM exception.
+    throw new DetectionError(
+      "invalid-input",
+      "The image could not be drawn for detection. It may have been released before the detector read it.",
+      { stage: "prepare", input: { width, height }, environment: collectEnvironment(), cause: describeCause(error) },
+      "Re-open the analysis and start detection again. If it repeats, re-import the photograph."
+    );
+  }
   return { canvas, width, height, preparedWidth, preparedHeight, scaled: scale < 1 };
 };
 
@@ -324,6 +354,46 @@ export const resetLandmarker = async (): Promise<void> => {
   await disposeLandmarker();
 };
 
+/** Model creation can stall on a slow CDN. A typed timeout beats an indefinite "Detecting…". */
+const LOAD_TIMEOUT_MS = 45_000;
+
+const withTimeout = <T>(
+  promise: Promise<T>,
+  ms: number,
+  label: string,
+  onLateResolve: (value: T) => void
+): Promise<T> => {
+  let finished = false;
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      finished = true;
+      reject(
+        new DetectionError(
+          "model-load",
+          `${label} did not finish within ${Math.round(ms / 1000)} seconds.`,
+          { stage: "load", environment: collectEnvironment() },
+          "Check the network connection (or place the model in public/models/ so it loads locally), then retry. The CPU delegate is used automatically if the GPU one fails."
+        )
+      );
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        if (finished) {
+          // The race was lost; make sure the late instance is not leaked.
+          onLateResolve(value);
+          return;
+        }
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        if (!finished) reject(error);
+      }
+    );
+  });
+};
+
 const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU"): Promise<LoadedLandmarker> => {
   const wasmBase = config.wasmBase ?? DEFAULT_WASM_BASE;
   const urls = config.modelUrls?.length ? config.modelUrls : DEFAULT_MODEL_URLS;
@@ -356,18 +426,19 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
   const probes = await Promise.all(urls.map(async (url) => ({ url, status: await probeModelUrl(url) })));
   const candidates = probes.filter((probe) => probe.status !== "missing");
   if (candidates.length === 0) {
+    const tried = probes.map((probe) => `${probe.url} (${probe.status})`).join(", ");
     throw new DetectionError(
       "model-load",
-      `No landmark model is available. Tried: ${urls.join(", ")}.`,
+      `No landmark model is available. Tried: ${tried}.`,
       { stage: "load", wasmBase, delegate, environment },
-      "Place face_landmarker.task in public/models/ (README explains the download) or allow the CDN download, then retry."
+      "Place face_landmarker.task in public/models/ (the README explains the download) or allow the CDN download in Settings → Detection, then retry. Detection is optional — manual placement and every measurement work without it."
     );
   }
 
   let lastError: unknown = null;
   for (const candidate of candidates) {
     try {
-      const instance = await mod.FaceLandmarker.createFromOptions(fileset, {
+      const created = mod.FaceLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: candidate.url, delegate },
         runningMode: "IMAGE",
         numFaces: 1,
@@ -376,6 +447,13 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
         minFaceDetectionConfidence: 0.4,
         minFacePresenceConfidence: 0.4,
         minTrackingConfidence: 0.4,
+      });
+      const instance = await withTimeout(created, LOAD_TIMEOUT_MS, `Loading ${candidate.url} (${delegate})`, (late) => {
+        try {
+          late.close();
+        } catch {
+          /* nothing to release */
+        }
       });
       return { instance: instance as unknown as FaceLandmarkerLike, modelUrl: candidate.url, delegate };
     } catch (error) {
@@ -473,8 +551,11 @@ export const runDetectionDiagnostics = async (
     checks.push({
       id: `model:${url}`,
       label: url === urls[0] ? "Local model" : "Fallback model",
-      status: status === "available" ? "ok" : status === "missing" ? "fail" : "warn",
-      detail: `${url} → ${status}`,
+      status: status === "available" ? "ok" : status === "blocked" ? "warn" : status === "missing" ? "fail" : "warn",
+      detail:
+        status === "blocked"
+          ? `${url} → reachable but not readable cross-origin (missing CORS headers); MediaPipe cannot download it`
+          : `${url} → ${status}`,
     });
   }
 
@@ -556,13 +637,13 @@ const inferOnce = (
 };
 
 export const detectLandmarks = async (
-  bitmap: ImageBitmap,
+  source: DetectionSource,
   view: ViewType,
   config: DetectorConfig = {}
 ): Promise<DetectionResult> =>
   serialise(async () => {
     const started = performance.now();
-    const input = prepareDetectionInput(bitmap);
+    const input = prepareDetectionInput(source);
     const environment = collectEnvironment();
 
     // GPU first unless the user forced CPU; a GPU instance that fails at inference is replaced.
@@ -709,4 +790,195 @@ export const toLandmarkSet = (view: ViewType, detection: DetectionResult, existi
     },
     pose: detection.pose ?? undefined,
   } as LandmarkSet;
+};
+
+// ------------------------------------------------------------------------------------ self-test
+
+/**
+ * A synthetic face, drawn locally, used to prove the whole pipeline runs in *this* browser:
+ * WASM init → model download → inference → mesh → landmark mapping. No user image is involved, so the
+ * test is safe to run at any time and its report contains no personal data.
+ *
+ * A drawn face usually produces "no face detected", which is the healthy outcome: it proves the model
+ * executed. Anything else means infrastructure is broken, and the stage tells us which part.
+ */
+export const createSyntheticFaceCanvas = (size = 512): HTMLCanvasElement => {
+  if (typeof document === "undefined") {
+    throw new DetectionError("unsupported-environment", "The self-test needs a browser canvas.", { stage: "prepare" });
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new DetectionError("unsupported-environment", "A 2D canvas context is unavailable.", { stage: "prepare" });
+  }
+  const cx = size / 2;
+
+  context.fillStyle = "#1b2027";
+  context.fillRect(0, 0, size, size);
+
+  // Head
+  const skin = context.createRadialGradient(cx - size * 0.07, size * 0.4, size * 0.04, cx, size * 0.5, size * 0.4);
+  skin.addColorStop(0, "#e9c8ac");
+  skin.addColorStop(1, "#c29473");
+  context.fillStyle = skin;
+  context.beginPath();
+  context.ellipse(cx, size * 0.52, size * 0.22, size * 0.3, 0, 0, Math.PI * 2);
+  context.fill();
+
+  // Hairline
+  context.fillStyle = "#2a211d";
+  context.beginPath();
+  context.ellipse(cx, size * 0.5, size * 0.235, size * 0.315, 0, Math.PI * 1.05, Math.PI * 1.95);
+  context.fill();
+
+  // Brows
+  context.strokeStyle = "#3a2b24";
+  context.lineWidth = size * 0.014;
+  context.lineCap = "round";
+  for (const side of [-1, 1]) {
+    context.beginPath();
+    context.arc(cx + side * size * 0.1, size * 0.45, size * 0.075, Math.PI * 1.15, Math.PI * 1.85);
+    context.stroke();
+  }
+
+  // Eyes: sclera, iris, pupil, highlight
+  for (const side of [-1, 1]) {
+    const eyeX = cx + side * size * 0.1;
+    const eyeY = size * 0.47;
+    context.fillStyle = "#f4f1ec";
+    context.beginPath();
+    context.ellipse(eyeX, eyeY, size * 0.055, size * 0.028, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#4b6b7a";
+    context.beginPath();
+    context.arc(eyeX, eyeY, size * 0.021, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#101418";
+    context.beginPath();
+    context.arc(eyeX, eyeY, size * 0.009, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "rgba(255,255,255,0.75)";
+    context.beginPath();
+    context.arc(eyeX - size * 0.007, eyeY - size * 0.007, size * 0.004, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  // Nose and mouth shading
+  const shadow = context.createLinearGradient(cx, size * 0.5, cx, size * 0.66);
+  shadow.addColorStop(0, "rgba(120,86,64,0)");
+  shadow.addColorStop(1, "rgba(120,86,64,0.35)");
+  context.fillStyle = shadow;
+  context.beginPath();
+  context.ellipse(cx, size * 0.57, size * 0.035, size * 0.08, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = "#8d4a48";
+  context.lineWidth = size * 0.012;
+  context.beginPath();
+  context.moveTo(cx - size * 0.055, size * 0.68);
+  context.quadraticCurveTo(cx, size * 0.7, cx + size * 0.055, size * 0.68);
+  context.stroke();
+
+  return canvas;
+};
+
+export type SelfTestOutcome =
+  | "detected"
+  | "pipeline-ok"
+  | "model-missing"
+  | "runtime-unavailable"
+  | "inference-failed"
+  | "input-failed";
+
+export interface DetectionSelfTest {
+  /** True when the pipeline executed end-to-end, whether or not a face was found. */
+  ok: boolean;
+  outcome: SelfTestOutcome;
+  title: string;
+  detail: string;
+  durationMs: number;
+  /** Copyable report — environment and failure stage, never image content. */
+  report: string;
+}
+
+const SELF_TEST_TITLES: Record<SelfTestOutcome, string> = {
+  detected: "Detection pipeline works",
+  "pipeline-ok": "Detection pipeline works",
+  "model-missing": "Landmark model unavailable",
+  "runtime-unavailable": "MediaPipe runtime unavailable",
+  "inference-failed": "Inference failed in this browser",
+  "input-failed": "The test image could not be prepared",
+};
+
+/**
+ * Runs the real detector against a generated image, so a user can prove the pipeline works without
+ * waiting for a real import to fail, and support can be given a report that names the failing stage.
+ */
+export const runDetectionSelfTest = async (config: DetectorConfig = {}): Promise<DetectionSelfTest> => {
+  const started = performance.now();
+  let canvas: HTMLCanvasElement;
+  try {
+    canvas = createSyntheticFaceCanvas(512);
+  } catch (error) {
+    const diagnostics = {
+      stage: "prepare" as const,
+      environment: collectEnvironment(),
+      cause: describeCause(error),
+    };
+    return {
+      ok: false,
+      outcome: "input-failed",
+      title: SELF_TEST_TITLES["input-failed"],
+      detail: error instanceof Error ? error.message : String(error),
+      durationMs: Math.round(performance.now() - started),
+      report: formatDetectionReport(diagnostics),
+    };
+  }
+
+  try {
+    const result = await detectLandmarks(canvas, "front", config);
+    return {
+      ok: true,
+      outcome: "detected",
+      title: SELF_TEST_TITLES.detected,
+      detail: `Model loaded, inference ran, and ${Object.keys(result.points).length} landmarks were mapped in ${result.runtimeMs} ms (${result.modelUrl.split("/").pop()} · ${result.diagnostics.delegate ?? "?"} delegate).`,
+      durationMs: Math.round(performance.now() - started),
+      report: formatDetectionReport(result.diagnostics),
+    };
+  } catch (error) {
+    if (error instanceof DetectionError && error.code === "no-face") {
+      return {
+        ok: true,
+        outcome: "pipeline-ok",
+        title: SELF_TEST_TITLES["pipeline-ok"],
+        detail:
+          "The model loaded and inference completed. No face was found in the generated test image — that is the expected result for a drawing, and it proves the pipeline runs in this browser.",
+        durationMs: Math.round(performance.now() - started),
+        report: formatDetectionReport(error.diagnostics),
+      };
+    }
+    const outcome: SelfTestOutcome =
+      error instanceof DetectionError
+        ? error.code === "model-load"
+          ? "model-missing"
+          : error.code === "wasm-load" || error.code === "unsupported-environment"
+            ? "runtime-unavailable"
+            : error.code === "inference"
+              ? "inference-failed"
+              : "input-failed"
+        : "inference-failed";
+    const diagnostics = error instanceof DetectionError ? error.diagnostics : { stage: "infer" as const };
+    const message = error instanceof Error ? error.message : String(error);
+    const hint = error instanceof DetectionError ? error.hint : undefined;
+    return {
+      ok: false,
+      outcome,
+      title: SELF_TEST_TITLES[outcome],
+      detail: hint ? `${message} ${hint}` : message,
+      durationMs: Math.round(performance.now() - started),
+      report: formatDetectionReport({ environment: collectEnvironment(), ...diagnostics }),
+    };
+  }
 };

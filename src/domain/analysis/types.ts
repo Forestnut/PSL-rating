@@ -14,6 +14,22 @@ import type { RegionOverride, ScoreReport, ScoringProfile } from "../scoring/typ
 
 export type ImageRole = ViewType;
 
+/**
+ * Ownership metadata lives in the domain so a record carries its own access boundary wherever it
+ * travels (IndexedDB, an export file, a future server). Visibility is deliberately coarse for now:
+ * everything is private to its owner until sharing is implemented.
+ */
+export const LOCAL_OWNER_ID = "local";
+export const ANALYSIS_SCHEMA_VERSION = 2;
+export type AnalysisVisibility = "private" | "shared";
+
+export interface AnalysisOwnership {
+  ownerId: string;
+  visibility: AnalysisVisibility;
+  /** When the record was last imported from another workspace, if ever. */
+  importedFrom?: { ownerId: string; at: number };
+}
+
 export interface ImageTransform {
   /** Degrees, applied for display only. Landmarks stay in original image coordinates. */
   rotation: number;
@@ -157,6 +173,11 @@ export interface AnalysisSnapshot {
 }
 
 export interface Analysis {
+  /** Version of this record shape, so files can be migrated independently of the database. */
+  schemaVersion: number;
+  ownerId: string;
+  visibility: AnalysisVisibility;
+  importedFrom?: { ownerId: string; at: number };
   id: string;
   name: string;
   createdAt: number;
@@ -190,7 +211,14 @@ export interface Analysis {
 
 export const ENGINE_VERSION = "0.5.0";
 
-export const emptyAnalysis = (id: string, profile: ScoringProfile): Analysis => ({
+export const emptyAnalysis = (
+  id: string,
+  profile: ScoringProfile,
+  ownerId: string = LOCAL_OWNER_ID
+): Analysis => ({
+  schemaVersion: ANALYSIS_SCHEMA_VERSION,
+  ownerId,
+  visibility: "private",
   id,
   name: "Untitled analysis",
   createdAt: Date.now(),

@@ -231,3 +231,23 @@ Resolved while stabilising the geometry module; statuses above are otherwise unc
   (previously two labels overlapped). Still missing: loupe, snapping, mirror editing, pinch zoom, landmark search.
 - **Roadmap** — Phase 1 gains the annotation toggle; Phase 2 records the delivered zoom/pan work and keeps the
   precision tools as the next task.
+
+---
+
+## Post-audit changes (2026-11-08, persistence & reliability pass)
+
+- **Persistence** moved from a single `lib/db.ts` into `lib/persistence/` (contracts, IndexedDB adapter, pure
+  migrations, facade). Schema v2 adds `ownerId`/`visibility`/`schemaVersion` to analyses, scoped settings records, a
+  `by-owner` index and a `meta` store that records the migration. Old databases are migrated in place; unreadable rows
+  are preserved and reported rather than aborting the upgrade. The portable backup is now self-describing (v2) and
+  still imports v1 files. Audit status for "Data & persistence" moves from *Basic* to *Solid*; multi-owner semantics
+  remain unimplemented by design.
+- **Detection** gained an in-app pipeline self-test (real inference on a generated image), a load timeout, typed
+  timeout/model errors and probe statuses that distinguish `missing` from `blocked` (reachable but not CORS-readable).
+  The editor now separates "no face", "detection unavailable" and "detection failed" instead of one alarming message.
+  Still unverified in a real browser from this environment.
+- **Editor** now keeps landmark markers and labels at constant screen size while zooming, bounds panning so the image
+  cannot be lost, and resets the viewport when the photograph changes. Measurement tools moved out of the top toolbar
+  into the Measurements panel, with a single "Measure" affordance on the canvas.
+- **Remaining UX debt** (not addressed here): editor preferences are not persisted, guide labels can still collide on
+  small faces, and the analysis pages beyond the editor still favour tables over visual explanation.

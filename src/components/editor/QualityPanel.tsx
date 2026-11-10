@@ -1,9 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Check, Info, Loader2, RefreshCw, ScanFace, Stethoscope } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, FlaskConical, Info, Loader2, RefreshCw, ScanFace, Stethoscope } from "lucide-react";
 import type { ImageQualityReport } from "@/domain/analysis/types";
-import { runDetectionDiagnostics, type DetectorConfig, type DetectorDiagnosticCheck } from "@/lib/detection";
+import {
+  runDetectionDiagnostics,
+  type DetectionSelfTest,
+  type DetectorConfig,
+  type DetectorDiagnosticCheck,
+} from "@/lib/detection";
 import { cn } from "@/lib/utils";
 import { Badge, StatusDot } from "@/components/ui/Indicators";
 import { Button } from "@/components/ui/Button";
@@ -41,9 +46,13 @@ export const QualityPanel = ({
   detectError,
   detectHint,
   detectReport,
+  detectKind,
   detectorConfig,
   modelInfo,
   hasLandmarks,
+  selfTest,
+  selfTesting,
+  onSelfTest,
 }: {
   report?: ImageQualityReport;
   onRecompute: () => void;
@@ -53,9 +62,13 @@ export const QualityPanel = ({
   detectError: string | null;
   detectHint?: string | null;
   detectReport?: string | null;
+  detectKind?: "no-face" | "unavailable" | "failed" | null;
   detectorConfig?: DetectorConfig;
   modelInfo: string | null;
   hasLandmarks: boolean;
+  selfTest: DetectionSelfTest | null;
+  selfTesting: boolean;
+  onSelfTest: () => void;
 }) => {
   const [diagnosing, setDiagnosing] = React.useState(false);
   const [checks, setChecks] = React.useState<DetectorDiagnosticCheck[] | null>(null);
@@ -105,7 +118,16 @@ export const QualityPanel = ({
         </p>
         {modelInfo && <p className="numeric break-all text-[9px] text-faint">model: {modelInfo}</p>}
         {detectError && (
-          <Callout tone="warn" title="Automatic detection failed">
+          <Callout
+            tone={detectKind === "no-face" ? "neutral" : "warn"}
+            title={
+              detectKind === "no-face"
+                ? "No face detected"
+                : detectKind === "unavailable"
+                  ? "Detection is not available"
+                  : "Automatic detection failed"
+            }
+          >
             <span className="text-[10.5px] leading-relaxed">{detectError}</span>
             {detectHint && <p className="mt-1 text-[10px] leading-relaxed text-muted">{detectHint}</p>}
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -119,43 +141,76 @@ export const QualityPanel = ({
         )}
       </div>
 
-      <div className="space-y-2 border-b border-line p-2.5">
-        <div className="flex items-center justify-between">
+      {/* Progressive disclosure: diagnostics are a support tool, not part of the normal workflow. */}
+      <details className="group border-b border-line">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2.5 py-2 text-[10px] text-muted transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" />
           <span className="micro-label">Detector diagnostics</span>
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => void runChecks()}
-            loading={diagnosing}
-            disabled={diagnosing}
-            leadingIcon={!diagnosing ? <Stethoscope className="h-3 w-3" /> : undefined}
-          >
-            {checks ? "Re-check" : "Run check"}
-          </Button>
+          {selfTest && (
+            <span className={cn("ml-auto text-[9.5px]", selfTest.ok ? "text-good" : "text-warn")}>
+              {selfTest.ok ? "pipeline verified" : "needs attention"}
+            </span>
+          )}
+        </summary>
+        <div className="space-y-2 px-2.5 pb-2.5">
+          <p className="text-[10px] leading-snug text-faint">
+            <strong className="text-muted">Check environment</strong> verifies WASM, SIMD, WebGL2 and the model
+            assets. <strong className="text-muted">Test pipeline</strong> runs the real detector on a generated test
+            image — no photograph is used — so you can prove detection works in this browser.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => void runChecks()}
+              loading={diagnosing}
+              disabled={diagnosing}
+              leadingIcon={!diagnosing ? <Stethoscope className="h-3 w-3" /> : undefined}
+            >
+              {checks ? "Check again" : "Check environment"}
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={onSelfTest}
+              loading={selfTesting}
+              disabled={selfTesting}
+              leadingIcon={!selfTesting ? <FlaskConical className="h-3 w-3" /> : undefined}
+            >
+              Test pipeline
+            </Button>
+          </div>
+
+          {selfTest && (
+            <Callout tone={selfTest.ok ? "neutral" : "warn"} title={selfTest.title}>
+              <span className="text-[10.5px] leading-relaxed">{selfTest.detail}</span>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <span className="numeric text-[9.5px] text-faint">{selfTest.durationMs} ms</span>
+                <CopyButton value={selfTest.report} label="Copy report" size="xs" />
+              </div>
+            </Callout>
+          )}
+
+          {checks && (
+            <>
+              <div className="space-y-1">
+                {checks.map((check) => (
+                  <div key={check.id} className="flex items-start gap-1.5 text-[10px] leading-snug">
+                    <span className="mt-1">
+                      <StatusDot tone={checkTone(check.status)} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="text-ink">{check.label}</span>
+                      <span className="block break-all text-faint">{check.detail}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {diagnosticReport && <CopyButton value={diagnosticReport} label="Copy environment report" size="xs" className="w-full" />}
+            </>
+          )}
         </div>
-        <p className="text-[10px] leading-snug text-faint">
-          Verifies WASM, SIMD, WebGL2 and the model assets without running inference. Useful when detection fails and
-          the cause is unclear.
-        </p>
-        {checks && (
-          <>
-            <div className="space-y-1">
-              {checks.map((check) => (
-                <div key={check.id} className="flex items-start gap-1.5 text-[10px] leading-snug">
-                  <span className="mt-1">
-                    <StatusDot tone={checkTone(check.status)} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="text-ink">{check.label}</span>
-                    <span className="block break-all text-faint">{check.detail}</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-            {diagnosticReport && <CopyButton value={diagnosticReport} label="Copy report" size="xs" className="w-full" />}
-          </>
-        )}
-      </div>
+      </details>
 
       <div className="space-y-2 border-b border-line p-2.5">
         <div className="flex items-center justify-between">

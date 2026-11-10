@@ -3,14 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Command, Eye, EyeOff, Layers, Redo2, ScanFace, Sparkles, Undo2, Wand2, X } from "lucide-react";
+import { ArrowLeft, Command, Eye, EyeOff, Layers, Redo2, Ruler, ScanFace, Sparkles, Undo2, Wand2, X } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { EditorCanvas, type DragPreview } from "@/components/editor/EditorCanvas";
 import { LandmarkPanel } from "@/components/editor/LandmarkPanel";
 import { MetricFocusBanner } from "@/components/editor/MetricFocusBanner";
 import { MeasurementPanel, measurementSignature } from "@/components/editor/MeasurementPanel";
 import { QualityPanel } from "@/components/editor/QualityPanel";
-import { TOOLS, TOOL_BY_ID, type ToolId } from "@/components/editor/tools";
+import { EDIT_TOOLS, TOOLS, TOOL_BY_ID, type ToolId } from "@/components/editor/tools";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
 import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
@@ -25,8 +25,15 @@ import type { LandmarkGroup, LandmarkPoint, LandmarkSet, ViewType } from "@/doma
 import type { Measurement } from "@/domain/analysis/types";
 import type { OverlayPrimitive } from "@/domain/metrics/overlay";
 import { ALL_METRICS, METRIC_BY_ID } from "@/domain/metrics/registry";
-import { DetectionError, detectLandmarks, formatDetectionReport, toLandmarkSet } from "@/lib/detection";
-import { getImage } from "@/lib/db";
+import {
+  DetectionError,
+  detectLandmarks,
+  formatDetectionReport,
+  runDetectionSelfTest,
+  toLandmarkSet,
+  type DetectionSelfTest,
+} from "@/lib/detection";
+import { getImage } from "@/lib/persistence";
 import { decodeBlob, pixelStats } from "@/lib/image";
 import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -72,6 +79,10 @@ const EditorContent = ({ id }: { id: string }) => {
   const [detectError, setDetectError] = React.useState<string | null>(null);
   const [detectHint, setDetectHint] = React.useState<string | null>(null);
   const [detectReport, setDetectReport] = React.useState<string | null>(null);
+  /** Distinguishes "no face in this photo" and "detection cannot run here" from a real failure. */
+  const [detectKind, setDetectKind] = React.useState<"no-face" | "unavailable" | "failed" | null>(null);
+  const [selfTest, setSelfTest] = React.useState<DetectionSelfTest | null>(null);
+  const [selfTesting, setSelfTesting] = React.useState(false);
   const detectingRef = React.useRef(false);
   const [recomputing, setRecomputing] = React.useState(false);
   const [customPoint, setCustomPoint] = React.useState<{ x: number; y: number } | null>(null);
@@ -300,6 +311,7 @@ const EditorContent = ({ id }: { id: string }) => {
       setDetectError(null);
       setDetectHint(null);
       setDetectReport(null);
+      setDetectKind(null);
       let bitmap: ImageBitmap | null = null;
       try {
         const record = await getImage(image.blobId);
@@ -340,11 +352,23 @@ const EditorContent = ({ id }: { id: string }) => {
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown detection error";
         setDetectError(message);
+        const code = error instanceof DetectionError ? error.code : null;
+        const kind =
+          code === "no-face"
+            ? "no-face"
+            : code === "model-load" || code === "unsupported-environment" || code === "wasm-load"
+              ? "unavailable"
+              : "failed";
+        setDetectKind(kind);
         if (error instanceof DetectionError) {
           setDetectHint(error.hint ?? null);
           setDetectReport(formatDetectionReport(error.diagnostics));
         }
-        if (!silent) toast.error("Detection failed", message);
+        if (!silent) {
+          if (kind === "no-face") toast.warn("No face detected", "Place the landmarks manually, or try a clearer photograph.");
+          else if (kind === "unavailable") toast.warn("Detection unavailable", message);
+          else toast.error("Detection failed", message);
+        }
       } finally {
         // The bitmap is closed on every path: a failed detection used to leak it.
         bitmap?.close?.();
@@ -354,6 +378,25 @@ const EditorContent = ({ id }: { id: string }) => {
     },
     [image, patch, setLandmarkSet, settings.detection.delegate, settings.detection.modelUrls, view]
   );
+
+  /**
+   * Runs the real detector on a generated image. This is the only way a user (or support) can prove the
+   * pipeline works in their browser without risking a real photo, and it names the failing stage.
+   */
+  const runSelfTest = React.useCallback(async () => {
+    if (selfTesting) return;
+    setSelfTesting(true);
+    try {
+      const result = await runDetectionSelfTest({
+        modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
+        delegate: settings.detection.delegate,
+      });
+      setSelfTest(result);
+      if (!result.ok) toast.warn(result.title, result.detail.slice(0, 160));
+    } finally {
+      setSelfTesting(false);
+    }
+  }, [selfTesting, settings.detection.delegate, settings.detection.modelUrls]);
 
   // Auto-detect once when arriving from the import flow with ?autodetect=1.
   React.useEffect(() => {
@@ -596,8 +639,11 @@ const EditorContent = ({ id }: { id: string }) => {
           })}
         </div>
 
+        {/* Editing tools stay on the canvas; the eight measurement tools live in the Measurements
+            panel, where their descriptions and pick order have room. One active tool is shown here so
+            the current mode is never ambiguous. */}
         <div className="flex items-center gap-0.5 rounded-md border border-line bg-canvas/60 p-0.5">
-          {TOOLS.map((toolDef) => (
+          {EDIT_TOOLS.map((toolDef) => (
             <button
               key={toolDef.id}
               onClick={() => {
@@ -614,6 +660,18 @@ const EditorContent = ({ id }: { id: string }) => {
               {toolDef.short}
             </button>
           ))}
+          <span className="mx-0.5 h-4 w-px bg-line" />
+          <button
+            onClick={() => setTab("measure")}
+            title="Measurement tools (1–8) — distance, angle, ratio, reference line, parallelism, perpendicularity, midpoint, symmetry"
+            className={cn(
+              "flex items-center gap-1 rounded px-1.5 py-1 text-[10.5px] transition-colors",
+              TOOL_BY_ID[tool].group === "measure" ? "bg-accent/15 text-accent" : "text-muted hover:text-ink"
+            )}
+          >
+            <Ruler className="h-3 w-3" />
+            {TOOL_BY_ID[tool].group === "measure" ? TOOL_BY_ID[tool].short : "Measure"}
+          </button>
         </div>
 
         <div className="ml-auto flex items-center gap-1">
@@ -921,12 +979,16 @@ const EditorContent = ({ id }: { id: string }) => {
                 detectError={detectError}
                 detectHint={detectHint}
                 detectReport={detectReport}
+                detectKind={detectKind}
                 detectorConfig={{
                   modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
                   delegate: settings.detection.delegate,
                 }}
                 modelInfo={set?.detection?.model ?? null}
                 hasLandmarks={Object.keys(set?.points ?? {}).length > 0}
+                selfTest={selfTest}
+                selfTesting={selfTesting}
+                onSelfTest={() => void runSelfTest()}
               />
             )}
           </div>

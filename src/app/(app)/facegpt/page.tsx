@@ -11,7 +11,7 @@ import { buildGrounding, suggestedPrompts } from "@/ai/grounding";
 import { computeAnalysis } from "@/domain/analysis/compute";
 import { chatWithFaceGPT, fetchModels, AIError } from "@/ai/client";
 import { PROVIDER_BY_ID, type ModelInfo } from "@/ai/catalog";
-import { deleteChat, listChats, listPrompts, saveChat, type ChatMessageRecord, type ChatRecord, type SavedPrompt } from "@/lib/db";
+import { deleteChat, listChats, listPrompts, saveChat, type ChatMessageRecord, type ChatRecord, type SavedPrompt } from "@/lib/persistence";
 import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";

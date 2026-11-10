@@ -5,7 +5,7 @@
  * Caching prevents a new URL (and a blob re-read) on every render while keeping the browser's
  * URL registry bounded.
  */
-import { getImage } from "./db";
+import { getImage } from "./persistence";
 
 const urls = new Map<string, string>();
 const pending = new Map<string, Promise<string | null>>();

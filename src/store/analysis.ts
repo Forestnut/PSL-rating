@@ -17,7 +17,7 @@ import {
   saveAnalysis,
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
-} from "../lib/db";
+} from "../lib/persistence";
 import {
   emptyAnalysis,
   type AIInterpretation,

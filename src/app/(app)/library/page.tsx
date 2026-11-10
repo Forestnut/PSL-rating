@@ -13,7 +13,7 @@ import { ALL_METRICS } from "@/domain/metrics/registry";
 import { REFERENCE_LINE_PRESETS } from "@/domain/analysis/measurements";
 import { LANDMARK_CATALOG } from "@/domain/landmarks/catalog";
 import { EVIDENCE_HINT, EVIDENCE_LABEL, type EvidenceLevel } from "@/domain/metrics/reference";
-import { deletePrompt, listPrompts, savePrompt, type SavedPrompt } from "@/lib/db";
+import { deletePrompt, listPrompts, savePrompt, type SavedPrompt } from "@/lib/persistence";
 import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
