@@ -26,8 +26,10 @@ and — optionally — ask a language model to explain the numbers.
 - Metric focus in the editor: select any of the 91 metrics and its own construction is drawn live while you drag
   landmarks, with the current value, score, reliability and formula shown alongside. Measurements can be isolated
   or hidden per row without deleting them.
-- Instrument-grade canvas interaction: cursor-anchored wheel zoom, drag-to-pan from empty space (a click still
-  means "deselect"), double-click reset, and an annotation toggle for crowded photographs.
+- Instrument-grade canvas interaction: cursor-anchored wheel zoom, bounded drag-to-pan from empty space (a click still
+  means "deselect"), double-click reset, a 4× loupe over the active point, snapping to the symmetry axis or a
+  neighbour's alignment (Alt disables it), `F` to centre the selection, touch-safe dragging, and an annotation toggle
+  for crowded photographs.
 - Resilient browser integration: clipboard writes fall back to a manual copy dialog when a permissions policy
   blocks them; landmark detection normalises the image, serialises calls, retries on the CPU delegate and reports
   a copyable diagnostics snapshot when it cannot run.
@@ -57,8 +59,9 @@ and — optionally — ask a language model to explain the numbers.
 
 **Data**
 - Everything lives in IndexedDB in your browser. Images are local blobs behind object URLs.
-- Export everything as one JSON file (including images), import a backup, export metrics as CSV, report as Markdown,
-  or print to PDF. Full local deletion with a confirmation step.
+- Export everything as one JSON file (including images and settings), import a backup, export metrics as CSV, report as
+  Markdown, or print to PDF. Imports never merge blindly: you choose *keep mine* (default), *replace*, or *keep both*.
+  Full local deletion with a confirmation step.
 
 ---
 
@@ -140,7 +143,7 @@ src/hooks       useAnalysisData, useAI
 src/components  ui primitives, layout shell, analysis/metric/editor/feature panels
 src/app         App Router pages + /api/ai route handlers
 src/server      credential vault, provider transport, prompt templates
-tests           vitest: geometry, metrics, expression, scoring, quality, AI parsing, exports
+tests           vitest: geometry, metrics, expression, scoring, quality, AI parsing, persistence, detection, editor maths
 ```
 
 **Local-first, cloud-ready.** Analyses, images, chats and settings live in this browser. Everything the app needs
@@ -157,11 +160,13 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 182 unit tests passing (including migration of a real v1 database and a portable round-trip),
-  production build succeeds.
+- Typecheck clean, 220 unit tests passing (including migration of a real v1 database, a portable round-trip, import
+  conflict policies with rollback, mesh→landmark mapping, snapping and viewport centring), production build succeeds.
 - UI verified through server rendering and route smoke checks; **no browser automation is available in this
   environment**, so interaction and visual QA remain manual.
 - Landmark detection requires a real browser with the model asset; the manual placement path is fully supported.
   If detection misbehaves, open an analysis → Quality → *Detector diagnostics* → **Test pipeline**: it runs the real
   detector on a generated image and names the failing stage (WASM, model download, inference) in a copyable report.
 - Backups exported by the previous build (format v1) still import; the import summary reports anything it had to skip.
+- The editor's precision aids (loupe, snap indicator, `F` centring, touch dragging) are unit-tested as maths but have
+  not been exercised by a human in a browser yet; `docs/PROJECT_STATE.md` §10 has the checklist.

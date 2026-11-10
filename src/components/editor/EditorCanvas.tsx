@@ -22,6 +22,7 @@ import type { OverlayPrimitive } from "@/domain/metrics/overlay";
 import type { Point } from "@/domain/geometry";
 import {
   DEFAULT_VIEWPORT,
+  centreOnOffset,
   clampViewport,
   isDefaultViewport,
   zoomViewportAt,
@@ -30,6 +31,10 @@ import {
 import { LANDMARK_BY_ID } from "@/domain/landmarks/catalog";
 import { cn } from "@/lib/utils";
 import { IconButton } from "@/components/ui/Button";
+
+/** Magnifier dimensions. Screen pixels, so they stay constant regardless of the image size. */
+const LOUPE_SIZE = 132;
+const LOUPE_ZOOM = 4;
 
 export interface DragPreview {
   id: string;
@@ -57,6 +62,10 @@ export const EditorCanvas = ({
   onPointPointerDown,
   onRotate,
   hint,
+  status,
+  focusRequest,
+  onViewportChange,
+  showLoupe = true,
   className,
   disabled,
 }: {
@@ -73,13 +82,25 @@ export const EditorCanvas = ({
   showLabels: boolean;
   drag: DragPreview | null;
   onDragStart: (id: string) => void;
-  onDragMove: (point: Point) => void;
+  /** `modifiers` lets the parent disable snapping while a modifier key is held. */
+  onDragMove: (point: Point, modifiers: { altKey: boolean; shiftKey: boolean }) => void;
   onDragEnd: () => void;
   onSurfaceClick: (point: Point) => void;
   onPointPointerDown: (id: string, event: React.PointerEvent<SVGElement>) => boolean;
   onRotate: (delta: number) => void;
   /** Contextual instruction shown over the canvas (measurement picking, guided placement). */
   hint?: string | null;
+  /** Transient status shown in the canvas HUD (e.g. the active snap alignment). */
+  status?: string | null;
+  /** Bumped `nonce` re-centres the view on `x`/`y` (image pixels), optionally zooming in. */
+  focusRequest?: { x: number; y: number; zoom?: number; nonce: number } | null;
+  /**
+   * Reports the display transform so callers can convert screen-space tolerances into image pixels.
+   * `screenPxPerImagePx` includes both the fitted size and the zoom.
+   */
+  onViewportChange?: (info: { scale: number; screenPxPerImagePx: number }) => void;
+  /** Shows a magnified inset around the active landmark (desktop precision aid). */
+  showLoupe?: boolean;
   className?: string;
   disabled?: boolean;
 }) => {
@@ -93,6 +114,19 @@ export const EditorCanvas = ({
   handlers.current = { onDragMove, onDragEnd };
   const viewportRef = React.useRef(viewport);
   viewportRef.current = viewport;
+  const onViewportChangeRef = React.useRef(onViewportChange);
+  onViewportChangeRef.current = onViewportChange;
+  React.useEffect(() => {
+    const container = containerRef.current;
+    const fit =
+      container && imageWidth && imageHeight
+        ? Math.min(container.clientWidth / imageWidth, container.clientHeight / imageHeight)
+        : 1;
+    onViewportChangeRef.current?.({ scale: viewport.scale, screenPxPerImagePx: (fit || 1) * viewport.scale });
+  }, [viewport, imageWidth, imageHeight]);
+
+  /** Points the user has touched are visually distinct from untouched automatic detections. */
+  const isHumanPlaced = (source: string) => source !== "detected";
 
   /** Every viewport change goes through here, so pan bounds are enforced in exactly one place. */
   const applyViewport = React.useCallback((next: Viewport | ((current: Viewport) => Viewport)) => {
@@ -142,6 +176,34 @@ export const EditorCanvas = ({
     setViewport(DEFAULT_VIEWPORT);
   }, [imageUrl]);
 
+  /**
+   * Centre the view on a landmark. The point is mapped through the SVG's own CTM, so rotation and the
+   * current zoom are already accounted for and the requested point lands exactly in the middle.
+   */
+  const focusNonce = focusRequest?.nonce ?? 0;
+  React.useEffect(() => {
+    if (!focusRequest) return;
+    const svg = svgRef.current;
+    const container = containerRef.current;
+    if (!svg || !container) return;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    const target = svg.createSVGPoint();
+    target.x = focusRequest.x;
+    target.y = focusRequest.y;
+    const onScreen = target.matrixTransform(ctm);
+    const rect = container.getBoundingClientRect();
+    const dx = onScreen.x - (rect.left + rect.width / 2);
+    const dy = onScreen.y - (rect.top + rect.height / 2);
+    setViewport((current) =>
+      clampViewport(centreOnOffset(current, { dx, dy }, Math.max(current.scale, focusRequest.zoom ?? current.scale)), {
+        containerWidth: rect.width,
+        containerHeight: rect.height,
+      })
+    );
+    // `focusNonce` is the trigger: the same point can be re-centred deliberately.
+  }, [focusNonce, focusRequest]);
+
   const points: OverlayPoint[] = React.useMemo(() => {
     if (!set) return [];
     const out: OverlayPoint[] = [];
@@ -155,7 +217,7 @@ export const EditorCanvas = ({
           ? "accent"
           : highlightIds.has(id)
             ? "ai"
-            : point.source === "manual" || point.source === "custom"
+            : isHumanPlaced(point.source)
               ? "manual"
               : point.confidence < 0.6
                 ? "low"
@@ -186,10 +248,13 @@ export const EditorCanvas = ({
       p.x = event.clientX;
       p.y = event.clientY;
       const mapped = p.matrixTransform(ctm.inverse());
-      handlers.current.onDragMove({
-        x: Math.max(0, Math.min(imageWidth, mapped.x)),
-        y: Math.max(0, Math.min(imageHeight, mapped.y)),
-      });
+      handlers.current.onDragMove(
+        {
+          x: Math.max(0, Math.min(imageWidth, mapped.x)),
+          y: Math.max(0, Math.min(imageHeight, mapped.y)),
+        },
+        { altKey: event.altKey, shiftKey: event.shiftKey }
+      );
     };
     const up = () => {
       dragging.current = false;
@@ -234,11 +299,21 @@ export const EditorCanvas = ({
 
   const atDefault = isDefaultViewport(viewport);
 
+  /** The point the loupe follows: the one being dragged, otherwise the selection. */
+  const activePoint = React.useMemo(() => {
+    if (drag) return { x: drag.x, y: drag.y };
+    if (selectedId && set?.points[selectedId]) {
+      const point = set.points[selectedId];
+      return { x: point.x, y: point.y };
+    }
+    return null;
+  }, [drag, selectedId, set]);
+
   return (
     <div className={cn("relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-line bg-[#06070800]", className)}>
       <div
         ref={containerRef}
-        className="relative min-h-0 flex-1 cursor-grab active:cursor-grabbing"
+        className="relative min-h-0 flex-1 cursor-grab touch-none select-none active:cursor-grabbing"
         onDoubleClick={resetViewport}
       >
         <div className="absolute inset-0 flex items-center justify-center overflow-hidden p-2">
@@ -296,7 +371,45 @@ export const EditorCanvas = ({
           <span className="numeric">{Math.round(viewport.scale * 100)}%</span>
           <span className="text-line">|</span>
           <span>{points.length} points</span>
+          {status && (
+            <>
+              <span className="text-line">|</span>
+              <span className="text-accent">{status}</span>
+            </>
+          )}
         </div>
+
+        {showLoupe && activePoint && rotation % 360 === 0 && imageUrl && (
+          /* Magnifier: the photograph region around the active point at 4×, with a crosshair. It is a
+             background-image sample, so it costs nothing and cannot desynchronise from the geometry. */
+          <div className="pointer-events-none absolute right-2 top-2 overflow-hidden rounded-md border border-line bg-panel shadow-lg">
+            <div
+              className="relative"
+              style={{
+                width: LOUPE_SIZE,
+                height: LOUPE_SIZE,
+                backgroundImage: `url(${imageUrl})`,
+                backgroundSize: `${imageWidth * LOUPE_ZOOM}px ${imageHeight * LOUPE_ZOOM}px`,
+                backgroundPosition: `${-(activePoint.x * LOUPE_ZOOM - LOUPE_SIZE / 2)}px ${-(
+                  activePoint.y * LOUPE_ZOOM -
+                  LOUPE_SIZE / 2
+                )}px`,
+                backgroundRepeat: "no-repeat",
+              }}
+            >
+              <div className="absolute inset-0 border border-accent/20" />
+              <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-accent/60" />
+              <div className="absolute top-1/2 left-0 h-px w-full -translate-y-1/2 bg-accent/60" />
+              <div className="absolute inset-0 m-auto h-[3px] w-[3px] rounded-full bg-accent" />
+            </div>
+            <div className="flex items-center justify-between px-1.5 py-0.5 text-[9px] text-faint">
+              <span>{LOUPE_ZOOM}× loupe</span>
+              <span className="numeric">
+                {Math.round(activePoint.x)}, {Math.round(activePoint.y)} px
+              </span>
+            </div>
+          </div>
+        )}
 
         {hint && (
           <div className="pointer-events-none absolute bottom-2 left-1/2 max-w-[70%] -translate-x-1/2 rounded-md border border-accent/40 bg-panel/95 px-2.5 py-1 text-center text-[10.5px] leading-snug text-ink shadow-lg backdrop-blur">

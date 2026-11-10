@@ -8,6 +8,8 @@ interface SettingsState {
   hydrated: boolean;
   hydrate: () => void;
   update: (recipe: (draft: AppSettings) => void) => void;
+  /** Replaces the whole blob (used by a backup restore). */
+  replace: (next: AppSettings) => void;
   reset: () => void;
 }
 
@@ -25,6 +27,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     recipe(next);
     writeSettings(next);
     set({ settings: next });
+  },
+  replace: (next) => {
+    const merged = clone(next);
+    writeSettings(merged);
+    set({ settings: merged, hydrated: true });
   },
   reset: () => {
     const next = clone(DEFAULT_SETTINGS);

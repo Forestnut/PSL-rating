@@ -11,9 +11,11 @@ import { create } from "zustand";
 import { immer } from "zustand/middleware/immer";
 import {
   deleteAnalysis,
+  getImage,
   listAnalyses,
   listCustomProfiles,
   loadAnalysis,
+  putImage,
   saveAnalysis,
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
@@ -22,6 +24,7 @@ import {
   emptyAnalysis,
   type AIInterpretation,
   type Analysis,
+  type AnalysisImage,
   type CustomMetricDef,
   type Measurement,
 } from "../domain/analysis/types";
@@ -77,6 +80,28 @@ interface AnalysisState {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Copies the blobs an analysis references and rewrites `blobId`s.
+ *
+ * Analyses must never share a stored blob: deleting one analysis cascades to its images, so a shared
+ * blob would silently destroy another analysis's photograph. Copying costs only a blob read/write,
+ * and a blob whose record is already missing is left untouched rather than fabricated.
+ */
+const cloneImages = async (analysis: Analysis): Promise<AnalysisImage[]> => {
+  const images: AnalysisImage[] = [];
+  for (const image of analysis.images) {
+    const source = await getImage(image.blobId);
+    if (!source) {
+      images.push(image);
+      continue;
+    }
+    const blobId = uid("img");
+    await putImage({ ...source, id: blobId });
+    images.push({ ...image, blobId });
+  }
+  return images;
+};
 
 const scheduleSave = (get: () => AnalysisState) => {
   if (saveTimer) clearTimeout(saveTimer);
@@ -149,6 +174,8 @@ export const useAnalysisStore = create<AnalysisState>()(
           analysis.snapshots = [];
           analysis.snapshot = undefined;
           analysis.interpretations = {};
+          // Own copies of the photographs; deleting either analysis must not affect the other.
+          analysis.images = await cloneImages(source);
         } else {
           analysis = emptyAnalysis(uid("analysis"), cloneProfile(baseProfile));
         }
@@ -250,6 +277,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       copy.updatedAt = Date.now();
       copy.snapshots = [];
       copy.snapshot = undefined;
+      copy.images = await cloneImages(source);
       await saveAnalysis(copy);
       set((state) => {
         state.library.unshift(copy);

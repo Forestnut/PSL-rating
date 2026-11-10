@@ -72,6 +72,25 @@ export const clampViewport = (viewport: Viewport, bounds: ViewportBounds): Viewp
   return { scale, x, y };
 };
 
+/**
+ * Pans (and optionally zooms) so a point currently `offset` screen pixels away from the container
+ * centre ends up exactly in the middle.
+ *
+ * `offset` is measured by the caller through the live screen CTM, so rotation and the current zoom are
+ * already baked into it. The zoom step is anchored at the centre, which means the offset scales with
+ * the ratio between the two scales.
+ */
+export const centreOnOffset = (
+  viewport: Viewport,
+  offset: { dx: number; dy: number },
+  targetScale: number = viewport.scale
+): Viewport => {
+  const scale = clampScale(targetScale);
+  const ratio = scale / (viewport.scale || 1);
+  const anchored = zoomViewportAt(viewport, scale, 0, 0);
+  return { scale: anchored.scale, x: anchored.x - offset.dx * ratio, y: anchored.y - offset.dy * ratio };
+};
+
 /** True when the viewport is at its default (used to enable/disable a reset affordance). */
 export const isDefaultViewport = (viewport: Viewport): boolean =>
   viewport.scale === DEFAULT_VIEWPORT.scale && viewport.x === 0 && viewport.y === 0;

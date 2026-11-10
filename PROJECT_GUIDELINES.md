@@ -147,6 +147,24 @@ Conventions that must not drift:
 - Guides and metric overlays must not read the store or hold React state. If a guide needs new data, extend
   `LandmarkResolver`, never the component.
 
+### 5.1b Editor interaction contract
+
+- **The viewport never touches data.** Zoom/pan live in `domain/geometry/viewport.ts` as pure functions;
+  landmarks stay in image pixels and measurements are computed from them, so a value cannot depend on how the
+  picture is displayed. Pan is bounded so the photograph cannot be lost; a new photograph resets the view.
+- **Precision aids are explicit.** Snapping (`domain/geometry/snapping.ts`) pulls a dragged point onto the symmetry
+  axis or a neighbour's vertical/horizontal within a *screen-space* tolerance (converted through the live viewport,
+  so 7 px feels like 7 px at any zoom). It reports what it did, draws the alignment with ordinary overlay
+  primitives, and is disabled while Alt is held — never a silent correction.
+- **Snapping contexts come from committed geometry.** Never estimate the axis from a resolver that includes the point
+  being dragged: that is a feedback loop.
+- **The loupe is a sample of the photograph, not a second renderer.** A background-image inset cannot desynchronise
+  from the image; it is hidden when the image is rotated (a rotated sample would lie about orientation).
+- **Selection is a first-class state**: the selected landmark drives the loupe, the nudge controls and the
+  centre-on-point action. Provenance is visible: `detected` vs `manual`/`adjusted`/`custom` use different tones.
+- **No new permanent toolbar buttons.** Measurement tools live in their panel; contextual hints appear on the canvas;
+  diagnostics hide behind a disclosure.
+
 ### 5.2 Browser capabilities and failure surfaces
 
 - Anything optional must degrade instead of throwing: clipboard, detection, WASM, GPU delegates.
@@ -222,6 +240,17 @@ Rules:
 - **Every persisted shape has one migration entry point.** The IndexedDB upgrade and the portable import must use
   the same function (`migrateAnalysis`, `migrateSetting`, `migrateChat`, `migratePrompt`).
 - **Ownership is not inferable from the UI.** Write `ownerId` into the record; do not derive it per screen.
+- **Imports must be reversible in intent.** `importAll` validates and decodes the whole payload *before* opening the
+  write transaction, never performs non-database work inside it, and resolves id collisions through an explicit
+  policy (`skip` default, `replace`, `copy`). A failure rolls the transaction back and says so.
+- **A blob belongs to exactly one analysis.** Duplicating an analysis copies its blobs; deleting one deletes a blob
+  only when no other analysis references it. Shared blobs are how photographs silently disappear.
+- **Nothing is dropped silently.** Export reports unreadable records in `skipped`; import reports skipped records,
+  conflicts, copied ids and foreign owners; the UI surfaces both.
+- **Settings storage is a decision, not an accident.** The app-wide settings blob is read synchronously during
+  hydration, so it lives in `localStorage`; the IndexedDB `settings` store is reserved for scoped user preferences.
+  Backups carry the blob explicitly (`settingsToRecords`/`settingsFromRecords`) and only a `replace` import restores
+  it.
 - **Do not add cloud services, auth, payments or an API surface until the core product is finished.** The point of
   the boundary is that adding them later is a new adapter plus an auth gate, not a refactor.
 
@@ -286,6 +315,9 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
   manual; state this honestly in the development log rather than claiming UI coverage.
 - Clipboard and detection fallbacks are unit-tested at the contract level (`tests/clipboard.test.ts`,
   `tests/detection.test.ts`); the browser integration itself is not.
+- There is **no DOM test environment**. Editor interaction (pointer drag, snap indicator, loupe placement, keyboard)
+  is covered by pure-function tests only: `viewport.test.ts`, `snapping.test.ts`, `invariance.test.ts`. Do not
+  describe it as browser-verified.
 - Detection itself needs a real browser with the model file (or CDN access). The sandbox cannot verify it; the
   manual-placement path and the typed failure path are what the tests cover.
 
@@ -341,7 +373,8 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 - No absolute scale calibration yet: displayed distances are image pixels, and the UI says so. Proportions are the
   cross-photograph-comparable quantities.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
-- No loupe, snapping or mirror-pair editing yet; wheel zoom and drag-to-pan exist, pinch zoom does not.
+- Mirror-pair editing and pinch zoom are not implemented; zoom is wheel/buttons only (pointer drag pans, `F` centres
+  the selection, Alt disables snapping).
 - Persistence is single-owner: `ownerId`/`visibility` exist and are written, but nothing enforces access, there is no
   share file, no multi-workspace merge, and no image lifecycle abstraction beyond the local blob store.
 - The detection pipeline has never been observed running inference in the development sandbox (no browser). The

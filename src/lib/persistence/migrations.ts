@@ -152,9 +152,16 @@ const migrateProfile = (raw: unknown): ScoringProfile => {
   return raw as unknown as ScoringProfile;
 };
 
+/** Base64 that `atob` can decode. Rejecting it here keeps a corrupt payload out of the transaction. */
+const isBase64 = (value: string): boolean =>
+  value.length > 0 && value.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+
 const migrateImage = (raw: unknown): PortableImage => {
   if (!isRecord(raw) || typeof raw.id !== "string" || typeof raw.data !== "string") {
     throw new MigrationError("image", "unknown", "An exported image is missing its id or data.");
+  }
+  if (!isBase64(raw.data)) {
+    throw new MigrationError("image", raw.id, "The image payload is not valid base64 and cannot be restored.");
   }
   return {
     id: raw.id,
@@ -163,6 +170,8 @@ const migrateImage = (raw: unknown): PortableImage => {
     height: asNumber(raw.height, 0),
     createdAt: asNumber(raw.createdAt, Date.now()),
     data: raw.data,
+    fileName: typeof raw.fileName === "string" ? raw.fileName : undefined,
+    originalBytes: asNumber(raw.originalBytes, 0) || undefined,
   };
 };
 

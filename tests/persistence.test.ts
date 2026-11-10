@@ -19,6 +19,7 @@ import {
 } from "../src/domain/analysis/types";
 import {
   MigrationError,
+  getDatabase,
   migrateAnalysis,
   migratePortableExport,
   repositories,
@@ -249,5 +250,188 @@ describe("indexeddb adapter", () => {
     await repositories.analyses.remove("doomed");
     expect(await repositories.analyses.load("doomed")).toBeUndefined();
     expect(await repositories.images.get("blob-2")).toBeUndefined();
+  });
+});
+
+/** A v2 backup containing one analysis, its image and its blob. */
+const backupWith = (options: { analysisName: string; id?: string; imageId?: string; data?: string }) => {
+  const id = options.id ?? "shared-id";
+  const imageId = options.imageId ?? "shared-blob";
+  const analysis = emptyAnalysis(id, profile);
+  analysis.name = options.analysisName;
+  analysis.images = [
+    {
+      id: `image-${id}`,
+      blobId: imageId,
+      role: "front",
+      width: 2,
+      height: 2,
+      mimeType: "image/png",
+      sizeBytes: 4,
+      addedAt: 1,
+      transform: { rotation: 0 },
+      fileName: "face.png",
+    },
+  ];
+  return {
+    format: "facelab.backup",
+    version: 2,
+    exportedAt: 1,
+    schemaVersion: 2,
+    engineVersion: "test",
+    owner: { id: LOCAL_OWNER_ID },
+    counts: { analyses: 1, images: 1, profiles: 0, chats: 0, prompts: 0 },
+    analyses: [analysis],
+    profiles: [],
+    chats: [],
+    prompts: [],
+    settings: [],
+    images: [
+      {
+        id: imageId,
+        mimeType: "image/png",
+        width: 2,
+        height: 2,
+        createdAt: 1,
+        data: options.data ?? "AQIDBA==",
+        fileName: "face.png",
+      },
+    ],
+    skipped: [],
+  };
+};
+
+describe("import conflict handling", () => {
+  it("keeps the existing record by default and never overwrites it", async () => {
+    await repositories.analyses.save(emptyAnalysis("shared-id", profile));
+    await repositories.images.put({
+      id: "shared-blob",
+      blob: new Blob([new Uint8Array([9, 9, 9, 9])], { type: "image/png" }),
+      mimeType: "image/png",
+      width: 2,
+      height: 2,
+      createdAt: 1,
+    });
+
+    const summary = await repositories.data.importAll(backupWith({ analysisName: "From a friend" }));
+    expect(summary.conflicts).toBeGreaterThan(0);
+    expect(summary.analyses).toBe(0);
+
+    const kept = await repositories.analyses.load("shared-id");
+    expect(kept?.name).toBe("Untitled analysis");
+    const image = await repositories.images.get("shared-blob");
+    expect(image?.blob.size).toBe(4);
+  });
+
+  it("replaces matching records when asked", async () => {
+    await repositories.analyses.save(emptyAnalysis("shared-id", profile));
+    const summary = await repositories.data.importAll(backupWith({ analysisName: "Restored" }), {
+      onConflict: "replace",
+    });
+    expect(summary.analyses).toBe(1);
+    expect((await repositories.analyses.load("shared-id"))?.name).toBe("Restored");
+  });
+
+  it("imports both versions under new ids, cloning the images", async () => {
+    await repositories.analyses.save(emptyAnalysis("shared-id", profile));
+    await repositories.images.put({
+      id: "shared-blob",
+      blob: new Blob([new Uint8Array([1, 1, 1, 1])], { type: "image/png" }),
+      mimeType: "image/png",
+      width: 2,
+      height: 2,
+      createdAt: 1,
+    });
+
+    const summary = await repositories.data.importAll(backupWith({ analysisName: "Mine too" }), {
+      onConflict: "copy",
+    });
+    expect(summary.analyses).toBe(1);
+    expect(summary.copied).toHaveLength(1);
+
+    const all = await repositories.analyses.list();
+    expect(all).toHaveLength(2);
+    const copy = all.find((analysis) => analysis.name === "Mine too");
+    expect(copy?.id).not.toBe("shared-id");
+    expect(copy?.images[0].blobId).not.toBe("shared-blob");
+    expect(copy?.importedFrom?.ownerId).toBe(LOCAL_OWNER_ID);
+
+    // Both blobs exist, and deleting the copy leaves the original photograph intact.
+    expect((await repositories.images.get("shared-blob"))?.blob.size).toBe(4);
+    expect((await repositories.images.get(copy!.images[0].blobId))?.blob.size).toBe(4);
+    await repositories.analyses.remove(copy!.id);
+    expect((await repositories.images.get("shared-blob"))?.blob.size).toBe(4);
+  });
+
+  it("keeps a blob that another analysis still references", async () => {
+    const first = emptyAnalysis("first", profile);
+    first.images = [
+      {
+        id: "image-first",
+        blobId: "shared-blob",
+        role: "front",
+        width: 1,
+        height: 1,
+        mimeType: "image/png",
+        sizeBytes: 1,
+        addedAt: 1,
+        transform: { rotation: 0 },
+      },
+    ];
+    const second = structuredClone(first);
+    second.id = "second";
+    second.images[0].id = "image-second";
+    await repositories.analyses.save(first);
+    await repositories.analyses.save(second);
+    await repositories.images.put({
+      id: "shared-blob",
+      blob: new Blob([new Uint8Array([7])], { type: "image/png" }),
+      mimeType: "image/png",
+      width: 1,
+      height: 1,
+      createdAt: 1,
+    });
+
+    await repositories.analyses.remove("first");
+    expect(await repositories.images.get("shared-blob")).toBeDefined();
+  });
+
+  it("skips a corrupt image payload but imports the rest", async () => {
+    const summary = await repositories.data.importAll(backupWith({ analysisName: "Partial", data: "not-base64!!" }));
+    expect(summary.skipped.some((entry) => entry.kind === "image")).toBe(true);
+    // The analysis is still written; its image metadata points at a blob that does not exist, which
+    // the UI already handles as "photograph missing" rather than fabricating one.
+    expect(summary.analyses).toBe(1);
+    expect(await repositories.images.get("shared-blob")).toBeUndefined();
+  });
+
+  it("rolls back the whole import when the write fails", async () => {
+    const before = (await repositories.analyses.list()).length;
+    const broken = backupWith({ analysisName: "Uncloneable" });
+    // A function cannot be structured-cloned into IndexedDB: the transaction must abort.
+    (broken.analyses[0] as unknown as Record<string, unknown>).explode = () => undefined;
+    await expect(repositories.data.importAll(broken)).rejects.toThrow(/rolled back/i);
+    expect((await repositories.analyses.list()).length).toBe(before);
+    expect(await repositories.analyses.load("shared-id")).toBeUndefined();
+  });
+
+  it("does not leave unreferenced blobs behind when the analysis is skipped", async () => {
+    await repositories.analyses.save(emptyAnalysis("shared-id", profile));
+    const summary = await repositories.data.importAll(
+      backupWith({ analysisName: "Skipped", imageId: "only-in-backup" }),
+      { onConflict: "skip" }
+    );
+    expect(summary.analyses).toBe(0);
+    // The analysis was kept; its photograph must not appear as an orphan.
+    expect(await repositories.images.get("only-in-backup")).toBeUndefined();
+  });
+
+  it("reports unreadable records in an export instead of dropping them silently", async () => {
+    const db = await getDatabase();
+    await db.put("analyses", { id: "corrupt" } as never);
+    const backup = await repositories.data.exportAll();
+    expect(backup.skipped).toEqual([
+      expect.objectContaining({ kind: "analysis", id: "corrupt" }),
+    ]);
   });
 });

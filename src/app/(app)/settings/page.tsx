@@ -8,7 +8,17 @@ import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { toast } from "@/store/ui";
 import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, PROVIDERS, type AITask, type ModelInfo, type ProviderStatus } from "@/ai/catalog";
 import { clearProviderKey, fetchModels, fetchProviders, probeProvider, saveProviderCredentials, AIError } from "@/ai/client";
-import { clearAllData, describeStorage, exportAllData, importAllData, type StorageDescription } from "@/lib/persistence";
+import {
+  clearAllData,
+  describeStorage,
+  exportAllData,
+  importAllData,
+  migratePortableExport,
+  type ImportConflictPolicy,
+  type PortableExport,
+  type StorageDescription,
+} from "@/lib/persistence";
+import { SETTINGS_BACKUP_KEY, settingsFromRecords, settingsToRecords } from "@/lib/settings";
 import { releaseAll } from "@/lib/imageCache";
 import { downloadJson } from "@/lib/export";
 import { cn, formatRelative } from "@/lib/utils";
@@ -176,9 +186,10 @@ const ProviderCard = ({
 };
 
 export default function SettingsPage() {
-  const { settings, update, reset } = useSettingsStore();
+  const { settings, update, reset, replace: replaceSettings } = useSettingsStore();
   const hydrate = useSettingsStore((s) => s.hydrate);
   const refreshLibrary = useAnalysisStore((s) => s.refreshLibrary);
+  const refreshProfiles = useAnalysisStore((s) => s.refreshProfiles);
   const profiles = useProfiles();
   const [tab, setTab] = React.useState<Tab>("ai");
   const [providers, setProviders] = React.useState<ProviderStatus[]>([]);
@@ -188,6 +199,9 @@ export default function SettingsPage() {
   const [usage, setUsage] = React.useState<{ used: number; quota: number } | null>(null);
   const [importing, setImporting] = React.useState(false);
   const [storage, setStorage] = React.useState<StorageDescription | null>(null);
+  /** A validated backup waiting for the user to choose how collisions are resolved. */
+  const [pendingImport, setPendingImport] = React.useState<{ fileName: string; payload: PortableExport } | null>(null);
+  const [importPolicy, setImportPolicy] = React.useState<ImportConflictPolicy>("skip");
 
   React.useEffect(() => {
     hydrate();
@@ -491,11 +505,25 @@ export default function SettingsPage() {
                 onClick={async () => {
                   try {
                     const data = await exportAllData();
-                    downloadJson(data, `facelab-backup-${new Date().toISOString().slice(0, 10)}.json`);
+                    // Settings live in localStorage (synchronous hydration) but belong in a backup.
+                    const payload = {
+                      ...data,
+                      settings: [
+                        ...data.settings.filter((record) => record.key !== SETTINGS_BACKUP_KEY),
+                        ...settingsToRecords(settings),
+                      ],
+                    };
+                    downloadJson(payload, `facelab-backup-${new Date().toISOString().slice(0, 10)}.json`);
                     toast.success(
                       "Backup exported",
-                      `Format v${data.version} · ${data.analyses.length} analyses · ${data.images.length} images`
+                      `Format v${payload.version} · ${payload.analyses.length} analyses · ${payload.images.length} images`
                     );
+                    if (payload.skipped.length) {
+                      toast.warn(
+                        "Some records were not exported",
+                        `${payload.skipped.length} unreadable record(s) were left out: ${payload.skipped[0].reason}`
+                      );
+                    }
                   } catch (error) {
                     toast.error("Export failed", error instanceof Error ? error.message : "Unknown error");
                   }
@@ -516,26 +544,12 @@ export default function SettingsPage() {
                     if (!file) return;
                     setImporting(true);
                     try {
-                      const parsed = JSON.parse(await file.text());
-                      const summary = await importAllData(parsed, { includeImages: true });
-                      await refreshLibrary();
-                      toast.success(
-                        "Backup imported",
-                        `${summary.analyses} analyses · ${summary.images} images · ${summary.profiles} profiles`
-                      );
-                      if (summary.skipped.length) {
-                        const first = summary.skipped[0];
-                        toast.warn(
-                          "Some records were skipped",
-                          `${summary.skipped.length} unreadable record(s), starting with ${first.kind} "${first.id}": ${first.reason}`
-                        );
-                      }
-                      if (summary.foreignOwners.length) {
-                        toast.info(
-                          "Imported from another owner",
-                          `${summary.foreignOwners.join(", ")} — ownership is preserved as recorded in the file.`
-                        );
-                      }
+                      const text = await file.text();
+                      // Validate and migrate before touching the database, so the dialog can show
+                      // exactly what is in the file and a bad file never opens a transaction.
+                      const payload = migratePortableExport(JSON.parse(text));
+                      setImportPolicy("skip");
+                      setPendingImport({ fileName: file.name, payload });
                     } catch (error) {
                       toast.error("Import failed", error instanceof Error ? error.message : "Invalid file");
                     } finally {
@@ -658,6 +672,130 @@ export default function SettingsPage() {
       )}
 
       <Modal
+        open={!!pendingImport}
+        onClose={() => setPendingImport(null)}
+        title="Import backup"
+        description={
+          pendingImport
+            ? `${pendingImport.fileName} — format v${pendingImport.payload.version}, ${pendingImport.payload.counts.analyses} analyses, ${pendingImport.payload.counts.images} images, ${pendingImport.payload.counts.profiles} profiles.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setPendingImport(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              loading={importing}
+              onClick={async () => {
+                if (!pendingImport) return;
+                setImporting(true);
+                try {
+                  const summary = await importAllData(pendingImport.payload, {
+                    includeImages: true,
+                    onConflict: importPolicy,
+                  });
+                  if (importPolicy === "replace") {
+                    const restored = settingsFromRecords(pendingImport.payload.settings);
+                    if (restored) replaceSettings(restored);
+                  }
+                  await Promise.all([refreshLibrary(), refreshProfiles()]);
+                  setPendingImport(null);
+                  toast.success(
+                    "Backup imported",
+                    `${summary.analyses} analyses · ${summary.images} images · ${summary.profiles} profiles`
+                  );
+                  if (summary.conflicts > 0) {
+                    toast.info(
+                      `${summary.conflicts} id conflict(s)`,
+                      importPolicy === "skip"
+                        ? "Existing records were kept; nothing was overwritten."
+                        : importPolicy === "replace"
+                          ? "Existing records with the same id were replaced."
+                          : `${summary.copied.length} record(s) were imported as copies.`
+                    );
+                  }
+                  if (summary.skipped.length) {
+                    const first = summary.skipped[0];
+                    toast.warn(
+                      "Some records were skipped",
+                      `${summary.skipped.length} unreadable record(s), starting with ${first.kind} "${first.id}": ${first.reason}`
+                    );
+                  }
+                  if (summary.foreignOwners.length) {
+                    toast.info(
+                      "Imported from another owner",
+                      `${summary.foreignOwners.join(", ")} — ownership is preserved as recorded in the file.`
+                    );
+                  }
+                } catch (error) {
+                  toast.error("Import failed", error instanceof Error ? error.message : "Unknown error");
+                } finally {
+                  setImporting(false);
+                }
+              }}
+            >
+              Import
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          <p className="text-[11px] leading-relaxed text-muted">
+            Some records in this file may share an id with something already in this workspace. Choose what should
+            happen:
+          </p>
+          {(
+            [
+              {
+                id: "skip" as ImportConflictPolicy,
+                title: "Keep mine (recommended)",
+                detail: "Existing records win; only new records are added. Merging someone else's backup cannot change your data.",
+              },
+              {
+                id: "copy" as ImportConflictPolicy,
+                title: "Keep both",
+                detail: "Matching records are imported under new ids, including their images, so both versions survive.",
+              },
+              {
+                id: "replace" as ImportConflictPolicy,
+                title: "Replace mine",
+                detail: "Matching records are overwritten — what restoring your own backup usually means. Settings are restored too.",
+              },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => setImportPolicy(option.id)}
+              className={cn(
+                "w-full rounded-md border px-2.5 py-2 text-left transition-colors",
+                importPolicy === option.id ? "border-accent/60 bg-accent/[0.07]" : "border-line hover:border-line/80 hover:bg-raised/40"
+              )}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    "h-2.5 w-2.5 rounded-full border",
+                    importPolicy === option.id ? "border-accent bg-accent" : "border-line"
+                  )}
+                />
+                <span className="text-[11.5px] text-ink">{option.title}</span>
+              </div>
+              <p className="mt-1 pl-[18px] text-[10px] leading-relaxed text-faint">{option.detail}</p>
+            </button>
+          ))}
+          {!!pendingImport?.payload.skipped.length && (
+            <Callout tone="warn" title={`${pendingImport.payload.skipped.length} unreadable record(s) in this file`}>
+              <span className="text-[10.5px]">{pendingImport.payload.skipped[0].reason}</span>
+            </Callout>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
         title="Delete all local data?"
@@ -680,7 +818,7 @@ export default function SettingsPage() {
                     /* storage may be blocked */
                   }
                   reset();
-                  await refreshLibrary();
+                  await Promise.all([refreshLibrary(), refreshProfiles()]);
                   setDeleteOpen(false);
                   toast.success("Local data deleted");
                 } catch (error) {

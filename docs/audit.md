@@ -251,3 +251,38 @@ Resolved while stabilising the geometry module; statuses above are otherwise unc
   into the Measurements panel, with a single "Measure" affordance on the canvas.
 - **Remaining UX debt** (not addressed here): editor preferences are not persisted, guide labels can still collide on
   small faces, and the analysis pages beyond the editor still favour tables over visual explanation.
+
+---
+
+## Post-audit notes (2026-11-08, iteration 3 — data integrity + editor precision)
+
+Verified defects, each reproduced by a test before the fix where a browser was not required.
+
+1. **Duplicated analyses shared their image blobs.** `createAnalysis({ fromId })` and `duplicateAnalysis` cloned the
+   record but not the stored blobs, so deleting either analysis cascade-deleted the other's photograph. *Fix:* blobs
+   are copied with new ids on duplication, and deletion now removes a blob only when no remaining analysis references
+   it (`persistence` tests cover both).
+2. **Import silently overwrote colliding records.** `importAll` used `put` unconditionally, so restoring a friend's
+   backup (or an older backup) could replace a newer analysis and its image. *Fix:* an explicit policy — `skip`
+   (default), `replace`, `copy` (new ids for the analysis, its blobs and any chat references) — chosen in a dialog that
+   lists what the file contains. Conflicts are counted and reported.
+3. **Import was not atomic in the intended sense.** Image base64 was decoded *inside* the write transaction and a
+   failure surfaced only as a partial write attempt. *Fix:* the whole payload is migrated, validated and decoded before
+   the transaction opens; the write is a single transaction (no non-IDB awaits inside) and aborts with an explicit
+   "rolled back, nothing was changed" error. A test forces a `DataCloneError` to prove the rollback.
+4. **Export dropped unreadable analyses without telling anyone.** *Fix:* `skipped` in the export manifest, surfaced in
+   the UI. A corrupt image payload is reported per record rather than aborting the file.
+5. **Settings never travelled in a backup, while an unused settings store did.** *Fix:* the app settings blob is
+   snapshotted into the backup (`settingsToRecords`) and restored only by a `replace` import; the IndexedDB `settings`
+   store is documented as the home for scoped user preferences.
+6. **Pupil landmarks were silently dropped on 468-vertex meshes.** The iris-fallback branch was unreachable because
+   the vertex lookup returned `null` first. *Fix:* the mapping is now a pure two-pass function
+   (`mapMeshToLandmarks`), tested for iris/no-iris meshes and for meshes that do not contain a vertex at all.
+7. **A model URL serving an HTML page with status 200 looked healthy.** *Fix:* probes return HTTP status and content
+   type; diagnostics fails an HTML response and shows the status code.
+8. **Editor interaction gaps:** no loupe, no snapping, no way to jump to a landmark, touch drags scrolled the page,
+   markers grew with zoom. *Fix:* 4× loupe, snapping with an explicit indicator and Alt override, `F`/crosshair
+   centring, `touch-action: none`, and marker sizes divided by the zoom (the latter shipped in iteration 2).
+
+Still open (deliberately): mirror-pair editing, pinch zoom, placement guidance, label de-collision on small faces,
+DOM-level interaction tests, and any confirmation of real inference.

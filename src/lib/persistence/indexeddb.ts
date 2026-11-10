@@ -12,6 +12,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { ENGINE_VERSION, type Analysis } from "../../domain/analysis/types";
 import type { ScoringProfile } from "../../domain/scoring/types";
+import { uid } from "../utils";
 import { migrateAnalysis, migrateChat, migrateSetting, migratePortableExport } from "./migrations";
 import {
   DATABASE_SCHEMA_VERSION,
@@ -22,6 +23,7 @@ import {
   type PortableExport,
   type ImportOptions,
   type ImportSummary,
+  type ImportConflictPolicy,
   type Repositories,
   type SavedPrompt,
   type SettingRecord,
@@ -230,14 +232,21 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
     async remove(id: string): Promise<void> {
       const db = await getDatabase();
       const analysis = await db.get("analyses", id);
-      if (analysis) {
-        const tx = db.transaction(["analyses", "images"], "readwrite");
-        for (const image of analysis.images) await tx.objectStore("images").delete(image.blobId);
-        await tx.objectStore("analyses").delete(id);
-        await tx.done;
+      if (!analysis) {
+        await db.delete("analyses", id);
         return;
       }
-      await db.delete("analyses", id);
+      // Another analysis may legitimately share a blob (duplicated analyses did before blobs were
+      // cloned on copy, and imported backups can reference the same image). Never delete a blob that
+      // is still referenced — a missing photograph is unrecoverable, a leftover blob is not.
+      const others = (await db.getAll("analyses")).filter((record) => record.id !== id);
+      const referenced = new Set(others.flatMap((record) => record.images.map((image) => image.blobId)));
+      const tx = db.transaction(["analyses", "images"], "readwrite");
+      for (const image of analysis.images) {
+        if (!referenced.has(image.blobId)) await tx.objectStore("images").delete(image.blobId);
+      }
+      await tx.objectStore("analyses").delete(id);
+      await tx.done;
     },
   };
 
@@ -347,15 +356,20 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
           db.get("meta", "schema"),
         ]);
 
-      const migrated = analysisRecords
-        .map((record) => {
-          try {
-            return migrateAnalysis(record);
-          } catch {
-            return null;
-          }
-        })
-        .filter((record): record is Analysis => record !== null);
+      const skipped: { kind: string; id: string; reason: string }[] = [];
+      const migrated: Analysis[] = [];
+      for (const record of analysisRecords) {
+        try {
+          migrated.push(migrateAnalysis(record));
+        } catch (error) {
+          // Never drop a record silently: the export says what it could not read.
+          skipped.push({
+            kind: "analysis",
+            id: typeof record?.id === "string" ? record.id : "unknown",
+            reason: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
 
       const payload = {
         format: PORTABLE_FORMAT,
@@ -377,9 +391,11 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
             height: image.height,
             createdAt: image.createdAt,
             data: await blobToBase64(image.blob),
+            fileName: image.fileName,
+            originalBytes: image.originalBytes,
           }))
         ),
-        skipped: [] as { kind: string; id: string; reason: string }[],
+        skipped,
       } satisfies Omit<PortableExport, "counts">;
 
       return {
@@ -394,42 +410,242 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
       };
     },
 
+    /**
+     * Writes a backup into this workspace.
+     *
+     * Two rules make this safe:
+     *  1. **Nothing is written until the whole payload is validated and decoded**, so a corrupt file
+     *     cannot leave half the workspace behind (and no non-database work happens inside the
+     *     transaction, which would risk an auto-commit).
+     *  2. **Existing records are never destroyed by accident**: colliding ids resolve through the
+     *     caller's `onConflict` policy, which defaults to `skip`.
+     */
     async importAll(raw: unknown, options: ImportOptions = {}): Promise<ImportSummary> {
       const payload = migratePortableExport(raw);
+      const includeImages = options.includeImages !== false;
+      const policy: ImportConflictPolicy = options.onConflict ?? "skip";
       const db = await getDatabase();
-      const stores = ["analyses", "profiles", "chats", "prompts", "settings", "images"] as const;
-      const tx = db.transaction([...stores], "readwrite");
 
-      for (const analysis of payload.analyses) await tx.objectStore("analyses").put(analysis);
-      for (const profile of payload.profiles) await tx.objectStore("profiles").put(profile);
-      for (const chat of payload.chats) await tx.objectStore("chats").put(chat);
-      for (const prompt of payload.prompts) await tx.objectStore("prompts").put(prompt);
-      for (const setting of payload.settings) await tx.objectStore("settings").put(setting);
-      if (options.includeImages !== false) {
+      const summary: ImportSummary = {
+        analyses: 0,
+        images: 0,
+        profiles: 0,
+        chats: 0,
+        prompts: 0,
+        settings: 0,
+        skipped: [...payload.skipped],
+        foreignOwners: [],
+        conflicts: 0,
+        copied: [],
+      };
+
+      // ---------------------------------------------------------------- prepare (no writes yet)
+      const existing = {
+        analyses: new Set(await db.getAllKeys("analyses")),
+        images: new Set(await db.getAllKeys("images")),
+        profiles: new Set(await db.getAllKeys("profiles")),
+        chats: new Set(await db.getAllKeys("chats")),
+        prompts: new Set(await db.getAllKeys("prompts")),
+        settings: new Set(await db.getAllKeys("settings")),
+      };
+
+      const decoded = new Map<string, Blob>();
+      if (includeImages) {
         for (const image of payload.images) {
-          await tx.objectStore("images").put({
-            id: image.id,
-            blob: base64ToBlob(image.data, image.mimeType),
+          try {
+            decoded.set(image.id, base64ToBlob(image.data, image.mimeType));
+          } catch (error) {
+            summary.skipped.push({
+              kind: "image",
+              id: image.id,
+              reason: error instanceof Error ? error.message : "The image payload could not be decoded.",
+            });
+          }
+        }
+      }
+
+      const analysesToWrite: Analysis[] = [];
+      /** Maps an id in the file to the id it was written under (differs only under `copy`). */
+      const analysisIdMap = new Map<string, string>();
+      const imagesToWrite = new Map<string, StoredImage>();
+      /** Set of image ids that a copied analysis already claimed, to avoid writing a blob twice. */
+      const takenImageIds = new Set<string>();
+
+      const queueImage = (imageId: string, finalId: string, source: { id: string; mimeType: string; width: number; height: number; createdAt: number; fileName?: string; originalBytes?: number }) => {
+        const blob = decoded.get(imageId);
+        if (!blob || imagesToWrite.has(finalId)) return;
+        imagesToWrite.set(finalId, {
+          id: finalId,
+          blob,
+          mimeType: source.mimeType,
+          width: source.width,
+          height: source.height,
+          createdAt: source.createdAt,
+          fileName: source.fileName,
+          originalBytes: source.originalBytes,
+        });
+      };
+
+      for (const analysis of payload.analyses) {
+        const conflict = existing.analyses.has(analysis.id);
+        if (conflict) summary.conflicts++;
+
+        if (!conflict || policy === "replace") {
+          analysesToWrite.push(analysis);
+          analysisIdMap.set(analysis.id, analysis.id);
+          for (const image of analysis.images) {
+            queueImage(image.blobId, image.blobId, {
+              id: image.blobId,
+              mimeType: image.mimeType,
+              width: image.width,
+              height: image.height,
+              createdAt: image.addedAt,
+              fileName: image.fileName,
+            });
+          }
+          continue;
+        }
+
+        if (policy === "skip") continue;
+
+        // copy: new ids for the analysis and for every blob it owns.
+        const newId = uid("analysis");
+        const images = analysis.images.map((image) => {
+          const newBlobId = uid("img");
+          takenImageIds.add(newBlobId);
+          queueImage(image.blobId, newBlobId, {
+            id: image.blobId,
             mimeType: image.mimeType,
             width: image.width,
             height: image.height,
-            createdAt: image.createdAt,
+            createdAt: image.addedAt,
+            fileName: image.fileName,
           });
-        }
+          return { ...image, blobId: newBlobId };
+        });
+        analysesToWrite.push({
+          ...analysis,
+          id: newId,
+          images,
+          importedFrom: { ownerId: analysis.ownerId, at: Date.now() },
+        });
+        analysisIdMap.set(analysis.id, newId);
+        summary.copied.push({ kind: "analysis", from: analysis.id, to: newId });
       }
-      await tx.done;
 
-      const owners = new Set(payload.analyses.map((analysis) => analysis.ownerId));
-      return {
-        analyses: payload.analyses.length,
-        images: options.includeImages === false ? 0 : payload.images.length,
-        profiles: payload.profiles.length,
-        chats: payload.chats.length,
-        prompts: payload.prompts.length,
-        settings: payload.settings.length,
-        skipped: payload.skipped,
-        foreignOwners: [...owners].filter((owner) => owner !== "local"),
-      };
+      /**
+       * Images are written when a written analysis references them. Images that no payload analysis
+       * references are orphans — still restored, because they may belong to an analysis that already
+       * existed here. Images belonging to a *skipped* analysis are not written: that would leave
+       * unreferenced blobs behind without giving the user anything back.
+       */
+      const referencedByPayload = new Set(payload.analyses.flatMap((analysis) => analysis.images.map((image) => image.blobId)));
+      for (const image of payload.images) {
+        if (takenImageIds.has(image.id)) continue;
+        if (imagesToWrite.has(image.id)) continue;
+        if (referencedByPayload.has(image.id) && !analysesToWrite.some((analysis) => analysis.images.some((entry) => entry.blobId === image.id))) {
+          continue;
+        }
+        const conflict = existing.images.has(image.id);
+        if (conflict && policy !== "replace") {
+          summary.conflicts++;
+          continue;
+        }
+        queueImage(image.id, image.id, image);
+      }
+
+      const profilesToWrite: ScoringProfile[] = [];
+      for (const profile of payload.profiles) {
+        const conflict = existing.profiles.has(profile.id);
+        if (conflict) {
+          summary.conflicts++;
+          if (policy === "skip") continue;
+          if (policy === "replace") {
+            profilesToWrite.push(profile);
+            continue;
+          }
+          const newId = `${profile.id}-copy-${uid("p").slice(-4)}`;
+          profilesToWrite.push({ ...profile, id: newId, name: `${profile.name} (imported)` });
+          summary.copied.push({ kind: "profile", from: profile.id, to: newId });
+          continue;
+        }
+        profilesToWrite.push(profile);
+      }
+
+      const chatsToWrite: ChatRecord[] = [];
+      for (const chat of payload.chats) {
+        const conflict = existing.chats.has(chat.id);
+        if (conflict) {
+          summary.conflicts++;
+          if (policy === "skip") continue;
+        }
+        const id = conflict && policy === "copy" ? uid("chat") : chat.id;
+        if (id !== chat.id) summary.copied.push({ kind: "chat", from: chat.id, to: id });
+        chatsToWrite.push({
+          ...chat,
+          id,
+          analysisId: chat.analysisId ? (analysisIdMap.get(chat.analysisId) ?? chat.analysisId) : null,
+        });
+      }
+
+      const promptsToWrite: SavedPrompt[] = [];
+      for (const prompt of payload.prompts) {
+        const conflict = existing.prompts.has(prompt.id);
+        if (conflict) {
+          summary.conflicts++;
+          if (policy === "skip") continue;
+        }
+        const id = conflict && policy === "copy" ? uid("prompt") : prompt.id;
+        if (id !== prompt.id) summary.copied.push({ kind: "prompt", from: prompt.id, to: id });
+        promptsToWrite.push({ ...prompt, id });
+      }
+
+      // Settings records are keyed by name: duplicating one has no meaning, so `copy` behaves like `skip`.
+      const settingsToWrite: SettingRecord[] = [];
+      for (const setting of payload.settings) {
+        const conflict = existing.settings.has(setting.key);
+        if (conflict) {
+          summary.conflicts++;
+          if (policy !== "replace") continue;
+        }
+        settingsToWrite.push(setting);
+      }
+
+      // ------------------------------------------------------------------- write (one transaction)
+      const stores = ["analyses", "profiles", "chats", "prompts", "settings", "images"] as const;
+      const tx = db.transaction([...stores], "readwrite");
+      try {
+        for (const analysis of analysesToWrite) await tx.objectStore("analyses").put(analysis);
+        for (const profile of profilesToWrite) await tx.objectStore("profiles").put(profile);
+        for (const chat of chatsToWrite) await tx.objectStore("chats").put(chat);
+        for (const prompt of promptsToWrite) await tx.objectStore("prompts").put(prompt);
+        for (const setting of settingsToWrite) await tx.objectStore("settings").put(setting);
+        for (const image of imagesToWrite.values()) await tx.objectStore("images").put(image);
+        await tx.done;
+      } catch (error) {
+        // Abort explicitly so a failure mid-way cannot leave a partially written workspace, and
+        // observe `tx.done` so the abort does not surface as an unhandled rejection.
+        try {
+          tx.abort();
+        } catch {
+          /* already finished */
+        }
+        await tx.done.catch(() => undefined);
+        throw new Error(
+          `The import was rolled back: ${error instanceof Error ? error.message : String(error)}. Nothing was changed.`
+        );
+      }
+
+      summary.analyses = analysesToWrite.length;
+      summary.images = imagesToWrite.size;
+      summary.profiles = profilesToWrite.length;
+      summary.chats = chatsToWrite.length;
+      summary.prompts = promptsToWrite.length;
+      summary.settings = settingsToWrite.length;
+      summary.foreignOwners = [
+        ...new Set(analysesToWrite.map((analysis) => analysis.ownerId).filter((owner) => owner !== "local")),
+      ];
+      return summary;
     },
 
     async wipe(): Promise<void> {

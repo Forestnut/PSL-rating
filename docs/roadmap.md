@@ -66,16 +66,18 @@ primitives used by the editor *and* the analysis pages, so values cannot diverge
 
 Goal: landmark accuracy becomes measurable and improvable, not a matter of luck.
 
-☐ **Loupe** — magnified circular inset tracking the cursor / dragged point, with a crosshair and pixel grid
+☑ **Loupe** — 4× inset tracking the selected/dragged point (parked top-right so it never covers the point itself),
+   with crosshair and live pixel coordinates; hidden while the image is rotated.
+☑ **Snapping** — to the symmetry axis and to a neighbour's vertical/horizontal, screen-space tolerance, dashed
+   indicator plus HUD label, Alt disables it; enabled only for the select tool.
+☑ **Centre on landmark** — `F` or the crosshair in the landmark card pans/zooms exactly onto the point.
+☐ **Mirror editing** — moving a landmark optionally moves its homologous partner about the estimated axis
    (next task; see `docs/PROJECT_STATE.md` §9).
-☐ **Snapping** — to the symmetry axis, to vertical/horizontal reference lines, to a neighbour's axis, with
-   a visual snap indicator and modifier-key override.
-☐ **Mirror editing** — moving a landmark optionally moves its homologous partner about the estimated axis.
 ☑ **Wheel zoom (cursor-anchored), drag-to-pan from empty canvas, double-click reset** — delivered with the
    clipboard/detection stabilisation pass, now backed by pure viewport maths (`domain/geometry/viewport.ts`)
    with bounded pan and constant-size markers at any zoom.
 ☐ **Pinch zoom**, fit-to-face shortcut and a keyboard shortcut overlay (`?`).
-☐ **Landmark search & jump** — search the catalogue, select, auto-centre the canvas on that point.
+☑ **Landmark search & jump** — catalogue search with status filter; jump/centre is one action away.
 ☐ **Placement guidance** — the full catalogue description, region crop and "what it is used for" list while
    placing; confidence override per point.
 ☐ **Point locking** and multi-select (box select, group nudge).
@@ -84,6 +86,7 @@ Goal: landmark accuracy becomes measurable and improvable, not a matter of luck.
 
 ☐ Editor state persistence (tool, layer toggles, zoom) per analysis, with an explicit reset.
 ☐ Interaction tests (headless browser) for drag → commit → undo → redo, measurement creation, guide toggles.
+   There is no browser or DOM test environment in the development sandbox; pure geometry is tested instead.
 ☐ Landmark-set fingerprint + incremental computation cache.
 
 ---
@@ -133,6 +136,8 @@ Goal: use the solid transport layer for more than single-shot chat.
 
 ☑ IndexedDB migration runner (schema v2, `meta` store, idempotent record migrations shared with import)
 ☑ Export compatibility: self-describing v2 format that still imports v1 files, reporting skipped records
+☑ Safe merges: explicit import-conflict policy (`skip`/`replace`/`copy`), all-or-nothing writes, blob ownership
+   guard on delete, settings carried in backups
 ◐ Cloud-readiness (architecture only): repositories/contracts in place; auth, storage namespacing and
    multi-owner merge remain deliberately undecided
 ☐ Performance budget: virtualised metric lists, memoised computation, overlay diffing.

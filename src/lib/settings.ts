@@ -6,6 +6,7 @@
  */
 import type { AITask } from "../ai/catalog";
 import { DEFAULT_PROFILE_ID } from "../domain/scoring/profiles";
+import type { SettingRecord } from "./persistence/types";
 
 export interface TaskBinding {
   providerId: string;
@@ -115,6 +116,33 @@ export const mergeSettings = (partial: unknown): AppSettings => {
 };
 
 const STORAGE_KEY = "facelab.settings.v2";
+
+/**
+ * Backup key for the installation settings blob.
+ *
+ * Settings are read synchronously during hydration, so they live in `localStorage` rather than the
+ * IndexedDB settings store (which is reserved for scoped, user-specific preferences). The portable
+ * backup carries them explicitly through the helpers below — a restore that silently forgot the
+ * user's provider bindings, detection config and privacy toggles would not be a restore.
+ */
+export const SETTINGS_BACKUP_KEY = "app.settings";
+
+export const settingsToRecords = (settings: AppSettings): SettingRecord[] => [
+  {
+    key: SETTINGS_BACKUP_KEY,
+    value: structuredClone(settings),
+    scope: "app",
+    ownerId: null,
+    updatedAt: Date.now(),
+  },
+];
+
+/** Returns null when the backup carries no settings, so a caller never overwrites with defaults. */
+export const settingsFromRecords = (records: readonly SettingRecord[]): AppSettings | null => {
+  const record = records.find((item) => item.key === SETTINGS_BACKUP_KEY);
+  if (!record) return null;
+  return mergeSettings(record.value);
+};
 
 export const readSettings = (): AppSettings => {
   if (typeof localStorage === "undefined") return structuredClone(DEFAULT_SETTINGS);

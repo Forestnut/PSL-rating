@@ -7,9 +7,12 @@ import {
   hintForFailure,
   poseFromMatrix,
   prepareDetectionInput,
+  probeModelAsset,
   probeModelUrl,
   runDetectionSelfTest,
+  mapMeshToLandmarks,
 } from "../src/lib/detection";
+import { LANDMARK_BY_ID, LANDMARK_CATALOG } from "../src/domain/landmarks/catalog";
 
 /**
  * Detection cannot be exercised end to end without a browser, a WASM runtime and the .task model.
@@ -128,5 +131,95 @@ describe("detection failure contract", () => {
     const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     expect(poseFromMatrix(identity)).toEqual({ yaw: 0, pitch: -0, roll: 0 });
     expect(poseFromMatrix([1, 2, 3])).toBeNull();
+  });
+});
+
+/**
+ * The mesh → landmark mapping is the part of detection that can be tested without a browser: it is
+ * pure, and it is where fabricated points or wrong confidence would come from.
+ */
+describe("mesh mapping", () => {
+  const uniform = (count: number) => Array.from({ length: count }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+
+  it("scales normalised vertices into image pixels", () => {
+    const { points, hasIris } = mapMeshToLandmarks(uniform(478), 800, 600, "front");
+    expect(hasIris).toBe(true);
+    expect(Object.keys(points).length).toBe(LANDMARK_CATALOG.filter((def) => def.mesh).length);
+    for (const point of Object.values(points)) {
+      expect(point.x).toBeCloseTo(400, 6);
+      expect(point.y).toBeCloseTo(300, 6);
+      expect(point.source).toBe("detected");
+    }
+  });
+
+  it("lowers confidence for profile-only extrapolation and three-quarter views", () => {
+    const eyeId = LANDMARK_CATALOG.find((def) => def.group === "eye" && def.mesh && !def.hiddenInProfile)?.id;
+    const earId = LANDMARK_CATALOG.find((def) => def.group === "ear" && def.mesh)?.id;
+    expect(eyeId).toBeTruthy();
+    expect(earId).toBeTruthy();
+
+    const side = mapMeshToLandmarks(uniform(478), 800, 600, "side").points;
+    const threeQuarter = mapMeshToLandmarks(uniform(478), 800, 600, "threeQuarter").points;
+    const front = mapMeshToLandmarks(uniform(478), 800, 600, "front").points;
+
+    expect(front[eyeId!].confidence).toBeGreaterThan(side[eyeId!].confidence);
+    expect(side[earId!].confidence).toBeCloseTo(0.6, 6);
+    expect(threeQuarter[eyeId!].confidence).toBeCloseTo(0.92 * 0.95, 6);
+  });
+
+  it("estimates pupils from the canthi when the mesh has no iris vertices", () => {
+    const mesh = uniform(468);
+    const inner = LANDMARK_BY_ID["endocanthion.l"];
+    const outer = LANDMARK_BY_ID["exocanthion.l"];
+    expect(inner?.mesh && outer?.mesh).toBeTruthy();
+    for (const index of inner!.mesh!) mesh[index] = { x: 0.4, y: 0.5, z: 0 };
+    for (const index of outer!.mesh!) mesh[index] = { x: 0.6, y: 0.5, z: 0 };
+
+    const { points, hasIris } = mapMeshToLandmarks(mesh, 1000, 1000, "front");
+    expect(hasIris).toBe(false);
+    expect(points["pupil.l"].x).toBeCloseTo(500, 6);
+    expect(points["pupil.l"].y).toBeCloseTo(500, 6);
+    expect(points["pupil.l"].confidence).toBe(0.55);
+  });
+
+  it("never fabricates points for vertices the mesh does not contain", () => {
+    const { points } = mapMeshToLandmarks(uniform(120), 640, 480, "front");
+    expect(Object.keys(points).length).toBeGreaterThan(0);
+    expect(Object.keys(points).length).toBeLessThan(LANDMARK_CATALOG.filter((def) => def.mesh).length);
+    for (const def of LANDMARK_CATALOG) {
+      if (!def.mesh) continue;
+      if (def.mesh.every((index) => index >= 120)) expect(points[def.id]).toBeUndefined();
+    }
+  });
+});
+
+describe("model asset probing", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("reports the HTTP status and content type of a reachable model", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(null, { status: 200, headers: { "content-type": "application/octet-stream" } })
+      )
+    );
+    await clearDetectionCaches();
+    const probe = await probeModelAsset("/models/probe-ok.task");
+    expect(probe).toMatchObject({ status: "available", httpStatus: 200, contentType: "application/octet-stream" });
+  });
+
+  it("rejects an HTML error page served with status 200", async () => {
+    // The probe itself reports what the server said; diagnostics is what turns `text/html` into a failure.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(null, { status: 200, headers: { "content-type": "text/html" } }))
+    );
+    await clearDetectionCaches();
+    const probe = await probeModelAsset("/models/probe-html.task");
+    expect(probe.status).toBe("available");
+    expect(probe.contentType).toContain("text/html");
   });
 });

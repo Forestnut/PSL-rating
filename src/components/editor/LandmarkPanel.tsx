@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Eye, EyeOff, MapPin, Trash2 } from "lucide-react";
+import { Crosshair, Eye, EyeOff, MapPin, Trash2 } from "lucide-react";
 import { LANDMARK_CATALOG, LANDMARK_GROUPS, CORE_LANDMARKS_BY_VIEW } from "@/domain/landmarks/catalog";
 import { GROUP_LABEL, type LandmarkGroup, type LandmarkPoint, type LandmarkSet, type ViewType } from "@/domain/landmarks/types";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ export const LandmarkPanel = ({
   hiddenGroups,
   onToggleGroup,
   onNudge,
+  onFocus,
   affectedMetrics,
 }: {
   set: LandmarkSet | null;
@@ -28,6 +29,8 @@ export const LandmarkPanel = ({
   hiddenGroups: Set<LandmarkGroup>;
   onToggleGroup: (group: LandmarkGroup) => void;
   onNudge: (dx: number, dy: number) => void;
+  /** Centres the canvas on this landmark (precision work at high zoom). */
+  onFocus?: (id: string) => void;
   affectedMetrics: Record<string, string[]>;
 }) => {
   const [query, setQuery] = React.useState("");
@@ -90,9 +93,29 @@ export const LandmarkPanel = ({
               <div className="text-[12px] text-ink">{selectedDef?.name ?? selectedCustom?.name ?? selectedId}</div>
               <div className="numeric text-[10px] text-faint">{selectedId}</div>
             </div>
-            <Badge tone={selected.source === "manual" || selected.source === "custom" ? "manual" : selected.confidence < 0.6 ? "warn" : "measured"}>
-              {selected.source}
-            </Badge>
+            <div className="flex items-center gap-1">
+              {onFocus && (
+                <IconButton
+                  label="Centre the canvas on this landmark (F)"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => onFocus(selectedId)}
+                >
+                  <Crosshair className="h-3 w-3" />
+                </IconButton>
+              )}
+              <Badge
+                tone={
+                  selected.source === "manual" || selected.source === "custom" || selected.source === "adjusted"
+                    ? "manual"
+                    : selected.confidence < 0.6
+                      ? "warn"
+                      : "measured"
+                }
+              >
+                {selected.source}
+              </Badge>
+            </div>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2 text-[10.5px]">
             <div className="rounded border border-line bg-panel px-2 py-1">

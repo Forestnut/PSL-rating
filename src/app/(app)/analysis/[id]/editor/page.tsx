@@ -22,6 +22,8 @@ import { MEASUREMENT_ARITY, REFERENCE_LINE_PRESETS, evaluateMeasurement, measure
 import { guidesForView, type GuideId } from "@/domain/analysis/guides";
 import { composeQuality } from "@/domain/analysis/quality";
 import type { LandmarkGroup, LandmarkPoint, LandmarkSet, ViewType } from "@/domain/landmarks/types";
+import type { Point } from "@/domain/geometry";
+import { snapKindLabel, snapPoint } from "@/domain/geometry/snapping";
 import type { Measurement } from "@/domain/analysis/types";
 import type { OverlayPrimitive } from "@/domain/metrics/overlay";
 import { ALL_METRICS, METRIC_BY_ID } from "@/domain/metrics/registry";
@@ -48,6 +50,9 @@ const VIEW_ORDER: ViewType[] = ["front", "side", "threeQuarter"];
 
 const landmarkName = (id: string, set: LandmarkSet | null) =>
   LANDMARK_BY_ID[id]?.abbr ?? set?.customDefs.find((c) => c.id === id)?.name ?? id;
+
+/** Screen-space snapping tolerance. Converted to image pixels through the live viewport. */
+const SNAP_SCREEN_PX = 7;
 
 const EditorContent = ({ id }: { id: string }) => {
   const analysis = useActiveAnalysis();
@@ -82,6 +87,18 @@ const EditorContent = ({ id }: { id: string }) => {
   /** Distinguishes "no face in this photo" and "detection cannot run here" from a real failure. */
   const [detectKind, setDetectKind] = React.useState<"no-face" | "unavailable" | "failed" | null>(null);
   const [selfTest, setSelfTest] = React.useState<DetectionSelfTest | null>(null);
+  /** Screen px per image px, published by the canvas; keeps snapping a constant on-screen distance. */
+  const [viewInfo, setViewInfo] = React.useState({ scale: 1, screenPxPerImagePx: 1 });
+  const [snapGuides, setSnapGuides] = React.useState<{
+    axisX: number | null;
+    vertical: number | null;
+    horizontal: number | null;
+  } | null>(null);
+  const [snapKind, setSnapKind] = React.useState<"axis" | "vertical" | "horizontal" | "corner" | null>(null);
+  const [focusRequest, setFocusRequest] = React.useState<{ x: number; y: number; zoom?: number; nonce: number } | null>(
+    null
+  );
+  const focusNonce = React.useRef(0);
   const [selfTesting, setSelfTesting] = React.useState(false);
   const detectingRef = React.useRef(false);
   const [recomputing, setRecomputing] = React.useState(false);
@@ -208,6 +225,58 @@ const EditorContent = ({ id }: { id: string }) => {
     });
   };
 
+  /**
+   * The symmetry axis for snapping is estimated from committed positions only. Using the live
+   * resolver would feed the dragged point back into the axis it is snapping to.
+   */
+  const committedResolver = React.useMemo(
+    () => (set && image ? new LandmarkResolver(set, { width: image.width, height: image.height }) : null),
+    [set, image]
+  );
+  const symmetryAxisX = React.useMemo(() => {
+    if (view === "side" || !committedResolver) return null;
+    const axis = committedResolver.symmetryAxis();
+    return axis ? (axis.a.x + axis.b.x) / 2 : null;
+  }, [committedResolver, view]);
+
+  const handleDragMove = React.useCallback(
+    (point: Point, modifiers: { altKey: boolean; shiftKey: boolean }) => {
+      const result = snapPoint(
+        point,
+        {
+          axisX: symmetryAxisX,
+          neighbours: Object.entries(set?.points ?? {}).map(([pointId, value]) => ({
+            id: pointId,
+            x: value.x,
+            y: value.y,
+          })),
+          ignoreId: drag?.id,
+        },
+        {
+          // 7 screen px of pull, whatever the zoom or the image resolution.
+          threshold: SNAP_SCREEN_PX / Math.max(viewInfo.screenPxPerImagePx, 1e-6),
+          // Hold Alt for a free move; the indicator disappears so the state is never ambiguous.
+          disabled: modifiers.altKey,
+        }
+      );
+      setDrag((current) => (current ? { ...current, x: result.point.x, y: result.point.y } : current));
+      setSnapGuides(result.guides);
+      setSnapKind(result.kind);
+    },
+    [drag?.id, set, symmetryAxisX, viewInfo.screenPxPerImagePx]
+  );
+
+  const centreOn = React.useCallback(
+    (landmarkId: string) => {
+      const point = useAnalysisStore.getState().active?.landmarkSets[view]?.points[landmarkId];
+      if (!point) return;
+      focusNonce.current += 1;
+      setFocusRequest({ x: point.x, y: point.y, zoom: Math.max(viewInfo.scale, 2.5), nonce: focusNonce.current });
+      setSelectedId(landmarkId);
+    },
+    [view, viewInfo.scale]
+  );
+
   const commitDrag = () => {
     if (!drag) return;
     const point = useAnalysisStore.getState().active?.landmarkSets[view]?.points[drag.id];
@@ -229,6 +298,8 @@ const EditorContent = ({ id }: { id: string }) => {
       };
     });
     setDrag(null);
+    setSnapGuides(null);
+    setSnapKind(null);
   };
 
   const pickLandmark = (landmarkId: string) => {
@@ -463,6 +534,12 @@ const EditorContent = ({ id }: { id: string }) => {
         setCustomPoint(null);
         return;
       }
+      // F centres the view on the selection: the fast way to work at high zoom on a 51-point catalogue.
+      if (key === "f" && selectedId) {
+        event.preventDefault();
+        centreOn(selectedId);
+        return;
+      }
       if (selectedId && key.startsWith("arrow")) {
         event.preventDefault();
         const step = event.shiftKey ? 10 : 1;
@@ -477,7 +554,7 @@ const EditorContent = ({ id }: { id: string }) => {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [nudge, redo, selectedId, undo]);
+  }, [centreOn, nudge, redo, selectedId, undo]);
 
   if (!analysis || !computation) return null;
 
@@ -602,6 +679,42 @@ const EditorContent = ({ id }: { id: string }) => {
       else next.add(guideId);
       return next;
     });
+
+  /**
+   * Snapping is drawn with the existing overlay vocabulary (dashed lines plus one label), so the
+   * indicator cannot drift from the geometry it describes.
+   */
+  const snapPrimitives = React.useMemo<OverlayPrimitive[]>(() => {
+    if (!snapGuides || !image) return [];
+    const primitives: OverlayPrimitive[] = [];
+    const verticalX = snapGuides.axisX ?? snapGuides.vertical;
+    if (verticalX !== null) {
+      primitives.push({
+        kind: "line",
+        through: { a: { x: verticalX, y: 0 }, b: { x: verticalX, y: image.height } },
+        tone: "accent",
+        dashed: true,
+      });
+      primitives.push({
+        kind: "label",
+        at: { x: verticalX, y: 14 / Math.max(viewInfo.screenPxPerImagePx, 1e-6) },
+        text: snapGuides.axisX !== null ? "axis" : "aligned",
+        tone: "accent",
+        boxed: true,
+      });
+    }
+    if (snapGuides.horizontal !== null) {
+      primitives.push({
+        kind: "line",
+        through: { a: { x: 0, y: snapGuides.horizontal }, b: { x: image.width, y: snapGuides.horizontal } },
+        tone: "accent",
+        dashed: true,
+      });
+    }
+    return primitives;
+  }, [snapGuides, image, viewInfo.screenPxPerImagePx]);
+
+  const snapLabel = snapKindLabel(snapKind);
 
   const imageRotation = image?.transform.rotation ?? 0;
   const existingSignatures = new Set(analysis.measurements.filter((m) => m.view === view).map(measurementSignature));
@@ -829,7 +942,17 @@ const EditorContent = ({ id }: { id: string }) => {
                 ...(annotateGuides ? focusPrimitives : withoutAnnotations(focusPrimitives)),
                 ...(annotateGuides ? guidePrimitives : withoutAnnotations(guidePrimitives)),
                 ...measurementPrimitives,
+                ...snapPrimitives,
               ]}
+              focusRequest={focusRequest}
+              status={snapLabel ? `snapped · ${snapLabel}` : null}
+              onViewportChange={setViewInfo}
+              showLoupe
+              onDragEnd={() => {
+                setSnapGuides(null);
+                setSnapKind(null);
+                commitDrag();
+              }}
               rotation={imageRotation}
               showLabels={showLabels}
               drag={drag}
@@ -837,8 +960,7 @@ const EditorContent = ({ id }: { id: string }) => {
                 const point = set?.points[landmarkId];
                 if (point) setDrag({ id: landmarkId, x: point.x, y: point.y });
               }}
-              onDragMove={(point) => setDrag((current) => (current ? { ...current, x: point.x, y: point.y } : current))}
-              onDragEnd={commitDrag}
+              onDragMove={handleDragMove}
               onRotate={rotate}
               hint={canvasHint}
               onPointPointerDown={(landmarkId) => {
@@ -943,6 +1065,7 @@ const EditorContent = ({ id }: { id: string }) => {
                   })
                 }
                 onNudge={(dx, dy) => nudge(dx, dy)}
+                onFocus={centreOn}
                 affectedMetrics={affectedMetrics}
               />
             )}

@@ -88,6 +88,9 @@ export interface PortableImage {
   height: number;
   createdAt: number;
   data: string;
+  /** Optional provenance, preserved so a restore does not lose the original file name. */
+  fileName?: string;
+  originalBytes?: number;
 }
 
 /** A complete, portable backup. Self-describing enough to be opened years later. */
@@ -114,9 +117,19 @@ export interface PortableExport {
   skipped: { kind: string; id: string; reason: string }[];
 }
 
+/**
+ * What to do when an incoming record id already exists in the workspace.
+ *  - `skip` (default) never touches existing data — merging a friend's backup cannot damage yours.
+ *  - `replace` overwrites matching records, which is what restoring your own backup means.
+ *  - `copy` writes duplicates under new ids, so both versions survive.
+ */
+export type ImportConflictPolicy = "skip" | "replace" | "copy";
+
 export interface ImportOptions {
   /** Skip embedded images (analyses keep their image metadata but reference missing blobs). */
   includeImages?: boolean;
+  /** Defaults to `skip`. */
+  onConflict?: ImportConflictPolicy;
 }
 
 export interface ImportSummary {
@@ -130,6 +143,10 @@ export interface ImportSummary {
   skipped: { kind: string; id: string; reason: string }[];
   /** Set when records from another owner were imported; ownership is preserved as recorded. */
   foreignOwners: string[];
+  /** Records whose id already existed (regardless of how the policy resolved them). */
+  conflicts: number;
+  /** Id remapping produced by the `copy` policy. */
+  copied: { kind: string; from: string; to: string }[];
 }
 
 export interface StorageDescription {

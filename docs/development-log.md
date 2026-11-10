@@ -4,6 +4,62 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-08 — Iteration 3: data integrity, detection mapping, editor precision
+
+Focus was reliability of the existing foundation plus finishing the Landmark Editor workflow. No new modules, no cloud
+work, no new runtime dependency.
+
+### Persistence (the risky part)
+
+- `importAll` no longer writes as it parses. The payload is migrated, validated and its images decoded **before** the
+  write transaction opens; the write then runs as one transaction per store with no awaits inside. A failure aborts and
+  the UI says "nothing was changed". Tested by forcing a `DataCloneError` mid-write.
+- Colliding ids are resolved by an explicit policy chosen in the import dialog: `skip` (default, "keep mine"),
+  `replace`, or `copy` (new analysis id + `importedFrom`, copied blobs, remapped chat references). Profiles get
+  `${id}-copy-<n>`; settings under `copy` behave as `skip` because two configuration blobs cannot be merged.
+- Export reports records it could not read (`skipped`) instead of dropping them, both at record and image level.
+- Blob ownership: duplicating an analysis copies its blobs; deleting an analysis deletes a blob only when no other
+  analysis references it. Images belonging to a *skipped* import are not written (no orphan blobs).
+- Settings now travel in backups (`settingsToRecords`/`settingsFromRecords`) and are restored only by `replace`.
+  Documented decision: app settings live in `localStorage` (needed synchronously at hydration); the IndexedDB
+  `settings` store stays reserved for scoped preferences.
+
+### Detection
+
+- Extracted the mesh → landmark mapping into a pure `mapMeshToLandmarks`. Reproduced a real bug: every pupil landmark
+  was dropped on 468-vertex meshes because the lookups ran in one pass and returned `null` before the canthal fallback
+  could use them. The mapping is now two passes; iris-less pupils are labelled as estimates (confidence 0.55) and never
+  presented as measured vertices. Missing vertices are skipped, never invented.
+- Probes return `{status, httpStatus, contentType, method}`; an HTML page served with 200 is now a failure with an
+  explanation, and the load error carries the HTTP status.
+
+### Editor
+
+- 4× loupe (132 px) over the selected or dragged point, rendered as a `background-image` inset so it can never drift
+  from the photograph; hidden when the image is rotated, since a rotated sample would misrepresent orientation.
+- Snapping (`domain/geometry/snapping.ts`): symmetry-axis and neighbour vertical/horizontal alignment, tolerance in
+  screen pixels converted through the live viewport, dashed indicator drawn as a normal primitive, HUD label
+  ("snapped · symmetry axis"), Alt disables it. Contexts are derived from committed positions only.
+- `F` / crosshair button centres the selection, computed through the screen CTM and extracted as
+  `centreOnOffset` so the maths is testable (`viewport.test.ts`).
+- `touch-action: none` on the canvas surface; mouse pan and wheel zoom bounded so the image cannot be lost;
+  `adjusted` landmarks now share the human-placed tone so provenance is honest.
+
+### Verified
+
+- `npx tsc --noEmit` clean; `npx vitest run` **220 tests / 15 files**; `next build` green; 10 routes return 200.
+- New/extended tests: import policies and rollback, skipped-import blobs, settings backup round-trip, mesh mapping
+  (iris, no iris, missing vertices), snapping geometry, viewport centring, measurement invariance under zoom/pan and
+  after reset.
+
+### Not verified
+
+- Anything requiring a browser: pointer drag, touch, loupe rendering, snap indicator, keyboard shortcuts, real
+  MediaPipe inference, clipboard. The sandbox has no browser and the model/CDN hosts are unreachable; manual checklist
+  in `docs/PROJECT_STATE.md` §10.
+
+---
+
 ## 2026-11-08 — Application layer, AI integration, verification
 
 ### Domain foundation (commit `cb96b5f`)

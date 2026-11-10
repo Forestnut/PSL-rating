@@ -10,6 +10,7 @@ import {
   DEFAULT_VIEWPORT,
   MAX_SCALE,
   MIN_SCALE,
+  centreOnOffset,
   clampScale,
   clampViewport,
   isDefaultViewport,
@@ -89,5 +90,27 @@ describe("pan bounds", () => {
     expect(isDefaultViewport(DEFAULT_VIEWPORT)).toBe(true);
     expect(isDefaultViewport({ scale: 1, x: 1, y: 0 })).toBe(false);
     expect(isDefaultViewport({ scale: 1.5, x: 0, y: 0 })).toBe(false);
+  });
+});
+
+describe("centring on a landmark", () => {
+  it("moves the point to the centre of the container", () => {
+    const viewport: Viewport = { scale: 1.5, x: 40, y: -20 };
+    const offset = { dx: 120, dy: -75 };
+    const centred = centreOnOffset(viewport, offset);
+    // The point's content offset was (offset - pan) / scale; after centring pan must cancel it.
+    expect(centred.x + ((offset.dx - viewport.x) / viewport.scale) * centred.scale).toBeCloseTo(0, 9);
+    expect(centred.y + ((offset.dy - viewport.y) / viewport.scale) * centred.scale).toBeCloseTo(0, 9);
+  });
+
+  it("zooms towards the requested scale while keeping the point centred", () => {
+    const centred = centreOnOffset({ scale: 1, x: 0, y: 0 }, { dx: 200, dy: 100 }, 2.5);
+    expect(centred.scale).toBe(2.5);
+    expect(centred.x).toBeCloseTo(-200 * 2.5, 9);
+    expect(centred.y).toBeCloseTo(-100 * 2.5, 9);
+  });
+
+  it("respects the zoom limits", () => {
+    expect(centreOnOffset(DEFAULT_VIEWPORT, { dx: 0, dy: 0 }, 99).scale).toBe(MAX_SCALE);
   });
 });

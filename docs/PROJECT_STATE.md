@@ -1,7 +1,7 @@
 # FaceLab — project state
 
 Handover document. A new session should be able to continue from this file plus the repository alone.
-Last updated: 2026-11-08.
+Last updated: 2026-11-08 (iteration 3: editor precision + data integrity).
 
 | Question | Read |
 |---|---|
@@ -79,11 +79,11 @@ probing (`available | missing | blocked | unknown`), load timeout, typed `Detect
 
 | Module | Status | Notes |
 |---|---|---|
-| Persistence | Solid (new) | schema v2 + migrations + ownership + portable v2, tested against a real v1 database |
+| Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database |
 | Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
-| Landmark editor | Solid–Basic | guides, annotated measurements, metric focus, zoom/pan, annotation toggle; no loupe/snapping yet |
+| Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), touch-safe surface, annotation toggle |
 | Measurement tools | Solid | 8 kinds incl. ratio/parallel/perpendicular/symmetry; one chip per measurement |
-| Detection (MediaPipe) | Hardened, unverified in sandbox | self-test + diagnostics exist precisely because inference cannot be observed here |
+| Detection (MediaPipe) | Hardened, unverified in sandbox | mesh→landmark mapping extracted and unit-tested, typed failures, probes with HTTP status + content type, self-test; real inference still unobserved |
 | Scoring / PSL | Solid | profiles, reliability, coverage, overrides, explanation trail, snapshots |
 | Harmony / Angularity / Dimorphism | Basic–Solid | metric explorers; limited spatial explanation |
 | Features | Partial | manual + AI ratings with provenance; no crops/anchors |
@@ -106,6 +106,15 @@ probing (`available | missing | blocked | unknown`), load timeout, typed `Detect
 - **Viewport maths is pure** (`domain/geometry/viewport.ts`): zoom is cursor-anchored, pan is bounded, the image can
   never be lost, and none of it can affect a measurement.
 - **Data outlives the build:** record-level and file-level versions are independent; migrations are additive.
+- **An import never guesses:** colliding ids resolve through `skip` (default) / `replace` / `copy`, chosen in the
+  import dialog. Payloads are validated and decoded before any write, the write is one transaction, and failures roll
+  back with a message. The summary reports conflicts, skipped records and foreign owners.
+- **A stored blob belongs to one analysis.** Duplicates copy their blobs; deletion removes a blob only when no other
+  analysis references it. This was a silently destructive bug before this iteration.
+- **App settings live in `localStorage`** (synchronous hydration) and are carried into backups explicitly; the
+  IndexedDB `settings` store is reserved for scoped user preferences. Only a `replace` import restores settings.
+- **Precision aids are explicit, not corrective:** zoom/pan are display-only; snapping uses a screen-space tolerance
+  through the live viewport, draws the alignment with normal overlay primitives, and is disabled with Alt.
 - **Errors are typed and visible.** No swallowed detector/clipboard failures; the UI always has a manual path.
 - Tooling: TypeScript pinned to 5.9 (Next 15 toolchain), `next.config.mjs`, Tailwind 3.
 
@@ -138,8 +147,23 @@ Run `git log --oneline -6` for the authoritative list.
 5. **UX** — editing tools on the canvas and measurement tools in their panel, diagnostics behind a disclosure,
    detection errors classified as "no face" / "unavailable" / "failed" instead of one alarming message.
 
-Verification performed: `tsc --noEmit` clean; **182 tests / 12 files** pass (incl. migration of a real v1 database,
-portable round-trip, viewport invariants, clipboard failure modes); production build green; routes return 200.
+### Iteration 3 (this one)
+
+6. **Data integrity** — import-conflict policy (`skip`/`replace`/`copy`) with a chooser dialog; payload validated and
+   decoded before the transaction; rollback with an explicit message; export reports unreadable records; duplicate
+   analyses copy their blobs; deletion only removes unreferenced blobs; settings travel in backups; corrupt base64 is
+   reported per record.
+7. **Detection** — the mesh → landmark mapping is now a pure, tested function (it had dropped every pupil landmark on
+   468-vertex meshes); probes report HTTP status and content type (an HTML page served with 200 is now a failure);
+   load timeout; minimum image size; "Reset detector" action; coordinates still in image pixels.
+8. **Editor precision** — 4× loupe around the active point, snapping to the symmetry axis / neighbour alignment with a
+   dashed indicator + HUD label and Alt override, `F` centres the selection (exact through the screen CTM), mouse
+   pan/wheel zoom bounded, `touch-action: none` so touch drags don't scroll the page, adjusted landmarks now share the
+   "human" tone.
+
+Verification performed: `tsc --noEmit` clean; **220 tests / 15 files** (migrations, import policies, settings
+round-trip, mesh mapping, snapping, viewport centring, measurement invariance); production build green; 10 routes
+return 200. Interaction and inference remain unverified (see §7).
 
 ## 7. Known limitations and open risks
 
@@ -150,35 +174,43 @@ portable round-trip, viewport invariants, clipboard failure modes); production b
 - **Single-owner only.** `ownerId`/`visibility` are written but nothing enforces access; no share file, no merge,
   no conflict handling, no image namespace. Those are decisions still to be made with the product owner.
 - Pixel units only; no absolute calibration; overlay density is not tuned for small faces.
-- No loupe, snapping, mirror-pair editing, pinch zoom, or landmark search in the editor.
+- No mirror-pair editing and no pinch zoom; zoom is wheel/buttons, pan is pointer drag. Landmark search exists in the
+  Landmarks panel; `F`/the crosshair button centre the selected point.
+- No DOM test environment: editor interaction is covered by pure-function tests (viewport, snapping, centring,
+  measurement invariance), never by simulated pointer events. Treat "feels right" as untested until a human says so.
+- Import defaults to *keep mine*; a user restoring their own backup must choose *Replace* explicitly.
 - Editor preferences (tool/layer/zoom) are not persisted between visits.
 - AI calls are unverified (no keys in this environment); streaming and citations are missing.
 - No retry/rollback UI for a partially failed import (the summary explains what was skipped).
 
 ## 8. Current priorities
 
-Finish the core product properly, one module at a time; UX is part of each task, not a later phase.
+Finish the core product properly, one module at a time; UX is part of each task, not a later phase. Everything in this
+list is still inside "the instrument" — no new modules.
 
-1. **Landmark editor precision layer** — loupe, snapping, mirror pairs, landmark search, pinch zoom.
-2. **Explain the geometry visually** — per-metric construction explanations and label de-collision.
-3. **Detection confirmation in a real browser** — one self-test run plus a real photograph; then fix whatever the
-   report shows.
-4. **Only then** consider sharing/accounts boundaries (still not implementation without an explicit decision).
+1. **Confirm the editor and the detector in a real browser** (the author has to do this; the agent cannot). The
+   checklist is in §10.
+2. **Mirror-pair editing** — moving a landmark optionally moves its homologue about the estimated axis; pure maths,
+   testable without a browser.
+3. **Placement guidance** — the next missing landmark, its description and a sensible crop, so manual placement of 51
+   points stops being a memory test.
+4. **Explain the geometry visually** — per-metric construction explanations, label de-collision on small faces.
+5. **Only then** consider sharing/accounts boundaries (still not implementation without an explicit decision).
 
 ## 9. Exact next task
 
-**Implement the editor precision layer (loupe + snapping + landmark jump), keeping the current interaction contract:**
+**Mirror-pair editing, built on the snapping/viewport foundations:**
 
-1. Loupe: a magnified inset (≈4×) following the selected/dragged landmark, with crosshair and a 10-px grid.
-2. Snapping with a visible indicator: to the symmetry axis, to a vertical/horizontal through a nearby landmark, and to
-   the image centre line; a modifier key disables it. Snapping is a preview-only transform committed on drop.
-3. Landmark search/jump in the Landmarks panel: filter the catalogue, select a point, centre the viewport on it
-   (reuse `zoomViewportAt` so the maths stays in one place).
-4. Tests: snapping geometry as pure functions; viewport centring.
-5. Re-run `npm run typecheck`, `npm test`, `npm run build`; update this file, the roadmap and the log.
+1. `domain/geometry/mirror.ts`: given the symmetry axis, a moved point and its homologue, return the mirrored position
+   (`reflectPointAcrossAxis`), plus a pure test that reflection is involutive and preserves distance to the axis.
+2. Editor: a `Mirror` toggle (default off) shown in the selected-landmark card, not the toolbar. When on and the point
+   has a homologue from `HOMOLOGOUS_PAIRS`, dragging updates the homologue as a preview and commits both in one undo
+   step (`edit()` once, never two pushes).
+3. Show the paired landmark on the canvas (existing `highlightIds` already supports this) and a hint in the canvas HUD.
+4. Tests: reflection maths, "one undo step", and that a missing homologue degrades to a normal drag.
+5. Re-run `npm run typecheck`, `npm test`, `npm run build`; update this file, the roadmap, the log.
 
-Do not start sharing/auth/cloud work. If a product decision is needed (e.g. "should a shared analysis keep the
-original owner?"), ask first.
+Do not start sharing/auth/cloud work. If a product decision is needed, ask first.
 
 ## 10. Running and verifying
 
@@ -193,6 +225,22 @@ npm run dev            # Next dev on 0.0.0.0:3000 (live preview)
 - **Never run `next build` while `next dev` is running**: the build wipes `.next` and the dev server starts 500-ing.
 - Detection needs a browser. To gather evidence: open an analysis → Quality tab → open *Detector diagnostics* →
   **Test pipeline**, then copy the report. It names the failing stage (WASM, model, inference) and the environment.
+
+### Manual checklist (nothing here has been run by an agent)
+
+1. Open an analysis with a real photograph; press **Detect**; then *Detector diagnostics → Test pipeline* and copy the
+   report. Expected: either landmarks appear, or a typed message naming the stage.
+2. Drag a landmark: the loupe should follow it, values in the Measurements panel should update live, and releasing
+   should create exactly one undo step.
+3. Zoom with the wheel over a landmark: the geometry under the cursor must stay under the cursor; the point markers
+   and labels must not grow. Double-click resets.
+4. Hold a drag near the symmetry axis: a dashed line plus "snapped · symmetry axis" appears; hold Alt and confirm it
+   disappears and the point moves freely.
+5. Select a landmark and press **F** (or the crosshair in the landmark card): the view should centre on it.
+6. Pan by dragging the background; try to lose the image (it should be bounded). Try on a touch device if available.
+7. Duplicate an analysis, then delete the original: the copy's photograph must still render.
+8. Export a backup, delete all local data, import it with *Replace*: settings, analyses and images should return.
+9. Import a second backup containing a colliding id with *Keep mine*: nothing existing may change.
 - Clipboard cannot be verified headlessly; the fallback dialog is the guarantee.
 - Keep docs in sync: this file (state/next task), `docs/development-log.md` (what was verified vs not),
   `docs/roadmap.md` (status markers), `docs/audit.md` (status table + post-audit notes), `PROJECT_GUIDELINES.md` (rules).

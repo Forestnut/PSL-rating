@@ -4,6 +4,7 @@ import * as React from "react";
 import { AlertTriangle, Check, ChevronRight, FlaskConical, Info, Loader2, RefreshCw, ScanFace, Stethoscope } from "lucide-react";
 import type { ImageQualityReport } from "@/domain/analysis/types";
 import {
+  clearDetectionCaches,
   runDetectionDiagnostics,
   type DetectionSelfTest,
   type DetectorConfig,
@@ -178,6 +179,20 @@ export const QualityPanel = ({
               leadingIcon={!selfTesting ? <FlaskConical className="h-3 w-3" /> : undefined}
             >
               Test pipeline
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                // Drops the cached landmarker and the probe results: the supported way out of a
+                // detector that got into a bad state without reloading the page.
+                clearDetectionCaches();
+                setChecks(null);
+                setDiagnosticReport(null);
+              }}
+              title="Dispose the cached detector and re-probe the model assets"
+            >
+              Reset detector
             </Button>
           </div>
 

@@ -158,6 +158,9 @@ const describeCause = (error: unknown): { name: string; message: string; stack?:
   return { name: "UnknownError", message: String(error) };
 };
 
+/** MediaPipe returns 478 vertices with iris refinement, 468 without. */
+const mappedHasIris = (mesh: unknown[]): boolean => mesh.length >= 478;
+
 /** Human-readable, copyable report. Deliberately free of image data. */
 export const formatDetectionReport = (diagnostics: Partial<DetectionDiagnostics>): string => {
   const env = diagnostics.environment ?? collectEnvironment();
@@ -202,37 +205,62 @@ export const hintForFailure = (error: unknown): string => {
  * `unknown` — the probe itself failed; let MediaPipe try anyway.
  */
 export type ProbeStatus = "available" | "missing" | "blocked" | "unknown";
-const probeCache = new Map<string, { promise: Promise<ProbeStatus>; at: number }>();
+
+/** Everything a support report needs to know about one model asset, without downloading it. */
+export interface ModelProbe {
+  url: string;
+  status: ProbeStatus;
+  httpStatus: number | null;
+  contentType: string | null;
+  method: "HEAD" | "no-cors" | "none";
+}
+
+const probeCache = new Map<string, { promise: Promise<ModelProbe>; at: number }>();
 /** Negative results expire: a user can add the model file while the app is open. */
 const PROBE_TTL_MS = 30_000;
 
-/** HEAD probe so a missing local asset is skipped instead of failing inside MediaPipe. */
-export const probeModelUrl = (url: string): Promise<ProbeStatus> => {
-  if (typeof fetch === "undefined") return Promise.resolve("unknown");
+/**
+ * Probes a model URL without downloading the model.
+ *
+ * `HEAD` is cheap and tells us the status plus the content type — which is what distinguishes "the
+ * file is there" from "a 200 HTML error page is there". A CORS/network failure falls back to an opaque
+ * `no-cors` request: if that succeeds the asset is reachable but unreadable, which MediaPipe cannot
+ * use either (`blocked`), and if both fail the probe is inconclusive.
+ */
+export const probeModelAsset = (url: string): Promise<ModelProbe> => {
+  if (typeof fetch === "undefined") {
+    return Promise.resolve({ url, status: "unknown", httpStatus: null, contentType: null, method: "none" });
+  }
   const cached = probeCache.get(url);
-  // Positive and negative results both expire: the user can add the model file while the app is open.
   if (cached && Date.now() - cached.at < PROBE_TTL_MS) return cached.promise;
-  const probe = (async (): Promise<ProbeStatus> => {
+
+  const probe = (async (): Promise<ModelProbe> => {
     try {
       const response = await fetch(url, { method: "HEAD", cache: "no-store" });
-      if (response.ok) return "available";
-      if (response.status === 404 || response.status === 410) return "missing";
-      if (response.status === 403 || response.status === 405) return "blocked";
-      return "unknown";
+      const contentType = response.headers?.get?.("content-type") ?? null;
+      if (response.ok) return { url, status: "available", httpStatus: response.status, contentType, method: "HEAD" };
+      if (response.status === 404 || response.status === 410) {
+        return { url, status: "missing", httpStatus: response.status, contentType, method: "HEAD" };
+      }
+      if (response.status === 403 || response.status === 405) {
+        return { url, status: "blocked", httpStatus: response.status, contentType, method: "HEAD" };
+      }
+      return { url, status: "unknown", httpStatus: response.status, contentType, method: "HEAD" };
     } catch {
-      // A CORS or network failure is ambiguous. Distinguish "the host answers but the response is
-      // opaque" (asset exists, no CORS headers → MediaPipe cannot fetch it) from "nothing there".
       try {
         await fetch(url, { mode: "no-cors", cache: "no-store" });
-        return "blocked";
+        return { url, status: "blocked", httpStatus: null, contentType: null, method: "no-cors" };
       } catch {
-        return "unknown";
+        return { url, status: "unknown", httpStatus: null, contentType: null, method: "none" };
       }
     }
   })();
   probeCache.set(url, { promise: probe, at: Date.now() });
   return probe;
 };
+
+/** Convenience wrapper used by callers that only need the verdict. */
+export const probeModelUrl = async (url: string): Promise<ProbeStatus> => (await probeModelAsset(url)).status;
 
 /** Clears the probe cache (used after the user changes model settings). */
 export const clearDetectionCaches = () => {
@@ -261,6 +289,14 @@ const validateSource = (source: DetectionSource | null | undefined): { width: nu
       "The image could not be decoded (zero width or height). Re-import the photograph.",
       { stage: "prepare", input: { width, height } },
       "Decoding can fail for corrupt files or unsupported formats. Try a JPEG or PNG export of the same photo."
+    );
+  }
+  if (Math.max(width, height) < 64) {
+    throw new DetectionError(
+      "invalid-input",
+      `The image is too small for landmark detection (${width}×${height}).`,
+      { stage: "prepare", input: { width, height } },
+      "Detection needs at least 64 px on the long edge. Use the original photograph rather than a thumbnail; manual placement still works."
     );
   }
   return { width, height };
@@ -423,10 +459,12 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
     );
   }
 
-  const probes = await Promise.all(urls.map(async (url) => ({ url, status: await probeModelUrl(url) })));
+  const probes = await Promise.all(urls.map((url) => probeModelAsset(url)));
   const candidates = probes.filter((probe) => probe.status !== "missing");
   if (candidates.length === 0) {
-    const tried = probes.map((probe) => `${probe.url} (${probe.status})`).join(", ");
+    const tried = probes
+      .map((probe) => `${probe.url} (${probe.status}${probe.httpStatus ? ` HTTP ${probe.httpStatus}` : ""})`)
+      .join(", ");
     throw new DetectionError(
       "model-load",
       `No landmark model is available. Tried: ${tried}.`,
@@ -547,15 +585,29 @@ export const runDetectionDiagnostics = async (
   }
 
   for (const url of urls) {
-    const status = await probeModelUrl(url);
+    const probe = await probeModelAsset(url);
+    // A 200 response that is actually an HTML error page is a classic deployment mistake.
+    const wrongType = probe.contentType ? /text\/html/i.test(probe.contentType) : false;
+    const tone =
+      probe.status === "available" && !wrongType
+        ? "ok"
+        : probe.status === "missing" || wrongType
+          ? "fail"
+          : "warn";
+    const detail = [
+      `${url} → ${probe.status}`,
+      probe.httpStatus ? `HTTP ${probe.httpStatus}` : null,
+      probe.contentType ?? null,
+      probe.method === "no-cors" ? "opaque (CORS)" : null,
+      wrongType ? "served as an HTML page, not a model" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     checks.push({
       id: `model:${url}`,
       label: url === urls[0] ? "Local model" : "Fallback model",
-      status: status === "available" ? "ok" : status === "blocked" ? "warn" : status === "missing" ? "fail" : "warn",
-      detail:
-        status === "blocked"
-          ? `${url} → reachable but not readable cross-origin (missing CORS headers); MediaPipe cannot download it`
-          : `${url} → ${status}`,
+      status: tone,
+      detail,
     });
   }
 
@@ -636,6 +688,67 @@ const inferOnce = (
   }
 };
 
+/**
+ * Normalised MediaPipe mesh → the application's landmark representation.
+ *
+ * Pure and exported so the mapping (vertex averaging, iris fallback, confidence per view, missing
+ * vertices) is testable without a browser or a model. Coordinates are scaled to image pixels; a
+ * vertex that does not exist is skipped, never interpolated.
+ */
+export const mapMeshToLandmarks = (
+  mesh: { x: number; y: number; z: number }[],
+  width: number,
+  height: number,
+  view: ViewType,
+  defs: typeof LANDMARK_CATALOG = LANDMARK_CATALOG
+): { points: Record<string, LandmarkPoint>; hasIris: boolean } => {
+  const hasIris = mesh.length >= 478;
+  const points: Record<string, LandmarkPoint> = {};
+
+  const isPupil = (id: string) => id.startsWith("pupil.");
+
+  // Pass 1 — every landmark that has mesh vertices. Pupils are skipped when the mesh has no iris
+  // refinement, because their vertex indices do not exist in a 468-vertex mesh.
+  for (const def of defs) {
+    if (!def.mesh) continue;
+    if (isPupil(def.id) && !hasIris) continue;
+    const averaged = averageIndices(mesh, def.mesh, width, height);
+    if (!averaged) continue;
+
+    let confidence = 0.92;
+    if (view === "side") {
+      // A frontal mesh extrapolates anything on the far side of the head in profile.
+      if (def.hiddenInProfile || def.group === "eye" || def.group === "brow") confidence = 0.45;
+      if (def.group === "ear") confidence = 0.6;
+    }
+    if (view === "threeQuarter") confidence *= 0.95;
+    if (def.id.startsWith("trichion")) confidence = 0.7; // hairline estimate from the mesh boundary
+
+    points[def.id] = { x: averaged.x, y: averaged.y, z: averaged.z, confidence, source: "detected" };
+  }
+
+  // Pass 2 — without iris vertices the pupil centre is the canthal midpoint. It is an estimate, so it
+  // carries a lower confidence and is never presented as a measured vertex. This runs after pass 1 so
+  // both canthi are guaranteed to exist.
+  if (!hasIris) {
+    for (const def of defs) {
+      if (!isPupil(def.id)) continue;
+      const side = def.id.endsWith(".l") ? "l" : "r";
+      const inner = points[`endocanthion.${side}`];
+      const outer = points[`exocanthion.${side}`];
+      if (!inner || !outer) continue;
+      points[def.id] = {
+        x: (inner.x + outer.x) / 2,
+        y: (inner.y + outer.y) / 2,
+        confidence: 0.55,
+        source: "detected",
+      };
+    }
+  }
+
+  return { points, hasIris };
+};
+
 export const detectLandmarks = async (
   source: DetectionSource,
   view: ViewType,
@@ -672,47 +785,15 @@ export const detectLandmarks = async (
         const width = input.width;
         const height = input.height;
         const warnings: string[] = [];
-        const hasIris = mesh.length >= 478;
-        if (!hasIris) warnings.push("Iris landmarks unavailable — pupil centres were estimated from the canthal midpoint.");
+        if (!mappedHasIris(mesh)) warnings.push("Iris landmarks unavailable — pupil centres were estimated from the canthal midpoint.");
         if (input.scaled) {
           warnings.push(
             `The image was scaled to ${input.preparedWidth}×${input.preparedHeight} for detection; landmark coordinates are reported in the original ${width}×${height} pixel space.`
           );
         }
 
-        const points: Record<string, LandmarkPoint> = {};
-        for (const def of LANDMARK_CATALOG) {
-          if (!def.mesh) continue;
-          const averaged = averageIndices(mesh, def.mesh, width, height);
-          if (!averaged) continue;
-
-          const isPupil = def.id.startsWith("pupil.");
-          if (isPupil && !hasIris) {
-            const side = def.id.endsWith(".l") ? "l" : "r";
-            const inner = points[`endocanthion.${side}`];
-            const outer = points[`exocanthion.${side}`];
-            if (!inner || !outer) continue;
-            points[def.id] = {
-              x: (inner.x + outer.x) / 2,
-              y: (inner.y + outer.y) / 2,
-              confidence: 0.55,
-              source: "detected",
-              z: averaged.z,
-            };
-            continue;
-          }
-
-          let confidence = 0.92;
-          if (view === "side") {
-            // A frontal mesh extrapolates anything on the far side of the head in profile.
-            if (def.hiddenInProfile || def.group === "eye" || def.group === "brow") confidence = 0.45;
-            if (def.group === "ear") confidence = 0.6;
-          }
-          if (view === "threeQuarter") confidence *= 0.95;
-          if (def.id.startsWith("trichion")) confidence = 0.7; // hairline estimate from the mesh boundary
-
-          points[def.id] = { x: averaged.x, y: averaged.y, z: averaged.z, confidence, source: "detected" };
-        }
+        const mapped = mapMeshToLandmarks(mesh, width, height, view);
+        const points = mapped.points;
 
         // Rolling from the eye line is more stable than the matrix-derived roll.
         const pupilLeft = points["pupil.l"];
