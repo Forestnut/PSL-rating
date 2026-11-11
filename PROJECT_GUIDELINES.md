@@ -176,7 +176,14 @@ Conventions that must not drift:
 - Detection input is normalised to a canvas (≤1024 px edge) and calls are **serialised**: MediaPipe tasks are not
   re-entrant and `ImageBitmap` support varies between browser/WASM combinations.
 - The detector is probed before use: a missing local model asset is skipped instead of producing a noisy failure.
-  Probe results expire so a model added at runtime is picked up.
+  Probe results expire so a model added at runtime is picked up. Model URLs are tried **in order**; a later URL (the
+  CDN) is contacted only when the earlier one is missing or fails to load.
+- The WASM runtime's stderr is routed by the severity prefix the runtime itself wrote (`lib/detectionLog.ts`):
+  informational lines to `console.info`, warnings to `console.warn`, anything else — including a line that is not
+  recognised — stays an error. Never silence the runtime, never downgrade an unknown line, keep the lines for the
+  diagnostics report, and do not replace `console.error` outside the routing window.
+- A GPU delegate that failed while the CPU delegate answered is not tried again until the detector is reset, and the
+  result says which delegate ran.
 - Image bitmaps are closed on every path, including failures.
 
 ---

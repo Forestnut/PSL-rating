@@ -310,4 +310,14 @@ Each defect was reproduced first — by a test, or in the running app where a br
    names). *Fix:* one push; test "lists a custom metric once per view".
 5. **The engine version shown in the UI and written to the JSON export was a literal `"0.5.0"`** in three places.
    *Fix:* `ENGINE_VERSION`.
+6. **A healthy detection logged a console error.** `INFO: Created TensorFlow Lite XNNPACK delegate for CPU.` is
+   written to stderr by TensorFlow Lite on the first inference of every model instance (GPU and CPU delegate alike),
+   and the WASM glue sends stderr to `console.error`. The development overlay counted it as an application error
+   although landmarks had been placed. *Fix:* runtime lines are routed by the severity the runtime declared
+   (`lib/detectionLog.ts`); unrecognised lines stay errors; the lines are kept for the diagnostics report.
+7. **A GPU delegate that had failed was tried again for every image**, which threw away the working CPU instance and
+   cost two model loads per detection. *Fix:* "GPU failed, CPU answered" is remembered until the detector is
+   reset, and the result says so.
+8. **The CDN was contacted on every detector start even when the local model was used** (all model URLs were probed
+   up front). *Fix:* URLs are tried in order; the next one only when the previous one is missing or fails to load.
 

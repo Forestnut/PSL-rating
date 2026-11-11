@@ -38,6 +38,36 @@ written down in `docs/audit.md` and not implemented.
   duplicate-key errors now logs none, and the Scoring page renders 62 rows with 62 distinct keys for a
   front + three-quarter analysis.
 
+### Detection: runtime log, delegate fallback, model lookup
+
+- **Reported:** the console error `INFO: Created TensorFlow Lite XNNPACK delegate for CPU.` on detection (the Next.js
+  overlay counted it as an issue), and the question whether the GPU → CPU fallback was failing.
+- **Cause:** not a failure. The Emscripten glue of the MediaPipe WASM module binds `console.error` as the runtime's
+  stderr when it is instantiated (`var err = console.error.bind(console)`), and TensorFlow Lite writes that
+  informational line to stderr on the first inference of every model instance — on the GPU delegate as well as on the
+  CPU delegate. Every healthy first detection therefore printed an error; one browser session showed it five times.
+- **Fix:** `lib/detectionLog.ts` routes the runtime's stderr by the severity prefix the runtime itself wrote: `INFO:`
+  and glog `I…` lines go to `console.info`, `WARNING:` / `W…` to `console.warn`, and everything else — including any
+  line that is not recognised — stays an error. The router is in place only while a model instance is created and
+  around `detect()`; the previous `console.error` is put back afterwards. Nothing is dropped: the last 40 lines are
+  attached to failure diagnostics (`nativeLog`) and printed in the copyable report.
+- **GPU → CPU:** the chain worked, but after "GPU failed, CPU answered" the next image tried the GPU again — it disposed
+  the working CPU instance, failed the same way and loaded the model once more for the CPU, so every detection paid for
+  two model loads. That outcome is now remembered per
+  detector configuration until the page is reloaded or the detector is reset, and the result carries a warning that
+  says which delegate ran and why. "No face" on the CPU after a GPU failure counts as an answer too.
+- **Model lookup:** every model URL was probed up front, so the CDN received a request for each detector start even
+  when the local model was used. URLs are now tried in order; the next one is contacted only when the previous one is
+  missing or fails to load.
+- **Verified:** `tests/detection-runtime.test.ts` (17 tests against a stand-in for the runtime: classification,
+  routing and restoration of `console.error`, GPU memory, model URL order, failure report). In headless Chromium with
+  the real model: the XNNPACK line arrives at info level and detection logs no error; a second detection on the same
+  page makes no model request and creates no new instance; no CDN request is made while the local model is served;
+  with the model unreachable the editor shows "Detection is not available" with the hint and keeps existing landmarks.
+- **Not verified:** a real GPU delegate failure. SwiftShader's WebGL works in the sandbox, so the fallback memory is
+  covered by the stand-in tests only. Timings measured there (1024² input; CPU delegate: load 266 ms, first detection
+  462 ms, later 161 ms; GPU delegate: first 2046 ms, later about 307 ms) describe software rendering, not real hardware.
+
 ---
 
 ## 2026-11-08 — Iteration 3: data integrity, detection mapping, editor precision

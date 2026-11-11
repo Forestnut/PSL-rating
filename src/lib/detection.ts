@@ -17,11 +17,25 @@
  *  - A GPU instance that fails during inference is disposed and the image retried once on the CPU
  *    delegate, because creation can succeed while the WebGL path fails.
  *  - Model URLs are probed before use, so a missing local asset is skipped instead of producing a
- *    noisy 404 and a slow failure.
+ *    noisy 404 and a slow failure. They are probed in order, one at a time: the CDN is contacted
+ *    only when the local model is missing or fails to load.
  *  - Every failure carries a typed code and a diagnostics snapshot. The UI shows the cause and lets
  *    the user copy a report; nothing is swallowed.
+ *  - The runtime's stderr is routed by its own severity prefix (`detectionLog.ts`). TensorFlow Lite
+ *    prints "INFO: Created TensorFlow Lite XNNPACK delegate for CPU." on the first inference of every
+ *    instance; it is progress, not a failure, and must not surface as a console error.
+ *  - A GPU delegate that failed while the CPU delegate then worked is not tried again until the
+ *    detector is reset. Retrying it on every image threw away the working CPU instance each time.
  */
 import { LANDMARK_CATALOG } from "../domain/landmarks/catalog";
+import {
+  clearNativeLog,
+  nativeLogMark,
+  nativeLogSince,
+  withNativeLogRouting,
+  withNativeLogRoutingSync,
+  type NativeLogEntry,
+} from "./detectionLog";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "../domain/landmarks/types";
 import type { HeadPose } from "../domain/analysis/types";
 
@@ -86,6 +100,8 @@ export interface DetectionDiagnostics {
   input: { width: number; height: number; preparedWidth?: number; preparedHeight?: number } | null;
   environment: DetectionEnvironment;
   cause?: { name: string; message: string; stack?: string };
+  /** What the WASM runtime wrote to stderr during the failing step, with the severity it declared. */
+  nativeLog?: NativeLogEntry[];
 }
 
 export class DetectionError extends Error {
@@ -158,6 +174,10 @@ const describeCause = (error: unknown): { name: string; message: string; stack?:
   return { name: "UnknownError", message: String(error) };
 };
 
+/** The underlying runtime message of a failure: a `DetectionError` wraps it in `diagnostics.cause`. */
+const rootMessage = (error: unknown): string =>
+  error instanceof DetectionError ? error.diagnostics.cause?.message ?? error.message : describeCause(error).message;
+
 /** MediaPipe returns 478 vertices with iris refinement, 468 without. */
 const mappedHasIris = (mesh: unknown[]): boolean => mesh.length >= 478;
 
@@ -178,6 +198,9 @@ export const formatDetectionReport = (diagnostics: Partial<DetectionDiagnostics>
     diagnostics.cause ? `error: ${diagnostics.cause.name}: ${diagnostics.cause.message}` : "error: —",
   ];
   if (diagnostics.cause?.stack) lines.push("stack:", diagnostics.cause.stack);
+  if (diagnostics.nativeLog?.length) {
+    lines.push("runtime log:", ...diagnostics.nativeLog.map((entry) => `  [${entry.level}] ${entry.text}`));
+  }
   return lines.join("\n");
 };
 
@@ -265,6 +288,7 @@ export const probeModelUrl = async (url: string): Promise<ProbeStatus> => (await
 /** Clears the probe cache (used after the user changes model settings). */
 export const clearDetectionCaches = () => {
   probeCache.clear();
+  gpuRejected.clear();
   void disposeLandmarker();
 };
 
@@ -367,6 +391,13 @@ interface LoadedLandmarker {
 
 let landmarkerCache: { key: string; promise: Promise<LoadedLandmarker> } | null = null;
 
+/**
+ * Configurations whose GPU delegate failed while the CPU delegate then produced a result. The chain
+ * skips the GPU for them until the detector is reset: trying it again for every image disposed the
+ * working CPU instance, failed the same way and then loaded the model once more for the CPU.
+ */
+const gpuRejected = new Set<string>();
+
 const configKey = (config: DetectorConfig): string =>
   JSON.stringify({
     wasmBase: config.wasmBase ?? DEFAULT_WASM_BASE,
@@ -386,7 +417,10 @@ const disposeLandmarker = async (): Promise<void> => {
   }
 };
 
+/** Releases the model instance and forgets a remembered GPU failure, so the next detection starts from scratch. */
 export const resetLandmarker = async (): Promise<void> => {
+  gpuRejected.clear();
+  clearNativeLog();
   await disposeLandmarker();
 };
 
@@ -459,9 +493,50 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
     );
   }
 
-  const probes = await Promise.all(urls.map((url) => probeModelAsset(url)));
-  const candidates = probes.filter((probe) => probe.status !== "missing");
-  if (candidates.length === 0) {
+  // URLs are tried in order, and the next one is only contacted when the previous one is missing or
+  // fails to load. Probing all of them up front sent a request to the CDN for every detection even
+  // when the local model was used.
+  const probes: ModelProbe[] = [];
+  let attemptedUrl: string | null = null;
+  let lastError: unknown = null;
+  const logMark = nativeLogMark();
+  for (const url of urls) {
+    const candidate = await probeModelAsset(url);
+    probes.push(candidate);
+    if (candidate.status === "missing") continue;
+    attemptedUrl ??= candidate.url;
+    try {
+      // The WASM module binds its stderr while it is being created, so the routing has to be in place now.
+      const instance = await withNativeLogRouting(() =>
+        withTimeout(
+          mod.FaceLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: candidate.url, delegate },
+            runningMode: "IMAGE",
+            numFaces: 1,
+            outputFaceBlendshapes: true,
+            outputFacialTransformationMatrixes: true,
+            minFaceDetectionConfidence: 0.4,
+            minFacePresenceConfidence: 0.4,
+            minTrackingConfidence: 0.4,
+          }),
+          LOAD_TIMEOUT_MS,
+          `Loading ${candidate.url} (${delegate})`,
+          (late) => {
+            try {
+              late.close();
+            } catch {
+              /* nothing to release */
+            }
+          }
+        )
+      );
+      return { instance: instance as unknown as FaceLandmarkerLike, modelUrl: candidate.url, delegate };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  if (attemptedUrl === null) {
     const tried = probes
       .map((probe) => `${probe.url} (${probe.status}${probe.httpStatus ? ` HTTP ${probe.httpStatus}` : ""})`)
       .join(", ");
@@ -473,32 +548,6 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
     );
   }
 
-  let lastError: unknown = null;
-  for (const candidate of candidates) {
-    try {
-      const created = mod.FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: candidate.url, delegate },
-        runningMode: "IMAGE",
-        numFaces: 1,
-        outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: true,
-        minFaceDetectionConfidence: 0.4,
-        minFacePresenceConfidence: 0.4,
-        minTrackingConfidence: 0.4,
-      });
-      const instance = await withTimeout(created, LOAD_TIMEOUT_MS, `Loading ${candidate.url} (${delegate})`, (late) => {
-        try {
-          late.close();
-        } catch {
-          /* nothing to release */
-        }
-      });
-      return { instance: instance as unknown as FaceLandmarkerLike, modelUrl: candidate.url, delegate };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
   throw new DetectionError(
     "model-load",
     `The landmark model could not be initialised (delegate ${delegate}).`,
@@ -506,9 +555,10 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
       stage: "load",
       wasmBase,
       delegate,
-      modelUrl: candidates[0]?.url ?? null,
+      modelUrl: attemptedUrl,
       environment,
       cause: describeCause(lastError),
+      nativeLog: nativeLogSince(logMark),
     },
     hintForFailure(lastError)
   );
@@ -675,14 +725,15 @@ const inferOnce = (
     },
     environment: collectEnvironment(),
   };
+  const logMark = nativeLogMark();
   try {
-    const result = landmarker.instance.detect(input.canvas);
+    const result = withNativeLogRoutingSync(() => landmarker.instance.detect(input.canvas));
     return { result, diagnostics };
   } catch (error) {
     throw new DetectionError(
       "inference",
       `Landmark detection failed inside the MediaPipe runtime (delegate ${landmarker.delegate}).`,
-      { ...diagnostics, cause: describeCause(error) },
+      { ...diagnostics, cause: describeCause(error), nativeLog: nativeLogSince(logMark) },
       hintForFailure(error)
     );
   }
@@ -759,8 +810,11 @@ export const detectLandmarks = async (
     const input = prepareDetectionInput(source);
     const environment = collectEnvironment();
 
-    // GPU first unless the user forced CPU; a GPU instance that fails at inference is replaced.
-    const chain: ("GPU" | "CPU")[] = config.delegate === "CPU" ? ["CPU"] : ["GPU", "CPU"];
+    // GPU first unless the user forced CPU or the GPU already failed for this configuration; a GPU
+    // instance that fails at inference is replaced by a CPU one.
+    const delegateKey = configKey(config);
+    const chain: ("GPU" | "CPU")[] = config.delegate === "CPU" || gpuRejected.has(delegateKey) ? ["CPU"] : ["GPU", "CPU"];
+    let gpuFailure: unknown = null;
     let lastError: unknown = null;
     let loaded: LoadedLandmarker | null = null;
     let diagnostics: DetectionDiagnostics | null = null;
@@ -785,6 +839,13 @@ export const detectLandmarks = async (
         const width = input.width;
         const height = input.height;
         const warnings: string[] = [];
+        if (delegate === "CPU" && gpuFailure !== null) {
+          // Proof that the failure was specific to the GPU path: remember it and say so.
+          gpuRejected.add(delegateKey);
+          warnings.push(
+            `The GPU delegate failed (${rootMessage(gpuFailure)}), so this detection ran on the CPU. The GPU is not tried again until the page is reloaded or the detector is reset.`
+          );
+        }
         if (!mappedHasIris(mesh)) warnings.push("Iris landmarks unavailable — pupil centres were estimated from the canthal midpoint.");
         if (input.scaled) {
           warnings.push(
@@ -823,7 +884,12 @@ export const detectLandmarks = async (
       } catch (error) {
         lastError = error;
         // No face is a valid outcome, not an infrastructure failure: do not retry on another delegate.
-        if (error instanceof DetectionError && error.code === "no-face") throw error;
+        if (error instanceof DetectionError && error.code === "no-face") {
+          // The CPU answered, so an earlier GPU failure in this call was specific to the GPU path.
+          if (delegate === "CPU" && gpuFailure !== null) gpuRejected.add(delegateKey);
+          throw error;
+        }
+        if (delegate === "GPU") gpuFailure = error;
         // A failed instance is usually unusable; dispose so the next delegate starts from a clean graph.
         await disposeLandmarker();
       }
