@@ -3,23 +3,33 @@
 /**
  * Analysis library + editing store.
  *
- * The active analysis is held in memory for instant interaction and written to IndexedDB on a short
- * debounce. Mutations go through `patch`, which guarantees `updatedAt` changes and that the library
- * index stays in sync — there is one write path, so no screen can drift from persistence.
+ * The active analysis is held in memory for instant interaction. Every mutation goes through
+ * `patch`, which guarantees that `updatedAt` changes, that the library index stays in sync and that
+ * the new state is handed to the save queue (`lib/autosave.ts`) — there is one write path, so no
+ * screen can drift from persistence.
+ *
+ * The queue writes after a short quiet period, at the latest after two seconds of continuous
+ * editing, and immediately when the page is hidden (`installAutosaveGuards`). It keeps unsaved state
+ * per analysis, so opening another analysis cannot drop the last change of the previous one.
  */
 import { create } from "zustand";
 import { immer } from "zustand/middleware/immer";
 import {
+  clearAllData,
+  createUnsavedJournal,
   deleteAnalysis,
   getImage,
   listAnalyses,
   listCustomProfiles,
   loadAnalysis,
   putImage,
+  recoverAnalysis,
+  replayUnsavedJournal,
   saveAnalysis,
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
 } from "../lib/persistence";
+import { createSaveQueue, onPageHide, type PageLifecycle } from "../lib/autosave";
 import {
   emptyAnalysis,
   type AIInterpretation,
@@ -44,7 +54,12 @@ interface AnalysisState {
   profiles: ScoringProfile[];
   hydrated: boolean;
   loading: boolean;
+  /** True while the newest state of any analysis has not been written yet. */
   dirty: boolean;
+  /** Message of the last failed save; cleared by the next successful one. */
+  saveError: string | null;
+  /** Analyses whose last change was recovered from the unsaved-change journal at start-up. */
+  recovered: string[];
   error: string | null;
 
   hydrate: () => Promise<void>;
@@ -53,8 +68,18 @@ interface AnalysisState {
   openAnalysis: (id: string) => Promise<void>;
   closeAnalysis: () => void;
   patch: (recipe: (draft: Analysis) => void, options?: { save?: boolean }) => void;
+  /** Writes every pending change now. Resolves when nothing is waiting or a write has failed (`saveError`). */
   save: () => Promise<void>;
   removeAnalysis: (id: string) => Promise<void>;
+  /**
+   * Call before storage is changed behind the store's back (a backup import): pending changes are
+   * written first, so they are part of what the change sees.
+   */
+  beforeStorageChange: () => Promise<void>;
+  /** Call afterwards: the in-memory analysis is released, so the next screen reads what is stored. */
+  afterStorageChange: () => Promise<void>;
+  /** Deletes every local record. Pending saves are dropped first, so nothing is written back. */
+  wipeLocalData: () => Promise<void>;
   duplicateAnalysis: (id: string) => Promise<string | null>;
   rename: (name: string) => void;
 
@@ -79,7 +104,52 @@ interface AnalysisState {
   refreshProfiles: () => Promise<void>;
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const journal = createUnsavedJournal();
+
+/**
+ * The single write path for analyses. Declared before the store; `onChange` only runs later, when
+ * the store exists.
+ */
+const saveQueue = createSaveQueue<Analysis>({
+  write: async (analysis) => {
+    await saveAnalysis(analysis);
+    try {
+      considerAutoSnapshot(analysis.id);
+    } catch {
+      // The record is stored. A snapshot that could not be computed must not turn the save into a failure.
+    }
+  },
+  journal: { write: (analysis) => journal.write(analysis), clear: (id) => journal.clear(id) },
+  onChange: (status) => {
+    useAnalysisStore.setState({ dirty: status.unsaved, saveError: status.error });
+  },
+});
+
+/**
+ * Optional automatic snapshot after a save of the open analysis: only when there is something to
+ * record and the last snapshot is older than ten minutes, so repeated saves do not flood the history.
+ * The snapshot is itself a mutation, so it goes back through `patch` and the queue.
+ */
+const AUTO_SNAPSHOT_INTERVAL_MS = 10 * 60 * 1000;
+
+const considerAutoSnapshot = (savedId: string) => {
+  const state = useAnalysisStore.getState();
+  const active = state.active;
+  if (!active || active.id !== savedId) return;
+  if (!readSettings().analysis.autoSnapshotOnSave) return;
+  const hasScores = Object.keys(active.landmarkSets ?? {}).length > 0;
+  const lastSnapshotAt = active.snapshot?.createdAt ?? 0;
+  if (hasScores && Date.now() - lastSnapshotAt > AUTO_SNAPSHOT_INTERVAL_MS) state.fetchSnapshot();
+};
+
+/**
+ * Writes pending changes the moment the page is hidden or about to go away. Install once, from the
+ * client root. Returns the function that removes the listeners.
+ */
+export const installAutosaveGuards = (lifecycle?: PageLifecycle): (() => void) =>
+  onPageHide(() => {
+    void saveQueue.flushNow();
+  }, lifecycle);
 
 /**
  * Copies the blobs an analysis references and rewrites `blobId`s.
@@ -103,13 +173,6 @@ const cloneImages = async (analysis: Analysis): Promise<AnalysisImage[]> => {
   return images;
 };
 
-const scheduleSave = (get: () => AnalysisState) => {
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    void get().save();
-  }, 450);
-};
-
 export const useAnalysisStore = create<AnalysisState>()(
   immer((set, get) => ({
     library: [],
@@ -118,12 +181,18 @@ export const useAnalysisStore = create<AnalysisState>()(
     hydrated: false,
     loading: false,
     dirty: false,
+    saveError: null,
+    recovered: [],
     error: null,
 
     hydrate: async () => {
       if (get().hydrated) return;
       set({ loading: true });
       try {
+        // A change that was journaled when the page was hidden and never confirmed by the store is
+        // applied first, so everything read below already contains it.
+        const replay = await replayUnsavedJournal(journal, recoverAnalysis);
+        if (replay.recovered.length > 0) set({ recovered: replay.recovered });
         const [storedAnalyses, customProfiles] = await Promise.all([listAnalyses(), listCustomProfiles()]);
         // Retention policy: prune analyses untouched for longer than the configured window.
         const retentionDays = readSettings().privacy.retentionDays;
@@ -131,7 +200,10 @@ export const useAnalysisStore = create<AnalysisState>()(
         if (retentionDays && retentionDays > 0) {
           const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
           const expired = analyses.filter((analysis) => analysis.updatedAt < cutoff);
-          for (const analysis of expired) await deleteAnalysis(analysis.id);
+          for (const analysis of expired) {
+            await saveQueue.discard(analysis.id);
+            await deleteAnalysis(analysis.id);
+          }
           analyses = analyses.filter((analysis) => analysis.updatedAt >= cutoff);
         }
         set({
@@ -192,7 +264,6 @@ export const useAnalysisStore = create<AnalysisState>()(
       set((state) => {
         state.library.unshift(analysis);
         state.active = analysis;
-        state.dirty = false;
         state.error = null;
       });
       return analysis.id;
@@ -201,20 +272,24 @@ export const useAnalysisStore = create<AnalysisState>()(
     openAnalysis: async (id) => {
       set({ loading: true });
       try {
+        // Write what is pending before reading: the record being opened may be the one with the
+        // unsaved change, and the stored copy would otherwise replace the newer one in memory.
+        await saveQueue.flush();
         const analysis = (await loadAnalysis(id)) ?? get().library.find((a) => a.id === id) ?? null;
         if (!analysis) {
           set({ loading: false, error: "Analysis not found" });
           return;
         }
-        set({ active: analysis, loading: false, dirty: false, error: null });
+        set({ active: analysis, loading: false, error: null });
       } catch (error) {
         set({ loading: false, error: error instanceof Error ? error.message : "Could not open analysis" });
       }
     },
 
     closeAnalysis: () => {
-      void get().save();
-      set({ active: null, dirty: false });
+      // The queue holds its own reference to the unsaved state, so releasing `active` loses nothing.
+      void saveQueue.flush();
+      set({ active: null });
     },
 
     patch: (recipe, options) => {
@@ -233,33 +308,21 @@ export const useAnalysisStore = create<AnalysisState>()(
           state.library.unshift(state.active);
         }
       });
-      if (options?.save !== false) scheduleSave(get);
+      // The state object is immutable from here on (immer freezes it), so the queue can hold it as
+      // the snapshot to write.
+      const next = get().active;
+      if (next) saveQueue.track(next, { schedule: options?.save !== false });
     },
 
     save: async () => {
-      const active = get().active;
-      if (!active) return;
-      if (saveTimer) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
-      }
-      try {
-        await saveAnalysis(active);
-        set({ dirty: false });
-        // Optional automatic snapshot: only when there is something to record and the last one is
-        // older than ten minutes, so repeated saves do not flood the history.
-        const preferences = readSettings();
-        const lastSnapshotAt = get().active?.snapshot?.createdAt ?? 0;
-        const hasScores = Object.keys(get().active?.landmarkSets ?? {}).length > 0;
-        if (preferences.analysis.autoSnapshotOnSave && hasScores && Date.now() - lastSnapshotAt > 10 * 60 * 1000) {
-          get().fetchSnapshot();
-        }
-      } catch (error) {
-        set({ error: error instanceof Error ? error.message : "Could not save analysis" });
-      }
+      // Resolves once the queue is idle; an automatic snapshot taken by a write is part of that.
+      await saveQueue.flush();
     },
 
     removeAnalysis: async (id) => {
+      // Drop the pending save first and wait for one in flight: a write issued after the delete would
+      // bring the record back, without its photographs.
+      await saveQueue.discard(id);
       await deleteAnalysis(id);
       set((state) => {
         state.library = state.library.filter((a) => a.id !== id);
@@ -267,7 +330,30 @@ export const useAnalysisStore = create<AnalysisState>()(
       });
     },
 
+    beforeStorageChange: async () => {
+      await saveQueue.flush();
+    },
+
+    afterStorageChange: async () => {
+      // Anything still held in memory may now be older than what is stored; writing it back would
+      // undo the change. Nothing is pending (see `beforeStorageChange`), so releasing is safe.
+      await saveQueue.discardAll();
+      set({ active: null });
+      await Promise.all([get().refreshLibrary(), get().refreshProfiles()]);
+    },
+
+    wipeLocalData: async () => {
+      await saveQueue.discardAll();
+      set({ active: null });
+      await clearAllData();
+      journal.clearAll();
+      set({ library: [], recovered: [], saveError: null });
+      await get().refreshProfiles();
+    },
+
     duplicateAnalysis: async (id) => {
+      // The copy is made from the stored record, so pending changes have to be in it first.
+      await saveQueue.flush();
       const source = (await loadAnalysis(id)) ?? get().library.find((a) => a.id === id);
       if (!source) return null;
       const copy = structuredClone(source);
@@ -416,17 +502,14 @@ export const useAnalysisStore = create<AnalysisState>()(
       if (!active) return;
       const computation = computeAnalysis(active);
       const snapshot = createSnapshot(active, computation);
-      set((state) => {
-        if (!state.active) return;
-        state.active.snapshots.unshift(snapshot);
-        state.active.snapshots = state.active.snapshots.slice(0, 40);
-        state.active.snapshot = snapshot;
-        state.active.updatedAt = Date.now();
-        state.dirty = true;
-        const index = state.library.findIndex((a) => a.id === state.active!.id);
-        if (index >= 0) state.library[index] = state.active;
+      // Through `patch` like every other mutation, then written at once: a snapshot is a deliberate
+      // record, not an edit to coalesce.
+      get().patch((draft) => {
+        draft.snapshots.unshift(snapshot);
+        draft.snapshots = draft.snapshots.slice(0, 40);
+        draft.snapshot = snapshot;
       });
-      void get().save();
+      void saveQueue.flush();
     },
 
     saveProfile: async (profile) => {

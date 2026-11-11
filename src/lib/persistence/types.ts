@@ -156,8 +156,30 @@ export interface StorageDescription {
   counts: { analyses: number; images: number; profiles: number; chats: number; prompts: number };
 }
 
+/** An analysis as the unsaved-change journal carries it: everything except the snapshot history. */
+export type JournaledAnalysis = Omit<Analysis, "snapshots" | "snapshot">;
+
+/**
+ * Result of applying a journal entry.
+ *  - `recovered` — the stored record was older and has been replaced;
+ *  - `stale`     — the stored record is as new or newer, nothing was written;
+ *  - `missing`   — the record no longer exists (it was deleted), nothing was written.
+ */
+export type RecoveryOutcome = "recovered" | "stale" | "missing";
+
 export interface AnalysisRepository {
+  /**
+   * Writes the record. The write must be *issued* without waiting for a further turn of the event
+   * loop once the connection is open, because a save can start while the page is being hidden.
+   * Saves issued in order must be applied in order.
+   */
   save(analysis: Analysis): Promise<void>;
+  /**
+   * Applies an unsaved change recovered from the journal, atomically: the stored record is replaced
+   * only when it still exists and is older than `candidate`. The stored snapshot history is kept,
+   * because the journal does not carry it. A record that no longer exists is never recreated.
+   */
+  recover(candidate: JournaledAnalysis): Promise<RecoveryOutcome>;
   load(id: string): Promise<Analysis | undefined>;
   /** Newest first. `ownerId` filters by ownership; omit to list everything in the workspace. */
   list(ownerId?: string): Promise<Analysis[]>;

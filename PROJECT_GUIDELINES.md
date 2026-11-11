@@ -267,11 +267,26 @@ Rules:
   hydration, so it lives in `localStorage`; the IndexedDB `settings` store is reserved for scoped user preferences.
   Backups carry the blob explicitly (`settingsToRecords`/`settingsFromRecords`) and only a `replace` import restores
   it.
+- **Analyses are written through one path.** Every mutation goes through `patch`; `patch` hands the new state to
+  the save queue (`lib/autosave.ts`), and only the queue calls the repository. The queue keeps unsaved state per
+  analysis, writes one record at a time, reports `unsaved` until the *newest* state is stored, and never postpones a
+  write for more than two seconds. Do not call `saveAnalysis` for an existing analysis from a page or a component,
+  and do not add a second timer.
+- **The last change survives the page.** When the page is hidden (`visibilitychange`) or leaving (`pagehide`), the
+  queue issues every waiting write in the same task and also copies the unsaved analysis to the journal
+  (`lib/persistence/journal.ts`, `localStorage`, no images, no snapshot history). A journal entry is removed when the
+  store confirms the write; otherwise the next start applies it — only if the record still exists and is older. An
+  IndexedDB write issued during unload is *usually* committed, not always: do not remove the journal because a test
+  passed without it.
+- **Storage changed behind the store goes through the store.** Deleting an analysis discards its pending save first;
+  "delete all local data" and a backup import use `wipeLocalData` / `beforeStorageChange` + `afterStorageChange`, so
+  a pending save cannot write a deleted or replaced record back.
 - **Do not add cloud services, auth, payments or an API surface until the core product is finished.** The point of
   the boundary is that adding them later is a new adapter plus an auth gate, not a refactor.
 
 Deliberately **not** decided yet (do not invent semantics): merging two workspaces, re-owning imported analyses,
-fine-grained per-analysis sharing, image lifecycle in object storage, and conflict resolution.
+fine-grained per-analysis sharing, image lifecycle in object storage, and conflict resolution — including the same
+analysis open in two tabs, where the tab that saves last still wins and silently drops what the other one changed.
 
 ### 8.2 Privacy defaults
 
@@ -409,6 +424,9 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 - No absolute scale calibration yet: displayed distances are image pixels, and the UI says so. Proportions are the
   cross-photograph-comparable quantities.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
+- Two tabs editing the same analysis overwrite each other (last save wins); nothing detects it.
+- A crash or a killed tab — no `visibilitychange`, no `pagehide` — can still lose up to the quiet period of the
+  save queue (450 ms, at most two seconds under continuous editing).
 - Mirror-pair editing and pinch zoom are not implemented; zoom is wheel/buttons only (pointer drag pans, `F` centres
   the selection, Alt disables snapping).
 - Persistence is single-owner: `ownerId`/`visibility` exist and are written, but nothing enforces access, there is no

@@ -4,6 +4,54 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-11 (second pass) — Durable autosave, a browser harness in the repository, MediaPipe benchmark, two design proposals
+
+The owner's answers to the audit: fix autosave; make the browser checks repeatable; measure MediaPipe 1.2.2 against
+0.10.35 before deciding anything about the dependency; design — but do not build — the landmark-visibility model and
+the scoring semantics. No scoring rule and no production dependency changed in this pass.
+
+### Autosave: the last change survives the page
+
+- **Reproduced in Chromium first.** Drag a landmark, then at once reload, navigate to another URL, or close the tab:
+  the change was gone in 12 of 12 trials.
+- **Causes, all in `store/analysis.ts`:**
+  1. one 450 ms timer and no handler for the page being hidden, so anything edited inside the window was only in memory;
+  2. the timer saved "whatever is open when it fires": opening another analysis inside the window saved *that* one
+     and dropped the change of the previous one (`openAnalysis` and `createAnalysis` did not flush);
+  3. `dirty` was cleared when *a* write finished, even if the analysis had been edited again meanwhile;
+  4. `removeAnalysis` and "Delete all local data" did not cancel the pending save, which could then write the record
+     back — after the delete, without its photographs;
+  5. a backup import left the old analysis in memory; the next edit wrote it over the imported record;
+  6. `fetchSnapshot` changed the state without going through `patch` — a second write path;
+  7. continuous editing restarted the timer indefinitely.
+- **Fix:** `lib/autosave.ts` — a save queue that is the only caller of the repository. It keeps the newest unsaved
+  state per analysis, writes one record at a time, stays `unsaved` until the newest state is stored, caps the wait at
+  two seconds, and keeps a failed write queued. `discard(id)` waits for a write in flight before a delete proceeds.
+- **Page hidden or leaving** (`visibilitychange → hidden`, `pagehide`; no `beforeunload`): the queue issues every
+  waiting write in the same task — the adapter now requests the IndexedDB commit explicitly instead of waiting for
+  the request's success event — and copies the unsaved analysis to a journal in `localStorage`
+  (`lib/persistence/journal.ts`). The entry is about 10 kB: no images, no snapshot history. It is removed when the
+  store confirms the write. At the next start `hydrate` applies what is left through `analyses.recover`, one
+  transaction that replaces the record only if it still exists and is older, keeping the stored snapshot history.
+- **Why both:** the IndexedDB write issued during unload was confirmed in 23 of 24 trials in Chromium; in the 24th
+  the edit came back through the journal. Either mechanism alone would have lost data in this small sample or would
+  lose it in another engine.
+- **UI:** the top bar shows "Not saved" with the reason when a write fails (it used to show "Saving" forever); a toast
+  says when a change was restored from the journal.
+- **Verified:** `tests/autosave.test.ts`, 33 tests on three layers — the queue with a stand-in writer (timing,
+  ordering, failure, discard, page hide), the journal and recovery against `fake-indexeddb`, and the store end to end
+  (hide right after an edit; page dies before the write is confirmed → restored at the next start; open another
+  analysis; delete; wipe; import). In headless Chromium against the production build: reload, hard navigation and
+  closing the tab right after a drag kept the edit in 24 of 24 trials (0 of 12 before).
+- **Not covered:** two tabs editing the same analysis still overwrite each other (last save wins) — detecting that
+  needs a decision about what a conflict does, so it is documented, not built. A crash or a killed tab fires no event;
+  the exposure there is the quiet period (450 ms, two seconds at most). Only Chromium was exercised.
+- **Observed on the way, not changed:** a drag that starts and ends within one frame — two pointer events, no render
+  in between — is not committed, because the commit uses the last rendered preview. A person cannot drag that fast;
+  a script can.
+
+---
+
 ## 2026-11-11 — Audit pass: missing-input list, detection runtime, import roles; first browser-driven run
 
 Audit first, then small fixes, each with a regression test. **No scoring rule changed**: every score, coverage figure

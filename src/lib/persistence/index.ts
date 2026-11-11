@@ -15,6 +15,14 @@ import { repositories as indexedDbRepositories } from "./indexeddb";
 export * from "./types";
 export { getDatabase, resetDatabaseConnection, userSettingKey } from "./indexeddb";
 export { migrateAnalysis, migratePortableExport, MigrationError } from "./migrations";
+export {
+  UNSAVED_JOURNAL_PREFIX,
+  createUnsavedJournal,
+  replayUnsavedJournal,
+  type JournalReplay,
+  type UnsavedEntry,
+  type UnsavedJournal,
+} from "./journal";
 
 export const repositories = indexedDbRepositories;
 
@@ -26,6 +34,7 @@ export const deleteImage = repositories.images.remove;
 
 // ---------------------------------------------------------------------------------- analyses
 export const saveAnalysis = repositories.analyses.save;
+export const recoverAnalysis = repositories.analyses.recover;
 export const loadAnalysis = repositories.analyses.load;
 export const listAnalyses = repositories.analyses.list;
 export const deleteAnalysis = repositories.analyses.remove;

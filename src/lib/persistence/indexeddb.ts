@@ -24,6 +24,8 @@ import {
   type ImportOptions,
   type ImportSummary,
   type ImportConflictPolicy,
+  type JournaledAnalysis,
+  type RecoveryOutcome,
   type Repositories,
   type SavedPrompt,
   type SettingRecord,
@@ -194,6 +196,19 @@ const base64ToBlob = (data: string, mimeType: string): Blob => {
   return new Blob([bytes], { type: mimeType });
 };
 
+/**
+ * Requests the commit of a transaction right away (`IDBTransaction.commit()`), where the engine has
+ * it. Without it a transaction commits only after its requests have reported success, which takes
+ * another turn of the event loop — one the page may not get when it is being closed.
+ */
+const commitNow = (tx: { commit?: () => void }): void => {
+  try {
+    tx.commit?.();
+  } catch {
+    // Already committing or finished: the normal auto-commit applies.
+  }
+};
+
 // ------------------------------------------------------------------------------- repositories
 
 export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSION): Repositories => {
@@ -201,7 +216,31 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
     async save(analysis: Analysis): Promise<void> {
       const db = await getDatabase();
       // Normalise before writing: nothing invalid ever reaches the store.
-      await db.put("analyses", migrateAnalysis(analysis));
+      const record = migrateAnalysis(analysis);
+      const tx = db.transaction("analyses", "readwrite");
+      const request = tx.store.put(record);
+      // Ask for the commit in the same task instead of waiting for the request's success event. A
+      // save that starts while the page is being hidden then needs no further turn of the event
+      // loop: with an open connection, everything up to here runs before the hide event returns.
+      commitNow(tx);
+      await Promise.all([request, tx.done]);
+    },
+    async recover(candidate: JournaledAnalysis): Promise<RecoveryOutcome> {
+      const db = await getDatabase();
+      // Read and write in one transaction, so another tab cannot slip a newer record in between.
+      const tx = db.transaction("analyses", "readwrite");
+      const stored = await tx.store.get(candidate.id);
+      let outcome: RecoveryOutcome;
+      if (!stored) {
+        outcome = "missing";
+      } else if (!(candidate.updatedAt > stored.updatedAt)) {
+        outcome = "stale";
+      } else {
+        await tx.store.put(migrateAnalysis({ ...candidate, snapshots: stored.snapshots, snapshot: stored.snapshot }));
+        outcome = "recovered";
+      }
+      await tx.done;
+      return outcome;
     },
     async load(id: string) {
       const db = await getDatabase();

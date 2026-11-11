@@ -422,3 +422,16 @@ changes which inputs exist and therefore scores, which is why none of it was don
 - The CDN fallback succeeding (the model CDN is unreachable from the sandbox; the model was served locally).
 - Live AI calls (no keys in this environment).
 
+---
+
+## Follow-up to the 2026-11-11 notes (second pass, same day)
+
+What happened to the open items after the owner answered. Items not listed are unchanged.
+
+- **E. Autosave — fixed.** The defect was wider than the debounce: the pending save was tied to "whatever is open",
+  was not cancelled by a delete or a wipe, and nothing ran when the page was hidden. A save queue is now the only
+  writer; hiding the page issues the write at once and journals the unsaved state; the next start applies a journal
+  entry only to a record that still exists and is older. 0 of 12 edits survived an immediate reload, navigation or
+  tab close before; 24 of 24 after (Chromium, production build). See `docs/development-log.md`.
+  Still open, and a product decision: the same analysis edited in two tabs — the last save wins.
+

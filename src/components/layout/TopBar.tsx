@@ -33,6 +33,7 @@ export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
   const pathname = usePathname();
   const active = useAnalysisStore((s) => s.active);
   const dirty = useAnalysisStore((s) => s.dirty);
+  const saveError = useAnalysisStore((s) => s.saveError);
   const setPaletteOpen = useUIStore((s) => s.setPaletteOpen);
 
   const analysisMatch = pathname.match(/^\/analysis\/([^/]+)(?:\/([^/]+))?/);
@@ -67,9 +68,14 @@ export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        <div className="hidden items-center gap-1.5 text-[10px] uppercase tracking-wider text-faint md:flex">
-          <StatusDot tone={dirty ? "warn" : active ? "good" : "neutral"} />
-          {dirty ? "Saving" : active ? "Saved locally" : "Idle"}
+        <div
+          className="hidden items-center gap-1.5 text-[10px] uppercase tracking-wider text-faint md:flex"
+          data-testid="save-status"
+          data-state={saveError ? "error" : dirty ? "saving" : active ? "saved" : "idle"}
+          title={saveError ? `The last save failed: ${saveError}. It is retried with the next change, or press Save.` : undefined}
+        >
+          <StatusDot tone={saveError ? "bad" : dirty ? "warn" : active ? "good" : "neutral"} />
+          {saveError ? "Not saved" : dirty ? "Saving" : active ? "Saved locally" : "Idle"}
         </div>
         <button
           onClick={() => setPaletteOpen(true)}

@@ -9,7 +9,6 @@ import { toast } from "@/store/ui";
 import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, PROVIDERS, type AITask, type ModelInfo, type ProviderStatus } from "@/ai/catalog";
 import { clearProviderKey, fetchModels, fetchProviders, probeProvider, saveProviderCredentials, AIError } from "@/ai/client";
 import {
-  clearAllData,
   describeStorage,
   exportAllData,
   importAllData,
@@ -189,8 +188,10 @@ const ProviderCard = ({
 export default function SettingsPage() {
   const { settings, update, reset, replace: replaceSettings } = useSettingsStore();
   const hydrate = useSettingsStore((s) => s.hydrate);
-  const refreshLibrary = useAnalysisStore((s) => s.refreshLibrary);
   const refreshProfiles = useAnalysisStore((s) => s.refreshProfiles);
+  const beforeStorageChange = useAnalysisStore((s) => s.beforeStorageChange);
+  const afterStorageChange = useAnalysisStore((s) => s.afterStorageChange);
+  const wipeLocalData = useAnalysisStore((s) => s.wipeLocalData);
   const profiles = useProfiles();
   const [tab, setTab] = React.useState<Tab>("ai");
   const [providers, setProviders] = React.useState<ProviderStatus[]>([]);
@@ -694,6 +695,9 @@ export default function SettingsPage() {
                 if (!pendingImport) return;
                 setImporting(true);
                 try {
+                  // Pending edits are written first, so the import sees them; afterwards the analysis
+                  // held in memory is released, because the stored copy may now be the newer one.
+                  await beforeStorageChange();
                   const summary = await importAllData(pendingImport.payload, {
                     includeImages: true,
                     onConflict: importPolicy,
@@ -702,7 +706,7 @@ export default function SettingsPage() {
                     const restored = settingsFromRecords(pendingImport.payload.settings);
                     if (restored) replaceSettings(restored);
                   }
-                  await Promise.all([refreshLibrary(), refreshProfiles()]);
+                  await afterStorageChange();
                   setPendingImport(null);
                   toast.success(
                     "Backup imported",
@@ -811,7 +815,9 @@ export default function SettingsPage() {
               variant="danger"
               onClick={async () => {
                 try {
-                  await clearAllData();
+                  // Through the store: a save that is still pending would otherwise write the open
+                  // analysis back after everything has been deleted.
+                  await wipeLocalData();
                   releaseAll();
                   try {
                     localStorage.removeItem("facelab.settings.v2");
@@ -819,7 +825,7 @@ export default function SettingsPage() {
                     /* storage may be blocked */
                   }
                   reset();
-                  await Promise.all([refreshLibrary(), refreshProfiles()]);
+                  await refreshProfiles();
                   setDeleteOpen(false);
                   toast.success("Local data deleted");
                 } catch (error) {
