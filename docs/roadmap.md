@@ -20,7 +20,7 @@ Status legend: ☑ done · ◐ in progress · ☐ planned · ◇ stretch / idea
 ☑ Server-side AI transport with a grounded context and consent gate
 ☑ Local-first storage, export/report, compare, history, profiles, settings
 ☑ Persistence boundary + schema v2 migrations + ownership fields + portable backup v2
-☑ 182 unit + SSR tests (incl. migration of a real v1 database), production build green
+☑ 263 unit + SSR tests (incl. migration of a real v1 database), production build green
 
 ---
 
@@ -82,11 +82,32 @@ Goal: landmark accuracy becomes measurable and improvable, not a matter of luck.
    placing; confidence override per point.
 ☐ **Point locking** and multi-select (box select, group nudge).
 
+### View-aware detection (design agreed with the owner first — `docs/audit.md`, notes of 2026-11-11)
+
+Evidence from 35 rendered poses of one head scan: the mesh has no visibility data, hidden far-side points are written
+as `detected`, yaw is under-read, and a true profile is not detected. Every item below changes which inputs exist and
+therefore scores, so none of it starts without a decision.
+
+☐ **Yaw from the canthal 3D vector** instead of the transformation-matrix decomposition; view suitability from it.
+☐ **Pose-derived landmark state** — `visible`, `estimated`, `hidden`, with per-landmark thresholds. Hidden points are
+   not emitted (they become "missing" and go to manual placement); estimated ones are labelled and down-weighted.
+☐ **Near-side selection** for paired landmarks in three-quarter and side metrics (today: always the left one).
+☐ **Which metrics a three-quarter view may feed** — the symmetry read-out is 0.24 % on a frontal render and 12.79 %
+   on a 40° render of the same head.
+☐ **Profile views** — MediaPipe finds no face at about ±80–90°. Keep manual placement first-class there, or evaluate
+   another detector.
+☐ **Role from the picture** — after detection, compare the measured yaw with the role chosen at import and say so
+   when they disagree (import itself cannot infer the role).
+☐ **Real-photograph validation set** — a few consented photographs with hand-placed reference landmarks. Accuracy on
+   real images is unmeasured.
+
 ### Technical
 
 ☐ Editor state persistence (tool, layer toggles, zoom) per analysis, with an explicit reset.
-☐ Interaction tests (headless browser) for drag → commit → undo → redo, measurement creation, guide toggles.
-   There is no browser or DOM test environment in the development sandbox; pure geometry is tested instead.
+◐ Interaction tests (headless browser) for drag → commit → undo → redo, measurement creation, guide toggles.
+   A one-off headless Chromium run exists (2026-11-11: import, detection with the real model, drag, undo / redo,
+   reload, every route, missing-model path). Its scripts are not committed and not part of `npm test`; turning it into
+   a repeatable check means adding dev dependencies and deciding where the model and test images come from.
 ☐ Landmark-set fingerprint + incremental computation cache.
 
 ---
@@ -140,6 +161,12 @@ Goal: use the solid transport layer for more than single-shot chat.
    guard on delete, settings carried in backups
 ◐ Cloud-readiness (architecture only): repositories/contracts in place; auth, storage namespacing and
    multi-owner merge remain deliberately undecided
+☐ **MediaPipe usage metrics** — `@mediapipe/tasks-vision` 1.x reports to Google while a detector is alive. Decide:
+   pin 0.10.35 (tried in a scratch copy, works), block the request, or disclose and amend the privacy rule.
+☐ **Scoring semantics** (each is a scoring rule): which weight an input carries in overall coverage, whether metrics of
+   a view that was never imported count as missing in their pillar, a minimum coverage or interval for the headline
+   score, whether custom metrics score, confidence of an adjusted landmark.
+☐ Flush the pending autosave when the page is hidden (450 ms debounce today; an immediate reload drops the last edit).
 ☐ Performance budget: virtualised metric lists, memoised computation, overlay diffing.
 ☐ Visual refinement pass: typography scale for overlays, motion (reduced-motion aware), focus rings,
    print/PDF layout with annotated figures.

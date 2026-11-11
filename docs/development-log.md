@@ -88,6 +88,70 @@ written down in `docs/audit.md` and not implemented.
 - **Verified:** `tests/quality.test.ts` (+6 tests). In headless Chromium: one selection of three files is filed as
   Front / Side / Three-quarter, and the image box was measured in the DOM after the layout change.
 
+### Landmarks in non-frontal views (evidence only, no code change)
+
+A head scan was rendered at 35 known poses and run through the detector; the full figures are in `docs/audit.md`.
+In short: the mesh has no visibility information; a face is found up to about ±60° of yaw and not at a true profile;
+the yaw taken from the transformation matrix under-reads (40° reads 31.9°); error on visible points grows from 1.5 % of
+the interocular distance at 10° to 6.4 % at 60°; and points hidden behind the head are still written as `detected`
+with normal confidence (11 of 44 at 40–50°, with errors up to 49 % of the interocular distance at 60°). The code has
+no notion of a hidden or estimated detected point. A fix changes which inputs exist, so it waits for a decision.
+
+### MediaPipe usage metrics (finding, nothing changed)
+
+While tracing the console error, the network log showed `POST https://odml.pa.googleapis.com/v1/log`.
+`@mediapipe/tasks-vision` 1.x creates a usage logger with every task instance and reports to Google every 60 s and on
+close; 1.2.2 is installed. No image or landmark data is in the request, and the public API has no switch. It
+contradicts `PROJECT_GUIDELINES.md` §8.2, which now records the exception. 0.10.35 is the last release without the
+logger; in a scratch copy it passed typecheck, the 263 tests, the production build and the same browser run with no
+request to that host. The dependency was **not** changed — it is the owner's call (`docs/audit.md`, item A).
+
+### How the browser run was done
+
+- Headless Chromium through `puppeteer-core` + `@sparticuz/chromium`, installed in a scratch directory outside the
+  repository. WebGL is software-rendered (SwiftShader).
+- The real `face_landmarker.task` (3,758,596 bytes, sha256 `64184e22…bc9ff`) was taken from an npm package that
+  redistributes it — the model CDN is unreachable from the sandbox — and served for `/models/face_landmarker.task` by
+  request interception. It was never written into the repository.
+- Input images: renders of the three.js example head scan (Lee Perry-Smith, CC BY 3.0) at known yaw angles. A scan of
+  one real person, bald, eyes closed. Not committed.
+- Requests to `storage.googleapis.com` and `odml.pa.googleapis.com` were blocked and counted.
+- The scripts are not in the repository and are not run by `npm test`.
+
+### Verified
+
+- `npx tsc --noEmit` clean; `npx vitest run` **263 tests / 17 files** (was 220 / 15); `next build` green, 24 route
+  entries. Each of the three code commits passes typecheck and tests on its own.
+- Against the **production build** in headless Chromium, synthetic renders as input:
+  - one selection of three files is filed as Front / Side / Three-quarter;
+  - front: automatic detection on arrival, 23 / 23 core landmarks, 40 points; three-quarter (40°): 45 points; side
+    (90°): "No face detected", nothing placed;
+  - runtime lines arrive at their own level (`info` / `warn` / `log`); detection logs no error;
+  - a repeated detection on the same page makes no model request; no CDN request while the local model is served;
+  - dragging the menton by (30, 40) screen pixels moves it by (43, 56) image pixels (42.1, 56.2 expected), marks it
+    `adjusted`, updates the thirds read-out live; undo restores position and `detected`; redo and a reload keep the
+    moved position;
+  - Scoring: 62 rows, 62 distinct inputs; overview: ten rows and "+52 more";
+  - 17 page routes answer 200, an unknown path 404;
+  - model unreachable (local 404, CDN offline): "Detection is not available" with the hint, landmarks kept.
+- Against the development build: no duplicate-key error and no overlay issue in the same flow.
+- The only error-level console lines in the whole run were the browser's own network errors for requests the test
+  blocked on purpose (the logging host, the model in the failure case).
+
+### Not verified
+
+- Landmark accuracy on real photographs — no real image was used. Irises, eye aperture and hairline cannot be judged
+  on this scan at all.
+- A real GPU delegate failure, timings on real hardware, touch input, any browser other than Chromium.
+- The CDN fallback succeeding; live AI calls (no keys here).
+- Visual quality beyond the screenshots looked at during the run.
+
+### Waiting for a decision
+
+MediaPipe usage metrics (pin / block / disclose); the design for view-aware landmarks; what coverage counts; whether
+custom metrics score; confidence of adjusted landmarks; flushing the autosave on page hide. Details and options:
+`docs/audit.md`, notes of 2026-11-11.
+
 ---
 
 ## 2026-11-08 — Iteration 3: data integrity, detection mapping, editor precision

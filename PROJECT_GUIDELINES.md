@@ -281,8 +281,15 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 - Retention (`settings.privacy.retentionDays`) prunes untouched analyses at hydrate time and says so in the UI.
 - Nothing is uploaded by the measurement or detection pipeline. Only vision features can send an image, only through
   a route handler, and only with the explicit consent toggle.
-- Detection never leaves the device; the model file is downloaded once and cached.
+- Detection never leaves the device: photographs and landmarks are processed in the browser, and the model file is
+  downloaded once and cached.
 - Analytics, telemetry and third-party scripts are absent by design. Do not add them.
+- **Known exception, unresolved (found 2026-11-11).** `@mediapipe/tasks-vision` 1.x — 1.2.2 is installed — sends
+  usage metrics to Google by itself: a small protobuf, `POST https://odml.pa.googleapis.com/v1/log`, every 60 s while
+  a detector instance is alive and once more when it is closed. It contains no image and no landmark, and the public
+  API has no switch for it. 0.10.35 is the last release without the logger. Until the owner decides between pinning,
+  blocking and disclosing (`docs/audit.md`, notes of 2026-11-11), the rule above is broken by a dependency and no
+  screen says so. Check what a dependency sends before upgrading it.
 
 ---
 
@@ -327,15 +334,20 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 - Manual checklist for UI changes: dashboard, new analysis, editor (drag/pick/undo/quality), each analysis section,
   compare two snapshots, export JSON/CSV/Markdown, print report, settings round-trip, empty states, and a reload to
   prove persistence.
-- **No browser automation in this environment** (no headless Chromium). Visual and interaction verification is
-  manual; state this honestly in the development log rather than claiming UI coverage.
+- **Browser verification is possible here, but it is not part of `npm test`.** On 2026-11-11 the app was driven in
+  headless Chromium (`puppeteer-core` + `@sparticuz/chromium`, installed outside the repository) with the real
+  `face_landmarker.task` served through request interception. The run covered import, detection, a landmark drag with
+  undo / redo / reload, the Scoring page, every page route and the missing-model path. Its input was a set of renders
+  of one 3D head scan, so it shows that the pipeline runs — **not** that landmarks are accurate on photographs.
+  Always say which of the two a claim rests on. The scripts are not committed and nothing replays them.
 - Clipboard and detection fallbacks are unit-tested at the contract level (`tests/clipboard.test.ts`,
-  `tests/detection.test.ts`); the browser integration itself is not.
-- There is **no DOM test environment**. Editor interaction (pointer drag, snap indicator, loupe placement, keyboard)
-  is covered by pure-function tests only: `viewport.test.ts`, `snapping.test.ts`, `invariance.test.ts`. Do not
-  describe it as browser-verified.
-- Detection itself needs a real browser with the model file (or CDN access). The sandbox cannot verify it; the
-  manual-placement path and the typed failure path are what the tests cover.
+  `tests/detection.test.ts`, `tests/detection-runtime.test.ts`). The runtime in those tests is a stand-in.
+- There is **no DOM test environment** in the unit suite. Editor interaction (pointer drag, snap indicator, loupe
+  placement, keyboard) is covered by pure-function tests only: `viewport.test.ts`, `snapping.test.ts`,
+  `invariance.test.ts`. One drag was exercised in the headless run; that is an observation, not a regression test.
+- The sandbox renders WebGL in software (SwiftShader). A real GPU delegate failure, timings on real hardware, touch
+  input and browsers other than Chromium remain unverified.
+- The model CDN is unreachable from the sandbox, so the CDN fallback itself has never been observed succeeding.
 
 ---
 
@@ -381,8 +393,16 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 
 ## 15. Known gaps (keep this list honest)
 
-- Visual/interaction QA is manual only in this environment; no automated browser tests.
-- MediaPipe detection cannot be exercised here (model asset + browser required). The manual path is first-class.
+- No automated browser tests. A headless run exists as a one-off procedure (§11); visual QA is otherwise manual.
+- MediaPipe detection has been exercised only on renders of one 3D head scan. Its accuracy on real photographs is
+  unmeasured. The manual path is first-class.
+- **Detection is not trustworthy away from the frontal view.** The mesh carries no visibility information, so points
+  hidden by the head's own rotation are emitted as `detected` with normal confidence; the yaw read from the
+  transformation matrix under-reads (a 40° turn reads about 32°); a true profile (about ±80–90°) is not detected at
+  all. Nothing in the code handles this yet — see `docs/audit.md`, notes of 2026-11-11.
+- The MediaPipe runtime sends usage metrics to Google (§8.2). Unresolved.
+- The role of an imported photograph (front / side / three-quarter) is not inferred from the picture; roles are
+  handed out in selection order and confirmed by the user.
 - PDF export is the browser print pipeline (print stylesheet), not a server-rendered PDF generator.
 - Recommendations / "Your plan" and simulation previews from the reference product are not implemented; feature
   ratings and the report are the current equivalents.
@@ -393,8 +413,8 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
   the selection, Alt disables snapping).
 - Persistence is single-owner: `ownerId`/`visibility` exist and are written, but nothing enforces access, there is no
   share file, no multi-workspace merge, and no image lifecycle abstraction beyond the local blob store.
-- The detection pipeline has never been observed running inference in the development sandbox (no browser). The
-  in-app "Test pipeline" self-test exists specifically so a real session can prove it in one click.
+- The in-app "Test pipeline" self-test runs the real detector on a generated image, so a real session can prove the
+  pipeline in one click and copy a report.
 - The MediaPipe model asset is not vendored; detection needs `public/models/face_landmarker.task` or CDN access.
   The in-app "Detector diagnostics" panel reports which assets and capabilities are available in a real session.
 - No multi-user, sync or cloud storage: by design, local-first.

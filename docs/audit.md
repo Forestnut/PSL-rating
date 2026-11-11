@@ -2,6 +2,9 @@
 
 Date: 2026-11-08 · Branch `arena/3fc77b43-psl-rating` · Engine 0.5.0 · 91 metrics · 51 landmarks · 123 tests
 
+Latest notes: **2026-11-11** (engine 0.5.1, 263 tests) at the end of this file — scoring gaps, the detection runtime,
+landmarks in non-frontal views, and a privacy finding that needs a decision.
+
 This audit judges **what a user can actually do**, not how many files or metrics exist. Every claim below
 was checked against the source in this repository. The reference product (FaceIQ Labs) was used only for
 the *shape* of the analytical experience; it is behind Google auth, so no layouts were copied.
@@ -291,6 +294,14 @@ DOM-level interaction tests, and any confirmation of real inference.
 
 ## Post-audit notes (2026-11-11 — scoring gaps, detection runtime, non-frontal landmarks)
 
+**Method.** Audit first, then fixes. Evidence comes from unit tests and — for the first time — from the running app
+driven in headless Chromium with the real MediaPipe model. The photographs in that run were **renders of one 3D head
+scan** (bald, eyes closed), turned to known angles. That is enough to show what the pipeline does; it is not a
+validation on real photographs, and it cannot say anything about irises, eye aperture or hairline.
+
+**Status changes.** Detection: from "hardened, unverified here" to **runs end to end, unreliable away from the frontal
+view**. PSL Scoring stays **Solid** as an engine, with open questions about what its coverage figure means (below).
+
 ### Fixed in this pass
 
 Each defect was reproduced first — by a test, or in the running app where a browser was needed.
@@ -327,4 +338,87 @@ Each defect was reproduced first — by a test, or in the running app where a br
    distinct roles. The role is still not inferred from the picture at import.
 10. **The editor canvas was taller than the window**, so the photograph started below the fold on a 1440 × 1000
     screen. *Fix:* the editor fills the viewport below the top bar on wide screens; the side panel scrolls.
+
+### Open — needs the owner's decision (nothing below was changed)
+
+**A. The MediaPipe runtime sends usage metrics to Google.** `@mediapipe/tasks-vision` from 1.0.0 on (1.2.2 is
+installed through `^1.2.2`) creates a usage logger with every task instance. It posts a small protobuf to
+`https://odml.pa.googleapis.com/v1/log` with an `x-goog-api-key` header every 60 s while the instance is alive and once
+more on `close()`; after a failed send it stops for that instance. Observed in the production build: one `POST` 64 s
+after a detection. The package's own privacy notice says input data stays on the device and that the APIs "send metrics
+about the performance and utilization of the APIs in your app to Google", and makes the app developer responsible for
+obtaining informed consent from users. The logger is created unconditionally; the public API has no switch. This contradicts
+`PROJECT_GUIDELINES.md` §8.2 ("telemetry … absent by design"). Options:
+
+| Option | What it takes | Trade-off |
+| --- | --- | --- |
+| **Pin to 0.10.35** (last release without the logger) | `package.json` + lockfile, exact version | Older runtime line. Tried in a scratch copy: typecheck, 263 tests, production build and the same browser run pass; same landmark counts and the same positions for the points checked; **no request** to the logging host in 64 s. Not tried on real hardware or other browsers. |
+| Keep 1.2.2 and block the request | a narrow guard around `fetch` for that host, or a `connect-src` policy | Stays on the current runtime; a guard depends on the library's internals, a policy logs one refused request per detector instance. |
+| Keep 1.2.2 and disclose | text in the Quality tab and Settings; amend §8.2 | Metrics keep flowing; the rule has to be rewritten. |
+
+**B. What "coverage" counts.** (1) A metric whose view was never imported is not part of its pillar at all — neither
+present nor missing — so pillar coverage and the `penalize` policy ignore it, while a region that names the same metric
+does count it as missing. (2) Overall coverage keeps one weight per input, and the last place that uses the input
+wins (0.626 on the front-only fixture; 0.582 if the first place won). (3) Under `renormalize` a headline score does not
+fall as inputs go missing: the front-only fixture scores 9.12 / 10 from 61 % of the model. A minimum coverage, an
+interval or a visible "partial" state would each be a scoring rule.
+
+**C. Custom metrics are computed and shown but never enter a pillar**, so they cannot move a score. Intended or not?
+
+**D. An adjusted landmark keeps the detector's confidence.** Dragging or nudging a detected point marks it `adjusted`
+and leaves `confidence` at the detector's 0.92 (the nudge code has a ternary whose branches are identical). Whether a
+human correction should count as fully trusted changes reliability-weighted scores.
+
+**E. Autosave is debounced by 450 ms and is not flushed when the page is hidden.** A reload or tab close inside that
+window drops the last edit. The browser run is consistent with that: navigating away immediately after automatic
+detection lost the detected landmarks, and waiting 1.5 s first kept them. Small fix (flush on `visibilitychange` / `pagehide`), but it touches the store's single
+write path, so it was left for an explicit go-ahead.
+
+### Landmarks in non-frontal views (evidence, no code change)
+
+One head scan was rendered at 35 poses and run through the detector. Reference positions for a turned pose are the
+frontal detection re-projected with the known rotation, so the figures include the detector's own frontal error. Read
+them as a trend on one head, not as a benchmark.
+
+- **No visibility in the model output.** All 478 mesh vertices come back with `visibility` 0 and no `presence`.
+  Occlusion cannot be read from MediaPipe; it has to be derived from the pose.
+- **Detection range.** A face was found at yaw 0 to ±60° and at +70°; not at −70°, ±80° or ±90°. Pitch ±30° and roll
+  up to 90° worked; roll 180° did not. **A true profile is not detected**, so the side view depends on manual placement.
+- **Yaw is under-read.** `poseFromMatrix` returned 7.8 / 16.3 / 24.9 / 31.9 / 35.8 / 42.8 / 55.0° for true turns of
+  10 / 20 / 30 / 40 / 50 / 60 / 70°. The 3D vector between the outer canthi (mesh vertices 33 → 263) gave
+  8.7 / 18.4 / 27.6 / 36.4 / 42.1 / 53.4 / 67.1°. Roll was accurate.
+- **Error grows with the turn, also for visible points** (percent of interocular distance, mean / max):
+
+  | Yaw | 10° | 20° | 30° | 40° | 50° | 60° | 70° | −60° |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | visible points | 1.5 / 3.1 | 3.1 / 8.7 | 3.5 / 8.4 | 5.0 / 10.7 | 5.9 / 14.0 | 6.4 / 16.9 | 9.0 / 21.1 | 11.5 / 29.0 |
+
+- **Hidden points are reported as detected.** From 10° the far-side gonion, zygion, malar point and tragion are
+  behind the head; from 20° also the far alare and mid-jaw point; from 30° the far subalare; at 40–50° 11 of 44 mapped
+  points; at 60° 14; at 70° 18. All are written as `detected` with the confidence of a visible point (0.92 under a
+  front role, 0.87 under a three-quarter role). At 60° their error averages 17 % of the interocular distance and
+  reaches 49 %.
+- **Consequence that is visible in the app:** the editor's symmetry read-out for the same head is 0.24 % of face width
+  in the frontal render and 12.79 % in the 40° render — a pose artefact shown with the same authority.
+- **Why, in the code:** `mapMeshToLandmarks` maps every landmark that has mesh vertices, whatever views the
+  catalogue declares for it; confidence depends only on the *role* the user gave the image (0.92 front, × 0.95
+  three-quarter, fixed reductions for a few groups under the side role), never on the measured pose;
+  `hiddenInProfile` is read by the mapping but no catalogue entry sets it; metrics for the side view always take the
+  left landmark of a pair; there is no "estimated" or "unavailable" state for a detected point. This sits badly with
+  rules 3 and 8 of the guidelines (no invented data, uncertainty is stated).
+
+Proposed direction, to be agreed before any code: derive yaw from the canthal vector; give every detected landmark a
+pose-derived state (`visible`, `estimated`, `hidden`) with per-landmark thresholds; do not emit hidden points (they
+become "missing" and go to manual placement); label and down-weight estimated ones; pick the near side of a pair in
+three-quarter and side metrics; decide which metrics may be computed from a three-quarter view at all. Each of these
+changes which inputs exist and therefore scores, which is why none of it was done unasked.
+
+### What this pass did not establish
+
+- Accuracy on real photographs: no real image was used. A small consented set of real photographs with hand-placed
+  reference landmarks is the missing piece.
+- Anything about irises, eye aperture or hairline (the scan has closed eyes and no hair).
+- A real GPU delegate failure, timings on real hardware, touch input, browsers other than Chromium.
+- The CDN fallback succeeding (the model CDN is unreachable from the sandbox; the model was served locally).
+- Live AI calls (no keys in this environment).
 

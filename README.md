@@ -150,7 +150,8 @@ tests           vitest: geometry, metrics, expression, scoring, quality, AI pars
 from storage is behind `src/lib/persistence` (repository contracts, a single IndexedDB adapter, versioned record
 migrations), records carry their own `ownerId`/`visibility`/`schemaVersion`, and backups are self-describing files that
 can be re-imported years later. Adding accounts or cloud storage later means a new adapter and an auth gate — not a
-rewrite of the analysis engine. Nothing is uploaded today.
+rewrite of the analysis engine. No analysis, image or setting is uploaded today (one caveat about the detection
+runtime's own usage metrics is listed under Status).
 
 Read `PROJECT_GUIDELINES.md` before changing the domain, scoring or AI layers — it states the invariants
 (deterministic geometry, provenance separation, evidence tags, no arbitrary code execution, privacy). The development
@@ -160,12 +161,20 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 220 unit tests passing (including migration of a real v1 database, a portable round-trip, import
-  conflict policies with rollback, mesh→landmark mapping, snapping and viewport centring), production build succeeds.
-- UI verified through server rendering and route smoke checks; **no browser automation is available in this
-  environment**, so interaction and visual QA remain manual.
-- Landmark detection requires a real browser with the model asset; the manual placement path is fully supported.
-  If detection misbehaves, open an analysis → Quality → *Detector diagnostics* → **Test pipeline**: it runs the real
+- Typecheck clean, 263 unit tests passing (including migration of a real v1 database, a portable round-trip, import
+  conflict policies with rollback, mesh→landmark mapping, snapping, viewport centring, the missing-input list and the
+  detection runtime's log routing), production build succeeds.
+- The production build was driven once in headless Chromium with the real MediaPipe model (import, detection, a
+  landmark drag with undo, Scoring, every page route, the missing-model path). The input was a set of **renders of one
+  3D head scan**: it shows that the pipeline runs, not that landmarks are accurate on photographs. The run is not part
+  of `npm test`; interaction and visual QA are otherwise manual.
+- On the frontal render, detection placed every core landmark. Away from the frontal view it is **not reliable yet**: points hidden by
+  the head's rotation are still reported as detected, and a true profile is not detected at all — place profile
+  landmarks manually. Details in `docs/audit.md` (notes of 2026-11-11).
+- **Privacy caveat:** the MediaPipe runtime (`@mediapipe/tasks-vision` 1.x) reports usage metrics to Google while a
+  detector is loaded. Photographs and landmarks are not part of it, but it is a network request this project's rules
+  do not allow; the decision how to remove it is open (`PROJECT_GUIDELINES.md` §8.2).
+- If detection misbehaves, open an analysis → Quality → *Detector diagnostics* → **Test pipeline**: it runs the real
   detector on a generated image and names the failing stage (WASM, model download, inference) in a copyable report.
 - Backups exported by the previous build (format v1) still import; the import summary reports anything it had to skip.
 - The editor's precision aids (loupe, snap indicator, `F` centring, touch dragging) are unit-tested as maths but have
