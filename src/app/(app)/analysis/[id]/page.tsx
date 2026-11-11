@@ -1,0 +1,492 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  Camera,
+  Crosshair,
+  FileText,
+  History,
+  ImagePlus,
+  Layers,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
+import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
+import { useAnalysisStore } from "@/store/analysis";
+import { CORE_LANDMARKS_BY_VIEW } from "@/domain/landmarks/catalog";
+import { METRIC_CATEGORY_LABEL } from "@/domain/scoring/types";
+import { uid, cn, formatRelative } from "@/lib/utils";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Badge, ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
+import { Callout, Divider, EmptyState, Panel, PanelHeader, SectionHeader, Skeleton, Stat } from "@/components/ui/Surfaces";
+import { CompositionBar, MiniBars, RadarChart, ScoreDial, TrendChart } from "@/components/ui/DataViz";
+import { MetricHighlights } from "@/components/metric/MetricTable";
+import { Modal } from "@/components/ui/Overlay";
+import { toast } from "@/store/ui";
+import type { ViewType } from "@/domain/landmarks/types";
+
+const pillarLabel = (id: string) =>
+  id === "features" ? "Features" : METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id;
+
+const ImageCard = ({ view }: { view: ViewType }) => {
+  const analysis = useActiveAnalysis();
+  const image = analysis?.images.find((i) => i.role === view);
+  const url = useImageUrl(image?.blobId);
+  const set = analysis?.landmarkSets[view];
+  const core = CORE_LANDMARKS_BY_VIEW[view];
+  const placed = set ? core.filter((id) => set.points[id]).length : 0;
+  const coverage = core.length ? placed / core.length : 0;
+
+  if (!image) {
+    return (
+      <div className="flex min-h-[240px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line bg-panel/40 p-4 text-center">
+        <ImagePlus className="h-5 w-5 text-faint" />
+        <div className="text-[12px] text-muted">No {view === "threeQuarter" ? "three-quarter" : view} view</div>
+        <p className="max-w-[190px] text-[10.5px] leading-snug text-faint">
+          {view === "side"
+            ? "A true profile unlocks convexity, gonial angle, E-line and submental metrics."
+            : "Add this view to broaden metric coverage."}
+        </p>
+        <Link href="/new">
+          <Button size="xs" variant="secondary">
+            Add image
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-line bg-panel">
+      <div className="relative">
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={url} alt="" className="h-[220px] w-full object-cover" style={{ objectPosition: "center 35%" }} />
+        ) : (
+          <div className="flex h-[220px] items-center justify-center text-faint">
+            <Camera className="h-5 w-5" />
+          </div>
+        )}
+        <div className="absolute left-2 top-2 flex gap-1">
+          <Badge tone="neutral" className="bg-black/60 backdrop-blur">
+            {view === "threeQuarter" ? "Three-quarter" : view}
+          </Badge>
+          {image.quality && (
+            <Badge
+              tone={image.quality.overall >= 70 ? "good" : image.quality.overall >= 45 ? "warn" : "bad"}
+              className="bg-black/60 backdrop-blur"
+            >
+              quality {image.quality.overall}
+            </Badge>
+          )}
+        </div>
+      </div>
+      <div className="space-y-2 p-2.5">
+        <div className="flex items-center justify-between text-[10.5px]">
+          <span className="text-faint">Core landmarks</span>
+          <span className="numeric text-muted">
+            {placed}/{core.length}
+          </span>
+        </div>
+        <ConfidenceBar value={coverage} />
+        <div className="flex gap-1">
+          <Link href={`/analysis/${analysis!.id}/editor`} className="flex-1">
+            <Button size="xs" variant="secondary" className="w-full" leadingIcon={<Crosshair className="h-3 w-3" />}>
+              Landmarks
+            </Button>
+          </Link>
+          <Link href={`/analysis/${analysis!.id}/editor?view=${view}`}>
+            <IconButton label="Open in editor" size="xs">
+              <Crosshair className="h-3.5 w-3.5" />
+            </IconButton>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const OverviewContent = ({ id }: { id: string }) => {
+  const router = useRouter();
+  const analysis = useActiveAnalysis();
+  const computation = useAnalysisComputation();
+  const patch = useAnalysisStore((s) => s.patch);
+  const fetchSnapshot = useAnalysisStore((s) => s.fetchSnapshot);
+  const removeAnalysis = useAnalysisStore((s) => s.removeAnalysis);
+  const rename = useAnalysisStore((s) => s.rename);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [name, setName] = React.useState(analysis?.name ?? "");
+
+  React.useEffect(() => {
+    setName(analysis?.name ?? "");
+  }, [analysis?.name]);
+
+  if (!analysis || !computation) return null;
+
+  const { scores, scoringResults } = computation;
+  const scoredCount = scoringResults.filter((r) => r.score !== null).length;
+  const lowConfidence = scoringResults.filter((r) => r.value !== null && r.reliability < 0.55).length;
+  const needsSide = !analysis.images.some((i) => i.role === "side");
+  const sideMetrics = scoringResults.filter((r) => r.view === "side" && r.value === null).length;
+  const snapshot = analysis.snapshot;
+  const stale =
+    !!snapshot &&
+    (analysis.updatedAt > snapshot.createdAt + 2000 ||
+      snapshot.profile.id !== analysis.profile.id ||
+      snapshot.profile.version !== analysis.profile.version);
+
+  const pillarItems = scores.pillars.map((p) => ({ id: p.id, label: p.label, value: p.score }));
+  const provenanceParts = Object.entries(scores.provenanceMix).map(([key, value]) => ({
+    id: key,
+    label: key,
+    value: (value ?? 0) * 100,
+    color:
+      key === "measured"
+        ? "rgb(var(--measured))"
+        : key === "manual"
+          ? "rgb(var(--manual))"
+          : key === "ai"
+            ? "rgb(var(--ai))"
+            : "rgb(var(--faint))",
+  }));
+
+  const changeName = () => {
+    if (name.trim() && name.trim() !== analysis.name) {
+      rename(name.trim());
+      toast.success("Renamed");
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-[1240px] space-y-5 p-4 lg:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="mb-1 flex flex-wrap items-center gap-1.5">
+            <Badge tone={analysis.status === "ready" ? "good" : "warn"}>{analysis.status}</Badge>
+            <Badge tone="neutral">{analysis.profile.name}</Badge>
+            {analysis.settings.targetSex && <Badge tone="neutral">{analysis.settings.targetSex} reference</Badge>}
+            <span className="text-[10.5px] text-faint">updated {formatRelative(analysis.updatedAt)}</span>
+          </div>
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={changeName}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+            }}
+            className="-ml-1 w-full max-w-md rounded border border-transparent bg-transparent px-1 py-0.5 text-xl font-medium tracking-tight text-ink outline-none hover:border-line focus:border-accent/50"
+            aria-label="Analysis name"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
+            onClick={() => {
+              fetchSnapshot();
+              toast.success("Snapshot stored", "Scores are now frozen with this scoring profile.");
+            }}
+          >
+            Take snapshot
+          </Button>
+          <Link href={`/analysis/${id}/report`}>
+            <Button size="sm" variant="outline" leadingIcon={<FileText className="h-3.5 w-3.5" />}>
+              Report
+            </Button>
+          </Link>
+          <IconButton label="Delete analysis" size="sm" variant="ghost" onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="h-3.5 w-3.5" />
+          </IconButton>
+        </div>
+      </div>
+
+      {analysis.images.length === 0 && (
+        <Callout tone="warn" title="No images yet" icon={<AlertTriangle className="h-4 w-4" />}>
+          Add a front view to start measuring.{" "}
+          <Link href="/new" className="text-accent hover:underline">
+            Create an analysis with images
+          </Link>
+          .
+        </Callout>
+      )}
+
+      {stale && (
+        <Callout tone="warn" title="Snapshot is behind your edits" icon={<History className="h-4 w-4" />}>
+          Landmarks, ratings or the scoring profile changed after the last snapshot. Take a new snapshot to record the
+          current state — the previous snapshot is preserved unchanged.
+        </Callout>
+      )}
+
+      {needsSide && analysis.images.length > 0 && (
+        <Callout tone="accent" title="Profile metrics are waiting for a side view" icon={<Camera className="h-4 w-4" />}>
+          {sideMetrics} side-view metrics cannot be evaluated. Gonial angle, facial convexity, E-line and submental
+          analysis all require a true profile.
+        </Callout>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]">
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <ImageCard view="front" />
+            <ImageCard view="side" />
+            <ImageCard view="threeQuarter" />
+          </div>
+
+          <Panel>
+            <PanelHeader
+              title="Key measurements"
+              subtitle="Strongest results and the values furthest from their reference range."
+              action={
+                <Link href={`/analysis/${id}/harmony`} className="text-[11px] text-accent hover:underline">
+                  All metrics
+                </Link>
+              }
+            />
+            <div className="p-3">
+              <MetricHighlights results={scoringResults} />
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader title="Coverage & provenance" subtitle="How much of the model has data, and where it came from." />
+            <div className="space-y-3 p-3">
+              <div className="flex items-center justify-between text-[11.5px]">
+                <span className="text-muted">Model coverage</span>
+                <span className="numeric text-ink">{Math.round(scores.coverage * 100)}%</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-line">
+                <div className="h-full rounded-full bg-measured" style={{ width: `${scores.coverage * 100}%` }} />
+              </div>
+              {provenanceParts.length > 0 ? (
+                <>
+                  <CompositionBar parts={provenanceParts} height={6} />
+                  <div className="flex flex-wrap gap-3 text-[10px] text-faint">
+                    {provenanceParts.map((part) => (
+                      <span key={part.id} className="inline-flex items-center gap-1">
+                        <span className="h-1.5 w-3 rounded-full" style={{ background: part.color }} />
+                        {part.label} {Math.round(part.value)}%
+                      </span>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="text-[11px] text-faint">No contributions yet — place landmarks to begin.</p>
+              )}
+              <Divider />
+              <div className="grid grid-cols-2 gap-3">
+                <Stat label="Scored metrics" value={`${scoredCount}`} hint={`${scoringResults.length} evaluated`} />
+                <Stat
+                  label="Low confidence"
+                  value={`${lowConfidence}`}
+                  hint={lowConfidence > 0 ? "Check landmark placement" : "All values well-supported"}
+                />
+              </div>
+              {scores.missing.length > 0 && (
+                <details className="group">
+                  <summary className="cursor-pointer text-[11px] text-muted hover:text-ink">
+                    {scores.missing.length} inputs missing — reason list
+                  </summary>
+                  <ul className="mt-2 space-y-1">
+                    {scores.missing.slice(0, 10).map((item) => (
+                      <li key={item.id} className="flex items-center justify-between gap-2 text-[10.5px] text-faint">
+                        <span className="truncate">{item.label}</span>
+                        <span className="shrink-0">{item.reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          </Panel>
+        </div>
+
+        <div className="space-y-4">
+          <Panel className="p-4">
+            <div className="flex flex-col items-center">
+              <ScoreDial
+                score={scores.raw}
+                display={scores.display === null ? "—" : String(scores.display)}
+                label={analysis.profile.scale.label}
+                tier={scores.tier}
+                coverage={scores.coverage}
+                size={148}
+              />
+              <div className="mt-2 flex items-center gap-1.5">
+                <Link href={`/analysis/${id}/scoring`} className="text-[11px] text-accent hover:underline">
+                  {analysis.profile.name}
+                </Link>
+                {snapshot && <Badge tone="neutral">snapshot {formatRelative(snapshot.createdAt)}</Badge>}
+              </div>
+              <p className="mt-2 text-center text-[10px] leading-relaxed text-faint">
+                {scores.explanation.at(-1)}
+              </p>
+            </div>
+            <Divider className="my-3" />
+            <div className="space-y-2.5">
+              {scores.pillars.map((pillar) => (
+                <div key={pillar.id}>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-muted">{pillar.label}</span>
+                    <span className="flex items-center gap-1.5">
+                      {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
+                      <span className="numeric text-ink">{pillar.score === null ? "—" : pillar.score.toFixed(0)}</span>
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-line">
+                    <div
+                      className={cn(
+                        "h-full rounded-full",
+                        (pillar.score ?? 0) >= 90
+                          ? "bg-good"
+                          : (pillar.score ?? 0) >= 70
+                            ? "bg-measured"
+                            : (pillar.score ?? 0) >= 45
+                              ? "bg-warn"
+                              : "bg-bad"
+                      )}
+                      style={{ width: `${pillar.score ?? 0}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Panel>
+
+          {pillarItems.some((p) => p.value !== null) && (
+            <Panel className="flex flex-col items-center p-3">
+              <div className="micro-label mb-1 self-start">Pillar profile</div>
+              <RadarChart items={pillarItems} size={260} />
+            </Panel>
+          )}
+
+          {analysis.snapshots.length >= 2 && (
+            <Panel>
+              <PanelHeader title="Your trend" subtitle={`${analysis.snapshots.length} snapshots in this analysis`} dense />
+              <div className="p-3">
+                <TrendChart
+                  series={[
+                    {
+                      id: "overall",
+                      label: "Overall",
+                      color: "rgb(var(--measured))",
+                      points: [...analysis.snapshots]
+                        .sort((a, b) => a.createdAt - b.createdAt)
+                        .map((s) => ({ t: s.createdAt, value: s.summary.overall })),
+                    },
+                  ]}
+                  height={140}
+                  formatY={(v) => v.toFixed(0)}
+                />
+              </div>
+            </Panel>
+          )}
+
+          <Panel>
+            <PanelHeader title="Next steps" dense />
+            <div className="space-y-1.5 p-3">
+              {[
+                {
+                  done: scoringResults.filter((r) => r.value !== null).length > 20,
+                  label: "Complete the landmark set",
+                  href: `/analysis/${id}/editor`,
+                },
+                { done: !needsSide, label: "Add a true profile view", href: "/new" },
+                {
+                  done: analysis.featureRatings.length >= 10,
+                  label: "Rate visible features",
+                  href: `/analysis/${id}/features`,
+                },
+                { done: !!snapshot, label: "Take a snapshot", href: `/analysis/${id}/scoring` },
+              ].map((step) => (
+                <Link
+                  key={step.label}
+                  href={step.href}
+                  className="flex items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-muted transition-colors hover:bg-raised/60 hover:text-ink"
+                >
+                  <span
+                    className={cn(
+                      "flex h-3.5 w-3.5 items-center justify-center rounded-full border text-[8px]",
+                      step.done ? "border-good/50 bg-good/20 text-good" : "border-line text-faint"
+                    )}
+                  >
+                    {step.done ? "✓" : ""}
+                  </span>
+                  {step.label}
+                </Link>
+              ))}
+            </div>
+          </Panel>
+
+          <Panel className="p-3">
+            <div className="micro-label mb-1.5">Snapshots</div>
+            {analysis.snapshots.length === 0 ? (
+              <p className="text-[11px] leading-snug text-faint">
+                Snapshots freeze metric values and the scoring profile. They power history, compare and trend charts.
+              </p>
+            ) : (
+              <div className="space-y-1">
+                {analysis.snapshots.slice(0, 5).map((s) => (
+                  <div key={s.id} className="flex items-center justify-between rounded border border-line/60 px-2 py-1 text-[10.5px]">
+                    <span className="text-muted">{formatRelative(s.createdAt)}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="numeric text-faint">cov {Math.round(s.summary.coverage * 100)}%</span>
+                      <ScorePill score={s.summary.overall} />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <Link href={`/analysis/${id}/report`} className="mt-2 inline-flex items-center gap-1 text-[10.5px] text-accent hover:underline">
+              <FileText className="h-3 w-3" /> Generate report
+            </Link>
+          </Panel>
+        </div>
+      </div>
+
+      <Modal
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title="Delete this analysis?"
+        description="The analysis, its snapshots and its stored images will be removed from this browser. This cannot be undone."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                await removeAnalysis(id);
+                toast.success("Analysis deleted");
+                router.push("/");
+              }}
+            >
+              Delete permanently
+            </Button>
+          </>
+        }
+      >
+        <div className="flex items-center gap-2 text-[12px] text-muted">
+          <AlertTriangle className="h-4 w-4 text-warn" />
+          {analysis.images.length} image{analysis.images.length === 1 ? "" : "s"} and {analysis.snapshots.length} snapshot
+          {analysis.snapshots.length === 1 ? "" : "s"} will be deleted.
+        </div>
+      </Modal>
+    </div>
+  );
+};
+
+export default function AnalysisOverviewPage() {
+  const params = useParams<{ id: string }>();
+  return (
+    <AnalysisGuard id={params.id}>
+      <OverviewContent id={params.id} />
+    </AnalysisGuard>
+  );
+}

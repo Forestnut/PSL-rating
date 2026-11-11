@@ -1,0 +1,342 @@
+# Development log
+
+Concise, factual record of what changed, why, and what was actually verified. Newest entries first.
+
+---
+
+## 2026-11-08 — Iteration 3: data integrity, detection mapping, editor precision
+
+Focus was reliability of the existing foundation plus finishing the Landmark Editor workflow. No new modules, no cloud
+work, no new runtime dependency.
+
+### Persistence (the risky part)
+
+- `importAll` no longer writes as it parses. The payload is migrated, validated and its images decoded **before** the
+  write transaction opens; the write then runs as one transaction per store with no awaits inside. A failure aborts and
+  the UI says "nothing was changed". Tested by forcing a `DataCloneError` mid-write.
+- Colliding ids are resolved by an explicit policy chosen in the import dialog: `skip` (default, "keep mine"),
+  `replace`, or `copy` (new analysis id + `importedFrom`, copied blobs, remapped chat references). Profiles get
+  `${id}-copy-<n>`; settings under `copy` behave as `skip` because two configuration blobs cannot be merged.
+- Export reports records it could not read (`skipped`) instead of dropping them, both at record and image level.
+- Blob ownership: duplicating an analysis copies its blobs; deleting an analysis deletes a blob only when no other
+  analysis references it. Images belonging to a *skipped* import are not written (no orphan blobs).
+- Settings now travel in backups (`settingsToRecords`/`settingsFromRecords`) and are restored only by `replace`.
+  Documented decision: app settings live in `localStorage` (needed synchronously at hydration); the IndexedDB
+  `settings` store stays reserved for scoped preferences.
+
+### Detection
+
+- Extracted the mesh → landmark mapping into a pure `mapMeshToLandmarks`. Reproduced a real bug: every pupil landmark
+  was dropped on 468-vertex meshes because the lookups ran in one pass and returned `null` before the canthal fallback
+  could use them. The mapping is now two passes; iris-less pupils are labelled as estimates (confidence 0.55) and never
+  presented as measured vertices. Missing vertices are skipped, never invented.
+- Probes return `{status, httpStatus, contentType, method}`; an HTML page served with 200 is now a failure with an
+  explanation, and the load error carries the HTTP status.
+
+### Editor
+
+- 4× loupe (132 px) over the selected or dragged point, rendered as a `background-image` inset so it can never drift
+  from the photograph; hidden when the image is rotated, since a rotated sample would misrepresent orientation.
+- Snapping (`domain/geometry/snapping.ts`): symmetry-axis and neighbour vertical/horizontal alignment, tolerance in
+  screen pixels converted through the live viewport, dashed indicator drawn as a normal primitive, HUD label
+  ("snapped · symmetry axis"), Alt disables it. Contexts are derived from committed positions only.
+- `F` / crosshair button centres the selection, computed through the screen CTM and extracted as
+  `centreOnOffset` so the maths is testable (`viewport.test.ts`).
+- `touch-action: none` on the canvas surface; mouse pan and wheel zoom bounded so the image cannot be lost;
+  `adjusted` landmarks now share the human-placed tone so provenance is honest.
+
+### Verified
+
+- `npx tsc --noEmit` clean; `npx vitest run` **220 tests / 15 files**; `next build` green; 10 routes return 200.
+- New/extended tests: import policies and rollback, skipped-import blobs, settings backup round-trip, mesh mapping
+  (iris, no iris, missing vertices), snapping geometry, viewport centring, measurement invariance under zoom/pan and
+  after reset.
+
+### Not verified
+
+- Anything requiring a browser: pointer drag, touch, loupe rendering, snap indicator, keyboard shortcuts, real
+  MediaPipe inference, clipboard. The sandbox has no browser and the model/CDN hosts are unreachable; manual checklist
+  in `docs/PROJECT_STATE.md` §10.
+
+---
+
+## 2026-11-08 — Application layer, AI integration, verification
+
+### Domain foundation (commit `cb96b5f`)
+- Pure geometry (`point`, `lines`), landmark catalogue (51 anatomical points with mesh indices, view flags,
+  `manualOnly`/`hiddenInProfile` markers), confidence-aware resolver.
+- Metric registry: front harmony (thirds, fifths, eye/brow/nose/mouth ratios, canthal tilt, fWHR…), side harmony
+  (convexity, nasofrontal/nasolabial/mentolabial angles, E-line, S-line, gonial, cervicomental…), angularity,
+  dimorphism and symmetry (62 metrics), each with formula, sources, evidence-tagged band and optional overlay; a later
+  pass added 29 more harmony/profile/regional-symmetry metrics (`domain/metrics/extensions.ts`) for 91 total.
+- Scoring engine: data-only profiles, Gaussian/linear/step falloff, weighted/geometric/trimmed aggregation, trust
+  weights, missing-data policy, region layer, explanation trail.
+- Safe expression language: tokenizer → Pratt parser → static type check → evaluation with fixed function library,
+  400-char cap, guarded division (returns `null`), dependency extraction.
+- Analysis model: images + quality, per-view landmark sets, measurements, custom metrics, feature ratings,
+  overrides, cloned profile, interpretations, immutable snapshots.
+- Tests: 93 passing (geometry, metrics, expression, scoring, quality).
+
+### Application layer
+- Routing shell with code-driven navigation, sidebar, top bar, command palette, metric detail drawer.
+- Dashboard (stat tiles, trend, analysis grid, onboarding), import page (staged blobs, roles, quality, profile setup).
+- Analysis overview with images, coverage, pillars, radar, highlights, snapshots, delete flow.
+- Landmark editor: SVG canvas resolving pointer coordinates through the screen CTM (zoom/pan/rotation safe),
+  local drag preview committed once (meaningful undo), tool registry, guided placement, dependency highlighting,
+  quality panel with recompute, detection with typed failure messages.
+- Harmony / angularity / dimorphism pages (metric explorers, construction overlays, trait positions, reference
+  presentation switch), features page (anchors, notes, AI assessment), scoring page (explanation trail, pillar and
+  region overrides, snapshots, exports), AI page, report page (print stylesheet + Markdown/CSV/JSON), history,
+  compare, library (custom metric DSL editor + catalogue + reference lines + saved prompts), profiles editor,
+  settings, FaceGPT chat.
+- Server AI layer: credential vault (env → `.facelab/keys.json` 0600), provider transport for Ollama, OpenAI,
+  Anthropic, Mistral, OpenAI-compatible and a labelled offline demo, routes for providers/keys/models/chat/interpret/
+  features, prompts with house rules and strict JSON parsing for feature ratings.
+- Added `pillarOverrides` to the analysis model (was requested by the engine but not stored).
+- Added retention pruning at hydrate and optional auto-snapshot on explicit save.
+
+### Verified here
+- `npx tsc --noEmit` clean.
+- `npx vitest run` → **118 passing** (added AI prompt/parse, grounding, export tests, plus
+  server-render smoke tests that exercise the metric table, explorer, charts, indicators, feature card
+  and landmark panel with real computed results and with empty/null inputs).
+- `npx next build` succeeds; all 17 routes + 6 API routes compile; first-load JS 168–186 kB per route.
+- `next dev` served every route with HTTP 200 (dashboard, new, history, compare, library, profiles, settings,
+  facegpt, analysis overview, editor, harmony, angularity, dimorphism, features, scoring, ai, report).
+- `/api/ai/providers` returns masked status; `/api/ai/models` and `/api/ai/chat` and `/api/ai/interpret` exercised
+  against the offline demo provider and returned the labelled demonstration text.
+
+### Not verified (be explicit)
+- **No browser automation available** (no Chromium/Playwright in the sandbox): layout, drag interactions, canvas
+  pointer mapping under zoom/rotation and print output were not visually verified.
+- **MediaPipe detection path untested**: needs the `.task` model and a browser; the fallback and typed error paths
+  are what the code guarantees.
+- No live call to a hosted provider (no keys here). Request construction follows each documented API, but response
+  shapes for edge cases are unverified.
+- PDF export is the browser print pipeline, not a generated PDF file.
+
+### Decisions worth remembering
+- Server-side prompts and keys; the client never imports `src/server/*` except for types.
+- Formula DSL instead of JavaScript for user metrics.
+- Snapshots clone the scoring profile so historical scores stay interpretable.
+- Profile provides `explanation[]` rather than the UI inventing prose.
+- Offline `demo` provider exists so every AI surface can be explored without pretending to be a model.
+- `next.config.mjs` (not `.ts`) because the sandbox's TypeScript cannot load the TS config transpiler; TypeScript is
+  pinned to 5.9 because Next 15 does not support the TS 7 native compiler.
+
+### Next improvements
+- Automated browser tests (Playwright) for the editor and compare flows.
+- Migration runner for the IndexedDB schema.
+- Recommendation/plan module and simulation previews (explicitly out of scope so far).
+- Vendor the MediaPipe model optionally behind a download prompt with a checksum.
+- Per-metric interpretation caching keyed by an input fingerprint (the data is already stored).
+
+---
+
+## 2026-11-08 · Phase 1: the geometry instrument layer
+
+### What was built
+- **Product & codebase audit** (`docs/audit.md`): every module rated by what a user can do, with the concrete
+  evidence for each rating and eight cross-cutting findings. **Development roadmap** (`docs/roadmap.md`) with six
+  phases, functional/technical/visual axes, status markers and a parking lot.
+- **Structural guides** (`src/domain/analysis/guides.ts`): facial thirds (perpendicular to the estimated facial
+  axis, with span shares), fifths (equal bands of bizygomatic width plus the measured intercanthal comparison),
+  symmetry axis (minor asymmetry connectors with per-pair percentages), interpupillary line (IPD, width share,
+  signed tilt) and profile planes (Frankfurt horizontal, facial plane, mandibular plane, arc at the FH/mandibular
+  intersection). Each guide returns primitives, the landmarks it is missing, a caption and structured readouts;
+  all are deterministic and covered by 16 new tests.
+- **Annotated measurements** (`measurementOverlay` in `domain/analysis/measurements.ts`): distance, ratio, angle,
+  line, parallel/perpendicular, midpoint and symmetry constructions now carry their values on the image; angles
+  get a real arc at the vertex. The editor and `OverlayPreview` share this function, so drawn values cannot drift
+  from panel values.
+- **Renderer upgrade** (`components/analysis/ImageWithOverlay.tsx`): labels for every primitive kind (chips with
+  dark backdrops), arrowhead markers per tone, a corrected minor-arc path with the value at the bisector, marker
+  and text sizes compensated by the fitted display scale (constant on-screen size at any image resolution), point
+  halos, and a reduced-motion-aware fade when a layer appears. This also makes the 21 metric overlays that already
+  declared labels visibly labelled for the first time.
+- **Metric focus**: `components/editor/MetricFocusBanner.tsx` plus editor wiring; the selected metric's own
+  `overlay()` is built against the live resolver, with value/score/reliability/formula and a link to the detail
+  drawer. Metrics without an overlay draw their declared source landmarks, never an invented construction. The
+  metric detail drawer now deep-links into the editor (`?view=…&metric=…`).
+- **Editor integration**: a Layers bar with per-guide availability (missing landmarks are named in the tooltip),
+  guide captions under the canvas, a live `LandmarkResolver` built from the drag preview so guides *and*
+  measurement values update while a point is being dragged, measurement isolation (click a row to emphasise one
+  construction and mute the rest) and a per-measurement visibility toggle that uses the existing `visible` flag.
+
+### Verified here
+- `npx tsc --noEmit` clean.
+- `npx vitest run` → **142 passing** (8 files): new `tests/guides.test.ts` (guide geometry, missing-input
+  reporting, determinism, annotated measurement overlays) and new render assertions for overlay labels, arcs,
+  arrowheads, chips and the measurement panel's isolation state.
+- `npx next build` succeeds (after a clean `.next`), 17 pages + 6 API routes; first-load JS unchanged at ~176–186 kB.
+- Dev server compiles the editor route with the new layers bar and returns HTTP 200.
+
+### Not verified (be explicit)
+- **Still no browser automation**: the visual result of the chips, arcs and guides was checked only through
+  server-rendered markup and numeric assertions, not in a real browser. Interaction feel (drag previews, arc
+  legibility at low zoom) needs a human pass.
+- Guide appearance on real photographs (clutter over hair/background, label collisions on small faces) is not
+  tuned yet — this is the next visual refinement task, not a claim of completion.
+- Detection and live AI calls remain unverified here, as before.
+
+### Decisions worth remembering
+- Guides live in the domain, not in the component: they are pure functions over `LandmarkResolver`, testable with
+  the same synthetic fixtures as the metrics, and reusable by any screen.
+- One renderer, one primitive vocabulary. Pages must not hand-draw SVG geometry; if a construction needs a new
+  visual, extend `OverlayPrimitive`.
+- The editor computes a *preview resolver* during drag instead of committing intermediate states, so undo history
+  stays one step per gesture while the numbers still update live.
+- Measurement focus is an isolate-and-mute interaction (no per-primitive opacity), which keeps the renderer simple
+  and the intent obvious.
+
+### Next improvements
+- Precise next steps are now sequenced in [`docs/roadmap.md`](./roadmap.md) Phase 2: loupe, snapping, mirror
+  editing, wheel/pinch zoom, fit-to-face, landmark search and placement guidance, then interaction tests.
+- A metric-focus mode in the editor (pick any of the 91 metrics and inspect its construction while dragging) is the
+  natural Phase 3 opener; the live-resolver plumbing it needs now exists.
+
+---
+
+## 2026-11-08 · Stabilisation: clipboard, detection, geometry UX
+
+### Reported issues and root-cause work
+
+**1. `NotAllowedError: writeText` (clipboard blocked by permissions policy).**
+Two call sites used `navigator.clipboard?.writeText(...)` without awaiting or catching, so a blocked write became
+an unhandled rejection. Added `src/lib/clipboard.ts` (async API → `execCommand` fallback → resolved failure) and
+`src/components/ui/CopyButton.tsx` (toast on success, manual-copy dialog with the value selected on failure). The
+library's landmark ids and metric formulas now use it; no component calls the Clipboard API directly.
+
+**2. `Created TensorFlow Lite XNNPACK delegate for CPU`.**
+Not an error: it is MediaPipe's informational line emitted when the CPU delegate initialises. It is left visible
+(it is useful evidence that inference started) and documented here as such. No code change.
+
+**3. `instance.detect(bitmap)` threw during landmark detection.**
+Could not be reproduced in this sandbox (no browser, no model asset). Instead of suppressing it, the pipeline was
+rebuilt around the plausible causes and made self-diagnosing:
+
+- input is now a 2D **canvas** at ≤1024 px (ImageBitmap handling differs across browser/WASM builds, and large
+  textures are a common GPU-delegate failure), with coordinates mapped back to the original pixel space;
+- `detect()` calls are **serialised** — MediaPipe tasks are not re-entrant and overlapping calls (double click,
+  auto-detect plus manual click) abort the shared WASM graph;
+- a GPU instance that fails **during inference** is disposed and the image retried once on **CPU** (previously
+  only creation failures were retried);
+- model URLs are **probed** first, so the missing local asset is skipped rather than producing a 404 and a slow
+  failure; probe results expire after 30 s;
+- the decoded `ImageBitmap` is now closed on **every** path (it leaked whenever detection threw);
+- every failure is a typed `DetectionError` (`invalid-input`, `unsupported-environment`, `wasm-load`,
+  `model-load`, `inference`, `no-face`) with an actionable hint and a copyable diagnostics snapshot (stage, model,
+  delegate, input/prepared size, WASM/SIMD/WebGL2/secure-context/cores/memory, user agent, cause + stack);
+- new **Detector diagnostics** in the editor's Quality tab probes WASM, SIMD, WebGL2, the WASM fileset and each
+  model URL without running inference, and copies a report.
+
+### Geometry UX refinements
+- Cursor-anchored wheel zoom (non-passive listener, page no longer scrolls), double-click reset, drag-to-pan from
+  empty canvas with a 3 px click threshold so a click still deselects, cursor feedback.
+- Drag listeners now attach once per gesture instead of re-subscribing on every pointermove.
+- "Values on/off" toggle hides guide and focus annotations for crowded photographs.
+- Measurement values in the side panel now update live during a drag (same preview resolver as the canvas).
+- Contextual instruction chip over the canvas ("Distance: pick 2 landmarks", "Placing … — 3 left").
+- Landmark tooltips (name + pixel coordinates).
+- Reference-line measurements use one chip (`name · value`) instead of two overlapping labels.
+- Guide label placement: fifths labels moved inside the frame; the symmetry-axis label sits at the frame edge
+  instead of across the nose.
+
+### Verified here
+- `npx tsc --noEmit` clean.
+- `npx vitest run` → **156 passing** (10 files). New: `tests/clipboard.test.ts` (4 contract tests) and
+  `tests/detection.test.ts` (7: typed errors, hint mapping, report contents, URL probing, pose math), plus guide
+  frame-bounds/axis-label tests and the single-chip reference-line test.
+- `npx next build` succeeds (clean `.next`); all routes 200 on the dev server, including the editor and the
+  metric-focus deep link.
+
+### Not verified (be explicit)
+- **The reported `detect()` exception was not reproduced.** The fixes address the plausible causes; confirming the
+  root cause needs the user's diagnostics report from a real browser session.
+- Visual/interaction QA is still manual-only: no headless browser. The new zoom/pan/label behaviour is covered by
+  reasoning and unit tests, not by pointer automation.
+- Clipboard fallback was exercised in unit tests with mocked `navigator`/`document`, not in the actual preview
+  iframe whose permissions policy blocks the async API.
+
+### Next
+- Phase 2 precision layer: loupe, snapping (axis/vertical/neighbour) with preview-only transforms, mirror-pair
+  editing, landmark search/jump, pinch zoom.
+
+---
+
+## 2026-11-08 · Local-first, cloud-ready data boundary + detection self-test + editor declutter
+
+### Persistence (the main architectural change)
+
+`src/lib/db.ts` became `src/lib/persistence/`: `types.ts` (repository contracts + record types), `indexeddb.ts` (the
+only module that touches `indexedDB`, plus the upgrade path), `migrations.ts` (pure, idempotent, shared by the upgrade
+and by import), `index.ts` (facade). All call sites (6 pages, the analysis store, the image cache) now import the
+boundary instead of a database module.
+
+- **Schema v2** (`meta` store records version, migration time and unreadable rows): analyses gain `schemaVersion`,
+  `ownerId` (default `local`), `visibility` (`private` | `shared`) and a `by-owner` index; settings records gain
+  `scope`/`ownerId`/`updatedAt` and a `by-scope` index; chats gain `ownerId`. Migration happens in place on open, and
+  a row that cannot be migrated is left untouched and reported instead of bricking the workspace.
+- **Settings are scoped**: `app` (installation) versus `user` (namespaced `user:<ownerId>:<key>`), so accounts can
+  later carry preferences without a data migration.
+- **Portable export v2**: `format: "facelab.backup"`, `version`, `schemaVersion`, `engineVersion`, `owner`, `counts`,
+  scoped settings, base64 images, and a `skipped` list. Import accepts v1 and v2, migrates per record, preserves
+  recorded ownership, and returns a summary the Settings screen now shows (counts, skipped records with reasons,
+  foreign owners). Settings also displays the live schema version and record counts.
+- Repository contracts cover analyses (with owner filtering), images, profiles, settings, chats, prompts and the
+  broader data operations. A cloud adapter would implement `Repositories`; no domain or component change is implied.
+
+Deliberately **not** implemented (no invented semantics): multi-owner merge, re-owning imported analyses, per-analysis
+sharing, image namespacing/object storage lifecycle, conflict resolution. These need product decisions.
+
+### Detection
+
+- `detectLandmarks()` now accepts a canvas directly (`DetectionSource`), the input preparation reports a closed
+  bitmap as a typed `invalid-input` instead of a DOM exception, and model creation has a 45 s typed timeout that
+  disposes a late-arriving instance.
+- Model probing distinguishes `missing` (404/410) from `blocked` (reachable but not CORS-readable — MediaPipe cannot
+  download it either) and surfaces that in diagnostics.
+- **New in-app pipeline self-test** (`runDetectionSelfTest`): draws a synthetic face locally, runs the real detector on
+  it, and reports "pipeline works" when inference runs (a drawn face legitimately yields `no-face`), or names the
+  failing stage (model, WASM runtime, inference) with a copyable report. It is the one-click way for a real browser
+  session to prove — or disprove — the pipeline, without using a personal photograph.
+- The editor now classifies detection failures: "no face detected" (neutral), "detection is not available"
+  (model/WASM), and "automatic detection failed" (inference). Diagnostics moved behind a disclosure in the Quality
+  panel so the normal workflow is not a wall of probes.
+
+### Geometry / editor
+
+- Viewport maths extracted to `domain/geometry/viewport.ts` and tested as properties: the content under the cursor
+  does not move while zooming, pan is bounded so the image cannot be lost, scale is clamped, and the default viewport
+  is identifiable. The previous implementation mutated pan inside a `setZoom` updater (a side effect React may run
+  twice) and animated the transform, which made dragging lag behind the cursor; both are gone.
+- Markers, labels and chips are divided by the zoom factor, so a point stays ~5 px on screen at 5× instead of growing
+  into a blob; the viewport resets when the photograph changes.
+- Toolbar decluttered: editing tools stay on the canvas, the eight measurement tools live in the Measurements panel
+  behind a single "Measure" control that also shows the active tool.
+
+### Verified here
+
+- `npx tsc --noEmit` clean.
+- `npx vitest run` → **182 tests / 12 files**. New: `tests/persistence.test.ts` (13 — v1 record migration,
+  idempotence, missing-profile rejection, v1→v2 backup migration, skipped records, newer-format rejection, **upgrade of
+  a real v1 IndexedDB database via fake-indexeddb**, owner filtering, settings scoping, export/import round-trip with
+  an image, cascade delete) and `tests/viewport.test.ts` (8 — zoom anchoring across repeated zooms, clamping, pan
+  bounds). Extended: `tests/detection.test.ts` (probe `blocked`, self-test without a DOM), `tests/clipboard.test.ts`
+  (throwing clipboard getter, synchronous `writeText` throw, throwing `execCommand`).
+- `npx next build` green; routes 200 on the dev server.
+
+### Not verified (be explicit)
+
+- **Inference still has not run in this sandbox.** The self-test exists to close that gap in a real session; until a
+  report exists, the `detect()` failure is addressed by cause, not confirmed.
+- No browser automation: zoom/pan feel, snapping-free dragging, label readability and the new toolbar arrangement were
+  reasoned and unit-tested, not observed.
+- Clipboard behaviour inside an iframe with a restrictive permissions policy is still only covered by mocked tests.
+- The v1→v2 upgrade is covered against fake-indexeddb, not against a browser that already holds a large real database;
+  the first real open after this change is worth watching (the `meta` store records what happened).
+
+### Next
+
+Editor precision layer: loupe, snapping with a visible indicator, landmark search/jump, pinch zoom — then confirm
+detection in a real browser and reconcile this log with the evidence.

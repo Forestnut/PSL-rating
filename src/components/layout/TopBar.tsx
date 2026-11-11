@@ -1,0 +1,95 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Command, Menu, Plus, Search } from "lucide-react";
+import { useAnalysisStore } from "@/store/analysis";
+import { useUIStore } from "@/store/ui";
+import { Button, IconButton } from "@/components/ui/Button";
+import { StatusDot } from "@/components/ui/Indicators";
+import { AnalysisSwitcher } from "./AnalysisSwitcher";
+import { CONFIG_NAV, WORKSPACE_NAV } from "./navigation";
+
+const SECTIONS: Record<string, string> = {
+  editor: "Landmark Editor",
+  harmony: "Harmony",
+  angularity: "Angularity",
+  dimorphism: "Dimorphism",
+  features: "Features",
+  scoring: "Scoring",
+  ai: "AI Analysis",
+  report: "Report",
+  history: "History",
+  compare: "Compare",
+  library: "Metric Library",
+  profiles: "Scoring Profiles",
+  settings: "Settings",
+  facegpt: "FaceGPT",
+  new: "New analysis",
+};
+
+export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
+  const pathname = usePathname();
+  const active = useAnalysisStore((s) => s.active);
+  const dirty = useAnalysisStore((s) => s.dirty);
+  const setPaletteOpen = useUIStore((s) => s.setPaletteOpen);
+
+  const analysisMatch = pathname.match(/^\/analysis\/([^/]+)(?:\/([^/]+))?/);
+  const analysisId = analysisMatch?.[1];
+  const section = analysisMatch?.[2] ? SECTIONS[analysisMatch[2]] ?? analysisMatch[2] : analysisId ? "Overview" : null;
+  const topLevel = !analysisId ? WORKSPACE_NAV.concat(CONFIG_NAV).find((n) => n.href === pathname)?.label ?? SECTIONS[pathname.slice(1)] : null;
+
+  return (
+    <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/85 px-3 backdrop-blur-md supports-[backdrop-filter]:bg-canvas/70 lg:px-5">
+      <IconButton label="Open navigation" onClick={onMenu} className="lg:hidden" size="sm">
+        <Menu className="h-4 w-4" />
+      </IconButton>
+
+      <div className="flex min-w-0 items-center gap-1.5 text-[11.5px]">
+        <Link href="/" className="hidden shrink-0 text-faint hover:text-muted sm:block">
+          FaceLab
+        </Link>
+        {(analysisId || topLevel) && <span className="hidden text-line sm:block">/</span>}
+        {analysisId ? (
+          <Link href={`/analysis/${analysisId}`} className="hidden max-w-[220px] truncate text-muted hover:text-ink sm:block">
+            {active?.id === analysisId ? active.name : "Analysis"}
+          </Link>
+        ) : (
+          topLevel && <span className="text-muted">{topLevel}</span>
+        )}
+        {analysisId && section && (
+          <>
+            <span className="hidden text-line sm:block">/</span>
+            <span className="truncate text-ink">{section}</span>
+          </>
+        )}
+      </div>
+
+      <div className="ml-auto flex items-center gap-2">
+        <div className="hidden items-center gap-1.5 text-[10px] uppercase tracking-wider text-faint md:flex">
+          <StatusDot tone={dirty ? "warn" : active ? "good" : "neutral"} />
+          {dirty ? "Saving" : active ? "Saved locally" : "Idle"}
+        </div>
+        <button
+          onClick={() => setPaletteOpen(true)}
+          className="hidden h-8 items-center gap-2 rounded-md border border-line bg-canvas/70 px-2.5 text-[11.5px] text-faint transition-colors hover:border-faint/60 hover:text-muted md:flex"
+        >
+          <Search className="h-3 w-3" />
+          <span>Search metrics…</span>
+          <span className="ml-4 inline-flex items-center gap-0.5 rounded border border-line px-1 py-0.5 text-[9px]">
+            <Command className="h-2.5 w-2.5" />K
+          </span>
+        </button>
+        <div className="hidden md:block">
+          <AnalysisSwitcher />
+        </div>
+        <Link href="/new">
+          <Button size="sm" variant="primary" leadingIcon={<Plus className="h-3.5 w-3.5" />}>
+            <span className="hidden sm:inline">New analysis</span>
+          </Button>
+        </Link>
+      </div>
+    </header>
+  );
+};

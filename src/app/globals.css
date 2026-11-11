@@ -1,0 +1,200 @@
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Design tokens.
+ * The palette is intentionally restrained: this is a measurement instrument, not a marketing page.
+ * Cyan = measured geometry, violet = human input, amber = model output. Semantic, not decorative.
+ */
+@layer base {
+  :root {
+    --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+    --canvas: 9 10 12;
+    --panel: 15 17 20;
+    --raised: 21 24 28;
+    --ink: 236 239 243;
+    --muted: 148 157 170;
+    --faint: 96 105 118;
+    --line: 38 43 50;
+
+    --accent: 96 210 224;
+    --measured: 96 210 224;
+    --manual: 167 139 250;
+    --ai: 244 184 92;
+    --good: 88 205 150;
+    --warn: 240 184 92;
+    --bad: 240 115 106;
+
+    color-scheme: dark;
+  }
+
+  * {
+    @apply border-line;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-canvas text-ink font-sans;
+    font-feature-settings: "cv11", "ss01";
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background: rgb(var(--accent) / 0.25);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-ink;
+    text-wrap: balance;
+  }
+
+  a {
+    @apply text-inherit no-underline;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent) / 0.7);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--line));
+    border-radius: 999px;
+    border: 2px solid rgb(var(--canvas));
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--faint) / 0.6);
+  }
+}
+
+@layer components {
+  .micro-label {
+    @apply text-[10px] font-medium uppercase tracking-[0.14em] text-faint;
+  }
+
+  .numeric {
+    @apply font-mono tabular-nums;
+  }
+
+  .panel {
+    @apply rounded-card border border-line bg-panel shadow-panel;
+  }
+
+  .panel-inset {
+    @apply rounded-lg border border-line/70 bg-canvas/60;
+  }
+
+  .hairline {
+    @apply border-t border-line;
+  }
+
+  .grid-lines {
+    background-image:
+      linear-gradient(to right, rgb(var(--line) / 0.35) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--line) / 0.35) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  .focusring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas;
+  }
+
+  .scroll-shadow {
+    mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
+  }
+}
+
+/* Range inputs styled as precise instrument sliders. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--line));
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgb(var(--ink));
+  border: 2px solid rgb(var(--canvas));
+  box-shadow: 0 0 0 1px rgb(var(--line));
+  cursor: grab;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgb(var(--ink));
+  border: 2px solid rgb(var(--canvas));
+  cursor: grab;
+}
+
+/* Overlay geometry fades in when a layer is toggled; the reduced-motion rule below disables it. */
+.fl-overlay-layer {
+  animation: fl-overlay-fade 160ms ease-out;
+}
+
+@keyframes fl-overlay-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .panel {
+    border-color: #ddd !important;
+    background: white !important;
+    box-shadow: none !important;
+  }
+}

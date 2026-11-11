@@ -1,0 +1,410 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { ChevronDown, MessageSquarePlus, Send, Sparkles, Trash2, Eye, AlertTriangle } from "lucide-react";
+import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
+import { useSettingsStore } from "@/store/settings";
+import { useAI } from "@/hooks/useAI";
+import { toast } from "@/store/ui";
+import { buildGrounding, suggestedPrompts } from "@/ai/grounding";
+import { computeAnalysis } from "@/domain/analysis/compute";
+import { chatWithFaceGPT, fetchModels, AIError } from "@/ai/client";
+import { PROVIDER_BY_ID, type ModelInfo } from "@/ai/catalog";
+import { deleteChat, listChats, listPrompts, saveChat, type ChatMessageRecord, type ChatRecord, type SavedPrompt } from "@/lib/persistence";
+import { cn, formatRelative, uid } from "@/lib/utils";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Indicators";
+import { Callout, EmptyState, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { Select } from "@/components/ui/Controls";
+
+const MessageBubble = ({ message }: { message: ChatMessageRecord }) => {
+  const isUser = message.role === "user";
+  return (
+    <div className={cn("flex gap-2", isUser ? "justify-end" : "justify-start")}>
+      {!isUser && <span className="mt-1 h-5 w-5 shrink-0 rounded-full border border-ai/40 bg-ai/10 text-center text-[9px] leading-[18px] text-ai">AI</span>}
+      <div className={cn("max-w-[78%] space-y-1", isUser && "text-right")}>
+        <div
+          className={cn(
+            "whitespace-pre-wrap rounded-lg px-3 py-2 text-[12px] leading-relaxed",
+            isUser ? "bg-raised text-ink" : "border border-ai/25 bg-ai/[0.04] text-muted"
+          )}
+        >
+          {message.content}
+        </div>
+        <div className={cn("flex items-center gap-1.5 text-[9px] text-faint", isUser ? "justify-end" : "justify-start")}>
+          {message.error && <span className="text-bad">error</span>}
+          {!isUser && message.model && <span>{message.provider} · {message.model}</span>}
+          <span>{formatRelative(message.at)}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default function FaceGPTPage() {
+  const library = useAnalysisLibrary();
+  const hydrated = useAnalysisStore((s) => s.hydrated);
+  const settings = useSettingsStore((s) => s.settings);
+  const ai = useAI();
+
+  const [chats, setChats] = React.useState<ChatRecord[]>([]);
+  const [activeId, setActiveId] = React.useState<string | null>(null);
+  const [messages, setMessages] = React.useState<ChatMessageRecord[]>([]);
+  const [analysisId, setAnalysisId] = React.useState<string | null>(null);
+  const [providerId, setProviderId] = React.useState<string>("");
+  const [model, setModel] = React.useState<string>("");
+  const [models, setModels] = React.useState<ModelInfo[]>([]);
+  const [loadingModels, setLoadingModels] = React.useState(false);
+  const [input, setInput] = React.useState("");
+  const [sending, setSending] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [showGrounding, setShowGrounding] = React.useState(false);
+  const [prompts, setPrompts] = React.useState<SavedPrompt[]>([]);
+
+  const activeAnalysis = library.find((analysis) => analysis.id === analysisId) ?? null;
+
+  const grounding = React.useMemo(() => {
+    if (!activeAnalysis) return "No analysis is selected. Answer only general questions and say that no measurements are loaded.";
+    return buildGrounding(activeAnalysis, computeAnalysis(activeAnalysis));
+  }, [activeAnalysis]);
+
+  // Deep link from the metric detail panel: /facegpt?q=…
+  React.useEffect(() => {
+    const query = new URLSearchParams(window.location.search).get("q");
+    if (query) setInput(query);
+  }, []);
+
+  // Load chats and saved prompts.
+  React.useEffect(() => {
+    if (!settings.privacy.rememberChats) return;
+    void listChats().then((next) => {
+      const sorted = next.sort((a, b) => b.updatedAt - a.updatedAt);
+      setChats(sorted);
+      if (sorted[0]) {
+        setActiveId(sorted[0].id);
+        setMessages(sorted[0].messages);
+        setAnalysisId(sorted[0].analysisId);
+        if (sorted[0].provider) setProviderId(sorted[0].provider);
+        if (sorted[0].model) setModel(sorted[0].model);
+      }
+    });
+    void listPrompts().then((next) => setPrompts(next.slice(0, 4)));
+  }, [settings.privacy.rememberChats]);
+
+  // Initial analysis + provider selection.
+  React.useEffect(() => {
+    if (!analysisId && library.length > 0) setAnalysisId(library[0].id);
+  }, [library, analysisId]);
+
+  React.useEffect(() => {
+    if (providerId) return;
+    const binding = ai.bindingFor("facegpt");
+    if (binding) {
+      setProviderId(binding.providerId);
+      setModel(binding.model);
+    }
+  }, [ai, providerId]);
+
+  // Load the model list for the selected provider.
+  React.useEffect(() => {
+    if (!providerId) return;
+    let cancelled = false;
+    setLoadingModels(true);
+    void fetchModels(providerId)
+      .then((result) => {
+        if (cancelled) return;
+        setModels(result.models);
+        if (!model || !result.models.some((item) => item.id === model)) {
+          setModel(result.models[0]?.id ?? PROVIDER_BY_ID[providerId]?.suggestedModels[0] ?? "");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setModels((PROVIDER_BY_ID[providerId]?.suggestedModels ?? []).map((id) => ({ id, label: id })));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingModels(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providerId]);
+
+  const persist = async (nextMessages: ChatMessageRecord[], title?: string) => {
+    if (!settings.privacy.rememberChats) return;
+    const id = activeId ?? uid("chat");
+    const record: ChatRecord = {
+      id,
+      title: title ?? chats.find((chat) => chat.id === id)?.title ?? nextMessages.find((m) => m.role === "user")?.content.slice(0, 60) ?? "New conversation",
+      createdAt: chats.find((chat) => chat.id === id)?.createdAt ?? Date.now(),
+      updatedAt: Date.now(),
+      analysisId,
+      provider: providerId || null,
+      model: model || null,
+      messages: nextMessages,
+    };
+    await saveChat(record);
+    setChats((current) => [record, ...current.filter((chat) => chat.id !== id)].sort((a, b) => b.updatedAt - a.updatedAt));
+    if (!activeId) setActiveId(id);
+  };
+
+  const send = async () => {
+    const text = input.trim();
+    if (!text || sending) return;
+    if (!providerId || !model) {
+      setError("Choose a provider and model first. Configure one in Settings → AI.");
+      return;
+    }
+    const userMessage: ChatMessageRecord = { id: uid("msg"), role: "user", content: text, at: Date.now() };
+    const history = [...messages, userMessage];
+    setMessages(history);
+    setInput("");
+    setSending(true);
+    setError(null);
+    try {
+      const response = await chatWithFaceGPT({
+        providerId,
+        model,
+        messages: history.filter((message) => message.role !== "system" && !message.error).map((message) => ({ role: message.role as "user" | "assistant", content: message.content })),
+        grounding,
+        temperature: settings.ai.temperature,
+        maxTokens: settings.ai.maxTokens,
+      });
+      const assistantMessage: ChatMessageRecord = {
+        id: uid("msg"),
+        role: "assistant",
+        content: response.text,
+        at: response.at,
+        provider: response.providerId,
+        model: response.model,
+      };
+      const next = [...history, assistantMessage];
+      setMessages(next);
+      await persist(next);
+    } catch (err) {
+      const message =
+        err instanceof AIError ? `${err.message}${err.detail ? `\n\n${err.detail}` : ""}` : err instanceof Error ? err.message : "Unknown error";
+      setError(message);
+      const failure: ChatMessageRecord = {
+        id: uid("msg"),
+        role: "assistant",
+        content: `The request failed: ${message}`,
+        at: Date.now(),
+        provider: providerId,
+        model,
+        error: message,
+      };
+      const next = [...history, failure];
+      setMessages(next);
+      await persist(next);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const newChat = () => {
+    setActiveId(null);
+    setMessages([]);
+    setError(null);
+    setInput("");
+  };
+
+  const providerOptions = ai.providers.filter((provider) => provider.hasKey || !PROVIDER_BY_ID[provider.id]?.requiresKey);
+
+  return (
+    <div className="mx-auto flex h-[calc(100vh-56px)] max-w-[1240px] flex-col gap-3 p-4 lg:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <div className="micro-label">Assistant</div>
+          <h1 className="text-[19px] font-medium tracking-tight text-ink">FaceGPT</h1>
+          <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+            A conversational layer over your own measurements. It receives the numeric summary of one analysis and can
+            only reason about what is in it — it never measures anything itself.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Select value={analysisId ?? ""} onChange={(event) => setAnalysisId(event.target.value)} className="h-7 w-[150px] text-[11px]">
+            {library.length === 0 && <option value="">No analysis</option>}
+            {library.map((analysis) => (
+              <option key={analysis.id} value={analysis.id}>
+                {analysis.name}
+              </option>
+            ))}
+          </Select>
+          <Select value={providerId} onChange={(event) => { setProviderId(event.target.value); setModel(""); }} className="h-7 w-[140px] text-[11px]">
+            {providerOptions.length === 0 && <option value="">No provider</option>}
+            {providerOptions.map((provider) => (
+              <option key={provider.id} value={provider.id}>
+                {PROVIDER_BY_ID[provider.id]?.label ?? provider.id}
+              </option>
+            ))}
+          </Select>
+          <Select value={model} onChange={(event) => setModel(event.target.value)} className="h-7 w-[160px] text-[11px]">
+            {loadingModels && <option value="">loading…</option>}
+            {models.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label ?? item.id}
+              </option>
+            ))}
+            {!loadingModels && models.length === 0 && model && <option value={model}>{model}</option>}
+          </Select>
+          <Button size="sm" variant="secondary" onClick={newChat} leadingIcon={<MessageSquarePlus className="h-3.5 w-3.5" />}>
+            New
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[220px_1fr]">
+        <div className="hidden flex-col gap-2 lg:flex">
+          <Panel className="min-h-0 flex-1 overflow-hidden">
+            <PanelHeader title="Conversations" dense />
+            <div className="max-h-full overflow-y-auto">
+              {chats.length === 0 && <div className="px-2.5 py-3 text-[10.5px] text-faint">No saved chats.</div>}
+              {chats.map((chat) => (
+                <div key={chat.id} className={cn("group flex items-start gap-1 border-b border-line/50 px-2 py-1.5", activeId === chat.id && "bg-raised/50")}>
+                  <button
+                    onClick={() => {
+                      setActiveId(chat.id);
+                      setMessages(chat.messages);
+                      setAnalysisId(chat.analysisId);
+                      if (chat.provider) setProviderId(chat.provider);
+                      if (chat.model) setModel(chat.model);
+                    }}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <div className="truncate text-[11px] text-ink">{chat.title}</div>
+                    <div className="text-[9px] text-faint">{formatRelative(chat.updatedAt)} · {chat.messages.length} msg</div>
+                  </button>
+                  <IconButton
+                    label="Delete conversation"
+                    size="xs"
+                    className="opacity-0 group-hover:opacity-100"
+                    onClick={async () => {
+                      await deleteChat(chat.id);
+                      setChats((current) => current.filter((item) => item.id !== chat.id));
+                      if (activeId === chat.id) newChat();
+                    }}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </IconButton>
+                </div>
+              ))}
+            </div>
+          </Panel>
+          {prompts.length > 0 && (
+            <Panel className="p-2">
+              <div className="micro-label mb-1">Saved prompts</div>
+              <div className="space-y-1">
+                {prompts.map((prompt) => (
+                  <button key={prompt.id} onClick={() => setInput(prompt.body)} className="block w-full truncate text-left text-[10px] text-muted hover:text-ink">
+                    {prompt.title}
+                  </button>
+                ))}
+              </div>
+              <Link href="/library" className="mt-1 inline-block text-[9.5px] text-accent hover:underline">
+                Manage prompts
+              </Link>
+            </Panel>
+          )}
+        </div>
+
+        <Panel className="flex min-h-0 flex-col">
+          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5">
+            <button onClick={() => setShowGrounding((value) => !value)} className="flex items-center gap-1 text-[10.5px] text-faint hover:text-ink">
+              <Eye className="h-3 w-3" />
+              {showGrounding ? "Hide what the model sees" : "Show what the model sees"}
+              <ChevronDown className={cn("h-3 w-3 transition-transform", showGrounding && "rotate-180")} />
+            </button>
+            <div className="flex items-center gap-1.5">
+              {activeAnalysis && <Badge tone="neutral">{activeAnalysis.name}</Badge>}
+              {providerId && <Badge tone="ai">{PROVIDER_BY_ID[providerId]?.label ?? providerId}</Badge>}
+              {providerId && PROVIDER_BY_ID[providerId]?.local && <Badge tone="good">local</Badge>}
+            </div>
+          </div>
+
+          {showGrounding && (
+            <pre className="max-h-[220px] overflow-auto border-b border-line bg-canvas/60 p-2 text-[9.5px] leading-relaxed text-faint">
+              {grounding}
+            </pre>
+          )}
+
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+            {messages.length === 0 && (
+              <div className="mx-auto max-w-md space-y-3 pt-6">
+                {!activeAnalysis && (
+                  <EmptyState
+                    icon={<AlertTriangle className="h-4 w-4" />}
+                    title="No analysis selected"
+                    description="Pick an analysis above. Without one, FaceGPT can only answer general questions and will say so."
+                  />
+                )}
+                <div>
+                  <div className="micro-label mb-1.5">Try one of these</div>
+                  <div className="space-y-1">
+                    {suggestedPrompts.map((prompt) => (
+                      <button
+                        key={prompt}
+                        onClick={() => setInput(prompt)}
+                        className="block w-full rounded border border-line px-2 py-1.5 text-left text-[11px] text-muted transition-colors hover:border-accent/30 hover:text-ink"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+            {messages.map((message) => (
+              <MessageBubble key={message.id} message={message} />
+            ))}
+            {sending && (
+              <div className="flex items-center gap-2 text-[11px] text-faint">
+                <span className="h-3 w-3 animate-spin rounded-full border border-ai/50 border-t-transparent" />
+                {PROVIDER_BY_ID[providerId]?.label ?? "Model"} is answering…
+              </div>
+            )}
+          </div>
+
+          {error && (
+            <div className="border-t border-line px-3 py-1.5">
+              <Callout tone="warn" title="Request failed">
+                <span className="whitespace-pre-wrap text-[10.5px]">{error}</span>
+              </Callout>
+            </div>
+          )}
+
+          <div className="border-t border-line p-2">
+            <div className="flex items-end gap-1.5">
+              <textarea
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void send();
+                  }
+                }}
+                rows={2}
+                placeholder={
+                  providerId
+                    ? "Ask about your measurements… (Enter to send, Shift+Enter for a new line)"
+                    : "Configure a provider in Settings → AI to start a conversation"
+                }
+                className="min-h-[44px] flex-1 resize-none rounded border border-line bg-canvas px-2 py-1.5 text-[12px] text-ink outline-none focus:border-accent/50"
+              />
+              <Button size="sm" variant="primary" onClick={() => void send()} disabled={!input.trim() || sending} leadingIcon={<Send className="h-3.5 w-3.5" />}>
+                Send
+              </Button>
+            </div>
+            <div className="mt-1 px-0.5 text-[9px] leading-relaxed text-faint">
+              {providerId && PROVIDER_BY_ID[providerId]?.local
+                ? "This provider runs locally: your text and measurements do not leave the machine."
+                : "Your message, the numeric summary above and the conversation history are sent to the selected provider. No photograph is attached."}
+            </div>
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}
