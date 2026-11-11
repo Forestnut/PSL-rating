@@ -10,9 +10,10 @@ import { useActiveAnalysis, useAnalysisComputation } from "@/hooks/useAnalysisDa
 import { useAnalysisStore } from "@/store/analysis";
 import { useProfiles } from "@/store/analysis";
 import { toast } from "@/store/ui";
-import { AGGREGATION_LABEL, type PillarScore, type RegionScore } from "@/domain/scoring/types";
+import { AGGREGATION_LABEL, sharedLabels, type PillarScore, type RegionScore } from "@/domain/scoring/types";
 import { cloneProfile } from "@/domain/scoring/profiles";
 import type { Contribution } from "@/domain/scoring/types";
+import { ENGINE_VERSION } from "@/domain/analysis/types";
 import { cn, formatRelative } from "@/lib/utils";
 import { downloadJson, metricsToCsv, downloadText, slugify } from "@/lib/export";
 import { Button, IconButton as _IconButton } from "@/components/ui/Button";
@@ -116,10 +117,11 @@ const ScoringContent = ({ id }: { id: string }) => {
   const fetchSnapshot = useAnalysisStore((s) => s.fetchSnapshot);
   const setPillarOverride = useAnalysisStore((s) => s.setPillarOverride);
   const setRegionOverride = useAnalysisStore((s) => s.setRegionOverride);
-  const [expandedPillar, setExpandedPillar] = React.useState<string | null>("harmony");
+  const [expandedPillar, setExpandedPillar] = React.useState<string | null>(null);
 
   if (!analysis || !computation) return null;
   const { scores } = computation;
+  const ambiguousMissingLabels = sharedLabels(scores.missing);
 
   const switchProfile = (profileId: string) => {
     const profile = profiles.find((p) => p.id === profileId);
@@ -271,7 +273,7 @@ const ScoringContent = ({ id }: { id: string }) => {
                 ["Trust: manual", `${Math.round(analysis.profile.trustWeights.manual * 100)}%`],
                 ["Trust: AI", `${Math.round(analysis.profile.trustWeights.ai * 100)}%`],
                 ["AI feature ratings", `${Math.round(analysis.profile.trustWeights.featureAi * 100)}%`],
-                ["Engine version", "0.5.0"],
+                ["Engine version", ENGINE_VERSION],
               ].map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-2">
                   <span className="text-faint">{label}</span>
@@ -367,14 +369,31 @@ const ScoringContent = ({ id }: { id: string }) => {
 
           {scores.missing.length > 0 && (
             <Panel>
-              <PanelHeader title="Missing inputs" subtitle="What the score does without them depends on the profile's missing-data policy." dense />
-              <div className="grid gap-x-4 gap-y-1 p-3 sm:grid-cols-2">
-                {scores.missing.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="truncate text-muted">{item.label}</span>
-                    <span className="numeric shrink-0 text-faint">w {(item.weight * 100).toFixed(0)}% · {item.reason}</span>
-                  </div>
-                ))}
+              <PanelHeader
+                title={`Missing inputs · ${scores.missing.length}`}
+                subtitle="Each input is listed once, with the pillars and regions that wait for it. What the score does without them depends on the profile's missing-data policy."
+                dense
+              />
+              <div className="grid max-h-72 gap-x-4 gap-y-1 overflow-y-auto p-3 sm:grid-cols-2">
+                {scores.missing.map((item) => {
+                  // Regions are named as such: a pillar and a region can share a label ("Symmetry").
+                  const usedBy = (item.usedBy ?? []).map((usage) => (usage.layer === "region" ? `${usage.label} region` : usage.label)).join(", ");
+                  return (
+                    <div
+                      key={`${item.kind ?? "input"}:${item.id}`}
+                      className="flex items-center justify-between gap-2 text-[10.5px]"
+                      title={`${item.label} (${item.id}) — ${item.reason}.${usedBy ? ` Used by: ${usedBy}.` : ""}`}
+                    >
+                      <span className="min-w-0 truncate text-muted">
+                        {item.label}
+                        {/* Different inputs can share a display name (the same measurement scored in two pillars); the id tells them apart. */}
+                        {ambiguousMissingLabels.has(item.label) && <span className="numeric text-faint"> {item.id}</span>}
+                        {usedBy && <span className="text-faint"> · {usedBy}</span>}
+                      </span>
+                      <span className="numeric shrink-0 text-faint">w {(item.weight * 100).toFixed(0)}% · {item.reason}</span>
+                    </div>
+                  );
+                })}
               </div>
             </Panel>
           )}
@@ -390,7 +409,7 @@ const ScoringContent = ({ id }: { id: string }) => {
               <Button size="xs" variant="ghost" onClick={() => downloadText(metricsToCsv(analysis, computation), `${slugify(analysis.name)}-metrics.csv`, "text/csv")}>
                 CSV
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => downloadJson({ engine: "0.5.0", analysis }, `${slugify(analysis.name)}.json`)}>
+              <Button size="xs" variant="ghost" onClick={() => downloadJson({ engine: ENGINE_VERSION, analysis }, `${slugify(analysis.name)}.json`)}>
                 JSON
               </Button>
               <Link href={`/compare?base=${id}`}>

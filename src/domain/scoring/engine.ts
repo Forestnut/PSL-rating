@@ -17,8 +17,10 @@ import type { FeatureRating } from "../features/catalog";
 import { METRIC_BY_ID } from "../metrics/registry";
 import { aggregateScores, coverageOf, formatScaled, normalizeMix, scaleScore, tierFor } from "./aggregate";
 import {
-  METRIC_CATEGORY_LABEL,
+  pillarLabel,
   type Contribution,
+  type MissingInput,
+  type MissingUsage,
   type PillarScore,
   type RegionScore,
   type ScoreReport,
@@ -125,7 +127,7 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
       const override = pillarOverrides[category.id];
       return {
         id: category.id,
-        label: METRIC_CATEGORY_LABEL[category.id as keyof typeof METRIC_CATEGORY_LABEL] ?? category.id,
+        label: pillarLabel(category.id),
         weight: category.weight,
         score: override ? override.score : score,
         coverage: coverageOf(contributions),
@@ -196,18 +198,11 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
   for (const c of allContributions) unique.set(`${c.kind}:${c.id}`, c);
   const coverage = coverageOf([...unique.values()].map((c) => ({ weight: c.weight, present: c.present })));
 
-  const missing = allContributions
-    .filter((c) => !c.present)
-    .sort((a, b) => b.weight - a.weight)
-    .slice(0, 25)
-    .map((c) => ({
-      id: c.id,
-      label: c.label,
-      weight: c.weight,
-      reason: c.kind === "feature" ? "Feature not rated" : resultById.get(c.id)?.error ?? "Missing landmarks",
-    }));
+  const missing = collectMissingInputs(pillars, regions, (c) =>
+    c.kind === "feature" ? "Feature not rated" : resultById.get(c.id)?.error ?? "Missing landmarks"
+  );
 
-  const explanation = buildExplanation(profile, pillars, regions, pillarLayer, regionLayer, overall, coverage, mix);
+  const explanation = buildExplanation(profile, pillars, regions, pillarLayer, regionLayer, overall, coverage, normalizeMix(mix));
 
   return {
     profileId: profile.id,
@@ -227,6 +222,48 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
     explanation,
     generatedAt: Date.now(),
   };
+};
+
+const missingKey = (item: { kind: string; id: string }): string => `${item.kind}:${item.id}`;
+
+const byWeightThenLabel = (a: MissingInput, b: MissingInput): number =>
+  b.weight - a.weight || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * Lists every absent input once.
+ *
+ * A profile may use the same metric or feature in a pillar and in a region (the PSL profile does this
+ * for 65 inputs). Each of those places waits for the input, but it is still one missing input: listing
+ * it per place produced duplicate rows, duplicate React keys and an inflated gap count. The places are
+ * kept in `usedBy`, in profile order, so nothing about the model is hidden.
+ */
+export const collectMissingInputs = (
+  pillars: readonly PillarScore[],
+  regions: readonly RegionScore[],
+  reasonFor: (contribution: Contribution) => string
+): MissingInput[] => {
+  const byKey = new Map<string, MissingInput & { usedBy: MissingUsage[] }>();
+  const visit = (layer: MissingUsage["layer"], owner: { id: string; label: string }, contribution: Contribution) => {
+    if (contribution.present || contribution.kind === "region") return;
+    const key = missingKey(contribution);
+    let entry = byKey.get(key);
+    if (!entry) {
+      entry = {
+        id: contribution.id,
+        kind: contribution.kind,
+        label: contribution.label,
+        weight: contribution.weight,
+        reason: reasonFor(contribution),
+        usedBy: [],
+      };
+      byKey.set(key, entry);
+    }
+    entry.weight = Math.max(entry.weight, contribution.weight);
+    entry.usedBy.push({ layer, id: owner.id, label: owner.label, weight: contribution.weight });
+  };
+  for (const pillar of pillars) for (const c of pillar.contributions) visit("pillar", pillar, c);
+  for (const region of regions) for (const c of region.contributions) visit("region", region, c);
+  return [...byKey.values()].sort(byWeightThenLabel);
 };
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -269,7 +306,11 @@ const buildExplanation = (
     );
   }
   lines.push(
-    `${profile.reliabilityWeighting ? "Reliability weighting is on, so low-confidence landmarks count less. " : ""}Coverage of the model is ${pct(coverage)}; missing inputs are renormalised away, never imputed.`
+    `${profile.reliabilityWeighting ? "Reliability weighting is on, so low-confidence landmarks count less. " : ""}Coverage of the model is ${pct(coverage)}; ${
+      profile.missingData === "penalize"
+        ? `missing inputs keep their weight and score ${profile.missingPenalty}/100, as the profile's penalise policy says.`
+        : "missing inputs are renormalised away, never imputed."
+    }`
   );
   const mixParts = (Object.entries(mix) as [MetricProvenance, number][])
     .filter(([, v]) => v > 0)

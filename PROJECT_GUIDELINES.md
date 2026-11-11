@@ -190,6 +190,11 @@ Conventions that must not drift:
 - Missing inputs follow the profile policy: `renormalize` (default) or `penalize` with an explicit penalty value.
 - Manual pillar/region overrides replace the computed value and must be labelled `manual` everywhere.
 - Every report exposes `explanation[]`: a step-by-step trail produced by the engine, not prose written afterwards.
+- `ScoreReport.missing` holds **one row per absent input** (`kind` + `id`); `usedBy` names every pillar and region
+  that waits for it. The engine never lists an input per place and never truncates the list. A view that shows only
+  part of it says how many rows it left out. Rows are keyed by `kind:id`, and a label shared by two different inputs
+  is shown with its id.
+- The engine version is read from `ENGINE_VERSION`; never type it as a literal in a page or an export.
 - Changing a profile after the fact must never rewrite history: use snapshots, which clone the profile.
 
 ---

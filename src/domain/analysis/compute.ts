@@ -129,8 +129,8 @@ export const computeAnalysis = (analysis: Analysis): AnalysisComputation => {
     for (const custom of analysis.customMetrics) {
       if (!custom.views.includes(view)) continue;
       const result = customMetricToResult(custom, resolver, landmarkUniverse, overrides);
+      // `evaluated` is the array stored in `resultsByView[view]`; pushing to both listed every custom metric twice.
       evaluated.push(result);
-      resultsByView[view].push(result);
       if (result.error) errors.push(`custom ${custom.id}: ${result.error}`);
     }
   }

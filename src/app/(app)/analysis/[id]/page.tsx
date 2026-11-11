@@ -18,7 +18,7 @@ import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
 import { useAnalysisStore } from "@/store/analysis";
 import { CORE_LANDMARKS_BY_VIEW } from "@/domain/landmarks/catalog";
-import { METRIC_CATEGORY_LABEL } from "@/domain/scoring/types";
+import { METRIC_CATEGORY_LABEL, sharedLabels } from "@/domain/scoring/types";
 import { uid, cn, formatRelative } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
@@ -128,6 +128,7 @@ const OverviewContent = ({ id }: { id: string }) => {
   if (!analysis || !computation) return null;
 
   const { scores, scoringResults } = computation;
+  const ambiguousMissingLabels = sharedLabels(scores.missing);
   const scoredCount = scoringResults.filter((r) => r.score !== null).length;
   const lowConfidence = scoringResults.filter((r) => r.value !== null && r.reliability < 0.55).length;
   const needsSide = !analysis.images.some((i) => i.role === "side");
@@ -293,11 +294,22 @@ const OverviewContent = ({ id }: { id: string }) => {
                   </summary>
                   <ul className="mt-2 space-y-1">
                     {scores.missing.slice(0, 10).map((item) => (
-                      <li key={item.id} className="flex items-center justify-between gap-2 text-[10.5px] text-faint">
-                        <span className="truncate">{item.label}</span>
+                      <li key={`${item.kind ?? "input"}:${item.id}`} className="flex items-center justify-between gap-2 text-[10.5px] text-faint">
+                        <span className="truncate" title={`${item.label} (${item.id})`}>
+                          {item.label}
+                          {ambiguousMissingLabels.has(item.label) && <span className="numeric"> {item.id}</span>}
+                        </span>
                         <span className="shrink-0">{item.reason}</span>
                       </li>
                     ))}
+                    {scores.missing.length > 10 && (
+                      <li className="text-[10.5px] text-faint">
+                        +{scores.missing.length - 10} more —{" "}
+                        <Link href={`/analysis/${id}/scoring`} className="text-accent hover:underline">
+                          full list in Scoring
+                        </Link>
+                      </li>
+                    )}
                   </ul>
                 </details>
               )}

@@ -19,6 +19,7 @@ import {
   type StorageDescription,
 } from "@/lib/persistence";
 import { SETTINGS_BACKUP_KEY, settingsFromRecords, settingsToRecords } from "@/lib/settings";
+import { ENGINE_VERSION } from "@/domain/analysis/types";
 import { releaseAll } from "@/lib/imageCache";
 import { downloadJson } from "@/lib/export";
 import { cn, formatRelative } from "@/lib/utils";
@@ -645,7 +646,7 @@ export default function SettingsPage() {
         <div className="space-y-3">
           <Panel className="p-3">
             <div className="text-[12px] text-ink">FaceLab</div>
-            <div className="numeric text-[10px] text-faint">app 0.1.0 · engine 0.5.0 · Next.js / React / TypeScript</div>
+            <div className="numeric text-[10px] text-faint">app 0.1.0 · engine {ENGINE_VERSION} · Next.js / React / TypeScript</div>
             <p className="mt-1.5 max-w-2xl text-[10.5px] leading-relaxed text-muted">
               An experimental facial anthropometry workbench. Geometry is computed deterministically from landmarks;
               models only explain what the engine already produced. Reference bands are drawn from clinical

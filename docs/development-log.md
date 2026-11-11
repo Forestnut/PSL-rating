@@ -4,6 +4,42 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-11 — Audit pass: missing-input list, detection runtime, import roles; first browser-driven run
+
+Audit first, then small fixes, each with a regression test. **No scoring rule changed**: every score, coverage figure
+and contribution is identical before and after (asserted by a test). Findings that need a product decision were
+written down in `docs/audit.md` and not implemented.
+
+### Scoring: the missing-input list
+
+- **Reported:** duplicated rows under *Missing inputs* and React "two children with the same key" errors for
+  `skin.clarity`, `jaw.definition`, `skin.uniformity`, `eyes.aperture`, `hair.density`.
+- **Cause:** the engine listed an absent input once per *place* that uses it, keyed the rows by `id` alone and cut the
+  list at 25 rows. The PSL profile uses 65 inputs in both a pillar and a region. A front-only analysis produced 65 rows
+  for 41 inputs; the 25 rows shown contained 20 distinct ids, and the five ids shown twice were exactly the reported
+  ones. The cut also hid 21 inputs that were missing but never listed.
+- **Fix:** `collectMissingInputs` (`domain/scoring/engine.ts`) returns one `MissingInput` per `kind:id`. `usedBy` names
+  every pillar and region that waits for the input with the weight it has there; `weight` is the largest of those; the
+  order is weight, label, id; nothing is truncated. Engine version 0.5.1 — only the shape of `ScoreReport.missing`
+  changed. `kind` and `usedBy` are optional in the type because stored snapshots keep the old shape and are never
+  rewritten.
+- **Consumers:** the Scoring page shows the count, the places that use each input and scrolls instead of growing; the
+  overview shows the first ten and links to the rest; the AI grounding states the total and says when it lists only
+  part of it (it used to cut at 20 silently). Rows are keyed by `kind:id`.
+- **Same name, different input:** nine labels in the catalogue are carried by two inputs (for example *Gonial angle*
+  is `profile.gonialAngle` and `dimorphism.gonialAngle`). They are distinct rows, but read as duplicates, so a label
+  that occurs more than once in a list is shown with its id (`sharedLabels`).
+- **Defects found next to it and fixed:** the explanation trail printed the provenance mix from raw weight sums
+  ("measured 5454%") instead of shares; it said "renormalised away" under a `penalize` profile; the feature pillar was
+  labelled with its id; a custom metric was pushed twice into a view's results; the engine version was a string
+  literal in three places of the UI; the Scoring page tried to expand a pillar id that does not exist.
+- **Verified:** `tests/missing-inputs.test.ts` (20 tests: the reported case, `usedBy`, ordering, "no score changes",
+  explanation text, label collisions, grounding, custom metric once per view). In the browser, the flow that logged six
+  duplicate-key errors now logs none, and the Scoring page renders 62 rows with 62 distinct keys for a
+  front + three-quarter analysis.
+
+---
+
 ## 2026-11-08 — Iteration 3: data integrity, detection mapping, editor precision
 
 Focus was reliability of the existing foundation plus finishing the Landmark Editor workflow. No new modules, no cloud

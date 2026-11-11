@@ -109,6 +109,44 @@ export interface RegionScore {
   manualOverride?: { score: number; note?: string; at: number };
 }
 
+/** One pillar or region that waits for an absent input. */
+export interface MissingUsage {
+  layer: "pillar" | "region";
+  id: string;
+  label: string;
+  /** Weight of the input inside that pillar or region. */
+  weight: number;
+}
+
+/**
+ * One absent scoring input.
+ *
+ * Reports produced before engine 0.5.1 listed an input once per pillar *and* once per region that
+ * used it, and stopped at 25 rows. Snapshots stored by those versions keep that shape, which is why
+ * `kind` and `usedBy` are optional: a stored report is never rewritten.
+ */
+export interface MissingInput {
+  id: string;
+  label: string;
+  /** Largest weight the input carries in any pillar or region that uses it. */
+  weight: number;
+  reason: string;
+  kind?: "metric" | "feature";
+  usedBy?: MissingUsage[];
+}
+
+/**
+ * Labels carried by more than one row of a list. Different inputs can share a display name — the same
+ * measurement is scored against another reference in the dimorphism pillar, for instance — so a list
+ * shows the id next to these labels; otherwise two distinct rows read as a duplicate.
+ */
+export const sharedLabels = (items: readonly { label: string }[]): ReadonlySet<string> => {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const item of items) (seen.has(item.label) ? shared : seen).add(item.label);
+  return shared;
+};
+
 export interface ScoreReport {
   profileId: string;
   profileName: string;
@@ -125,7 +163,11 @@ export interface ScoreReport {
   pillars: PillarScore[];
   regions: RegionScore[];
   layerScores: { pillars: number | null; regions: number | null };
-  missing: { id: string; label: string; weight: number; reason: string }[];
+  /**
+   * Absent inputs, one row per input (`kind` + `id`), ordered by weight. An input used by a pillar
+   * and by one or more regions is still listed once; `usedBy` names every place that waits for it.
+   */
+  missing: MissingInput[];
   explanation: string[];
   generatedAt: number;
 }
@@ -154,6 +196,10 @@ export const METRIC_CATEGORY_LABEL: Record<MetricCategory, string> = {
   symmetry: "Symmetry",
   custom: "Custom metrics",
 };
+
+/** Label of a pillar. The feature layer is a pillar too, but not a metric category. */
+export const pillarLabel = (id: string): string =>
+  id === "features" ? "Features" : METRIC_CATEGORY_LABEL[id as MetricCategory] ?? id;
 
 export const ALL_METRIC_CATEGORIES: readonly MetricCategory[] = [
   "harmony.front.balance",

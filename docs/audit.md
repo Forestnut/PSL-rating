@@ -286,3 +286,28 @@ Verified defects, each reproduced by a test before the fix where a browser was n
 
 Still open (deliberately): mirror-pair editing, pinch zoom, placement guidance, label de-collision on small faces,
 DOM-level interaction tests, and any confirmation of real inference.
+
+---
+
+## Post-audit notes (2026-11-11 — scoring gaps, detection runtime, non-frontal landmarks)
+
+### Fixed in this pass
+
+Each defect was reproduced first — by a test, or in the running app where a browser was needed.
+
+1. **An absent scoring input was listed once per pillar *and* once per region.** `computeScores` built
+   `ScoreReport.missing` from contributions, keyed rows by `id` and cut the list at 25. With the PSL profile (65 inputs
+   used in both layers) a front-only analysis showed 25 rows holding 20 inputs; five were visibly duplicated and 21
+   missing inputs were not shown at all. React reported duplicate keys. *Fix:* one row per `kind:id` with `usedBy`, no
+   truncation in the engine (`collectMissingInputs`), engine 0.5.1. Scores, coverage and contributions are unchanged.
+2. **The AI grounding cut the missing list at 20 without saying so**, so a model could take a partial list for the
+   whole. *Fix:* the total is stated and a closing line says how many inputs are not listed.
+3. **The explanation trail misreported the model.** The provenance mix was printed from raw weight sums ("measured
+   5454%"); the text said missing inputs were "renormalised away" even when the profile penalises them; the feature
+   pillar was printed as `features`. *Fix:* shares that add up to 100%, wording taken from the profile's policy,
+   `pillarLabel`.
+4. **A custom metric appeared twice in a view's results** (`compute.ts` pushed it into the same array through two
+   names). *Fix:* one push; test "lists a custom metric once per view".
+5. **The engine version shown in the UI and written to the JSON export was a literal `"0.5.0"`** in three places.
+   *Fix:* `ENGINE_VERSION`.
+

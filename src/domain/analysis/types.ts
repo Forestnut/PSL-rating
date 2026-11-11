@@ -209,7 +209,11 @@ export interface Analysis {
   snapshot?: AnalysisSnapshot;
 }
 
-export const ENGINE_VERSION = "0.5.0";
+/**
+ * Version of the deterministic engine, recorded in snapshots and exports.
+ * 0.5.1 — `ScoreReport.missing` lists each absent input once (see `MissingInput`); scores are unchanged.
+ */
+export const ENGINE_VERSION = "0.5.1";
 
 export const emptyAnalysis = (
   id: string,

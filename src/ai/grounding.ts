@@ -10,6 +10,9 @@ import type { Analysis } from "@/domain/analysis/types";
 import type { AnalysisComputation } from "@/domain/analysis/compute";
 import { FEATURE_BY_ID } from "@/domain/features/catalog";
 
+/** The model is told how many inputs are missing in total, so a truncated list is never mistaken for a complete one. */
+const MISSING_INPUT_LIMIT = 20;
+
 const fmt = (value: number | null, unit: string): string => {
   if (value === null) return "not available";
   if (unit === "deg") return `${value.toFixed(1)}°`;
@@ -90,9 +93,12 @@ export const buildGrounding = (analysis: Analysis, computation: AnalysisComputat
 
   if (scores.missing.length > 0) {
     lines.push("");
-    lines.push("MISSING INPUTS (do not invent these)");
-    for (const item of scores.missing.slice(0, 20)) {
+    lines.push(`MISSING INPUTS (${scores.missing.length}; do not invent these)`);
+    for (const item of scores.missing.slice(0, MISSING_INPUT_LIMIT)) {
       lines.push(`- ${item.label}: ${item.reason}`);
+    }
+    if (scores.missing.length > MISSING_INPUT_LIMIT) {
+      lines.push(`- …and ${scores.missing.length - MISSING_INPUT_LIMIT} more inputs that are also missing and not listed here.`);
     }
   }
 
