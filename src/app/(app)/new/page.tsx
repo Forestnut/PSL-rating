@@ -9,7 +9,7 @@ import { useSettingsStore } from "@/store/settings";
 import { decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
 import { putImage } from "@/lib/persistence";
 import { primeImageUrl } from "@/lib/imageCache";
-import { composeQuality, suggestView } from "@/domain/analysis/quality";
+import { assignRole, composeQuality, suggestView } from "@/domain/analysis/quality";
 import type { ImageRole, ImageQualityReport } from "@/domain/analysis/types";
 import type { ViewType } from "@/domain/landmarks/types";
 import { uid, cn, formatBytes } from "@/lib/utils";
@@ -31,13 +31,6 @@ const ROLE_OPTIONS = [
   { value: "threeQuarter" as const, label: "Three-quarter" },
   { value: "side" as const, label: "Side" },
 ];
-
-const nextFreeRole = (taken: ImageRole[]): ImageRole => {
-  for (const role of ["front", "side", "threeQuarter"] as ImageRole[]) {
-    if (!taken.includes(role)) return role;
-  }
-  return "front";
-};
 
 export default function NewAnalysisPage() {
   const router = useRouter();
@@ -74,8 +67,6 @@ export default function NewAnalysisPage() {
         setProgress(`Reading ${file.name}…`);
         const decoded = await decodeFile(file);
         const stats = pixelStats(decoded.bitmap);
-        const taken = staged.map((s) => s.role);
-        const role = nextFreeRole(taken);
         const quality = composeQuality({
           stats,
           set: null,
@@ -83,12 +74,17 @@ export default function NewAnalysisPage() {
           imageHeight: decoded.height,
         });
         const suggested = suggestView(quality);
+        // The role is chosen inside the updater so each file of a multi-file selection sees the roles
+        // already handed out to the files before it.
         setStaged((current) => [
           ...current,
           {
             key: uid("staged"),
             decoded,
-            role: current.some((s) => s.role === suggested) ? role : suggested,
+            role: assignRole(
+              current.map((entry) => entry.role),
+              suggested
+            ),
             quality,
           },
         ]);

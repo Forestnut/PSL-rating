@@ -126,6 +126,8 @@ Conventions that must not drift:
   (tragion → orbitale). A metric must not mix the two frames.
 - Profile-only landmarks are marked `manualOnly` where no frontal mesh can observe them. Never synthesise them.
 - Reliability combines landmark confidence, view suitability and (for scores) profile trust weights.
+- A view is recommended only from a **measured** yaw. Without landmarks there is no recommendation (`suggestView`
+  returns `null`); import hands out roles in a fixed order (`assignRole`) and the user confirms them.
 - A metric with no reference band produces a value and no score — that is valid and must render as such.
 - Additions to the pipeline require a unit test with known geometry (see `tests/fixtures.ts`).
 
@@ -164,6 +166,8 @@ Conventions that must not drift:
   centre-on-point action. Provenance is visible: `detected` vs `manual`/`adjusted`/`custom` use different tones.
 - **No new permanent toolbar buttons.** Measurement tools live in their panel; contextual hints appear on the canvas;
   diagnostics hide behind a disclosure.
+- **The editor fits the window on wide screens.** Its height is the viewport minus the top bar and the side panel
+  scrolls on its own; the canvas is never sized by the length of a panel.
 
 ### 5.2 Browser capabilities and failure surfaces
 

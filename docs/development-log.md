@@ -68,6 +68,26 @@ written down in `docs/audit.md` and not implemented.
   covered by the stand-in tests only. Timings measured there (1024² input; CPU delegate: load 266 ms, first detection
   462 ms, later 161 ms; GPU delegate: first 2046 ms, later about 307 ms) describe software rendering, not real hardware.
 
+### Import roles and editor layout (found while driving the app)
+
+- **Import roles:** `suggestView` ranked the three suitability figures even when no yaw had been measured — which is
+  always the case at import, before any landmark exists. The figures are neutral placeholders at that point, and
+  ranking them recommended "three-quarter" for every freshly imported photograph. In the browser, three files added one
+  after another were filed as front → Three-quarter, side → Front, three-quarter → Side. In addition, a multi-file
+  selection computed each file's role from a list of staged images read once per batch (found by reading the code).
+- **Fix:** `suggestView` returns `null` when no yaw was measured — no measurement, no recommendation. `assignRole`
+  uses a measured suggestion while that role is free and otherwise hands out the first free role in the order front,
+  side, three-quarter; it runs inside the state updater, so each file sees the roles given to the files before it.
+  When every role is taken it answers "front" and the page's existing duplicate-role warning stays visible.
+- **Limit, stated plainly:** at import the role is *not* inferred from the picture. Files receive roles in selection
+  order and the user confirms or changes them on the import page.
+- **Editor layout:** the editor root was `h-full` inside a `min-h-screen` shell, so it had no height to resolve
+  against and grew as tall as the landmark list; the photograph was centred in a canvas far taller than the window and
+  sat below the fold. On wide screens the editor now fills the viewport below the 56 px top bar and the side panel
+  scrolls on its own (the pattern the FaceGPT page already used). At 1440 × 1000 the image spans 164–893 px.
+- **Verified:** `tests/quality.test.ts` (+6 tests). In headless Chromium: one selection of three files is filed as
+  Front / Side / Three-quarter, and the image box was measured in the DOM after the layout change.
+
 ---
 
 ## 2026-11-08 — Iteration 3: data integrity, detection mapping, editor precision

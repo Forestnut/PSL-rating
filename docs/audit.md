@@ -320,4 +320,11 @@ Each defect was reproduced first — by a test, or in the running app where a br
    reset, and the result says so.
 8. **The CDN was contacted on every detector start even when the local model was used** (all model URLs were probed
    up front). *Fix:* URLs are tried in order; the next one only when the previous one is missing or fails to load.
+9. **A freshly imported photograph was filed under the wrong view.** `suggestView` ranked placeholder suitability
+   figures when no yaw had been measured, so the first image became "three-quarter" and the following ones took
+   whatever was left. *Fix:* no recommendation without a measured yaw; roles are handed out front, side,
+   three-quarter in selection order (`assignRole`), read inside the state updater so a multi-file selection gets
+   distinct roles. The role is still not inferred from the picture at import.
+10. **The editor canvas was taller than the window**, so the photograph started below the fold on a 1440 × 1000
+    screen. *Fix:* the editor fills the viewport below the top bar on wide screens; the side panel scrolls.
 

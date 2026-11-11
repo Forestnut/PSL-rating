@@ -720,7 +720,10 @@ const EditorContent = ({ id }: { id: string }) => {
   const existingSignatures = new Set(analysis.measurements.filter((m) => m.view === view).map(measurementSignature));
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // `h-full` has nothing to resolve against (the shell is `min-h-screen`), so the page grew as tall as
+    // the landmark list and the photograph was centred in a canvas far taller than the window. On wide
+    // screens the editor fills the viewport below the 56 px top bar and the side panel scrolls on its own.
+    <div className="flex min-h-0 flex-col lg:h-[calc(100vh-56px)]">
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
         <Link href={`/analysis/${id}`} className="text-faint transition-colors hover:text-ink" aria-label="Back to overview">
