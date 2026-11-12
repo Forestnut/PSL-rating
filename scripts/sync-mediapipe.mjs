@@ -4,7 +4,7 @@
  * The .task model file is NOT vendored: it is resolved at runtime (local file or CDN) and the
  * UI always degrades gracefully to manual landmark placement when it is unavailable.
  */
-import { cp, mkdir, access } from "node:fs/promises";
+import { cp, mkdir, access, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,6 +18,10 @@ try {
   console.warn("[sync-mediapipe] @mediapipe/tasks-vision not installed, skipping");
   process.exit(0);
 }
+// Start from an empty folder: files of a previously installed version must not survive a version
+// change (0.10.x ships `nosimd` builds that 1.2.x does not), or the browser could load a WASM binary
+// that does not belong to the installed JavaScript.
+await rm(dest, { recursive: true, force: true });
 await mkdir(dest, { recursive: true });
 await cp(src, dest, { recursive: true });
 console.log("[sync-mediapipe] runtime copied to public/mediapipe/wasm");

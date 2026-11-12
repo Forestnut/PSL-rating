@@ -1,0 +1,63 @@
+<!doctype html>
+<!--
+  Renders the synthetic subject (see e2e/support/env.ts, HEAD_SCAN) at a requested rotation.
+  Loaded by e2e/support/fixtures.ts; three.js and the scan are served from the harness cache.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <script type="importmap">
+      { "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
+    </script>
+  </head>
+  <body style="margin: 0; background: #222">
+    <script type="module">
+      try {
+        const THREE = await import("three");
+        const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.setPixelRatio(1);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        document.body.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(14, 1, 0.1, 500);
+        scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+        const key = new THREE.DirectionalLight(0xffffff, 1.6);
+        key.position.set(0.3, 0.6, 1);
+        scene.add(key);
+
+        const gltf = await new GLTFLoader().loadAsync("/assets/LeePerrySmith.glb");
+        const mesh = gltf.scene.children[0];
+        const map = await new THREE.TextureLoader().loadAsync("/assets/Map-COL.jpg");
+        map.colorSpace = THREE.SRGBColorSpace;
+        mesh.material = new THREE.MeshLambertMaterial({ map });
+
+        // The head turns about a pivot between the ears, so a yaw keeps the face in the frame.
+        const head = new THREE.Group();
+        const pivot = new THREE.Group();
+        pivot.add(mesh);
+        head.add(pivot);
+        scene.add(head);
+
+        window.renderHead = ({ yaw = 0, pitch = 0, roll = 0, size = 1024, targetY = 1.55, distance = 30, fov = 14, background = 0x868d96 } = {}) => {
+          renderer.setSize(size, size);
+          scene.background = new THREE.Color(background);
+          pivot.position.set(0, -targetY, 0);
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+          camera.position.set(0, 0, distance);
+          camera.lookAt(0, 0, 0);
+          head.rotation.order = "ZXY";
+          head.rotation.set(THREE.MathUtils.degToRad(pitch), THREE.MathUtils.degToRad(yaw), THREE.MathUtils.degToRad(roll));
+          renderer.render(scene, camera);
+          return renderer.domElement.toDataURL("image/png");
+        };
+        window.__ready = true;
+      } catch (error) {
+        window.__failed = String(error && error.message ? error.message : error);
+      }
+    </script>
+  </body>
+</html>

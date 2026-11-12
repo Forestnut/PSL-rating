@@ -105,7 +105,10 @@ curl -L -o public/models/face_landmarker.task \
 | `npm run dev` | Development server on `0.0.0.0:3000` |
 | `npm run build` / `npm start` | Production build and server |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Vitest unit suite |
+| `npm test` | Vitest unit suite (no browser needed) |
+| `npm run test:e2e` | Builds the app and drives it in Chrome on synthetic images — see `e2e/README.md` |
+| `npm run test:photos` | Detection against hand-placed reference landmarks on your own photographs (never committed) |
+| `npm run bench:mediapipe` | Compares builds of `@mediapipe/tasks-vision`: timings, memory, output, network |
 | `npm run lint` | Next lint |
 
 ---
@@ -161,19 +164,23 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 263 unit tests passing (including migration of a real v1 database, a portable round-trip, import
-  conflict policies with rollback, mesh→landmark mapping, snapping, viewport centring, the missing-input list and the
-  detection runtime's log routing), production build succeeds.
-- The production build was driven once in headless Chromium with the real MediaPipe model (import, detection, a
-  landmark drag with undo, Scoring, every page route, the missing-model path). The input was a set of **renders of one
-  3D head scan**: it shows that the pipeline runs, not that landmarks are accurate on photographs. The run is not part
-  of `npm test`; interaction and visual QA are otherwise manual.
+- Typecheck clean, 306 unit tests passing (including migration of a real v1 database, a portable round-trip, import
+  conflict policies with rollback, mesh→landmark mapping, snapping, viewport centring, the missing-input list, the
+  detection runtime's log routing, the save queue and the unsaved-change journal), production build succeeds.
+- A browser suite (`npm run test:e2e`, 48 tests) drives the production build in Chrome with the real MediaPipe model:
+  import, detection, a landmark drag with undo / redo, autosave across reload / navigation / tab close, Scoring, every
+  page route, the missing-model path and the hosts the app contacts. Its input is a set of **renders of one 3D head
+  scan**: a pass shows that the pipeline runs, not that landmarks are accurate on photographs. Accuracy is measured
+  only by `npm run test:photos`, on photographs you supply; none has been run yet.
+- The last edit survives an immediate reload, navigation or closed tab (it used to be lost every time).
 - On the frontal render, detection placed every core landmark. Away from the frontal view it is **not reliable yet**: points hidden by
   the head's rotation are still reported as detected, and a true profile is not detected at all — place profile
   landmarks manually. Details in `docs/audit.md` (notes of 2026-11-11).
 - **Privacy caveat:** the MediaPipe runtime (`@mediapipe/tasks-vision` 1.x) reports usage metrics to Google while a
-  detector is loaded. Photographs and landmarks are not part of it, but it is a network request this project's rules
-  do not allow; the decision how to remove it is open (`PROJECT_GUIDELINES.md` §8.2).
+  detector is loaded — library version, task type, counts and timings; no photograph and no landmark. It is still a
+  request this project's rules do not allow. `docs/mediapipe-benchmark.md` compares it with the last release that
+  does not report (0.10.35: identical landmarks, not slower) and recommends pinning that one; the dependency has not
+  been changed yet.
 - If detection misbehaves, open an analysis → Quality → *Detector diagnostics* → **Test pipeline**: it runs the real
   detector on a generated image and names the failing stage (WASM, model download, inference) in a copyable report.
 - Backups exported by the previous build (format v1) still import; the import summary reports anything it had to skip.

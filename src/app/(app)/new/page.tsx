@@ -243,7 +243,7 @@ export default function NewAnalysisPage() {
               />
               <div className="divide-y divide-line">
                 {staged.map((entry) => (
-                  <div key={entry.key} className="flex gap-3 p-3">
+                  <div key={entry.key} className="flex gap-3 p-3" data-testid="staged-image" data-file={entry.decoded.fileName ?? ""} data-role={entry.role}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={entry.decoded.objectUrl}

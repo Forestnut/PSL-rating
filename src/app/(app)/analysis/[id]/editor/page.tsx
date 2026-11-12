@@ -86,6 +86,8 @@ const EditorContent = ({ id }: { id: string }) => {
   const [detectReport, setDetectReport] = React.useState<string | null>(null);
   /** Distinguishes "no face in this photo" and "detection cannot run here" from a real failure. */
   const [detectKind, setDetectKind] = React.useState<"no-face" | "unavailable" | "failed" | null>(null);
+  /** Finished detection runs on this page; together with `detectKind` it tells a result from "not run yet". */
+  const [detectRuns, setDetectRuns] = React.useState(0);
   const [selfTest, setSelfTest] = React.useState<DetectionSelfTest | null>(null);
   /** Screen px per image px, published by the canvas; keeps snapping a constant on-screen distance. */
   const [viewInfo, setViewInfo] = React.useState({ scale: 1, screenPxPerImagePx: 1 });
@@ -445,6 +447,7 @@ const EditorContent = ({ id }: { id: string }) => {
         bitmap?.close?.();
         detectingRef.current = false;
         setDetecting(false);
+        setDetectRuns((runs) => runs + 1);
       }
     },
     [image, patch, setLandmarkSet, settings.detection.delegate, settings.detection.modelUrls, view]
@@ -723,7 +726,13 @@ const EditorContent = ({ id }: { id: string }) => {
     // `h-full` has nothing to resolve against (the shell is `min-h-screen`), so the page grew as tall as
     // the landmark list and the photograph was centred in a canvas far taller than the window. On wide
     // screens the editor fills the viewport below the 56 px top bar and the side panel scrolls on its own.
-    <div className="flex min-h-0 flex-col lg:h-[calc(100vh-56px)]">
+    <div
+      className="flex min-h-0 flex-col lg:h-[calc(100vh-56px)]"
+      data-testid="landmark-editor"
+      data-view={view}
+      data-detection={detecting ? "running" : detectRuns === 0 ? "idle" : detectKind ?? "ok"}
+      data-detection-runs={detectRuns}
+    >
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
         <Link href={`/analysis/${id}`} className="text-faint transition-colors hover:text-ink" aria-label="Back to overview">

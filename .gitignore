@@ -13,3 +13,7 @@ public/mediapipe/
 
 # server-side credential vault (never commit)
 .facelab/
+
+# browser harness: downloaded fixtures, rendered images, screenshots and reports
+e2e/.cache/
+e2e/.artifacts/

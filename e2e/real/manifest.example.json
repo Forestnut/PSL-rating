@@ -1,0 +1,30 @@
+{
+  "description": "Reference points placed by hand in the FaceLab editor at 4× zoom by the owner; photographs of the owner, used with consent.",
+  "photos": [
+    {
+      "file": "subject-a-front.jpg",
+      "view": "front",
+      "width": 3024,
+      "height": 4032,
+      "landmarks": {
+        "pupil.r": [1210, 1640],
+        "pupil.l": [1790, 1632],
+        "nasion": [1502, 1610],
+        "subnasale": [1506, 2150],
+        "menton": [1512, 2890]
+      },
+      "maxMeanErrorPercent": 6
+    },
+    {
+      "file": "subject-a-profile.jpg",
+      "view": "side",
+      "width": 3024,
+      "height": 4032,
+      "expect": "no-face",
+      "landmarks": {
+        "nasion": [1980, 1600],
+        "menton": [1750, 2900]
+      }
+    }
+  ]
+}

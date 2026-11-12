@@ -65,7 +65,12 @@ export const LandmarkPanel = ({
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-line p-2.5">
-        <div className="mb-2 flex items-center justify-between text-[10.5px]">
+        <div
+          className="mb-2 flex items-center justify-between text-[10.5px]"
+          data-testid="core-completeness"
+          data-placed={placedCore.length}
+          data-total={core.length}
+        >
           <span className="text-faint">Core completeness</span>
           <span className="numeric text-muted">
             {placedCore.length}/{core.length}
@@ -87,7 +92,13 @@ export const LandmarkPanel = ({
       </div>
 
       {selected && selectedId && (
-        <div className="border-b border-line bg-canvas/40 p-2.5">
+        <div
+          className="border-b border-line bg-canvas/40 p-2.5"
+          data-testid="selected-landmark"
+          data-landmark-id={selectedId}
+          data-source={selected.source}
+          data-confidence={selected.confidence}
+        >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-[12px] text-ink">{selectedDef?.name ?? selectedCustom?.name ?? selectedId}</div>

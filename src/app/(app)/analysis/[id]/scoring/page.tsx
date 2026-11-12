@@ -374,13 +374,14 @@ const ScoringContent = ({ id }: { id: string }) => {
                 subtitle="Each input is listed once, with the pillars and regions that wait for it. What the score does without them depends on the profile's missing-data policy."
                 dense
               />
-              <div className="grid max-h-72 gap-x-4 gap-y-1 overflow-y-auto p-3 sm:grid-cols-2">
+              <div className="grid max-h-72 gap-x-4 gap-y-1 overflow-y-auto p-3 sm:grid-cols-2" data-testid="missing-inputs" data-count={scores.missing.length}>
                 {scores.missing.map((item) => {
                   // Regions are named as such: a pillar and a region can share a label ("Symmetry").
                   const usedBy = (item.usedBy ?? []).map((usage) => (usage.layer === "region" ? `${usage.label} region` : usage.label)).join(", ");
                   return (
                     <div
                       key={`${item.kind ?? "input"}:${item.id}`}
+                      data-input={`${item.kind ?? "input"}:${item.id}`}
                       className="flex items-center justify-between gap-2 text-[10.5px]"
                       title={`${item.label} (${item.id}) — ${item.reason}.${usedBy ? ` Used by: ${usedBy}.` : ""}`}
                     >

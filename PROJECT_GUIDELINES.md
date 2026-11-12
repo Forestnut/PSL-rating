@@ -299,12 +299,17 @@ analysis open in two tabs, where the tab that saves last still wins and silently
 - Detection never leaves the device: photographs and landmarks are processed in the browser, and the model file is
   downloaded once and cached.
 - Analytics, telemetry and third-party scripts are absent by design. Do not add them.
-- **Known exception, unresolved (found 2026-11-11).** `@mediapipe/tasks-vision` 1.x — 1.2.2 is installed — sends
-  usage metrics to Google by itself: a small protobuf, `POST https://odml.pa.googleapis.com/v1/log`, every 60 s while
-  a detector instance is alive and once more when it is closed. It contains no image and no landmark, and the public
-  API has no switch for it. 0.10.35 is the last release without the logger. Until the owner decides between pinning,
-  blocking and disclosing (`docs/audit.md`, notes of 2026-11-11), the rule above is broken by a dependency and no
-  screen says so. Check what a dependency sends before upgrading it.
+- **Known exception, unresolved (found 2026-11-11, measured 2026-11-12).** `@mediapipe/tasks-vision` 1.x — 1.2.2 is
+  installed — reports usage metrics to Google by itself: `POST https://odml.pa.googleapis.com/v1/log`, 38–105 bytes of
+  protobuf, a minute after a detector is created and when it is closed. The body holds the library version, the task
+  type, and counts and timings of the session — no image, no landmark, no identifier; the request itself exposes the
+  IP address, the browser and the origin FaceLab is served from. The public API has no switch for it, and the
+  package's notice makes the app responsible for user consent. `docs/mediapipe-benchmark.md` has the evidence and the
+  recommendation: **pin 0.10.35**, the last release without the logger, which produced bit-identical landmarks and
+  is not slower. Until the owner decides, the rule above is broken by a dependency and no screen says so.
+- **Check what a dependency sends before upgrading it.** `e2e/synthetic/third-party.e2e.ts` fails on any host the app
+  contacts that it does not know; run it after every upgrade. Versions of anything that runs in the browser next to
+  a photograph are pinned exactly — no caret.
 
 ---
 
@@ -340,7 +345,7 @@ analysis open in two tabs, where the tab that saves last still wins and silently
 - `npm run typecheck` must be clean.
 - `npm test` (vitest, node environment) covers geometry, viewport maths, metrics, expression DSL, scoring, image
   quality, AI prompt parsing, grounding and exports, record/database migrations (via fake-indexeddb), portable
-  import round-trips, geometry guides (thirds, fifths, symmetry axis, eye line, profile planes),
+  import round-trips, the save queue, the unsaved-change journal and its recovery, geometry guides (thirds, fifths, symmetry axis, eye line, profile planes),
   annotated measurement overlays, plus server-render smoke tests for the metric table, explorer, charts,
   indicator primitives, feature card, measurement panel, overlay renderer (labels, arcs, arrowheads) and
   landmark panel (real, empty and null inputs). Add a test with every new metric or engine rule; use `tests/fixtures.ts` synthetic
@@ -349,20 +354,34 @@ analysis open in two tabs, where the tab that saves last still wins and silently
 - Manual checklist for UI changes: dashboard, new analysis, editor (drag/pick/undo/quality), each analysis section,
   compare two snapshots, export JSON/CSV/Markdown, print report, settings round-trip, empty states, and a reload to
   prove persistence.
-- **Browser verification is possible here, but it is not part of `npm test`.** On 2026-11-11 the app was driven in
-  headless Chromium (`puppeteer-core` + `@sparticuz/chromium`, installed outside the repository) with the real
-  `face_landmarker.task` served through request interception. The run covered import, detection, a landmark drag with
-  undo / redo / reload, the Scoring page, every page route and the missing-model path. Its input was a set of renders
-  of one 3D head scan, so it shows that the pipeline runs — **not** that landmarks are accurate on photographs.
-  Always say which of the two a claim rests on. The scripts are not committed and nothing replays them.
+- **The browser suite lives in `e2e/` and is separate from `npm test`.** `npm run test:e2e` builds the app, starts it
+  and drives it in Chrome with the real `face_landmarker.task`: import, detection in three views, a landmark drag with
+  undo / redo, autosave across reload / navigation / tab close, the Scoring page, the missing-model path, every route,
+  and the hosts the app contacts. Run it for any change to the editor, the store, detection or routing.
+  `e2e/README.md` describes what it needs (a browser; the model; nothing else is committed).
+- **Synthetic is not validation.** The suite's images are renders of one 3D head scan. A pass means the pipeline
+  *runs*. Only `npm run test:photos` — hand-placed reference landmarks on real photographs kept outside the
+  repository — says anything about accuracy, and only about those photographs. Every claim states which of the two
+  it rests on.
+- **Nothing private or large is committed:** no photograph, no model file, no head scan, no render, no report.
+  Fixtures are fetched on demand into `e2e/.cache`, checked against a pinned SHA-256, and ignored by git.
+- **The `data-*` attributes the specs use are a contract** (`data-testid`, `data-point-id`, `data-detection`,
+  `data-state`, `data-role`, `data-input`; listed in `e2e/README.md`). Renaming or removing one is a breaking change
+  for the suite; change both in the same commit. Specs never select by class name or DOM position.
+- **No retries, no fixed sleeps as synchronisation.** A browser test that fails intermittently is reporting
+  something. Wait for a state the app publishes.
+- **Third-party requests are a test subject.** The harness refuses every request to a foreign host and records it;
+  `third-party.e2e.ts` fails on a host it does not know. Run it after every dependency upgrade.
 - Clipboard and detection fallbacks are unit-tested at the contract level (`tests/clipboard.test.ts`,
   `tests/detection.test.ts`, `tests/detection-runtime.test.ts`). The runtime in those tests is a stand-in.
-- There is **no DOM test environment** in the unit suite. Editor interaction (pointer drag, snap indicator, loupe
-  placement, keyboard) is covered by pure-function tests only: `viewport.test.ts`, `snapping.test.ts`,
-  `invariance.test.ts`. One drag was exercised in the headless run; that is an observation, not a regression test.
-- The sandbox renders WebGL in software (SwiftShader). A real GPU delegate failure, timings on real hardware, touch
-  input and browsers other than Chromium remain unverified.
-- The model CDN is unreachable from the sandbox, so the CDN fallback itself has never been observed succeeding.
+- There is **no DOM test environment** in the unit suite. Editor maths is covered by pure-function tests
+  (`viewport.test.ts`, `snapping.test.ts`, `invariance.test.ts`); pointer interaction is covered by the browser suite
+  for one drag path only — loupe, snapping indicator, touch and keyboard nudging are still unexercised.
+- The suite runs in Chromium with software WebGL unless told otherwise. A real GPU delegate failure, timings on real
+  hardware, touch input and browsers other than Chromium remain unverified. There is no CI: the suites run when a
+  person or an agent runs them.
+- The model CDN fallback is simulated by the harness (refused or served locally); it has never been observed
+  succeeding against the real host from the development sandbox.
 
 ---
 
@@ -396,7 +415,9 @@ analysis open in two tabs, where the tab that saves last still wins and silently
 ## 14. Definition of done
 
 - Typecheck, tests and production build pass.
-- Domain changes have tests; UI changes were exercised manually and the checklist above was followed.
+- Domain changes have tests; UI changes were exercised manually and the checklist above was followed. Changes to the
+  editor, the store, detection or routing also pass `npm run test:e2e` where a browser is available — and the commit
+  says whether it was run.
 - Provenance, evidence and uncertainty are visible where the new value appears.
 - Empty, error and missing-data states exist and explain themselves.
 - No placeholder text, no fake numbers, no "coming soon" dressed as functionality.
@@ -408,7 +429,8 @@ analysis open in two tabs, where the tab that saves last still wins and silently
 
 ## 15. Known gaps (keep this list honest)
 
-- No automated browser tests. A headless run exists as a one-off procedure (§11); visual QA is otherwise manual.
+- The browser suite (`npm run test:e2e`) is repeatable but not automatic: there is no CI, it covers Chromium only,
+  and visual QA is otherwise manual.
 - MediaPipe detection has been exercised only on renders of one 3D head scan. Its accuracy on real photographs is
   unmeasured. The manual path is first-class.
 - **Detection is not trustworthy away from the frontal view.** The mesh carries no visibility information, so points

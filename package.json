@@ -11,6 +11,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "next build && vitest run --config e2e/vitest.config.ts",
+    "test:e2e:run": "vitest run --config e2e/vitest.config.ts",
+    "test:photos": "vitest run --config e2e/vitest.real.config.ts",
+    "bench:mediapipe": "vitest run --config e2e/vitest.bench.config.ts",
     "postinstall": "node scripts/sync-mediapipe.mjs"
   },
   "dependencies": {
@@ -36,6 +40,7 @@
     "autoprefixer": "^10.6.2",
     "fake-indexeddb": "^6.2.8",
     "postcss": "^8.5.32",
+    "puppeteer-core": "^25.17.0",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3",
     "vitest": "^5.1.0"

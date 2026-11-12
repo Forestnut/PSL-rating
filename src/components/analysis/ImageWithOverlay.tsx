@@ -345,6 +345,7 @@ export const ImageWithOverlay = ({
         )}
         <svg
           ref={svgRef}
+          data-testid="image-overlay"
           viewBox={`0 0 ${width} ${height}`}
           preserveAspectRatio="xMidYMid meet"
           className="pointer-events-none absolute inset-0 h-full w-full touch-none"
@@ -398,7 +399,7 @@ export const ImageWithOverlay = ({
             const color = TONE_COLOR[p.tone ?? "ground"] ?? TONE_COLOR.ground;
             const r = p.active || p.selected ? dotRadius * 1.5 : dotRadius;
             return (
-              <g key={p.id} className="pointer-events-auto">
+              <g key={p.id} className="pointer-events-auto" data-point-id={p.id} data-x={p.point.x} data-y={p.point.y}>
                 <title>{`${p.label ?? p.id} · ${Math.round(p.point.x)}, ${Math.round(p.point.y)}`}</title>
                 {(p.active || p.selected) && (
                   <circle cx={p.point.x} cy={p.point.y} r={r * 2.1} fill={color} fillOpacity={0.12} />

@@ -1,0 +1,116 @@
+<!doctype html>
+<!--
+  Benchmark page: loads one build of @mediapipe/tasks-vision from /lib/<version>/ and exposes a small
+  API on `window.bench`. Driven by e2e/bench/mediapipe.bench.ts; it has nothing to do with the app.
+-->
+<meta charset="utf-8" />
+<title>MediaPipe benchmark</title>
+<script type="module">
+  const state = { module: null, fileset: null, instance: null, version: null, images: {} };
+  const now = () => performance.now();
+  const message = (error) => String(error && error.message ? error.message : error);
+
+  /** As the app does: the detector gets a canvas whose long edge is at most 1024 px. */
+  const MAX_EDGE = 1024;
+  const toCanvas = async (url) => {
+    const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return canvas;
+  };
+
+  window.bench = {
+    async load(version) {
+      const started = now();
+      state.module = await import(`/lib/${version}/vision_bundle.mjs`);
+      state.version = version;
+      return { importMs: now() - started, exports: Object.keys(state.module).sort() };
+    },
+
+    /** The options FaceLab passes (src/lib/detection.ts). */
+    async create(delegate) {
+      const t0 = now();
+      let t1 = t0;
+      try {
+        state.fileset = await state.module.FilesetResolver.forVisionTasks(`/lib/${state.version}/wasm`);
+        t1 = now();
+        state.instance = await state.module.FaceLandmarker.createFromOptions(state.fileset, {
+          baseOptions: { modelAssetPath: "/model/face_landmarker.task", delegate },
+          runningMode: "IMAGE",
+          numFaces: 1,
+          outputFaceBlendshapes: true,
+          outputFacialTransformationMatrixes: true,
+          minFaceDetectionConfidence: 0.4,
+          minFacePresenceConfidence: 0.4,
+          minTrackingConfidence: 0.4,
+        });
+        return { ok: true, filesetMs: t1 - t0, createMs: now() - t1 };
+      } catch (error) {
+        return { ok: false, filesetMs: t1 - t0, createMs: now() - t1, error: message(error) };
+      }
+    },
+
+    async prepare(urls) {
+      for (const [name, url] of Object.entries(urls)) state.images[name] = await toCanvas(url);
+      return Object.keys(state.images).length;
+    },
+
+    /** Runs `repeat` detections on one image; keeps the full output of the first `keep`. */
+    detect(name, repeat = 1, keep = 1) {
+      const canvas = state.images[name];
+      const times = [];
+      const outputs = [];
+      for (let run = 0; run < repeat; run += 1) {
+        const started = now();
+        let result;
+        try {
+          result = state.instance.detect(canvas);
+        } catch (error) {
+          return { error: message(error), times, outputs };
+        }
+        times.push(now() - started);
+        if (run < keep) {
+          const face = result.faceLandmarks?.[0] ?? null;
+          outputs.push({
+            faces: result.faceLandmarks?.length ?? 0,
+            landmarks: face ? face.flatMap((point) => [point.x, point.y, point.z]) : null,
+            visibility: face ? [...new Set(face.map((point) => point.visibility ?? null))].slice(0, 5) : null,
+            presence: face ? [...new Set(face.map((point) => point.presence ?? null))].slice(0, 5) : null,
+            blendshapes: result.faceBlendshapes?.[0]?.categories?.length ?? 0,
+            matrix: result.facialTransformationMatrixes?.[0]?.data ? Array.from(result.facialTransformationMatrixes[0].data) : null,
+          });
+        }
+      }
+      return { times, outputs };
+    },
+
+    close() {
+      try {
+        state.instance?.close();
+      } catch (error) {
+        return message(error);
+      }
+      state.instance = null;
+      return null;
+    },
+
+    /** Bytes attributed to this page by the browser (JS, WASM, DOM), when the API is available. */
+    async memory() {
+      if (!performance.measureUserAgentSpecificMemory || !globalThis.crossOriginIsolated) return null;
+      try {
+        const measured = await Promise.race([
+          performance.measureUserAgentSpecificMemory(),
+          new Promise((resolve) => setTimeout(() => resolve(null), 45000)),
+        ]);
+        return measured ? measured.bytes : null;
+      } catch {
+        return null;
+      }
+    },
+  };
+  window.__benchReady = true;
+</script>
