@@ -359,8 +359,8 @@ obtaining informed consent from users. The logger is created unconditionally; th
 **B. What "coverage" counts.** (1) A metric whose view was never imported is not part of its pillar at all — neither
 present nor missing — so pillar coverage and the `penalize` policy ignore it, while a region that names the same metric
 does count it as missing. (2) Overall coverage keeps one weight per input, and the last place that uses the input
-wins (0.626 on the front-only fixture; 0.582 if the first place won). (3) Under `renormalize` a headline score does not
-fall as inputs go missing: the front-only fixture scores 9.12 / 10 from 61 % of the model. A minimum coverage, an
+wins (0.610 on the front-only fixture; 0.567 if the first place won — an earlier version of this note gave 0.626 / 0.582, which was wrong). (3) Under `renormalize` a headline score does not
+fall as inputs go missing: the front-only fixture scores 9.35 / 10 from 61 % of the model. A minimum coverage, an
 interval or a visible "partial" state would each be a scoring rule.
 
 **C. Custom metrics are computed and shown but never enter a pillar**, so they cannot move a score. Intended or not?
@@ -424,7 +424,7 @@ changes which inputs exist and therefore scores, which is why none of it was don
 
 ---
 
-## Follow-up to the 2026-11-11 notes (second pass, same day)
+## Follow-up to the 2026-11-11 notes (second pass, 2026-11-11 / 12)
 
 What happened to the open items after the owner answered. Items not listed are unchanged.
 
@@ -434,4 +434,37 @@ What happened to the open items after the owner answered. Items not listed are u
   entry only to a record that still exists and is older. 0 of 12 edits survived an immediate reload, navigation or
   tab close before; 24 of 24 after (Chromium, production build). See `docs/development-log.md`.
   Still open, and a product decision: the same analysis edited in two tabs — the last save wins.
+- **A. MediaPipe usage metrics — measured, decision pending.** Two full benchmark runs: 0.10.35 returns landmarks
+  identical to 1.2.2 to the last bit on every test image and both delegates, is not slower, uses about 20 MB less
+  memory and a 31 % smaller WASM download, and makes no third-party request; 1.2.2 reports library version, task type,
+  counts and timings to Google a minute after a detector is created and on close. Recommendation: pin 0.10.35
+  exactly. Evidence, limits and the decoded report: `docs/mediapipe-benchmark.md`. The dependency was not changed.
+- **Non-frontal landmarks — designed.** `docs/design/landmark-visibility.md`: states, calibrated pose with a range,
+  pose table plus a per-image mesh test, near/far side, pose ranges per metric, options compared, five questions.
+- **B, C, D (scoring semantics) — designed.** `docs/design/scoring-semantics.md`: one vocabulary for the state of an
+  input, the difference between a missing photograph and a missing point, two coverage figures, custom metrics,
+  confidence of adjusted landmarks; seven decisions with the numerical effect of each. No formula changed.
+- **Interaction test harness** (item 12 of the original priority list) **— delivered** as `e2e/`: 48 browser tests on
+  synthetic images, a validation on real photographs that needs the owner's photographs, and the benchmark.
+
+### Found in the second pass (not fixed unless stated)
+
+1. **Pressing *Detect* again discards hand-placed and hand-corrected points of that view.** `toLandmarkSet` carries
+   only custom landmarks over. On a view where the detector finds a face, manual work is replaced without a warning
+   (one undo step while the page is open). Needs a decision on the intended behaviour; proposed in the visibility
+   design: keep `manual`, `adjusted` and `custom` points and say how many were kept.
+2. **The delegate changes the result.** CPU and software-GPU landmarks for the same image differ by up to 5.6 px
+   frontal and 19 px at 60° (1024 px image), identically in both MediaPipe builds. FaceLab prefers the GPU, so the
+   same photograph can be measured differently on two machines. Unexamined on real GPUs.
+3. **With no side photograph, 21 of 30 side metrics are not reported at all** — neither present nor missing — and the
+   "Side harmony" pillar is empty with coverage 0 while the other metric pillars read 100 %. (The front-only fixture
+   scores 9.35 / 10; an earlier note in this file said 9.12, which was wrong and has been corrected.)
+4. **Two tabs on one analysis overwrite each other**: the last save wins. Unchanged by the autosave fix.
+5. **A drag shorter than one frame is not committed** (two pointer events, no render between them): the commit uses
+   the last rendered preview. Not reachable by hand; a script can do it.
+6. **Stale WASM after a version change — fixed.** `npm install <package>@<version>` does not run the project's
+   `postinstall`, so `public/mediapipe/wasm` kept the previous version's binaries next to the new JavaScript. The sync
+   script now empties the folder before copying; the benchmark document describes the safe order of steps.
+7. **`^1.2.2` is a caret range** on a library that reports to a third party; 1.2.3 was published during this pass.
+   Whatever release is chosen should be pinned exactly.
 

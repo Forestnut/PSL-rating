@@ -20,7 +20,7 @@ Status legend: ☑ done · ◐ in progress · ☐ planned · ◇ stretch / idea
 ☑ Server-side AI transport with a grounded context and consent gate
 ☑ Local-first storage, export/report, compare, history, profiles, settings
 ☑ Persistence boundary + schema v2 migrations + ownership fields + portable backup v2
-☑ 263 unit + SSR tests (incl. migration of a real v1 database), production build green
+☑ 306 unit + SSR tests (incl. migration of a real v1 database), production build green
 
 ---
 
@@ -82,11 +82,16 @@ Goal: landmark accuracy becomes measurable and improvable, not a matter of luck.
    placing; confidence override per point.
 ☐ **Point locking** and multi-select (box select, group nudge).
 
-### View-aware detection (design agreed with the owner first — `docs/audit.md`, notes of 2026-11-11)
+### View-aware detection — designed, not built: [`docs/design/landmark-visibility.md`](./design/landmark-visibility.md)
 
 Evidence from 35 rendered poses of one head scan: the mesh has no visibility data, hidden far-side points are written
-as `detected`, yaw is under-read, and a true profile is not detected. Every item below changes which inputs exist and
-therefore scores, so none of it starts without a decision.
+as `detected`, yaw is under-read, and a true profile is not detected. The design proposes the states `detected` /
+`estimated` / `unavailable`, a calibrated pose with a range, a pose table plus a per-image mesh test, near/far-side
+aliases and a pose range per metric. It ends with five questions for the owner and a six-step plan whose first three
+steps change nothing a user sees. Every later step changes which inputs exist and therefore scores.
+
+◐ Design written and waiting for answers (§14 of the design).
+☐ Step 1 — experiment in the harness: pose calibration and the mesh visibility test against the rendered scan.
 
 ☐ **Yaw from the canthal 3D vector** instead of the transformation-matrix decomposition; view suitability from it.
 ☐ **Pose-derived landmark state** — `visible`, `estimated`, `hidden`, with per-landmark thresholds. Hidden points are
@@ -98,16 +103,18 @@ therefore scores, so none of it starts without a decision.
    another detector.
 ☐ **Role from the picture** — after detection, compare the measured yaw with the role chosen at import and say so
    when they disagree (import itself cannot infer the role).
-☐ **Real-photograph validation set** — a few consented photographs with hand-placed reference landmarks. Accuracy on
-   real images is unmeasured.
+◐ **Real-photograph validation** — the tooling exists (`npm run test:photos`, `e2e/real/README.md`): per-landmark
+   error against hand-placed reference points, photographs never committed. What is missing is the photographs:
+   accuracy on real images is still unmeasured.
 
 ### Technical
 
 ☐ Editor state persistence (tool, layer toggles, zoom) per analysis, with an explicit reset.
-◐ Interaction tests (headless browser) for drag → commit → undo → redo, measurement creation, guide toggles.
-   A one-off headless Chromium run exists (2026-11-11: import, detection with the real model, drag, undo / redo,
-   reload, every route, missing-model path). Its scripts are not committed and not part of `npm test`; turning it into
-   a repeatable check means adding dev dependencies and deciding where the model and test images come from.
+☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 48 tests): import, detection, drag → commit → undo →
+   redo, autosave across reload / navigation / tab close, Scoring, missing model, every route, third-party hosts.
+   Synthetic images only; see `e2e/README.md`.
+☐ Extend it: measurement creation, guide toggles, loupe and snapping indicator, keyboard nudging, touch.
+☐ Run it somewhere automatically (there is no CI) and in a second browser engine.
 ☐ Landmark-set fingerprint + incremental computation cache.
 
 ---
@@ -163,10 +170,15 @@ Goal: use the solid transport layer for more than single-shot chat.
    multi-owner merge remain deliberately undecided
 ☐ **MediaPipe usage metrics** — `@mediapipe/tasks-vision` 1.x reports to Google while a detector is alive. Decide:
    pin 0.10.35 (tried in a scratch copy, works), block the request, or disclose and amend the privacy rule.
-☐ **Scoring semantics** (each is a scoring rule): which weight an input carries in overall coverage, whether metrics of
-   a view that was never imported count as missing in their pillar, a minimum coverage or interval for the headline
-   score, whether custom metrics score, confidence of an adjusted landmark.
-☐ Flush the pending autosave when the page is hidden (450 ms debounce today; an immediate reload drops the last edit).
+◐ **Scoring semantics** — proposal written, nothing changed: [`docs/design/scoring-semantics.md`](./design/scoring-semantics.md).
+   One vocabulary for the state of an input (`no-view` / `missing-landmark` / `out-of-range` / `estimated` / …), two
+   coverage figures, custom metrics, confidence of adjusted landmarks; seven decisions (D1–D7) with a recommendation
+   and the numerical effect of each.
+☑ Durable autosave: one save queue, a write issued when the page is hidden, an unsaved-change journal replayed at
+   start-up (`lib/autosave.ts`, `lib/persistence/journal.ts`).
+☐ The same analysis open in two tabs: the last save wins and drops the other tab's change. Needs a decision about
+   what a conflict does (warn, lock, merge) before any code.
+☐ Re-running detection discards hand-placed and hand-corrected points of that view (only custom landmarks are kept).
 ☐ Performance budget: virtualised metric lists, memoised computation, overlay diffing.
 ☐ Visual refinement pass: typography scale for overlays, motion (reduced-motion aware), focus rings,
    print/PDF layout with annotated figures.

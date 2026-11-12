@@ -50,6 +50,90 @@ the scoring semantics. No scoring rule and no production dependency changed in t
   in between — is not committed, because the commit uses the last rendered preview. A person cannot drag that fast;
   a script can.
 
+### Browser harness in the repository (`e2e/`)
+
+- The scripts used for the first browser run lived outside the repository, imported a browser package the project
+  did not have, hard-coded sandbox paths, found elements by text and class name, and synchronised with fixed sleeps.
+  They were rewritten rather than moved.
+- **Structure:** `support/` (environment and pinned fixtures, browser discovery, app server, network control, page
+  helpers), `synthetic/` (seven spec files, 48 tests), `real/` (validation on photographs), `bench/` (MediaPipe
+  comparison). Runner: the vitest already in the project, with a separate config; `npm test` neither includes nor
+  needs any of it. One new dev dependency: `puppeteer-core`, which downloads nothing.
+- **Portable:** an installed Chrome, Chromium or Edge is used; `FACELAB_CHROME` overrides; on Linux without a browser
+  `FACELAB_E2E_INSTALL_CHROMIUM=1` installs a headless build into the cache. The app is built and started on a free
+  port, or `FACELAB_BASE_URL` points at a running one.
+- **Fixtures:** the model, the head scan and three.js are fetched on demand into `e2e/.cache`, verified against a
+  pinned SHA-256, and ignored by git. Nothing private or large is committed — no photograph, model, scan, render or
+  report.
+- **Selectors:** the app publishes `data-*` attributes for the suite (editor state, detection outcome, landmark ids
+  and coordinates, save state, staged images, missing inputs). No fixed sleeps as synchronisation, no retries, one
+  browser per spec file, evidence (screenshot, console, requests) written on failure.
+- **What the synthetic suite asserts:** roles of a multi-file import; detection in three views including "no face" on
+  a profile; runtime notices at their own log level; detector reuse; no CDN request while the local model is served;
+  a drag by a known offset, provenance, undo and redo; the photograph inside the window; an edit surviving reload,
+  navigation and tab close; each missing input listed once; the missing-model path and recovery; 17 page routes, 404,
+  "analysis not found", the AI provider endpoint; and the hosts the app contacts.
+- **Real photographs:** `npm run test:photos` reads a folder outside the repository with a manifest of hand-placed
+  reference points and reports each landmark's error in pixels and as a percentage of a face-size length taken from
+  the reference. The comparison maths is unit-tested (`tests/landmark-error.test.ts`). The plumbing was exercised with
+  renders standing in for photographs; **no real photograph has been run**, so there is still no accuracy figure.
+
+### MediaPipe 1.2.2 against 0.10.35
+
+Full account: `docs/mediapipe-benchmark.md`. Two complete runs on separate sandbox instances agree.
+
+- Output identical to the last bit on 13 images with a face, both delegates; "no face" at 75° and 90° in both.
+- Timing on 2 cores with software WebGL: cold start 353–419 ms against 330–359 ms; steady inference 73–82 ms against
+  71–76 ms; first inference and the GPU path equal. No difference a user would notice.
+- Memory of the browser process tree: about 20 MB more for 1.2.2. WASM: 13.9 MB against 10.6 MB.
+- Network: 1.2.2 sends 38–105 bytes of protobuf to `odml.pa.googleapis.com` a minute after creation and on close —
+  library version, task type, counts and timings; no image, no landmarks, no identifier. 0.10.35 sends nothing, and
+  its JavaScript contains no such endpoint.
+- The source of this repository, unchanged, with 0.10.35 in a scratch copy: typecheck, unit tests, build and all 48
+  browser tests pass; the third-party spec there asserts that no usage report is attempted for 80 s.
+- Recommendation: pin 0.10.35 exactly. **Not applied** — the owner asked for the measurement first.
+
+### Design proposals (nothing built)
+
+- `docs/design/landmark-visibility.md` — `detected` / `estimated` / `unavailable`; provenance and visibility as two
+  fields; yaw from the canthal vector through a calibration, carried as a range; a readable pose table combined with a
+  per-image test on the regressed mesh; near/far-side aliases; a pose range per metric family (a width shrinks by
+  1.5 % at 10° and 13 % at 30°); effect on results; editor behaviour; five options compared; a six-step plan.
+- `docs/design/scoring-semantics.md` — the states of an input and the sentence each one shows; missing photograph
+  against missing point; model coverage and photo coverage per layer; custom metrics; confidence of adjusted points;
+  estimated inputs; five worked examples; seven decisions with their numerical effect.
+
+### Found on the way
+
+- *Detect* pressed a second time discards hand-placed and hand-corrected points of that view (only custom landmarks
+  survive). Not fixed; listed for a decision.
+- CPU and GPU delegates give different landmarks for the same image (up to 5.6 px frontal on a 1024 px image).
+- With only a front photograph, 21 side metrics are reported nowhere. The front-only fixture scores 9.35 / 10, not
+  9.12 as the first audit notes said; corrected where it appeared.
+- `npm install <package>` does not run the project's `postinstall`, so the WASM folder kept another version's
+  binaries; the sync script now empties the folder first.
+
+### Verified
+
+- `npx tsc --noEmit` clean; `npx vitest run` **306 tests / 19 files** (263 / 17 before this pass: +33 autosave,
+  +10 landmark-error maths); `next build` green.
+- `npm run test:e2e`: **48 tests / 7 files** against the production build, from an empty cache in a fresh sandbox
+  (browser installed, fixtures downloaded and verified, images rendered, app built and started by the harness).
+- The same suite against a scratch copy with `@mediapipe/tasks-vision` 0.10.35: 48 / 48.
+- Benchmark: two full runs, about 12 minutes each.
+
+### Not verified
+
+- **Accuracy on photographs.** Every image in every browser test and in the benchmark is a render of one head scan.
+- Real GPUs, real-hardware timings, touch, Firefox, Safari; the model CDN succeeding; live AI calls.
+- Page-level memory (the API for it is unavailable in the headless build); the figures are for the whole browser.
+- `@mediapipe/tasks-vision` 1.2.3, published during this pass.
+
+### Waiting for a decision
+
+Which MediaPipe release (recommendation: 0.10.35); the five questions of the visibility design; D1–D7 of the scoring
+design; whether *Detect* keeps hand-placed points; what two tabs on one analysis should do; the default delegate.
+
 ---
 
 ## 2026-11-11 — Audit pass: missing-input list, detection runtime, import roles; first browser-driven run
