@@ -5,14 +5,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * the runtime: how its stderr is routed and which delegate is tried. Whether the real runtime behaves
  * like the stand-in was checked separately in headless Chromium with the real model (see
  * docs/development-log.md, 2026-11-11); that check is not part of `npm test`.
+ *
+ * Delegate policy since 2026-11-12: the CPU unless the GPU is asked for; a requested GPU still falls
+ * back to the CPU. The fallback tests therefore ask for the GPU explicitly.
  */
+const GPU = { delegate: "GPU" } as const;
 const runtime = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("@mediapipe/tasks-vision", () => ({
   FilesetResolver: { forVisionTasks: async () => ({}) },
   FaceLandmarker: { createFromOptions: (...args: unknown[]) => runtime.create(...args) },
 }));
 
-import { DetectionError, clearDetectionCaches, detectLandmarks, formatDetectionReport, resetLandmarker } from "../src/lib/detection";
+import {
+  DEFAULT_DELEGATE,
+  DetectionError,
+  clearDetectionCaches,
+  describeDetection,
+  detectLandmarks,
+  formatDetectionReport,
+  mergeDetection,
+  resetLandmarker,
+  toLandmarkSet,
+} from "../src/lib/detection";
 import {
   classifyNativeLogLine,
   clearNativeLog,
@@ -193,19 +207,19 @@ describe("detection with the runtime stand-in", () => {
         : wasmInstance(detected)
     );
 
-    const first = await detectLandmarks(source, "front");
+    const first = await detectLandmarks(source, "front", GPU);
     expect(requestedDelegates()).toEqual(["GPU", "CPU"]);
     expect(first.diagnostics.delegate).toBe("CPU");
     expect(first.warnings[0]).toContain("GPU delegate failed (WebGL context lost while uploading texture)");
 
     // Before the fix every further image disposed the CPU instance, failed on the GPU again and reloaded the CPU model.
-    const second = await detectLandmarks(source, "front");
+    const second = await detectLandmarks(source, "front", GPU);
     expect(requestedDelegates()).toEqual(["GPU", "CPU"]);
     expect(second.diagnostics.delegate).toBe("CPU");
     expect(second.warnings.join(" ")).not.toContain("GPU delegate failed");
 
     await resetLandmarker();
-    await detectLandmarks(source, "front");
+    await detectLandmarks(source, "front", GPU);
     expect(requestedDelegates()).toEqual(["GPU", "CPU", "GPU", "CPU"]);
   });
 
@@ -218,8 +232,8 @@ describe("detection with the runtime stand-in", () => {
         [XNNPACK, "ERROR: Failed to allocate tensors"]
       )
     );
-    await expect(detectLandmarks(source, "front")).rejects.toMatchObject({ code: "inference" });
-    await expect(detectLandmarks(source, "front")).rejects.toBeInstanceOf(DetectionError);
+    await expect(detectLandmarks(source, "front", GPU)).rejects.toMatchObject({ code: "inference" });
+    await expect(detectLandmarks(source, "front", GPU)).rejects.toBeInstanceOf(DetectionError);
     // Both attempts tried the GPU first: one failed call is no proof that the GPU is the problem.
     expect(requestedDelegates()).toEqual(["GPU", "CPU", "GPU", "CPU"]);
   });
@@ -250,8 +264,8 @@ describe("detection with the runtime stand-in", () => {
 
   it("keeps 'no face' a result, not a delegate failure", async () => {
     runtime.create.mockImplementation(async () => wasmInstance(noFace));
-    await expect(detectLandmarks(source, "front")).rejects.toMatchObject({ code: "no-face" });
-    await expect(detectLandmarks(source, "front")).rejects.toMatchObject({ code: "no-face" });
+    await expect(detectLandmarks(source, "front", GPU)).rejects.toMatchObject({ code: "no-face" });
+    await expect(detectLandmarks(source, "front", GPU)).rejects.toMatchObject({ code: "no-face" });
     // One GPU instance, reused; no CPU retry and no reload.
     expect(requestedDelegates()).toEqual(["GPU"]);
     expect(errorSpy).not.toHaveBeenCalled();
@@ -291,5 +305,87 @@ describe("detection with the runtime stand-in", () => {
     runtime.create.mockImplementation(async () => wasmInstance(detected));
     await detectLandmarks(source, "front", { delegate: "CPU" });
     expect(requestedDelegates()).toEqual(["CPU"]);
+  });
+});
+
+describe("delegate policy", () => {
+  const gpuFails = async (_fileset: unknown, options: { baseOptions: { delegate: string } }) =>
+    options.baseOptions.delegate === "GPU"
+      ? wasmInstance(() => {
+          throw new Error("WebGL context lost while uploading texture");
+        })
+      : wasmInstance(detected);
+
+  it("defaults to the CPU", () => {
+    expect(DEFAULT_DELEGATE).toBe("CPU");
+  });
+
+  it("uses the CPU, and never creates a GPU instance, when no delegate is named", async () => {
+    runtime.create.mockImplementation(async () => wasmInstance(detected));
+    const result = await detectLandmarks(source, "front");
+    expect(requestedDelegates()).toEqual(["CPU"]);
+    expect(result.delegate).toBe("CPU");
+    expect(result.requestedDelegate).toBe("CPU");
+    expect(result.diagnostics.delegate).toBe("CPU");
+    // The second image reuses the instance.
+    await detectLandmarks(source, "front", {});
+    expect(requestedDelegates()).toEqual(["CPU"]);
+  });
+
+  it("does not try the GPU when the default CPU fails: an error is an error, not a reason to change delegate", async () => {
+    runtime.create.mockImplementation(async () =>
+      wasmInstance(() => {
+        throw new Error("RuntimeError: abort(OOM)");
+      })
+    );
+    await expect(detectLandmarks(source, "front")).rejects.toMatchObject({ code: "inference" });
+    expect(requestedDelegates()).toEqual(["CPU"]);
+  });
+
+  it("uses the GPU when it is asked for and works", async () => {
+    runtime.create.mockImplementation(async () => wasmInstance(detected));
+    const result = await detectLandmarks(source, "front", GPU);
+    expect(requestedDelegates()).toEqual(["GPU"]);
+    expect(result.delegate).toBe("GPU");
+    expect(result.requestedDelegate).toBe("GPU");
+  });
+
+  it("falls back to the CPU when the requested GPU fails, and says which one answered", async () => {
+    runtime.create.mockImplementation(gpuFails);
+    const result = await detectLandmarks(source, "front", GPU);
+    expect(requestedDelegates()).toEqual(["GPU", "CPU"]);
+    expect(result.delegate).toBe("CPU");
+    expect(result.requestedDelegate).toBe("GPU");
+    expect(result.warnings.join(" ")).toContain("GPU delegate failed");
+  });
+
+  it("keeps separate instances for the two delegates, so switching the setting takes effect at once", async () => {
+    runtime.create.mockImplementation(async () => wasmInstance(detected));
+    expect((await detectLandmarks(source, "front", GPU)).delegate).toBe("GPU");
+    expect((await detectLandmarks(source, "front", { delegate: "CPU" })).delegate).toBe("CPU");
+    expect((await detectLandmarks(source, "front")).delegate).toBe("CPU");
+    expect((await detectLandmarks(source, "front", GPU)).delegate).toBe("GPU");
+  });
+
+  it("stores the delegate that produced the points with the landmark set", async () => {
+    runtime.create.mockImplementation(gpuFails);
+    const fallback = mergeDetection("front", await detectLandmarks(source, "front", GPU)).set;
+    expect(fallback.detection).toMatchObject({ provider: "mediapipe", model: "face_landmarker.task", delegate: "CPU", requestedDelegate: "GPU" });
+    expect(describeDetection(fallback.detection)).toContain("CPU delegate (GPU was requested and failed)");
+
+    await resetLandmarker();
+    runtime.create.mockImplementation(async () => wasmInstance(detected));
+    const plain = toLandmarkSet("front", await detectLandmarks(source, "front"));
+    expect(plain.detection).toMatchObject({ delegate: "CPU", requestedDelegate: "CPU" });
+    expect(describeDetection(plain.detection)).toMatch(/^model: face_landmarker\.task · CPU delegate · \d+ ms$/);
+  });
+
+  it("describes a record written before the delegate was stored without guessing", () => {
+    expect(describeDetection({ provider: "mediapipe", model: "face_landmarker.task", at: 1, runtimeMs: 300 })).toBe(
+      "model: face_landmarker.task · delegate not recorded · 300 ms"
+    );
+    expect(describeDetection({ provider: "manual", at: 1 })).toBe("source: manual");
+    expect(describeDetection(undefined)).toBeNull();
+    expect(describeDetection(null)).toBeNull();
   });
 });

@@ -41,7 +41,16 @@ export interface AppSettings {
   };
   detection: {
     modelUrls: string[];
+    /** `CPU` by default: repeatable on every device. `GPU` is an explicit choice. */
     delegate: "GPU" | "CPU";
+    /**
+     * True once the delegate was picked in Settings → Detection.
+     *
+     * Until 2026-11-12 the default was `GPU`, and the whole blob is written whenever any preference
+     * changes — so a stored `GPU` without this marker is the old default, not a choice, and is read
+     * as the current default. See `mergeSettings`.
+     */
+    delegateChosen?: boolean;
     autoRunOnOpen: boolean;
   };
   ui: {
@@ -84,7 +93,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   detection: {
     modelUrls: [],
-    delegate: "GPU",
+    delegate: "CPU",
     autoRunOnOpen: false,
   },
   ui: {
@@ -110,9 +119,23 @@ export const mergeSettings = (partial: unknown): AppSettings => {
       taskBindings: { ...base.ai.taskBindings, ...(input.ai?.taskBindings ?? {}) },
     },
     privacy: { ...base.privacy, ...(input.privacy ?? {}) },
-    detection: { ...base.detection, ...(input.detection ?? {}) },
+    detection: mergeDetectionSettings(base.detection, input.detection),
     ui: { ...base.ui, ...(input.ui ?? {}) },
   };
+};
+
+/**
+ * A stored delegate counts only when it was chosen (`delegateChosen`) and is a value the detector
+ * knows. Anything else — the pre-2026-11-12 default `GPU`, a damaged value — reads as the default.
+ */
+const mergeDetectionSettings = (base: AppSettings["detection"], input: Partial<AppSettings["detection"]> | undefined): AppSettings["detection"] => {
+  const merged = { ...base, ...(input ?? {}) };
+  const chosen = input?.delegateChosen === true && (input.delegate === "GPU" || input.delegate === "CPU");
+  if (!chosen) {
+    merged.delegate = base.delegate;
+    delete merged.delegateChosen;
+  }
+  return merged;
 };
 
 const STORAGE_KEY = "facelab.settings.v2";

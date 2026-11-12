@@ -72,6 +72,7 @@ export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
           className="hidden items-center gap-1.5 text-[10px] uppercase tracking-wider text-faint md:flex"
           data-testid="save-status"
           data-state={saveError ? "error" : dirty ? "saving" : active ? "saved" : "idle"}
+          data-analysis-id={active?.id ?? ""}
           title={saveError ? `The last save failed: ${saveError}. It is retried with the next change, or press Save.` : undefined}
         >
           <StatusDot tone={saveError ? "bad" : dirty ? "warn" : active ? "good" : "neutral"} />

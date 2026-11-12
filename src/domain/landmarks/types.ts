@@ -86,6 +86,14 @@ export interface LandmarkSet {
     model?: string;
     at: number;
     runtimeMs?: number;
+    /**
+     * Delegate that produced the detector's points. The CPU returns the same result on every device;
+     * the GPU differs from it by a few pixels and between GPUs, so comparing two analyses needs this.
+     * Absent on records written before 2026-11-12.
+     */
+    delegate?: "CPU" | "GPU";
+    /** Delegate that was asked for. Differs from `delegate` when the GPU failed and the CPU answered. */
+    requestedDelegate?: "CPU" | "GPU";
   };
 }
 

@@ -120,9 +120,9 @@ landmarks on the CPU and on the (software) GPU delegate:
 | pitch ±20, roll ±20 | 2.7–5.4 / 1.3–1.5 |
 
 For scale, the interocular distance in these renders is about 180 px, so the frontal difference is up to 3 %. On real
-GPUs the numbers will differ again. FaceLab tries the GPU first, so today the same photograph can be measured
-differently on two machines. Whether to prefer the CPU delegate for reproducibility is a product decision, listed at
-the end.
+GPUs the numbers will differ again. When this was measured FaceLab tried the GPU first, so the same photograph could
+be measured differently on two machines. That was decided on 2026-11-12: the CPU is the default now, see *Default
+delegate* at the end.
 
 ## 5. Timing
 
@@ -317,11 +317,36 @@ What the pin does **not** establish: that 0.10.35 is as good as 1.x on photograp
 measured (see *What was and was not measured*). The runtime line 0.10.x receives no further releases, so a security
 or correctness fix would arrive only in 1.x — then repeat this benchmark before moving.
 
-### Two further decisions this benchmark surfaced
+### Default delegate — decided on 2026-11-12: CPU
 
-- **Default delegate.** CPU and GPU give different landmarks for the same image (§4). For a measuring tool,
-  reproducibility across machines may be worth more than speed; on this machine the CPU is also the faster one.
-  Needs a look at real hardware before deciding.
+CPU and GPU give different landmarks for the same image (§4), and a GPU result depends on the graphics driver. The
+owner decided that a measuring tool should give the same numbers on every machine:
+
+- **The CPU is the default delegate** (`DEFAULT_DELEGATE` in `src/lib/detection.ts`, `DEFAULT_SETTINGS` in
+  `src/lib/settings.ts`). With the CPU requested, no GPU instance is created at all and there is nothing to fall
+  back to: a CPU failure is reported as a failure.
+- **The GPU is an explicit choice** in Settings → Detection. A requested GPU is tried first and falls back to the CPU
+  when it cannot be created or fails at inference, as before.
+- **The delegate that produced a landmark set is recorded with it** — `LandmarkSet.detection.delegate`, and
+  `requestedDelegate` when the two differ because of a fallback. The editor's Quality tab shows it
+  ("… · CPU delegate · 1081 ms", or "CPU delegate (GPU was requested and failed)"). Sets written before this date
+  have no such field and read "delegate not recorded"; nothing is guessed for them.
+- **An existing installation is moved to the CPU.** The settings blob is written as a whole whenever any preference
+  changes, so a stored `"GPU"` says nothing about a choice — it was the default. A stored delegate counts only
+  together with `detection.delegateChosen`, which the Settings control writes. *Consequence:* somebody who had
+  picked the GPU on purpose before this date has to pick it once more.
+
+What this does **not** establish: how large the CPU ↔ GPU difference is on a real GPU, or how much slower the CPU is
+on real hardware. Here, under software WebGL, the CPU was the faster of the two (§5); on a machine with a GPU it is
+expected to be slower. `FACELAB_E2E_GPU=hardware npm run bench:mediapipe` measures both on such a machine.
+
+Tests: `tests/detection-runtime.test.ts` (which instances are created for which request, the recorded delegate, the
+fallback), `tests/settings-backup.test.ts` (the old default is not a choice; a chosen GPU survives), and in the
+browser `e2e/synthetic/redetect.e2e.ts` (CPU without anything being chosen; GPU after choosing it; an old stored
+`GPU` read as the default).
+
+### One further decision this benchmark surfaced
+
 - **Content-security policy** for `connect-src`, as defence in depth (above).
 
 ## Reproduce

@@ -44,6 +44,7 @@ export const AnalysisSwitcher = () => {
             {library.slice(0, 12).map((analysis) => (
               <button
                 key={analysis.id}
+                data-analysis-id={analysis.id}
                 onClick={() => {
                   router.push(`/analysis/${analysis.id}`);
                   setOpen(false);

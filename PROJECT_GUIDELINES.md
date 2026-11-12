@@ -166,6 +166,21 @@ Conventions that must not drift:
   centre-on-point action. Provenance is visible: `detected` vs `manual`/`adjusted`/`custom` use different tones.
 - **No new permanent toolbar buttons.** Measurement tools live in their panel; contextual hints appear on the canvas;
   diagnostics hide behind a disclosure.
+- **The overlay takes pointer input only where somebody listens.** `ImageWithOverlay` is `pointer-events: auto` when it
+  is given `onSurfacePointerDown` (the editor canvas) and transparent to the pointer everywhere else. A click on the
+  photograph has the meaning of the active tool (deselect, place, add); a drag pans; **a click beside the photograph is
+  never a tool click**, so no landmark can be created outside the picture. This is covered in a browser
+  (`e2e/synthetic/editor.e2e.ts`, `redetect.e2e.ts`) because it cannot be seen in a pure function: until 2026-11-12
+  the overlay let every event through and placing a landmark by hand did not work at all.
+- **Detect replaces detector output only** (`mergeDetection` in `lib/detection.ts`). Points with source `manual`,
+  `adjusted`, `custom`, `template` — and any point filed under a custom landmark definition, and any source this
+  version does not know — keep coordinates, confidence and source, also when the detector has a position for the same
+  landmark. Detector points the new run no longer produces are removed. To let the detector place a hand-placed
+  landmark again, remove it first. The run is one undo step back to exactly the previous set.
+- **A result belongs to the photograph the run was started on.** It is written only if `detectionStillApplies`: the
+  same analysis is open and the same image is still filed under that view; otherwise it is discarded and the user is
+  told. The undo step is filed only when the view the run was started on is still the one on screen — a step filed
+  under another view would write one view's landmarks into the other on Ctrl+Z.
 - **The editor fits the window on wide screens.** Its height is the viewport minus the top bar and the side panel
   scrolls on its own; the canvas is never sized by the length of a panel.
 
@@ -186,6 +201,15 @@ Conventions that must not drift:
   informational lines to `console.info`, warnings to `console.warn`, anything else — including a line that is not
   recognised — stays an error. Never silence the runtime, never downgrade an unknown line, keep the lines for the
   diagnostics report, and do not replace `console.error` outside the routing window.
+- **The CPU is the default delegate**; the GPU is a choice made in Settings → Detection. The CPU gives the same
+  landmarks on every device, the GPU does not (`docs/mediapipe-benchmark.md` §4). With the CPU requested no GPU
+  instance is created; with the GPU requested it is tried first and the CPU answers when it fails.
+- **The delegate that produced a landmark set is stored with it** (`LandmarkSet.detection.delegate`, and
+  `requestedDelegate`) and shown in the editor's Quality tab. Records without it read "delegate not recorded" — never
+  guess one.
+- **A default is never mistaken for a choice.** The settings blob is written whole, so a stored value that equals an
+  old default says nothing. A stored delegate counts only together with `detection.delegateChosen`, which the
+  Settings control writes. Apply the same pattern before changing any other default.
 - A GPU delegate that failed while the CPU delegate answered is not tried again until the detector is reset, and the
   result says which delegate ran.
 - Image bitmaps are closed on every path, including failures.

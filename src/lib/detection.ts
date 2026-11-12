@@ -26,6 +26,14 @@
  *    instance; it is progress, not a failure, and must not surface as a console error.
  *  - A GPU delegate that failed while the CPU delegate then worked is not tried again until the
  *    detector is reset. Retrying it on every image threw away the working CPU instance each time.
+ *  - The CPU delegate is the default (`DEFAULT_DELEGATE`): the same arithmetic on every device. The
+ *    GPU delegate computes in the graphics driver; in the benchmark (software WebGL, synthetic
+ *    renders of 1024 px) its landmarks lay 1.2–3.0 px from the CPU's on average and up to 8.9 px at
+ *    one landmark for head turns up to 45°, more at 60° (`docs/mediapipe-benchmark.md` §4), and a
+ *    real GPU will differ again. The GPU stays available as an explicit choice, and the delegate that
+ *    produced a result is recorded with it (`LandmarkSet.detection`).
+ *  - Detection replaces detector output only. Points a person placed, corrected or defined survive
+ *    a repeated run (`mergeDetection`).
  */
 import { LANDMARK_CATALOG } from "../domain/landmarks/catalog";
 import {
@@ -39,11 +47,17 @@ import {
 import type { LandmarkPoint, LandmarkSet, ViewType } from "../domain/landmarks/types";
 import type { HeadPose } from "../domain/analysis/types";
 
+export type DetectionDelegate = "CPU" | "GPU";
+
+/** Used when a caller does not name a delegate. See the module comment for why it is the CPU. */
+export const DEFAULT_DELEGATE: DetectionDelegate = "CPU";
+
 export interface DetectorConfig {
   wasmBase?: string;
   /** Ordered list of model URLs to try. */
   modelUrls?: string[];
-  delegate?: "GPU" | "CPU";
+  /** Defaults to `DEFAULT_DELEGATE`. `GPU` falls back to the CPU when the GPU path fails. */
+  delegate?: DetectionDelegate;
 }
 
 export interface DetectionResult {
@@ -51,6 +65,10 @@ export interface DetectionResult {
   pose: HeadPose | null;
   runtimeMs: number;
   modelUrl: string;
+  /** Delegate that produced `points`. */
+  delegate: DetectionDelegate;
+  /** Delegate that was asked for; differs from `delegate` when the GPU failed and the CPU answered. */
+  requestedDelegate: DetectionDelegate;
   warnings: string[];
   blendshapes?: Record<string, number>;
   diagnostics: DetectionDiagnostics;
@@ -208,7 +226,7 @@ export const formatDetectionReport = (diagnostics: Partial<DetectionDiagnostics>
 export const hintForFailure = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String(error);
   if (/webgl|gpu|texture|texImage2D/i.test(message)) {
-    return "The GPU delegate failed while processing the image. FaceLab retries on the CPU automatically; if this persists, set the delegate to CPU in Settings → Detection.";
+    return "The GPU delegate failed while processing the image. FaceLab retries on the CPU automatically; if this persists, switch the delegate back to CPU (the default) in Settings → Detection.";
   }
   if (/(wasm|abort|compile|instantiate)/i.test(message)) {
     return "The WebAssembly runtime could not start. Make sure the files in /mediapipe/wasm are served (application/wasm), that the page is not blocking WASM, and disable extensions that interfere with WebAssembly.";
@@ -386,7 +404,7 @@ const serialise = <T>(task: () => Promise<T>): Promise<T> => {
 interface LoadedLandmarker {
   instance: FaceLandmarkerLike;
   modelUrl: string;
-  delegate: "GPU" | "CPU";
+  delegate: DetectionDelegate;
 }
 
 let landmarkerCache: { key: string; promise: Promise<LoadedLandmarker> } | null = null;
@@ -402,7 +420,7 @@ const configKey = (config: DetectorConfig): string =>
   JSON.stringify({
     wasmBase: config.wasmBase ?? DEFAULT_WASM_BASE,
     modelUrls: config.modelUrls?.length ? config.modelUrls : DEFAULT_MODEL_URLS,
-    delegate: config.delegate ?? "GPU",
+    delegate: config.delegate ?? DEFAULT_DELEGATE,
   });
 
 const disposeLandmarker = async (): Promise<void> => {
@@ -464,7 +482,7 @@ const withTimeout = <T>(
   });
 };
 
-const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU"): Promise<LoadedLandmarker> => {
+const createLandmarker = async (config: DetectorConfig, delegate: DetectionDelegate): Promise<LoadedLandmarker> => {
   const wasmBase = config.wasmBase ?? DEFAULT_WASM_BASE;
   const urls = config.modelUrls?.length ? config.modelUrls : DEFAULT_MODEL_URLS;
   const environment = collectEnvironment();
@@ -564,7 +582,7 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
   );
 };
 
-const loadLandmarker = (config: DetectorConfig, delegate: "GPU" | "CPU"): Promise<LoadedLandmarker> => {
+const loadLandmarker = (config: DetectorConfig, delegate: DetectionDelegate): Promise<LoadedLandmarker> => {
   const key = `${configKey(config)}::${delegate}`;
   if (landmarkerCache?.key === key) return landmarkerCache.promise;
   if (landmarkerCache) void disposeLandmarker();
@@ -662,7 +680,7 @@ export const runDetectionDiagnostics = async (
   }
 
   const report = [
-    formatDetectionReport({ stage: "load", wasmBase, delegate: config.delegate ?? "GPU", modelUrl: urls[0], environment }),
+    formatDetectionReport({ stage: "load", wasmBase, delegate: config.delegate ?? DEFAULT_DELEGATE, modelUrl: urls[0], environment }),
     "",
     ...checks.map((check) => `${check.status.toUpperCase()} ${check.label}: ${check.detail}`),
   ].join("\n");
@@ -810,10 +828,11 @@ export const detectLandmarks = async (
     const input = prepareDetectionInput(source);
     const environment = collectEnvironment();
 
-    // GPU first unless the user forced CPU or the GPU already failed for this configuration; a GPU
-    // instance that fails at inference is replaced by a CPU one.
+    // The CPU unless the GPU was asked for. A requested GPU is tried first — unless it already failed
+    // for this configuration — and an instance that fails at inference is replaced by a CPU one.
     const delegateKey = configKey(config);
-    const chain: ("GPU" | "CPU")[] = config.delegate === "CPU" || gpuRejected.has(delegateKey) ? ["CPU"] : ["GPU", "CPU"];
+    const requestedDelegate: DetectionDelegate = config.delegate ?? DEFAULT_DELEGATE;
+    const chain: DetectionDelegate[] = requestedDelegate === "GPU" && !gpuRejected.has(delegateKey) ? ["GPU", "CPU"] : ["CPU"];
     let gpuFailure: unknown = null;
     let lastError: unknown = null;
     let loaded: LoadedLandmarker | null = null;
@@ -877,6 +896,8 @@ export const detectLandmarks = async (
           pose,
           runtimeMs: Math.round(performance.now() - started),
           modelUrl: landmarker.modelUrl,
+          delegate: landmarker.delegate,
+          requestedDelegate,
           warnings,
           blendshapes,
           diagnostics,
@@ -898,7 +919,8 @@ export const detectLandmarks = async (
     if (lastError instanceof DetectionError) throw lastError;
     throw new DetectionError(
       "inference",
-      "Landmark detection failed on both the GPU and CPU delegates.",
+      // Say which delegates were actually tried: with the CPU requested there is no second one.
+      chain.length > 1 ? "Landmark detection failed on both the GPU and CPU delegates." : "Landmark detection failed on the CPU delegate.",
       {
         stage: "infer",
         modelUrl: loaded?.modelUrl ?? null,
@@ -917,15 +939,84 @@ export const detectLandmarks = async (
     );
   });
 
-/** Convert a detection result into a full LandmarkSet, preserving any existing custom landmarks. */
-export const toLandmarkSet = (view: ViewType, detection: DetectionResult, existing?: LandmarkSet): LandmarkSet => {
+/** What a run was started on; see `detectionStillApplies`. */
+export interface DetectionTarget {
+  /** Analysis that was open when the run started. */
+  analysisId: string | undefined;
+  /** Image the detector was given. */
+  imageId: string;
+  /** View that image was filed under. */
+  view: ViewType;
+}
+
+/**
+ * Whether the result of a run may still be written when it arrives.
+ *
+ * A run takes seconds, and its result describes one photograph: the image that was this view's
+ * image in the analysis that was open when the run started. If another analysis is open by now, or
+ * the view holds a different image, writing the result would put one face's landmarks on another
+ * photograph. `current` is the analysis that is open at the moment the result arrives.
+ */
+export const detectionStillApplies = (
+  startedOn: DetectionTarget,
+  current: { id: string; images: readonly { id: string; role: string }[] } | null | undefined
+): boolean =>
+  !!current &&
+  current.id === startedOn.analysisId &&
+  current.images.some((image) => image.id === startedOn.imageId && image.role === startedOn.view);
+
+/**
+ * Whether a repeated detection may replace this point.
+ *
+ * Only what the detector itself produced is replaceable. `adjusted` (detected, then moved by a
+ * person), `manual` (placed by a person), `custom` (a landmark the user defined) and `template`
+ * points are somebody's work or decision and are never overwritten by a detector run.
+ */
+export const isDetectorOwned = (point: Pick<LandmarkPoint, "source">): boolean => point.source === "detected";
+
+export interface DetectionMerge {
+  set: LandmarkSet;
+  /** Points of the previous set that the run did not touch, by kind. */
+  kept: { manual: number; adjusted: number; custom: number; other: number; total: number };
+  /** Ids the detector produced a position for, but a kept point took precedence. */
+  superseded: string[];
+  /** Detector points of the previous set that the new run no longer produced. */
+  dropped: string[];
+}
+
+/**
+ * Merges a detection result into the landmark set of a view.
+ *
+ * - Every point the detector owned before (`source: "detected"`) is replaced by the new result; one
+ *   the new run did not produce is removed rather than left behind as a stale position.
+ * - Every other point — `manual`, `adjusted`, `custom`, `template`, and any point filed under a
+ *   custom landmark definition — keeps its coordinates, confidence and source, also when the
+ *   detector produced a position for the same landmark.
+ * - Custom landmark definitions are kept.
+ * - Pose and detector provenance describe the new run, including the delegate that produced it.
+ *
+ * Pure: `existing` is not modified, so the caller can keep it as the undo step.
+ */
+export const mergeDetection = (view: ViewType, detection: DetectionResult, existing?: LandmarkSet | null): DetectionMerge => {
   const points: Record<string, LandmarkPoint> = { ...detection.points };
-  // Keep manually adjusted custom landmarks from a previous run.
-  for (const custom of existing?.customDefs ?? []) {
-    const previous = existing?.points[custom.id];
-    if (previous) points[custom.id] = previous;
+  const kept = { manual: 0, adjusted: 0, custom: 0, other: 0, total: 0 };
+  const superseded: string[] = [];
+  const dropped: string[] = [];
+  const customIds = new Set((existing?.customDefs ?? []).map((definition) => definition.id));
+  for (const [id, previous] of Object.entries(existing?.points ?? {})) {
+    const custom = customIds.has(id) || previous.source === "custom";
+    if (isDetectorOwned(previous) && !custom) {
+      if (!(id in detection.points)) dropped.push(id);
+      continue;
+    }
+    if (id in detection.points) superseded.push(id);
+    points[id] = previous;
+    if (custom) kept.custom += 1;
+    else if (previous.source === "manual" || previous.source === "adjusted") kept[previous.source] += 1;
+    else kept.other += 1;
+    kept.total += 1;
   }
-  return {
+  const set: LandmarkSet = {
     view,
     points,
     customDefs: existing?.customDefs ?? [],
@@ -934,9 +1025,34 @@ export const toLandmarkSet = (view: ViewType, detection: DetectionResult, existi
       model: detection.modelUrl.split("/").pop(),
       at: Date.now(),
       runtimeMs: detection.runtimeMs,
+      delegate: detection.delegate,
+      requestedDelegate: detection.requestedDelegate,
     },
     pose: detection.pose ?? undefined,
-  } as LandmarkSet;
+  };
+  return { set, kept, superseded, dropped };
+};
+
+/** The landmark set after a detection run; see `mergeDetection` for what is kept. */
+export const toLandmarkSet = (view: ViewType, detection: DetectionResult, existing?: LandmarkSet | null): LandmarkSet =>
+  mergeDetection(view, detection, existing).set;
+
+/** One line describing how a view's points were detected, for the editor and for exports. */
+export const describeDetection = (detection: LandmarkSet["detection"] | null | undefined): string | null => {
+  if (!detection) return null;
+  if (detection.provider !== "mediapipe") return `source: ${detection.provider}`;
+  const parts = [`model: ${detection.model ?? "unknown"}`];
+  if (detection.delegate) {
+    parts.push(
+      detection.requestedDelegate && detection.requestedDelegate !== detection.delegate
+        ? `${detection.delegate} delegate (${detection.requestedDelegate} was requested and failed)`
+        : `${detection.delegate} delegate`
+    );
+  } else {
+    parts.push("delegate not recorded");
+  }
+  if (typeof detection.runtimeMs === "number") parts.push(`${detection.runtimeMs} ms`);
+  return parts.join(" · ");
 };
 
 // ------------------------------------------------------------------------------------ self-test

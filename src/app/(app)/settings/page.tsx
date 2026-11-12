@@ -593,10 +593,23 @@ export default function SettingsPage() {
                 className="font-mono text-[10.5px]"
               />
             </Field>
-            <Field label="Delegate">
-              <Select value={settings.detection.delegate} onChange={(event) => update((draft) => void (draft.detection.delegate = event.target.value as "GPU" | "CPU"))}>
-                <option value="GPU">GPU (faster, larger memory)</option>
-                <option value="CPU">CPU (slower, more compatible)</option>
+            <Field
+              label="Delegate"
+              hint="The CPU computes the same landmarks on every device, which is what makes two measurements comparable. The GPU computes in the graphics driver: results differ by a few pixels from the CPU's and between devices, and it falls back to the CPU when it fails. The delegate that produced a detection is recorded with it and shown in the editor's Quality tab."
+            >
+              <Select
+                value={settings.detection.delegate}
+                data-testid="detection-delegate"
+                onChange={(event) =>
+                  update((draft) => {
+                    draft.detection.delegate = event.target.value === "GPU" ? "GPU" : "CPU";
+                    // Marks the value as a choice, so it survives a later change of the default.
+                    draft.detection.delegateChosen = true;
+                  })
+                }
+              >
+                <option value="CPU">CPU — default, repeatable</option>
+                <option value="GPU">GPU — optional, device-dependent results</option>
               </Select>
             </Field>
             <Field label="Auto-run">

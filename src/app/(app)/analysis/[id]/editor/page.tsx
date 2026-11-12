@@ -30,9 +30,10 @@ import { ALL_METRICS, METRIC_BY_ID } from "@/domain/metrics/registry";
 import {
   DetectionError,
   detectLandmarks,
+  detectionStillApplies,
   formatDetectionReport,
+  mergeDetection,
   runDetectionSelfTest,
-  toLandmarkSet,
   type DetectionSelfTest,
 } from "@/lib/detection";
 import { getImage } from "@/lib/persistence";
@@ -121,6 +122,9 @@ const EditorContent = ({ id }: { id: string }) => {
   const image = analysis?.images.find((i) => i.role === view);
   const set = analysis?.landmarkSets[view] ?? null;
   const imageUrl = useImageUrl(image?.blobId);
+  /** The view on screen right now, for work that finishes later (a detection run) than it started. */
+  const viewRef = React.useRef(view);
+  viewRef.current = view;
 
   // A resolver over the *previewed* landmark positions, so guides and measurement annotations follow a
   // point while it is being dragged instead of snapping into place only after the drop is committed.
@@ -379,6 +383,7 @@ const EditorContent = ({ id }: { id: string }) => {
   const runDetection = React.useCallback(
     async (silent = false) => {
       if (!image || detectingRef.current) return;
+      const startedOn = { analysisId: useAnalysisStore.getState().active?.id, imageId: image.id, view };
       detectingRef.current = true;
       setDetecting(true);
       setDetectError(null);
@@ -394,12 +399,29 @@ const EditorContent = ({ id }: { id: string }) => {
           modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
           delegate: settings.detection.delegate,
         });
-        const nextSet = toLandmarkSet(view, result, useAnalysisStore.getState().active?.landmarkSets[view]);
-        setPast((p) => {
-          const current = useAnalysisStore.getState().active?.landmarkSets[view];
-          return current ? [...p.slice(-49), current] : p;
-        });
-        setFuture([]);
+        // The run took a while. Its result belongs to the photograph it was started on: if another
+        // analysis was opened or this view's image was replaced meanwhile, it must not be written.
+        const active = useAnalysisStore.getState().active;
+        if (!active || !detectionStillApplies(startedOn, active)) {
+          // Said aloud, also for a run nobody pressed a button for: the landmarks somebody is waiting
+          // for will not appear, and the reason is not visible anywhere else.
+          toast.info(
+            "Detection result discarded",
+            "The photograph it was started on is no longer the one on screen. Open that analysis and run Detect again."
+          );
+          return;
+        }
+        // Merged with the set as it is *now*, so an edit made while the detector was running counts.
+        // Only the detector's own points are replaced; see `mergeDetection`.
+        const previous = active.landmarkSets[view];
+        const merge = mergeDetection(view, result, previous);
+        const nextSet = merge.set;
+        // One undo step back to exactly the previous set. The history belongs to the view on screen:
+        // if the user switched views meanwhile, the step must not land in the other view's history.
+        if (viewRef.current === view) {
+          if (previous) setPast((p) => [...p.slice(-49), previous]);
+          setFuture([]);
+        }
         setLandmarkSet(view, nextSet);
 
         const stats = pixelStats(bitmap);
@@ -416,10 +438,21 @@ const EditorContent = ({ id }: { id: string }) => {
           if (target) target.quality = quality;
         });
         if (!silent) {
-          toast.success(
-            "Landmarks detected",
-            `${Object.keys(result.points).length} points in ${result.runtimeMs} ms · ${result.modelUrl.split("/").pop()}`
-          );
+          const run = `${result.runtimeMs} ms · ${result.modelUrl.split("/").pop()} · ${result.delegate}`;
+          if (merge.kept.total === 0) {
+            toast.success("Landmarks detected", `${Object.keys(result.points).length} points in ${run}`);
+          } else {
+            const kinds = [
+              merge.kept.manual ? `${merge.kept.manual} placed by hand` : "",
+              merge.kept.adjusted ? `${merge.kept.adjusted} corrected` : "",
+              merge.kept.custom ? `${merge.kept.custom} custom` : "",
+              merge.kept.other ? `${merge.kept.other} other` : "",
+            ].filter(Boolean);
+            toast.success(
+              "Landmarks detected",
+              `${Object.keys(result.points).length - merge.superseded.length} detector points replaced; ${merge.kept.total} of yours kept (${kinds.join(", ")}) · ${run}`
+            );
+          }
           for (const warning of result.warnings.slice(0, 2)) toast.warn("Detector note", warning);
         }
       } catch (error) {
@@ -732,6 +765,10 @@ const EditorContent = ({ id }: { id: string }) => {
       data-view={view}
       data-detection={detecting ? "running" : detectRuns === 0 ? "idle" : detectKind ?? "ok"}
       data-detection-runs={detectRuns}
+      data-detection-delegate={set?.detection?.delegate ?? ""}
+      data-can-undo={past.length > 0}
+      data-can-redo={future.length > 0}
+      data-tool={tool}
     >
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
@@ -830,7 +867,12 @@ const EditorContent = ({ id }: { id: string }) => {
       </div>
 
       {placingAs && (
-        <div className="flex items-center gap-2 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-[11px]">
+        <div
+          className="flex items-center gap-2 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-[11px]"
+          data-testid="guided-placement"
+          data-landmark-id={placingAs}
+          data-remaining={placingQueue.length}
+        >
           <Sparkles className="h-3.5 w-3.5 text-accent" />
           <span className="text-ink">
             Placing <strong>{LANDMARK_BY_ID[placingAs]?.name ?? placingAs}</strong>
@@ -1119,7 +1161,7 @@ const EditorContent = ({ id }: { id: string }) => {
                   modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
                   delegate: settings.detection.delegate,
                 }}
-                modelInfo={set?.detection?.model ?? null}
+                detection={set?.detection ?? null}
                 hasLandmarks={Object.keys(set?.points ?? {}).length > 0}
                 selfTest={selfTest}
                 selfTesting={selfTesting}

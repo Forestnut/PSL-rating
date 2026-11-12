@@ -31,8 +31,16 @@ and — optionally — ask a language model to explain the numbers.
   neighbour's alignment (Alt disables it), `F` to centre the selection, touch-safe dragging, and an annotation toggle
   for crowded photographs.
 - Resilient browser integration: clipboard writes fall back to a manual copy dialog when a permissions policy
-  blocks them; landmark detection normalises the image, serialises calls, retries on the CPU delegate and reports
-  a copyable diagnostics snapshot when it cannot run.
+  blocks them; landmark detection normalises the image, serialises calls and reports a copyable diagnostics snapshot
+  when it cannot run.
+- Repeatable detection: the CPU delegate is the default, because it computes the same landmarks on every device. The
+  GPU can be chosen in Settings → Detection: its results differ from the CPU's by a few pixels and between devices,
+  and it falls back to the CPU when it fails. Whether it is faster depends on the hardware (it was not under the
+  software rendering of the test machine; `docs/mediapipe-benchmark.md`). Every landmark set records the delegate that
+  produced it.
+- *Detect* never overwrites your work: run again on a view that already has landmarks, it replaces only the
+  detector's own points. Landmarks you corrected, placed by hand or defined yourself keep their position and their
+  provenance; one undo step restores the previous set.
 - Manual geometry tools: distance, angle, ratio, reference line, parallel, perpendicular, midpoint, symmetry offset,
   plus one-click presets (facial midline, interpupillary line, E-line, S-line, jawlines, mandibular plane).
 - 91 declared metrics (43 front harmony, 19 side harmony, 6 symmetry, 13 angularity, 10 dimorphism) across five

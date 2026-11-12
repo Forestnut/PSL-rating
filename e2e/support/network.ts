@@ -47,6 +47,12 @@ export interface NetworkControl {
   foreign: "offline" | "accept";
   of(kind: RequestKind): RecordedRequest[];
   clear(): void;
+  /**
+   * Holds every answer for the model until the returned function is called. A detector that has
+   * not loaded the model yet then stays "running" for exactly as long as a test needs — the only
+   * way to do something *during* a run, because inference itself blocks the page.
+   */
+  holdModel(): () => void;
 }
 
 const bodyOf = async (request: HTTPRequest): Promise<Buffer | undefined> => {
@@ -62,6 +68,7 @@ const bodyOf = async (request: HTTPRequest): Promise<Buffer | undefined> => {
  */
 export const controlNetwork = async (page: Page, origin: string, modelFile: string): Promise<NetworkControl> => {
   const model = readFileSync(modelFile);
+  let modelGate: Promise<void> = Promise.resolve();
   const control: NetworkControl = {
     requests: [],
     model: "available",
@@ -69,6 +76,13 @@ export const controlNetwork = async (page: Page, origin: string, modelFile: stri
     of: (kind) => control.requests.filter((request) => request.kind === kind),
     clear: () => {
       control.requests.length = 0;
+    },
+    holdModel: () => {
+      let release: () => void = () => undefined;
+      modelGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
     },
   };
   await page.setRequestInterception(true);
@@ -81,6 +95,8 @@ export const controlNetwork = async (page: Page, origin: string, modelFile: stri
       }
       if (request.isInterceptResolutionHandled()) return;
       if (kind === "model") {
+        await modelGate;
+        if (request.isInterceptResolutionHandled()) return;
         if (control.model === "missing") return request.respond({ status: 404, contentType: "text/html", body: "<!doctype html><title>404</title>" });
         const headers = { "content-type": "application/octet-stream", "content-length": String(model.length) };
         return request.method() === "HEAD" ? request.respond({ status: 200, headers }) : request.respond({ status: 200, headers, body: model });

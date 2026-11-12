@@ -15,7 +15,7 @@ Only `test:photos` measures accuracy, and only on the photographs you give it.
 ## Running
 
 ```bash
-npm run test:e2e          # next build, then the synthetic suite (about 4 minutes; 48 tests)
+npm run test:e2e          # next build, then the synthetic suite (about 5 minutes; 63 tests)
 npm run test:e2e:run      # the suite against the existing build in .next
 FACELAB_BASE_URL=http://localhost:3000 npm run test:e2e:run   # against an app that is already running
 ```
@@ -58,11 +58,13 @@ e2e/
     browser.ts              finds and launches a browser
     server.ts               starts `next start` on a free port (or uses FACELAB_BASE_URL)
     fixtures.ts             model, head scan, renderer, renders — cached and checksum-verified
-    network.ts              serves the model, keeps third-party requests inside the machine, records them
-    app.ts                  page helpers: stage images, create, detect, drag, undo, save state, scoring
+    network.ts              serves the model (or withholds it: `model`, `holdModel()`), keeps third-party requests
+                            inside the machine, records them
+    app.ts                  page helpers: stage images, create, detect, drag, tools, place, add, remove, undo,
+                            delegate, save state, scoring
     context.ts              one browser per spec file; evidence (screenshot + console) on failure
     landmark-error.ts       comparison with reference landmarks (unit-tested in tests/landmark-error.test.ts)
-  synthetic/                import-detect, editor, autosave, scoring, detection-failure, routes, third-party
+  synthetic/                import-detect, editor, redetect, autosave, scoring, detection-failure, routes, third-party
   real/                     photographs.e2e.ts, README.md, manifest.example.json
   bench/                    mediapipe.bench.ts, page.html, protobuf.ts
 ```
@@ -73,12 +75,16 @@ Through attributes the app publishes for this purpose, not through class names o
 
 | Attribute | Where | Carries |
 | --- | --- | --- |
-| `data-testid="landmark-editor"` | editor root | `data-view`, `data-detection` (`idle`, `running`, `ok`, `no-face`, `unavailable`, `failed`), `data-detection-runs` |
-| `data-testid="image-overlay"` | SVG over the photograph | its `viewBox` is the stored image in pixels |
-| `data-point-id` | each landmark marker | `data-x`, `data-y` in image pixels |
+| `data-testid="landmark-editor"` | editor root | `data-view`, `data-tool` (`select`, `add`, `delete`, …), `data-detection` (`idle`, `running`, `ok`, `no-face`, `unavailable`, `failed`), `data-detection-runs`, `data-detection-delegate` (delegate recorded with the set on screen; empty when none), `data-can-undo`, `data-can-redo` |
+| `data-testid="image-overlay"` | SVG over the photograph | its `viewBox` is the stored image in pixels; `data-interactive` where it takes pointer input (the editor) |
+| `data-point-id` | each landmark marker | `data-x`, `data-y` in image pixels, `data-source` (`detected`, `adjusted`, `manual`, `custom`, `template`), `data-confidence` |
 | `data-testid="selected-landmark"` | landmark card | `data-landmark-id`, `data-source`, `data-confidence` |
 | `data-testid="core-completeness"` | landmark panel | `data-placed`, `data-total` |
-| `data-testid="save-status"` | top bar | `data-state` (`idle`, `saving`, `saved`, `error`) |
+| `data-testid="guided-placement"` | banner while "Place missing" runs | `data-landmark-id` (the one asked for), `data-remaining` |
+| `data-testid="detection-info"` | editor, Quality tab | `data-delegate`, `data-requested-delegate`; the text a person reads |
+| `data-testid="detection-delegate"` | Settings → Detection | the `<select>`; its value is the delegate in use |
+| `data-testid="save-status"` | top bar | `data-state` (`idle`, `saving`, `saved`, `error`), `data-analysis-id` (the open analysis) |
+| `data-analysis-id` | each entry of the analysis switcher | the analysis it opens |
 | `data-testid="staged-image"` | import page | `data-file`, `data-role` |
 | `data-testid="missing-inputs"` | Scoring page | `data-count`; rows carry `data-input="kind:id"` |
 
@@ -93,6 +99,11 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
   `third-party.e2e.ts` fails on any foreign host — during import and detection, for 80 s with a detector loaded (the
   usage logger of `@mediapipe/tasks-vision` 1.x reports after about a minute) and on leaving the page. The project is
   pinned to 0.10.35, which has no such logger; the spec has no branch that tolerates a report.
+- Inference blocks the page, so "do something while a run is in flight" cannot be done by clicking quickly. Two tools
+  exist for it: `clickAtOnce` presses several controls in one task, and `network.holdModel()` keeps a detector that has
+  not loaded its model yet waiting until the test lets go (`redetect.e2e.ts` uses both).
+- A new guard gets a mutation check once: remove the guard, see the spec fail, put it back. A spec that passes either
+  way is not testing the guard.
 - When a test fails, `e2e/.artifacts/failures/` holds the screenshot, the console and the request list.
 - Say in the test what the input was. "Detects a three-quarter view" on a render is a statement about a render.
 
@@ -103,3 +114,8 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
   machine that has one.
 - The model CDN fallback is simulated (refused or served locally), never actually reached.
 - AI routes are only checked for an answer (`/api/ai/providers`); no provider is called.
+- Detection times seen here are not the app's: the page is drawn by a software rasteriser on a small machine. A run
+  takes 1–7 s, and noticeably longer right after pointer activity — once 18 s, in `redetect.e2e.ts`, every time. The
+  cause was not investigated beyond that; only the outcome of a run is asserted, never its duration.
+- A click that lands on an existing marker selects that marker also while the add tool or guided placement is active,
+  so a landmark cannot be placed exactly on top of another one's marker. The specs place points clear of markers.
