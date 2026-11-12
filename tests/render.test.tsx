@@ -150,6 +150,20 @@ describe("component rendering (server)", () => {
     expect(html).toContain("Me");
   });
 
+  it("lets the overlay take pointer input only where a surface handler listens", () => {
+    // The editor's add tool, guided placement and background panning all start at the overlay. It
+    // was `pointer-events: none` unconditionally, so none of them ever received a click.
+    const overlayTag = (html: string) => html.match(/<svg[^>]*data-testid="image-overlay"[^>]*>/)?.[0] ?? "";
+    const readOnly = overlayTag(renderToString(<ImageWithOverlay src={null} width={1000} height={1200} />));
+    const interactive = overlayTag(
+      renderToString(<ImageWithOverlay src={null} width={1000} height={1200} onSurfacePointerDown={() => undefined} />)
+    );
+    expect(readOnly).toContain("pointer-events-none");
+    expect(readOnly).not.toContain("pointer-events-auto");
+    expect(interactive).toContain("pointer-events-auto");
+    expect(interactive).not.toContain("pointer-events-none");
+  });
+
   it("renders measurements with their values and isolation state", () => {
     const resolver = frontResolver();
     const measurement = {

@@ -26,6 +26,8 @@ export interface OverlayPoint {
   active?: boolean;
   selected?: boolean;
   confidence?: number;
+  /** Where the position came from (`detected`, `manual`, `adjusted`, `custom`, …); published as `data-source`. */
+  source?: string;
 }
 
 const TONE_COLOR: Record<string, string> = {
@@ -348,7 +350,12 @@ export const ImageWithOverlay = ({
           data-testid="image-overlay"
           viewBox={`0 0 ${width} ${height}`}
           preserveAspectRatio="xMidYMid meet"
-          className="pointer-events-none absolute inset-0 h-full w-full touch-none"
+          // The overlay takes pointer input only where somebody listens for it (the editor canvas).
+          // Everywhere else it stays transparent to the pointer, so a read-only preview never swallows
+          // a click. It used to be transparent always, and the handler below was never reached: the
+          // add tool, guided placement and dragging the background did nothing.
+          className={cn("absolute inset-0 h-full w-full touch-none", onSurfacePointerDown ? "pointer-events-auto" : "pointer-events-none")}
+          data-interactive={onSurfacePointerDown ? "true" : undefined}
           onPointerDown={(event) => {
             if (!onSurfacePointerDown) return;
             // The SVG screen CTM already accounts for viewBox scaling, letterboxing,
@@ -399,7 +406,15 @@ export const ImageWithOverlay = ({
             const color = TONE_COLOR[p.tone ?? "ground"] ?? TONE_COLOR.ground;
             const r = p.active || p.selected ? dotRadius * 1.5 : dotRadius;
             return (
-              <g key={p.id} className="pointer-events-auto" data-point-id={p.id} data-x={p.point.x} data-y={p.point.y}>
+              <g
+                key={p.id}
+                className="pointer-events-auto"
+                data-point-id={p.id}
+                data-x={p.point.x}
+                data-y={p.point.y}
+                data-source={p.source}
+                data-confidence={p.confidence}
+              >
                 <title>{`${p.label ?? p.id} · ${Math.round(p.point.x)}, ${Math.round(p.point.y)}`}</title>
                 {(p.active || p.selected) && (
                   <circle cx={p.point.x} cy={p.point.y} r={r * 2.1} fill={color} fillOpacity={0.12} />

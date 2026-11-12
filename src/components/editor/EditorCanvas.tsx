@@ -229,6 +229,8 @@ export const EditorCanvas = ({
         label: def?.abbr ?? custom?.name ?? id,
         selected: id === selectedId,
         active: isPending || highlightIds.has(id),
+        source: point.source,
+        confidence: point.confidence,
       });
     }
     return out;
@@ -279,6 +281,12 @@ export const EditorCanvas = ({
     const startY = event.clientY;
     const origin = viewportRef.current;
     const explicitPan = event.button === 1 || event.shiftKey || event.altKey;
+    // The overlay is as large as the canvas, the photograph is letter-boxed inside it. A click beside
+    // the photograph can still start a pan, but it is not a click *on the image*: no tool acts on it,
+    // so a landmark can never be created outside the picture.
+    const onImage = point.x >= 0 && point.x <= imageWidth && point.y >= 0 && point.y <= imageHeight;
+    // Primary button, touch contact or pen tip. A right click is not a tool click.
+    const primary = event.button === 0;
     let moved = false;
 
     const move = (moveEvent: PointerEvent) => {
@@ -291,7 +299,7 @@ export const EditorCanvas = ({
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      if (!moved && !explicitPan) onSurfaceClick(point);
+      if (!moved && !explicitPan && onImage && primary) onSurfaceClick(point);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
