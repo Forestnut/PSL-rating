@@ -90,9 +90,9 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
 - Wait for a state the app publishes, not for a number of milliseconds.
 - One browser per file, nothing shared between files; each spec creates the analysis it needs.
 - Third-party hosts are never contacted: `network.ts` fails or answers those requests locally and records them.
-  `third-party.e2e.ts` fails on a host it does not know; its expectation about MediaPipe's usage report follows the
-  installed version of `@mediapipe/tasks-vision` (1.x: a report is attempted about a minute after detection; 0.10.x:
-  none for 80 s).
+  `third-party.e2e.ts` fails on any foreign host — during import and detection, for 80 s with a detector loaded (the
+  usage logger of `@mediapipe/tasks-vision` 1.x reports after about a minute) and on leaving the page. The project is
+  pinned to 0.10.35, which has no such logger; the spec has no branch that tolerates a report.
 - When a test fails, `e2e/.artifacts/failures/` holds the screenshot, the console and the request list.
 - Say in the test what the input was. "Detects a three-quarter view" on a render is a statement about a render.
 

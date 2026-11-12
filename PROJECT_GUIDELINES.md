@@ -299,14 +299,20 @@ analysis open in two tabs, where the tab that saves last still wins and silently
 - Detection never leaves the device: photographs and landmarks are processed in the browser, and the model file is
   downloaded once and cached.
 - Analytics, telemetry and third-party scripts are absent by design. Do not add them.
-- **Known exception, unresolved (found 2026-11-11, measured 2026-11-12).** `@mediapipe/tasks-vision` 1.x — 1.2.2 is
-  installed — reports usage metrics to Google by itself: `POST https://odml.pa.googleapis.com/v1/log`, 38–105 bytes of
-  protobuf, a minute after a detector is created and when it is closed. The body holds the library version, the task
-  type, and counts and timings of the session — no image, no landmark, no identifier; the request itself exposes the
-  IP address, the browser and the origin FaceLab is served from. The public API has no switch for it, and the
-  package's notice makes the app responsible for user consent. `docs/mediapipe-benchmark.md` has the evidence and the
-  recommendation: **pin 0.10.35**, the last release without the logger, which produced bit-identical landmarks and
-  is not slower. Until the owner decides, the rule above is broken by a dependency and no screen says so.
+- **The MediaPipe runtime is pinned to exactly `0.10.35`** (decided 2026-11-12; `package.json` has no caret).
+  `@mediapipe/tasks-vision` 1.x reports usage metrics to Google from every task instance — `POST
+  https://odml.pa.googleapis.com/v1/log` a minute after a detector is created and when it is closed: library version,
+  task type, counts and timings; no image, no landmark — and its public API has no switch for it. 0.10.35 is the last
+  release without that logger. In the benchmark it returned bit-identical landmarks and was not slower
+  (`docs/mediapipe-benchmark.md`), so nothing was given up for it.
+  - What supports "sends nothing": the 0.10.35 code does not contain the endpoint; two benchmark runs watched an idle
+    detector for 130 s per configuration and the browser suite watches for 80 s and across leaving the page — no
+    request to any foreign host. That is evidence for the paths that were exercised, not a proof for every path.
+  - Guards: `tests/dependency-pin.test.ts` (exact version in `package.json` and the lockfile, installed release,
+    served WASM files identical to the installed ones) and `e2e/synthetic/third-party.e2e.ts`.
+  - Moving to another release is a decision, not a routine upgrade: run
+    `FACELAB_BENCH_VERSIONS=<new>,0.10.35 npm run bench:mediapipe`, read its network and output sections, and only then
+    change the pin and both guards together. Never loosen a guard to make an upgrade pass.
 - **Check what a dependency sends before upgrading it.** `e2e/synthetic/third-party.e2e.ts` fails on any host the app
   contacts that it does not know; run it after every upgrade. Versions of anything that runs in the browser next to
   a photograph are pinned exactly — no caret.

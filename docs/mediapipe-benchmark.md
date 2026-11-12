@@ -1,7 +1,9 @@
 # `@mediapipe/tasks-vision` 1.2.2 against 0.10.35
 
-**Status: measurement and recommendation. The dependency has not been changed** (`package.json` still says `^1.2.2`,
-the lockfile resolves 1.2.2).
+**Status: applied on 2026-11-12.** The owner accepted the recommendation: `package.json` pins
+`@mediapipe/tasks-vision` to `0.10.35` exactly and the lockfile resolves it. The measurements below were taken before
+the change, with 1.2.2 installed, and are kept as the record of why — and as the procedure for deciding again
+(*Reproduce*, at the end). The `.task` model was not touched.
 
 Question from the owner: limited telemetry to Google is acceptable *if* the current release is clearly better in
 quality, stability or performance; otherwise prefer the release without it.
@@ -294,15 +296,26 @@ it) or blocking the request with a `connect-src` content-security policy — the
 version, because it is enforced by the browser and also covers whatever a future dependency might add. It needs a
 decision about user-configured model addresses first.
 
-Whatever is chosen, **drop the caret**: `^1.2.2` let 1.2.3 qualify on the day it was published.
+Whatever is chosen, **drop the caret**: `^1.2.2` let 1.2.3 qualify on the day it was published. (Done.)
 
-### How to apply (not done)
+### Applied on 2026-11-12
 
-1. `package.json`: `"@mediapipe/tasks-vision": "0.10.35"`; `npm install` to refresh the lockfile; then `npm ci`, so
-   that `postinstall` refills `public/mediapipe/wasm` from the pinned version.
-2. `npm run typecheck && npm test && npm run test:e2e` — the third-party spec switches by itself to asserting that
-   no usage report is sent.
-3. Remove the exception from `PROJECT_GUIDELINES.md` §8.2 and the caveat from `README.md`.
+1. `package.json`: `"@mediapipe/tasks-vision": "0.10.35"` — no caret. `npm install` refreshed the lockfile (one
+   package changed; integrity `sha512-HOvadwVR…/egg==`, as published by the registry). `npm ci` then reinstalled from
+   the lockfile; its `postinstall` empties `public/mediapipe/wasm` and copies the six WASM files of the pinned release
+   (the two non-SIMD files are new — 1.2.2 ships four).
+2. Typecheck, unit tests, production build and the browser suite pass on the otherwise unchanged source
+   (48 of 48 browser tests).
+3. `e2e/synthetic/third-party.e2e.ts` no longer has a branch that tolerates a usage report: it requires that no
+   foreign host is contacted during import and detection, for 80 s with a detector loaded, and on leaving the page.
+   `tests/dependency-pin.test.ts` fails if the range in `package.json` stops being the exact version, if the lockfile
+   or the installed release disagree, or if the served WASM files are not the installed ones.
+4. The exception in `PROJECT_GUIDELINES.md` §8.2 and the caveat in `README.md` are gone; §8.2 now states the pin and
+   how to revisit it.
+
+What the pin does **not** establish: that 0.10.35 is as good as 1.x on photographs or on a real GPU. Neither has been
+measured (see *What was and was not measured*). The runtime line 0.10.x receives no further releases, so a security
+or correctness fix would arrive only in 1.x — then repeat this benchmark before moving.
 
 ### Two further decisions this benchmark surfaced
 
@@ -313,8 +326,11 @@ Whatever is chosen, **drop the caret**: `^1.2.2` let 1.2.3 qualify on the day it
 
 ## Reproduce
 
+The benchmark installs the releases it compares into `e2e/.cache/vendor`, so it does not depend on which release
+the project itself has installed and does not change `package.json`.
+
 ```bash
-npm run bench:mediapipe                                   # about 12 minutes
+npm run bench:mediapipe                                   # 1.2.2 against 0.10.35, about 12 minutes
 FACELAB_BENCH_VERSIONS=1.2.3,0.10.35 npm run bench:mediapipe
 FACELAB_REAL_PHOTOS=/path/to/folder npm run bench:mediapipe   # adds your photographs to the output comparison
 FACELAB_E2E_GPU=hardware npm run bench:mediapipe          # on a machine with a GPU
