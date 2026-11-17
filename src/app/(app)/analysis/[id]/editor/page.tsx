@@ -150,6 +150,18 @@ const EditorContent = ({ id }: { id: string }) => {
     });
   }, [view]);
 
+  // The open analysis was replaced by a version another tab stored (followed while this tab had
+  // nothing unsaved, or chosen in a save conflict). The undo and redo steps kept here are whole
+  // landmark sets of the version that was on screen before; applying one would put that version
+  // back over the other tab's work. They are dropped, and so is the queue of guided placement, which
+  // was made from the landmarks that were missing then.
+  const replacedFromStorage = useAnalysisStore((s) => s.replacedFromStorage);
+  React.useEffect(() => {
+    setPast([]);
+    setFuture([]);
+    setPlacingQueue([]);
+  }, [replacedFromStorage]);
+
   const edit = React.useCallback(
     (recipe: (draft: LandmarkSet) => void) => {
       const current = useAnalysisStore.getState().active?.landmarkSets[view];

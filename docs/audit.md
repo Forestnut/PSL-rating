@@ -433,7 +433,8 @@ What happened to the open items after the owner answered. Items not listed are u
   writer; hiding the page issues the write at once and journals the unsaved state; the next start applies a journal
   entry only to a record that still exists and is older. 0 of 12 edits survived an immediate reload, navigation or
   tab close before; 24 of 24 after (Chromium, production build). See `docs/development-log.md`.
-  Still open, and a product decision: the same analysis edited in two tabs — the last save wins.
+  The same analysis edited in two tabs — the last save won — was fixed in the third pass (2026-11-12 / 17): the
+  second save is refused and a person chooses; see `docs/development-log.md`.
 - **A. MediaPipe usage metrics — measured, decision pending.** Two full benchmark runs: 0.10.35 returns landmarks
   identical to 1.2.2 to the last bit on every test image and both delegates, is not slower, uses about 20 MB less
   memory and a 31 % smaller WASM download, and makes no third-party request; 1.2.2 reports library version, task type,
@@ -460,6 +461,8 @@ What happened to the open items after the owner answered. Items not listed are u
    "Side harmony" pillar is empty with coverage 0 while the other metric pillars read 100 %. (The front-only fixture
    scores 9.35 / 10; an earlier note in this file said 9.12, which was wrong and has been corrected.)
 4. **Two tabs on one analysis overwrite each other**: the last save wins. Unchanged by the autosave fix.
+   *Fixed in the third pass:* a write goes through only while the stored record is a version its tab has seen;
+   otherwise nothing is written, the change stays in its tab and the tab asks which version to keep.
 5. **A drag shorter than one frame is not committed** (two pointer events, no render between them): the commit uses
    the last rendered preview. Not reachable by hand; a script can do it.
 6. **Stale WASM after a version change — fixed.** `npm install <package>@<version>` does not run the project's

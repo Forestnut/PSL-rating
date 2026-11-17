@@ -8,15 +8,20 @@
  * So when the page is hidden with changes that are not durable yet, the save queue also writes the
  * analysis here. The entry is removed as soon as the IndexedDB write is confirmed. If the page died
  * first, the next start finds the entry and applies it — only when the stored record still exists
- * and is older (`AnalysisRepository.recover`), so a journal can never bring back a deleted analysis
- * or overwrite a newer one.
+ * and is still a state the change was made from (`AnalysisRepository.recover`). A journal can
+ * therefore never bring back a deleted analysis, and never replace what another tab stored in the
+ * meantime: such an entry is kept and reported as a conflict, for a person to decide.
+ *
+ * `localStorage` is shared by every tab of the origin, so a start-up can meet the entry of a tab that
+ * is still alive. That is harmless: the state is stored under the write id its tab gave it, and the
+ * tab's own write of the same state then finds a record it recognises.
  *
  * What an entry holds: the analysis without its snapshot history. A snapshot is about 100 kB and up
  * to 40 are kept, which would not fit a `localStorage` quota; the history is append-only and is kept
  * from the stored record on recovery. No image is ever written here — images live in IndexedDB only.
  */
 import type { Analysis } from "../../domain/analysis/types";
-import type { JournaledAnalysis, RecoveryOutcome } from "./types";
+import type { JournaledAnalysis, RecoveryGuard, RecoveryOutcome } from "./types";
 
 export const UNSAVED_JOURNAL_PREFIX = "facelab.unsaved.v1:";
 
@@ -29,6 +34,14 @@ export interface UnsavedEntry {
   updatedAt: number;
   writtenAt: number;
   analysis: JournaledAnalysis;
+  /**
+   * Where the change came from (`RecoveryGuard`): the stored states it was made from and the write
+   * id the tab gave it. Recovery applies the change only if the stored record is still one of those
+   * states; otherwise another tab has written it and the entry is kept for a person to decide.
+   * Absent in entries written before 2026-11-17, which are applied by age as they always were.
+   */
+  expect?: string[];
+  writeId?: string;
 }
 
 const browserStorage = (): StorageLike | null => {
@@ -82,7 +95,7 @@ export const createUnsavedJournal = (resolveStorage: () => StorageLike | null = 
      * Synchronous. Returns `false` when nothing could be written (storage blocked, quota exceeded,
      * value not serialisable). Never throws: this runs inside a page-hide handler.
      */
-    write(analysis: Analysis): boolean {
+    write(analysis: Analysis, guard?: RecoveryGuard): boolean {
       const storage = resolveStorage();
       if (!storage) return false;
       try {
@@ -93,6 +106,7 @@ export const createUnsavedJournal = (resolveStorage: () => StorageLike | null = 
           updatedAt: analysis.updatedAt,
           writtenAt: Date.now(),
           analysis: rest,
+          ...(guard ? { expect: [...guard.expect], writeId: guard.writeId } : {}),
         };
         storage.setItem(keyOf(analysis.id), JSON.stringify(entry));
         return true;
@@ -116,6 +130,17 @@ export const createUnsavedJournal = (resolveStorage: () => StorageLike | null = 
         storage.removeItem(keyOf(id));
       } catch {
         /* storage blocked: nothing to remove */
+      }
+    },
+
+    /** The entry of one analysis, if there is a readable one. */
+    entry(id: string): UnsavedEntry | null {
+      const storage = resolveStorage();
+      if (!storage) return null;
+      try {
+        return read(storage, keyOf(id));
+      } catch {
+        return null;
       }
     },
 
@@ -154,25 +179,36 @@ export interface JournalReplay {
   recovered: string[];
   stale: string[];
   missing: string[];
+  /**
+   * Another tab wrote the record after the journaled change was based on it. Nothing was written and
+   * the entry is kept: it is the only copy of that change, and choosing is a person's decision.
+   */
+  conflict: string[];
   /** The store could not be written; the entry is kept and tried again on the next start. */
   failed: string[];
 }
 
+/** The guard an entry carries, or `undefined` when it has none or it is not what it should be. */
+export const guardOf = (entry: UnsavedEntry): RecoveryGuard | undefined =>
+  typeof entry.writeId === "string" && entry.writeId && Array.isArray(entry.expect) && entry.expect.every((value) => typeof value === "string")
+    ? { expect: entry.expect, writeId: entry.writeId }
+    : undefined;
+
 /**
  * Applies every journal entry once, at start-up, before anything is read from the store.
- * An entry is removed after the store has answered — whatever the answer — and kept when the store
- * itself failed.
+ * An entry is removed after the store has answered, and kept in two cases: the store itself failed,
+ * or the change conflicts with what another tab stored.
  */
 export const replayUnsavedJournal = async (
   journal: UnsavedJournal,
-  recover: (candidate: JournaledAnalysis) => Promise<RecoveryOutcome>
+  recover: (candidate: JournaledAnalysis, guard?: RecoveryGuard) => Promise<RecoveryOutcome>
 ): Promise<JournalReplay> => {
-  const replay: JournalReplay = { recovered: [], stale: [], missing: [], failed: [] };
+  const replay: JournalReplay = { recovered: [], stale: [], missing: [], conflict: [], failed: [] };
   for (const entry of journal.entries()) {
     try {
-      const outcome = await recover(entry.analysis);
+      const outcome = await recover(entry.analysis, guardOf(entry));
       replay[outcome].push(entry.id);
-      journal.clear(entry.id, { ifUpdatedAt: entry.updatedAt });
+      if (outcome !== "conflict") journal.clear(entry.id, { ifUpdatedAt: entry.updatedAt });
     } catch {
       replay.failed.push(entry.id);
     }

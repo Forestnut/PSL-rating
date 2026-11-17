@@ -4,6 +4,7 @@ import * as React from "react";
 import { X } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
+import { SaveConflictNotice } from "./SaveConflictNotice";
 import { IconButton } from "@/components/ui/Button";
 
 export const AppShell = ({ children }: { children: React.ReactNode }) => {
@@ -39,6 +40,7 @@ export const AppShell = ({ children }: { children: React.ReactNode }) => {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onMenu={() => setMobileOpen(true)} />
+        <SaveConflictNotice />
         <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>

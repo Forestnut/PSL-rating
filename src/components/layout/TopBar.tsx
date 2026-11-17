@@ -34,6 +34,7 @@ export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
   const active = useAnalysisStore((s) => s.active);
   const dirty = useAnalysisStore((s) => s.dirty);
   const saveError = useAnalysisStore((s) => s.saveError);
+  const conflict = useAnalysisStore((s) => s.conflicts.length > 0);
   const setPaletteOpen = useUIStore((s) => s.setPaletteOpen);
 
   const analysisMatch = pathname.match(/^\/analysis\/([^/]+)(?:\/([^/]+))?/);
@@ -71,12 +72,18 @@ export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
         <div
           className="hidden items-center gap-1.5 text-[10px] uppercase tracking-wider text-faint md:flex"
           data-testid="save-status"
-          data-state={saveError ? "error" : dirty ? "saving" : active ? "saved" : "idle"}
+          data-state={conflict ? "conflict" : saveError ? "error" : dirty ? "saving" : active ? "saved" : "idle"}
           data-analysis-id={active?.id ?? ""}
-          title={saveError ? `The last save failed: ${saveError}. It is retried with the next change, or press Save.` : undefined}
+          title={
+            conflict
+              ? "A change made here is not saved: another tab changed the same analysis. Choose which version to keep in the notice below."
+              : saveError
+                ? `The last save failed: ${saveError}. It is retried with the next change, or press Save.`
+                : undefined
+          }
         >
-          <StatusDot tone={saveError ? "bad" : dirty ? "warn" : active ? "good" : "neutral"} />
-          {saveError ? "Not saved" : dirty ? "Saving" : active ? "Saved locally" : "Idle"}
+          <StatusDot tone={conflict || saveError ? "bad" : dirty ? "warn" : active ? "good" : "neutral"} />
+          {conflict ? "Not saved · conflict" : saveError ? "Not saved" : dirty ? "Saving" : active ? "Saved locally" : "Idle"}
         </div>
         <button
           onClick={() => setPaletteOpen(true)}

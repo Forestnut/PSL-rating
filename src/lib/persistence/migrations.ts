@@ -69,8 +69,14 @@ export const migrateAnalysis = (raw: unknown): Analysis => {
   }
 
   const base = raw as unknown as Analysis;
+  // Write stamps are optional and set by the adapter; a damaged one is dropped, never repaired.
+  const { revision: _revision, writeId: _writeId, ...rest } = base;
+  const stamps: Pick<Analysis, "revision" | "writeId"> = {};
+  if (typeof raw.revision === "number" && Number.isFinite(raw.revision) && raw.revision > 0) stamps.revision = Math.floor(raw.revision);
+  if (typeof raw.writeId === "string" && raw.writeId) stamps.writeId = raw.writeId;
   return {
-    ...base,
+    ...rest,
+    ...stamps,
     schemaVersion: ANALYSIS_SCHEMA_VERSION,
     ownerId: asString(raw.ownerId, LOCAL_OWNER_ID),
     visibility: normaliseVisibility(raw.visibility),

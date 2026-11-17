@@ -61,10 +61,11 @@ e2e/
     network.ts              serves the model (or withholds it: `model`, `holdModel()`), keeps third-party requests
                             inside the machine, records them
     app.ts                  page helpers: stage images, create, detect, drag, tools, place, add, remove, undo,
-                            delegate, save state, scoring
+                            delegate, save state, two tabs (conflict notice, stored record, held notices), scoring
     context.ts              one browser per spec file; evidence (screenshot + console) on failure
     landmark-error.ts       comparison with reference landmarks (unit-tested in tests/landmark-error.test.ts)
-  synthetic/                import-detect, editor, redetect, autosave, scoring, detection-failure, routes, third-party
+  synthetic/                import-detect, editor, redetect, autosave, two-tabs, scoring, detection-failure, routes,
+                            third-party
   real/                     photographs.e2e.ts, README.md, manifest.example.json
   bench/                    mediapipe.bench.ts, page.html, protobuf.ts
 ```
@@ -83,7 +84,10 @@ Through attributes the app publishes for this purpose, not through class names o
 | `data-testid="guided-placement"` | banner while "Place missing" runs | `data-landmark-id` (the one asked for), `data-remaining` |
 | `data-testid="detection-info"` | editor, Quality tab | `data-delegate`, `data-requested-delegate`; the text a person reads |
 | `data-testid="detection-delegate"` | Settings → Detection | the `<select>`; its value is the delegate in use |
-| `data-testid="save-status"` | top bar | `data-state` (`idle`, `saving`, `saved`, `error`), `data-analysis-id` (the open analysis) |
+| `data-testid="save-status"` | top bar | `data-state` (`idle`, `saving`, `saved`, `error`, `conflict`), `data-analysis-id` (the open analysis) |
+| `data-testid="save-conflicts"` | notice under the top bar | present only while a change of this tab is not stored because another tab changed or deleted the analysis |
+| `data-testid="save-conflict"` | one row of that notice | `data-analysis-id`, `data-kind` (`changed`, `deleted`), `data-source` (`write`: storage refused the save; `storage`: found by comparing with storage; `recovery`: a journaled change at start-up). Inside: `save-conflict-headline`, `save-conflict-detail`, buttons `data-choice` (`keep-both`, `take-theirs`, `keep-mine`) and, while a choice waits for its confirmation, `data-confirm` and `data-cancel` |
+| `data-testid="analysis-unavailable"` | any analysis route | shown instead of the analysis when it cannot be opened; its text says why |
 | `data-analysis-id` | each entry of the analysis switcher | the analysis it opens |
 | `data-testid="staged-image"` | import page | `data-file`, `data-role` |
 | `data-testid="missing-inputs"` | Scoring page | `data-count`; rows carry `data-input="kind:id"` |
@@ -104,12 +108,20 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
   not loaded its model yet waiting until the test lets go (`redetect.e2e.ts` uses both).
 - A new guard gets a mutation check once: remove the guard, see the spec fail, put it back. A spec that passes either
   way is not testing the guard.
+- Two tabs: which tab saves first is a race, and a test must not depend on who wins. Either let it run and assert what
+  holds for every outcome (`two-tabs.e2e.ts`, "both tabs edit at almost the same moment"), or arrange the order:
+  `controlTabNotices` + `holdTabNotices` make one tab hear late, `withoutTabNotices` removes `BroadcastChannel`
+  altogether. Read what is stored with `storedAnalysis` — straight from IndexedDB, not through the app, whose copy in
+  memory is the thing under test.
 - When a test fails, `e2e/.artifacts/failures/` holds the screenshot, the console and the request list.
 - Say in the test what the input was. "Detects a three-quarter view" on a render is a statement about a render.
 
 ## Known limits
 
 - Chromium only. Firefox and Safari have their own IndexedDB and page-lifecycle behaviour and are not covered.
+- The browser used here reports every tab as visible all the time. Two tabs therefore behave like two windows side by
+  side; what the app does when a tab is hidden or shown again (store at once, compare with storage) is covered by the
+  unit suite (`tests/two-tabs.test.ts`, `tests/autosave.test.ts`), not here.
 - Software WebGL by default; a real GPU failure and real-hardware timings need `FACELAB_E2E_GPU=hardware` on a
   machine that has one.
 - The model CDN fallback is simulated (refused or served locally), never actually reached.

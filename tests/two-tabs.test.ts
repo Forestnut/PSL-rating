@@ -1,0 +1,1012 @@
+/**
+ * The same analysis open in two tabs.
+ *
+ * Before: each tab wrote what it held, the tab that saved last won, and what the other had changed
+ * was gone without a word — also when the "save" was the journal of a closed tab being applied at
+ * the next start.
+ *
+ * Now a write goes through only while the stored record is a state the writing tab's copy was made
+ * from. Otherwise nothing is written, the change stays in its tab, the tab says so, and a person
+ * chooses. Storage decides (inside the write transaction); notices between tabs only make a tab
+ * find out sooner.
+ *
+ * How two tabs are stood up here: the store is loaded twice (`vi.resetModules()`), each copy with its
+ * own save queue, its own knowledge of what is stored and its own database connection, over one
+ * IndexedDB, one `localStorage` and one `BroadcastChannel` — which is what two tabs of one browser
+ * profile share. Notices are delivered only when a test says so, so each test picks the order of
+ * "the other tab's notice" and "this tab's edit". Browser-level checks are in `e2e/synthetic/two-tabs.e2e.ts`.
+ */
+import "fake-indexeddb/auto";
+import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Analysis } from "../src/domain/analysis/types";
+import type { SaveOptions, SaveOutcome } from "../src/lib/persistence";
+
+// ------------------------------------------------------------------------------------ harness
+
+interface WriteControl {
+  /** Names of the states this tab handed to storage, in order. */
+  issued: string[];
+  /** Storage accepts the write and never answers: a page that is frozen or dies mid-write. */
+  hang: boolean;
+  /** Storage rejects the write. */
+  fail: string | null;
+  /** Runs after the tab has issued a write and before storage sees it: room for the other tab to act. */
+  before: (() => Promise<void>) | null;
+}
+
+/**
+ * Loads the store and the persistence layer afresh — a new page — with the tab's write control
+ * between the two. `vi.doMock` after `vi.resetModules()` makes the factory run for this load, and
+ * `importOriginal` then yields a persistence module of the tab's own: its own database connection.
+ * (A hoisted `vi.mock` factory runs once per file; every "tab" would share one connection.)
+ */
+const loadPage = async (control: WriteControl) => {
+  vi.resetModules();
+  vi.doMock("../src/lib/persistence", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../src/lib/persistence")>();
+    return {
+      ...actual,
+      saveAnalysis: async (record: Analysis, options?: SaveOptions): Promise<SaveOutcome> => {
+        control.issued.push(record.name);
+        if (control.hang) return new Promise<never>(() => undefined);
+        if (control.fail) throw new Error(control.fail);
+        const hook = control.before;
+        if (hook) {
+          control.before = null;
+          await hook();
+        }
+        return actual.saveAnalysis(record, options);
+      },
+    };
+  });
+  const [store, persistence] = await Promise.all([import("../src/store/analysis"), import("../src/lib/persistence")]);
+  return { ...store, persistence };
+};
+
+/** `BroadcastChannel` whose messages wait until the test delivers them. */
+class TestChannel {
+  static open = new Set<TestChannel>();
+  static waiting: (() => void)[] = [];
+  static posted: unknown[] = [];
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  private closed = false;
+  constructor(readonly name: string) {
+    TestChannel.open.add(this);
+  }
+  postMessage(message: unknown) {
+    if (this.closed) throw new DOMException("closed", "InvalidStateError");
+    const copy = structuredClone(message);
+    TestChannel.posted.push(copy);
+    for (const other of TestChannel.open) {
+      if (other === this || other.name !== this.name) continue; // a channel does not hear itself
+      TestChannel.waiting.push(() => {
+        if (!other.closed) other.onmessage?.({ data: structuredClone(copy) });
+      });
+    }
+  }
+  close() {
+    this.closed = true;
+    TestChannel.open.delete(this);
+  }
+  static reset() {
+    TestChannel.open.clear();
+    TestChannel.waiting.length = 0;
+    TestChannel.posted.length = 0;
+  }
+}
+
+const memoryStorage = () => {
+  const data = new Map<string, string>();
+  return {
+    data,
+    get length() {
+      return data.size;
+    },
+    key: (index: number) => [...data.keys()][index] ?? null,
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key),
+    clear: () => data.clear(),
+  };
+};
+
+const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+/** Lets storage and everything waiting on it finish. Timers are faked, so nothing fires on its own. */
+const settle = async () => {
+  for (let turn = 0; turn < 30; turn += 1) await tick();
+};
+
+/** Hands the waiting notices to their tabs; returns before the tabs have reacted. */
+const handOver = () => {
+  const due = TestChannel.waiting.splice(0);
+  for (const send of due) send();
+  return due.length;
+};
+/** Delivers every notice and lets the tabs react — including to notices sent in reaction. */
+const deliver = async () => {
+  do {
+    await settle();
+  } while (handOver() > 0);
+  await settle();
+};
+
+const JOURNAL = "facelab.unsaved.v1:";
+
+describe("two tabs on one analysis", () => {
+  let storage: ReturnType<typeof memoryStorage>;
+  const openTabs: { close: () => void }[] = [];
+
+  const openTab = async () => {
+    const control: WriteControl = { issued: [], hang: false, fail: null, before: null };
+    const { useAnalysisStore, installAutosaveGuards, persistence } = await loadPage(control);
+    const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const window = new EventTarget();
+    const uninstall = installAutosaveGuards({ document, window });
+    const store = () => useAnalysisStore.getState();
+    await store().hydrate();
+    const tab = {
+      store,
+      control,
+      persistence,
+      stored: (id: string) => persistence.repositories.analyses.load(id),
+      hide: () => {
+        document.visibilityState = "hidden";
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("pagehide"));
+      },
+      show: () => {
+        document.visibilityState = "visible";
+        document.dispatchEvent(new Event("visibilitychange"));
+      },
+      leave: () => window.dispatchEvent(new Event("beforeunload")),
+      close: () => uninstall(),
+      /** The conflict this tab reports for `id`, without the time it was noticed. */
+      conflict: (id: string) => {
+        const found = store().conflicts.find((conflict) => conflict.id === id);
+        return found ? { name: found.name, stored: found.stored?.name ?? null, source: found.source } : undefined;
+      },
+    };
+    openTabs.push(tab);
+    return tab;
+  };
+  type TabUnderTest = Awaited<ReturnType<typeof openTab>>;
+
+  /** Tab A creates an analysis and has it open; tab B opens the same one. Both hold the same stored state. */
+  const bothOpen = async (name = "base") => {
+    const a = await openTab();
+    const id = await a.store().createAnalysis({ name });
+    const b = await openTab();
+    await b.store().openAnalysis(id);
+    await deliver();
+    expect(b.store().active?.name).toBe(name);
+    a.control.issued.length = 0;
+    return { a, b, id };
+  };
+
+  const edit = (tab: TabUnderTest, name: string) => tab.store().rename(name);
+  const editAndSave = async (tab: TabUnderTest, name: string) => {
+    edit(tab, name);
+    await tab.store().save();
+  };
+
+  beforeEach(() => {
+    (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB = new IDBFactory();
+    (globalThis as unknown as { IDBKeyRange: typeof IDBKeyRange }).IDBKeyRange = IDBKeyRange;
+    storage = memoryStorage();
+    // Automatic snapshots are a second write per save; these tests are about the first.
+    storage.setItem("facelab.settings.v2", JSON.stringify({ analysis: { autoSnapshotOnSave: false } }));
+    vi.stubGlobal("localStorage", storage);
+    TestChannel.reset();
+    vi.stubGlobal("BroadcastChannel", TestChannel);
+    // The quiet-period timer never fires by itself: every write in these tests is asked for.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    for (const tab of openTabs.splice(0)) tab.close();
+    vi.doUnmock("../src/lib/persistence");
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // ------------------------------------------------------------------------------- the defect
+
+  describe("the tab that saves second", () => {
+    it("is refused: the other tab's version stays stored, its own stays in the tab, and it says so", async () => {
+      const { a, b, id } = await bothOpen();
+      await editAndSave(a, "edited in tab A");
+      await editAndSave(b, "edited in tab B"); // no notice has been delivered: storage alone decides
+
+      expect((await b.stored(id))?.name).toBe("edited in tab A"); // last-save-wins stored "edited in tab B" here
+      expect(b.store().active?.name).toBe("edited in tab B"); // and nothing was taken away from tab B either
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "write" });
+      expect(b.store().dirty).toBe(true);
+      expect(b.store().saveError).toBeNull(); // not a failure of storage
+      expect(a.store().conflicts).toEqual([]);
+    });
+
+    it("does not try again on its own, whatever happens next — until a person chooses", async () => {
+      const { a, b, id } = await bothOpen();
+      await editAndSave(a, "edited in tab A");
+      await editAndSave(b, "edited in tab B");
+      expect(b.control.issued).toEqual(["edited in tab B"]);
+
+      await b.store().save();
+      await deliver();
+      await b.store().syncWithStorage();
+      b.hide();
+      await settle();
+      b.show();
+      await settle();
+      await b.store().openAnalysis(id);
+      edit(b, "edited in tab B, again");
+      await b.store().save();
+      vi.advanceTimersByTime(60_000);
+      await settle();
+
+      expect(b.control.issued).toEqual(["edited in tab B"]); // one refused write, and no other
+      expect((await b.stored(id))?.name).toBe("edited in tab A");
+      expect(b.store().active?.name).toBe("edited in tab B, again"); // editing went on, and is kept
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B, again", stored: "edited in tab A", source: "write" });
+    });
+
+    it("still shows its own version when the analysis is opened again", async () => {
+      const { a, b, id } = await bothOpen();
+      const other = await b.store().createAnalysis({ name: "something else" });
+      await b.store().openAnalysis(id);
+      await editAndSave(a, "edited in tab A");
+      edit(b, "edited in tab B");
+      await b.store().openAnalysis(other); // writes what is pending first — and is refused
+      expect(b.store().active?.id).toBe(other);
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "write" });
+
+      await b.store().openAnalysis(id);
+      expect(b.store().active?.name).toBe("edited in tab B"); // not the stored one: that would hide the unsaved change
+      expect((await b.stored(id))?.name).toBe("edited in tab A");
+    });
+
+    it("refuses a backup import while the conflict is open, instead of dropping the change with it", async () => {
+      const { a, b, id } = await bothOpen();
+      await editAndSave(a, "edited in tab A");
+      await editAndSave(b, "edited in tab B");
+      await expect(b.store().beforeStorageChange()).rejects.toThrow(/edited in tab B.*conflicts with another tab/);
+      expect(b.store().active?.name).toBe("edited in tab B");
+      expect(b.conflict(id)?.stored).toBe("edited in tab A");
+    });
+  });
+
+  // ------------------------------------------------------------------------------------ races
+
+  describe("races", () => {
+    it.each([
+      ["tab A first", 0],
+      ["tab B first", 1],
+    ])("1. both tabs save at the same moment: exactly one version is stored, the other is kept in its tab (%s)", async (_name, first) => {
+      const { a, b, id } = await bothOpen();
+      const tabs = first === 0 ? [a, b] : [b, a];
+      edit(tabs[0], "won the race");
+      edit(tabs[1], "lost the race");
+      // Neither save is awaited before the other starts: both write transactions exist before either has run.
+      await Promise.all([tabs[0].store().save(), tabs[1].store().save()]);
+
+      const stored = (await a.stored(id))!;
+      expect(stored.name).toBe("won the race");
+      expect(stored.revision).toBe(2); // the base and one write — not two
+      expect(tabs[0].store().conflicts).toEqual([]);
+      expect(tabs[1].conflict(id)).toEqual({ name: "lost the race", stored: "won the race", source: "write" });
+      expect(tabs[1].store().active?.name).toBe("lost the race");
+    });
+
+    it("2a. an edit is waiting when the other tab's notice arrives: a conflict, and the edit is not even sent to storage", async () => {
+      const { a, b, id } = await bothOpen();
+      await editAndSave(a, "edited in tab A");
+      edit(b, "edited in tab B"); // unsaved; tab A's notice is still on its way
+      await deliver();
+
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "storage" });
+      await b.store().save();
+      expect(b.control.issued).toEqual([]);
+      expect(b.store().active?.name).toBe("edited in tab B");
+      expect((await b.stored(id))?.name).toBe("edited in tab A");
+    });
+
+    it("2b. an edit is made while the tab is reading the other tab's version: the edit wins the screen, not storage", async () => {
+      const { a, b, id } = await bothOpen();
+      await editAndSave(a, "edited in tab A");
+      await settle();
+      expect(handOver()).toBeGreaterThan(0); // tab B starts reading the stored record…
+      edit(b, "typed while tab B was reading"); // …and the user types before the read has answered
+      await deliver();
+
+      // Following the stored version now would silently drop what was just typed.
+      expect(b.store().active?.name).toBe("typed while tab B was reading");
+      expect(b.conflict(id)).toEqual({ name: "typed while tab B was reading", stored: "edited in tab A", source: "storage" });
+      await b.store().save();
+      expect((await b.stored(id))?.name).toBe("edited in tab A");
+    });
+
+    it("2c. the notice arrives while this tab's own write is in flight: one conflict, raised once", async () => {
+      const { a, b, id } = await bothOpen();
+      await editAndSave(a, "edited in tab A");
+      edit(b, "edited in tab B");
+      const saving = b.store().save(); // issued, not answered
+      handOver();
+      await saving;
+      await deliver();
+
+      expect(b.store().conflicts).toHaveLength(1);
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "write" });
+      expect((await b.stored(id))?.name).toBe("edited in tab A");
+    });
+
+    it("2d. a notice about a write this tab has already built on changes nothing", async () => {
+      const { a, b, id } = await bothOpen();
+      await editAndSave(a, "edited in tab A");
+      await b.store().openAnalysis(id); // tab B reads the new record itself, before the notice is delivered
+      await editAndSave(b, "edited in tab B, on top of A");
+      await deliver(); // now the old notice arrives, and tab A hears about tab B's write
+
+      expect(b.store().conflicts).toEqual([]);
+      expect(b.store().active?.name).toBe("edited in tab B, on top of A");
+      expect(a.store().conflicts).toEqual([]);
+      expect(a.store().active?.name).toBe("edited in tab B, on top of A"); // tab A had nothing unsaved and followed
+      expect((await a.stored(id))?.name).toBe("edited in tab B, on top of A");
+    });
+
+    it("3. the page is hidden while the other tab's save has landed in between: refused, journaled, and offered at the next start", async () => {
+      const { a, b, id } = await bothOpen();
+      edit(b, "edited in tab B"); // waiting for the quiet period
+      await editAndSave(a, "edited in tab A"); // lands first
+      b.hide(); // journals the edit and issues its write in the same task
+      await settle();
+
+      expect((await b.stored(id))?.name).toBe("edited in tab A");
+      expect(b.conflict(id)?.source).toBe("write");
+      const entry = JSON.parse(storage.getItem(`${JOURNAL}${id}`)!);
+      expect(entry.analysis.name).toBe("edited in tab B"); // the copy that outlives the page
+      b.close();
+
+      // Next start. Applying the journal by age — the edit is newer — is what overwrote tab A before.
+      const next = await openTab();
+      expect(next.store().recovered).toEqual([]);
+      expect((await next.stored(id))?.name).toBe("edited in tab A");
+      expect(next.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "recovery" });
+      expect(next.store().dirty).toBe(true);
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(true); // still the only copy of that edit
+
+      // Opening the analysis shows the edit that is waiting for a decision, not the stored version.
+      await next.store().openAnalysis(id);
+      expect(next.store().active?.name).toBe("edited in tab B");
+      expect(next.store().library.find((entry) => entry.id === id)?.name).toBe("edited in tab A");
+    });
+
+    it("3b. …and the offer survives being ignored: the entry is there again at the start after that", async () => {
+      const { a, b, id } = await bothOpen();
+      edit(b, "edited in tab B");
+      await editAndSave(a, "edited in tab A");
+      b.hide();
+      await settle();
+      b.close();
+
+      const ignored = await openTab();
+      expect(ignored.conflict(id)?.source).toBe("recovery");
+      ignored.hide(); // closed without deciding
+      await settle();
+      ignored.close();
+
+      const later = await openTab();
+      expect(later.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "recovery" });
+      await later.store().resolveConflict(id, "keep-mine");
+      expect((await later.stored(id))?.name).toBe("edited in tab B");
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(false);
+
+      const afterwards = await openTab();
+      expect(afterwards.store().conflicts).toEqual([]);
+      expect(afterwards.store().recovered).toEqual([]);
+      expect((await afterwards.stored(id))?.name).toBe("edited in tab B");
+    });
+
+    it("3c. …also when the hidden page died before its write was answered: the journal alone does not overwrite either", async () => {
+      const { a, b, id } = await bothOpen();
+      edit(b, "edited in tab B");
+      b.control.hang = true; // the write is issued and never answered: the page is gone
+      b.hide();
+      await settle();
+      await editAndSave(a, "edited in tab A"); // tab B's write never landed, so tab A's does
+      b.close();
+
+      const next = await openTab();
+      expect((await next.stored(id))?.name).toBe("edited in tab A");
+      expect(next.store().recovered).toEqual([]);
+      expect(next.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "recovery" });
+
+      await next.store().resolveConflict(id, "take-theirs");
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(false);
+      expect(next.store().dirty).toBe(false);
+      expect((await next.stored(id))?.name).toBe("edited in tab A");
+    });
+
+    it("4. start-up recovery meets a tab that is still alive: its journaled edit is stored once, and its own retry is not a conflict", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      edit(a, "edited in tab A");
+      a.control.fail = "storage is busy"; // the write fails while the tab goes to the background
+      a.hide();
+      await settle();
+      expect(a.store().saveError).toBe("storage is busy");
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(true);
+
+      // A second tab starts and finds the journal entry of a tab that is not dead.
+      const b = await openTab();
+      expect(b.store().recovered).toEqual([id]);
+      const recovered = (await b.stored(id))!;
+      expect(recovered.name).toBe("edited in tab A");
+      expect(recovered.revision).toBe(2);
+
+      // Tab A comes back and writes the same state again. The stored record is not the one it read —
+      // but it is its own state, stored under the write id tab A gave it.
+      a.control.fail = null;
+      a.show();
+      await a.store().save();
+      await deliver();
+      expect(a.store().conflicts).toEqual([]);
+      expect(a.store().saveError).toBeNull();
+      expect(a.store().dirty).toBe(false);
+      expect(a.store().active?.name).toBe("edited in tab A");
+
+      await editAndSave(a, "edited in tab A, later");
+      await deliver();
+      expect(a.store().conflicts).toEqual([]);
+      expect(b.store().conflicts).toEqual([]);
+      expect((await b.stored(id))?.name).toBe("edited in tab A, later");
+      expect(b.store().library.find((entry) => entry.id === id)?.name).toBe("edited in tab A, later");
+    });
+
+    it("4a. …also when recovery reaches storage before the living tab's first write of that state does", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      edit(a, "edited in tab A");
+      // Between tab A handing its write to storage and storage seeing it, a new tab starts and
+      // applies the journal entry tab A wrote in the same task.
+      const started = new Promise<TabUnderTest>((resolve) => {
+        a.control.before = async () => resolve(await openTab());
+      });
+      a.hide();
+      const b = await started; // loading a page takes real time; everything after it is storage only
+      await settle();
+
+      expect(b.store().recovered).toEqual([id]);
+      const stored = (await a.stored(id))!;
+      expect(stored.name).toBe("edited in tab A");
+      expect(stored.revision).toBe(3); // stored by recovery, then once more — the same state — by tab A
+      expect(a.store().conflicts).toEqual([]); // tab A met its own state, not somebody else's
+      expect(a.store().dirty).toBe(false);
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(false);
+      await deliver();
+      expect(b.store().conflicts).toEqual([]);
+    });
+
+    it("4c. a third tab that holds the analysis follows the recovered change", async () => {
+      const { a, b: idle, id } = await bothOpen();
+      edit(a, "edited in tab A");
+      a.control.hang = true; // tab A dies with its write unanswered
+      a.hide();
+      await settle();
+      a.close();
+
+      const next = await openTab();
+      expect(next.store().recovered).toEqual([id]);
+      await deliver();
+      expect(idle.store().active?.name).toBe("edited in tab A");
+      await editAndSave(idle, "edited in the idle tab, on top");
+      expect(idle.store().conflicts).toEqual([]);
+      expect((await idle.stored(id))?.revision).toBe(3);
+    });
+
+    it("4b. a journal entry whose write did land is not applied again", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      edit(a, "edited in tab A");
+      a.hide(); // journal + write; the write lands…
+      const entry = storage.getItem(`${JOURNAL}${id}`)!;
+      await settle();
+      expect((await a.stored(id))?.revision).toBe(2);
+      storage.setItem(`${JOURNAL}${id}`, entry); // …but the page died before it could remove the entry
+
+      const next = await openTab();
+      expect(next.store().recovered).toEqual([]);
+      expect(next.store().conflicts).toEqual([]);
+      expect((await next.stored(id))?.revision).toBe(2);
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(false);
+    });
+  });
+
+  // -------------------------------------------------------------- one tab, against real storage
+
+  describe("one tab never conflicts with itself", () => {
+    it("an edit made during a save is written afterwards, on top of the tab's own first write", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      edit(a, "first edit");
+      const first = a.store().save(); // in flight
+      edit(a, "second edit");
+      await Promise.all([first, a.store().save()]);
+      await settle();
+
+      const stored = (await a.stored(id))!;
+      expect([stored.name, stored.revision]).toEqual(["second edit", 3]);
+      expect(a.store().conflicts).toEqual([]);
+      expect(a.store().dirty).toBe(false);
+    });
+
+    it("hiding the page during a save issues a second, overlapping write that accepts the first", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      edit(a, "first edit");
+      void a.store().save(); // in flight
+      edit(a, "second edit");
+      a.hide(); // does not wait for the first write
+      expect(a.control.issued.slice(-2)).toEqual(["first edit", "second edit"]);
+      await settle();
+
+      const stored = (await a.stored(id))!;
+      expect([stored.name, stored.revision]).toEqual(["second edit", 3]);
+      expect(a.store().conflicts).toEqual([]);
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(false);
+    });
+
+    it("being asked to unload issues the write already, while something is unsaved", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      a.leave(); // nothing unsaved: no listener, nothing happens
+      expect(a.control.issued).toEqual(["base"]);
+
+      edit(a, "typed just before reloading");
+      a.leave();
+      expect(a.control.issued).toEqual(["base", "typed just before reloading"]); // in the same task
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(true);
+      await settle();
+      expect((await a.stored(id))?.name).toBe("typed just before reloading");
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(false);
+    });
+
+    it("a failed write is tried again and accepted", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      a.control.fail = "QuotaExceededError";
+      await editAndSave(a, "first attempt");
+      expect(a.store().saveError).toBe("QuotaExceededError");
+      a.control.fail = null;
+      await a.store().save();
+      expect(a.store().saveError).toBeNull();
+      expect(a.store().conflicts).toEqual([]);
+      expect((await a.stored(id))?.name).toBe("first attempt");
+    });
+
+    it("a change whose write failed is not dropped by a backup import either: the import is refused", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      a.control.fail = "QuotaExceededError";
+      edit(a, "could not be stored");
+      await expect(a.store().beforeStorageChange()).rejects.toThrow(/could not be saved \(QuotaExceededError\)/);
+      expect(a.store().active?.name).toBe("could not be stored");
+      expect(a.store().dirty).toBe(true);
+      expect(a.store().conflicts).toEqual([]); // a failure of storage, not another tab
+
+      a.control.fail = null;
+      await a.store().beforeStorageChange(); // saving works again: the change is stored, the import may go on
+      expect((await a.stored(id))?.name).toBe("could not be stored");
+    });
+
+    it("many saves in a row, a reopen and a snapshot in between: never a conflict, and the revision counts every write", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      for (let round = 1; round <= 12; round += 1) await editAndSave(a, `edit ${round}`);
+      await a.store().openAnalysis(id);
+      await editAndSave(a, "after reopening");
+      a.store().fetchSnapshot();
+      await a.store().save();
+      await settle();
+
+      const stored = (await a.stored(id))!;
+      expect(a.store().conflicts).toEqual([]);
+      expect(stored.name).toBe("after reopening");
+      expect(stored.snapshots).toHaveLength(1);
+      expect(stored.revision).toBe(15); // created, 12 edits, 1 edit, 1 snapshot
+    });
+  });
+
+  // ---------------------------------------------------------------------------------- choices
+
+  describe("the choice", () => {
+    const inConflict = async () => {
+      const tabs = await bothOpen();
+      await editAndSave(tabs.a, "edited in tab A");
+      await editAndSave(tabs.b, "edited in tab B");
+      expect(tabs.b.conflict(tabs.id)).toBeDefined();
+      return tabs;
+    };
+
+    it("keep mine: this tab's version replaces the stored one, and the other tab follows", async () => {
+      const { a, b, id } = await inConflict();
+      edit(b, "edited in tab B, twice"); // editing went on while the notice was open
+      await b.store().resolveConflict(id, "keep-mine");
+
+      const stored = (await b.stored(id))!;
+      expect([stored.name, stored.revision]).toEqual(["edited in tab B, twice", 3]);
+      expect(b.store().conflicts).toEqual([]);
+      expect(b.store().dirty).toBe(false);
+      expect(b.store().library.find((entry) => entry.id === id)?.name).toBe("edited in tab B, twice");
+
+      await deliver();
+      expect(a.store().active?.name).toBe("edited in tab B, twice"); // tab A had nothing unsaved
+      expect(a.store().conflicts).toEqual([]);
+      await editAndSave(b, "and tab B goes on");
+      expect(b.store().conflicts).toEqual([]);
+    });
+
+    it("keep mine, but the other tab stores once more before the write lands: refused again, the question comes back", async () => {
+      const { a, b, id } = await inConflict();
+      b.control.before = () => editAndSave(a, "tab A, once more");
+      await b.store().resolveConflict(id, "keep-mine");
+
+      expect((await b.stored(id))?.name).toBe("tab A, once more"); // the choice was made about another version
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B", stored: "tab A, once more", source: "write" });
+      expect(b.store().active?.name).toBe("edited in tab B");
+
+      await b.store().resolveConflict(id, "keep-mine"); // asked again, answered again
+      expect((await b.stored(id))?.name).toBe("edited in tab B");
+      expect(b.store().conflicts).toEqual([]);
+    });
+
+    it("use the other version: this tab's change is dropped, nothing is written, and the tab goes on from what is stored", async () => {
+      const { b, id } = await inConflict();
+      b.hide(); // so there is a journal entry to forget as well
+      await settle();
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(true);
+      const issuedBefore = [...b.control.issued];
+
+      await b.store().resolveConflict(id, "take-theirs");
+      expect(b.control.issued).toEqual(issuedBefore);
+      expect(b.store().active?.name).toBe("edited in tab A");
+      expect(b.store().library.find((entry) => entry.id === id)?.name).toBe("edited in tab A");
+      expect(b.store().conflicts).toEqual([]);
+      expect(b.store().dirty).toBe(false);
+      expect(storage.data.has(`${JOURNAL}${id}`)).toBe(false);
+
+      await editAndSave(b, "tab B, from the stored version");
+      expect(b.store().conflicts).toEqual([]);
+      expect((await b.stored(id))?.name).toBe("tab B, from the stored version");
+      expect((await openTab()).store().conflicts).toEqual([]); // and nothing comes back at the next start
+    });
+
+    it("keep both: this tab's version becomes a new analysis with its own photographs; the original shows the other version", async () => {
+      const { a, b, id } = await bothOpen();
+      const blob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: "image/png" });
+      await a.persistence.putImage({ id: "blob-original", blob, mimeType: "image/png", width: 2, height: 2, createdAt: 1 });
+      a.store().patch((draft) => {
+        draft.images.push({ id: "image-1", blobId: "blob-original", role: "front", width: 2, height: 2, mimeType: "image/png", sizeBytes: 4, addedAt: 1, transform: { rotation: 0 } } as Analysis["images"][number]);
+      });
+      await a.store().save();
+      await deliver(); // tab B follows: both hold the analysis with its photograph
+      await editAndSave(a, "edited in tab A");
+      await editAndSave(b, "edited in tab B");
+
+      await b.store().resolveConflict(id, "keep-both");
+      expect(b.store().conflicts).toEqual([]);
+      expect(b.store().active?.id).toBe(id);
+      expect(b.store().active?.name).toBe("edited in tab A");
+      expect((await b.stored(id))?.name).toBe("edited in tab A");
+
+      const copy = b.store().library.find((entry) => entry.name === "edited in tab B (my version)")!;
+      expect(copy.id).not.toBe(id);
+      const storedCopy = (await b.stored(copy.id))!;
+      expect(storedCopy.name).toBe("edited in tab B (my version)");
+      expect(storedCopy.revision).toBe(1);
+      // Its own blob: deleting either analysis must not take the other's photograph with it.
+      expect(storedCopy.images[0].blobId).not.toBe("blob-original");
+      expect(await b.persistence.getImage(storedCopy.images[0].blobId)).toBeDefined();
+      expect(await b.persistence.getImage("blob-original")).toBeDefined();
+
+      await deliver();
+      expect(a.store().library.map((entry) => entry.name).sort()).toEqual(["edited in tab A", "edited in tab B (my version)"]);
+      expect(a.store().conflicts).toEqual([]);
+    });
+
+    it("settles a conflict about an analysis that is not the open one, and leaves the open one alone", async () => {
+      const { a, b, id } = await bothOpen();
+      const other = await b.store().createAnalysis({ name: "something else" });
+      await b.store().openAnalysis(id);
+      await editAndSave(a, "edited in tab A");
+      edit(b, "edited in tab B");
+      await b.store().openAnalysis(other);
+      expect(b.conflict(id)).toBeDefined();
+
+      await b.store().resolveConflict(id, "take-theirs");
+      expect(b.store().active?.id).toBe(other);
+      expect(b.store().conflicts).toEqual([]);
+      expect(b.store().library.find((entry) => entry.id === id)?.name).toBe("edited in tab A");
+      await b.store().openAnalysis(id);
+      expect(b.store().active?.name).toBe("edited in tab A");
+    });
+
+    it("does nothing for an analysis that is not in conflict", async () => {
+      const { b, id } = await bothOpen();
+      await editAndSave(b, "edited in tab B");
+      await b.store().resolveConflict(id, "take-theirs");
+      await b.store().resolveConflict("no-such-analysis", "keep-mine");
+      expect(b.store().active?.name).toBe("edited in tab B");
+      expect((await b.stored(id))?.name).toBe("edited in tab B");
+    });
+  });
+
+  // --------------------------------------------------------------------------------- deletion
+
+  describe("deleted in the other tab", () => {
+    it("is not written back by an unsaved change; the tab says what happened", async () => {
+      const { a, b, id } = await bothOpen();
+      await a.store().removeAnalysis(id);
+      await editAndSave(b, "edited after the delete"); // no notice yet
+
+      expect(await b.stored(id)).toBeUndefined(); // the pending save used to bring it back, without photographs
+      expect(b.conflict(id)).toEqual({ name: "edited after the delete", stored: null, source: "write" });
+      expect(b.store().active?.name).toBe("edited after the delete");
+    });
+
+    it("discard: stays deleted, and the tab lets go of it", async () => {
+      const { a, b, id } = await bothOpen();
+      await a.store().removeAnalysis(id);
+      edit(b, "edited after the delete");
+      await deliver(); // found through the notice this time
+      expect(b.conflict(id)).toEqual({ name: "edited after the delete", stored: null, source: "storage" });
+
+      await b.store().resolveConflict(id, "take-theirs");
+      expect(await b.stored(id)).toBeUndefined();
+      expect(b.store().active).toBeNull();
+      expect(b.store().error).toBe("This analysis was deleted in another tab.");
+      expect(b.store().library).toEqual([]);
+      expect(b.store().conflicts).toEqual([]);
+      expect(b.store().dirty).toBe(false);
+    });
+
+    it("restore: stored again as this tab has it — because a person asked", async () => {
+      const { a, b, id } = await bothOpen();
+      await a.store().removeAnalysis(id);
+      await editAndSave(b, "edited after the delete");
+
+      await b.store().resolveConflict(id, "keep-mine");
+      const stored = (await b.stored(id))!;
+      expect(stored.name).toBe("edited after the delete");
+      expect(b.store().conflicts).toEqual([]);
+      expect(b.store().dirty).toBe(false);
+      await editAndSave(b, "and edited again");
+      expect(b.store().conflicts).toEqual([]);
+      expect((await b.stored(id))?.name).toBe("and edited again");
+
+      await deliver();
+      expect(a.store().library.map((entry) => entry.name)).toEqual(["and edited again"]); // tab A sees it return
+    });
+
+    it("with nothing unsaved, the tab drops the analysis and says why", async () => {
+      const { a, b, id } = await bothOpen();
+      await a.store().removeAnalysis(id);
+      await deliver();
+      expect(b.store().active).toBeNull();
+      expect(b.store().error).toBe("This analysis was deleted in another tab.");
+      expect(b.store().library).toEqual([]);
+      expect(b.store().conflicts).toEqual([]);
+
+      await b.store().openAnalysis(id); // what the route guard does next
+      expect(b.store().active).toBeNull();
+      expect(b.store().error).toBe("This analysis was deleted in another tab.");
+    });
+
+    it("everything deleted in the other tab: nothing is written back either", async () => {
+      const { a, b, id } = await bothOpen();
+      edit(b, "edited in tab B");
+      await a.store().wipeLocalData();
+      await deliver();
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B", stored: null, source: "storage" });
+      await b.store().save();
+      expect(await b.stored(id)).toBeUndefined();
+      expect(await b.persistence.listAnalyses()).toEqual([]);
+    });
+  });
+
+  // -------------------------------------------------------------------------------- following
+
+  describe("a tab with nothing unsaved", () => {
+    it("follows what the other tab stored, and edits on from there without a conflict", async () => {
+      const { a, b, id } = await bothOpen();
+      await editAndSave(a, "edited in tab A");
+      await deliver();
+      expect(b.store().active?.name).toBe("edited in tab A");
+      expect(b.store().library.find((entry) => entry.id === id)?.name).toBe("edited in tab A");
+      expect(b.store().dirty).toBe(false);
+
+      await editAndSave(b, "edited in tab B, on top");
+      await deliver();
+      expect(b.store().conflicts).toEqual([]);
+      expect(a.store().active?.name).toBe("edited in tab B, on top");
+      expect((await a.stored(id))?.revision).toBe(3);
+    });
+
+    it("says when the open analysis was replaced, so that undo steps of the earlier version are not applied to it", async () => {
+      const { a, b, id } = await bothOpen();
+      const replaced = (tab: TabUnderTest) => tab.store().replacedFromStorage;
+      expect([replaced(a), replaced(b)]).toEqual([0, 0]);
+
+      // Own edits and saves: the version on screen is this tab's own line.
+      await editAndSave(b, "edited in tab B");
+      await editAndSave(b, "edited in tab B, again");
+      expect(replaced(b)).toBe(0);
+      await deliver(); // tab A had nothing unsaved and follows
+      expect(replaced(a)).toBe(1);
+      expect(replaced(b)).toBe(0); // tab A's notices? none — it wrote nothing
+
+      // Another analysis changing in the other tab is not the open one being replaced.
+      const other = await a.store().createAnalysis({ name: "something else" });
+      await editAndSave(a, "something else, edited");
+      await deliver();
+      expect(b.store().active?.id).toBe(id);
+      expect(replaced(b)).toBe(0);
+      await a.store().openAnalysis(id);
+      expect(other).not.toBe(id);
+
+      // A conflict settled for this tab's version keeps it on screen; settled for the stored one replaces it.
+      await editAndSave(a, "edited in tab A");
+      await editAndSave(b, "edited in tab B, in conflict");
+      await b.store().resolveConflict(id, "keep-mine");
+      expect(replaced(b)).toBe(0);
+      await deliver();
+      expect(replaced(a)).toBe(2);
+
+      await editAndSave(a, "edited in tab A, once more");
+      await editAndSave(b, "edited in tab B, in conflict again");
+      await b.store().resolveConflict(id, "take-theirs");
+      expect(replaced(b)).toBe(1);
+
+      await editAndSave(a, "edited in tab A, a third time");
+      await editAndSave(b, "edited in tab B, in conflict a third time");
+      await b.store().resolveConflict(id, "keep-both");
+      expect(replaced(b)).toBe(2);
+      expect(b.store().active?.name).toBe("edited in tab A, a third time");
+    });
+
+    it("learns of analyses the other tab creates, copies and deletes", async () => {
+      const { a, b, id } = await bothOpen();
+      const created = await a.store().createAnalysis({ name: "created in tab A" });
+      const copied = (await a.store().duplicateAnalysis(id))!;
+      await deliver();
+      expect(b.store().library.map((entry) => entry.name).sort()).toEqual(["base", "base (copy)", "created in tab A"]);
+      expect(b.store().active?.id).toBe(id); // what is open stays open
+
+      await a.store().removeAnalysis(created);
+      await a.store().removeAnalysis(copied);
+      await deliver();
+      expect(b.store().library.map((entry) => entry.name)).toEqual(["base"]);
+      expect(b.store().error).toBeNull();
+    });
+
+    it("catches up when it comes back into view, also without any notice", async () => {
+      vi.stubGlobal("BroadcastChannel", undefined); // an engine without the channel
+      const { a, b, id } = await bothOpen();
+      await editAndSave(a, "edited in tab A");
+      await settle();
+      expect(b.store().active?.name).toBe("base"); // nobody told it
+
+      b.hide();
+      b.show();
+      await settle();
+      expect(b.store().active?.name).toBe("edited in tab A");
+      await editAndSave(b, "edited in tab B, on top");
+      expect(b.store().conflicts).toEqual([]);
+      expect((await b.stored(id))?.name).toBe("edited in tab B, on top");
+    });
+
+    it("follows a backup import in the other tab; with an unsaved change it is a conflict instead", async () => {
+      const { a, b, id } = await bothOpen("in the backup");
+      const backup = await a.persistence.exportAllData();
+      await editAndSave(a, "edited after the backup");
+      await deliver();
+      expect(b.store().active?.name).toBe("edited after the backup");
+
+      const restore = async () => {
+        await a.store().beforeStorageChange();
+        await a.persistence.importAllData(backup, { includeImages: true, onConflict: "replace" });
+        await a.store().afterStorageChange();
+      };
+      await restore();
+      await deliver();
+      expect(b.store().active?.name).toBe("in the backup");
+      expect(b.store().conflicts).toEqual([]);
+
+      edit(b, "edited in tab B");
+      await restore();
+      await deliver();
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B", stored: "in the backup", source: "storage" });
+      await b.store().save();
+      expect((await b.stored(id))?.name).toBe("in the backup");
+    });
+  });
+
+  // ------------------------------------------------------------------- records and tabs of before
+
+  describe("records and builds from before write ids", () => {
+    it("protects a record that was stored without stamps", async () => {
+      const seed = await openTab();
+      const id = await seed.store().createAnalysis({ name: "base" });
+      const db = await seed.persistence.getDatabase();
+      const { revision: _revision, writeId: _writeId, ...legacy } = (await db.get("analyses", id))!;
+      await db.put("analyses", legacy as Analysis);
+      seed.close();
+
+      const a = await openTab();
+      const b = await openTab();
+      await a.store().openAnalysis(id);
+      await b.store().openAnalysis(id);
+      await editAndSave(a, "edited in tab A");
+      await editAndSave(b, "edited in tab B");
+      const stored = (await b.stored(id))!;
+      expect([stored.name, stored.revision]).toEqual(["edited in tab A", 1]);
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "write" });
+    });
+
+    it("notices what a tab running such a build stored: no notice, no new write id, only a later edit time", async () => {
+      const { a, b, id } = await bothOpen();
+      const db = await a.persistence.getDatabase();
+      const oldBuildSaves = async (name: string) => {
+        const read = (await db.get("analyses", id))!;
+        await db.put("analyses", { ...read, name, updatedAt: read.updatedAt + 1000 });
+      };
+
+      await oldBuildSaves("edited by the old build");
+      await editAndSave(b, "edited in tab B");
+      expect((await b.stored(id))?.name).toBe("edited by the old build");
+      expect(b.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited by the old build", source: "write" });
+
+      // A tab with nothing unsaved hears nothing from such a build; it catches up when it is looked at again.
+      a.hide();
+      a.show();
+      await settle();
+      expect(a.store().active?.name).toBe("edited by the old build");
+      expect(a.store().conflicts).toEqual([]);
+    });
+  });
+
+  // ---------------------------------------------------------------------------------- notices
+
+  describe("notices", () => {
+    it("carry ids and tokens only — never the analysis itself", async () => {
+      const { a, id } = await bothOpen("a name that must not travel");
+      await editAndSave(a, "another name that must not travel");
+      await a.store().removeAnalysis(id);
+      await a.store().wipeLocalData();
+      expect(TestChannel.posted.length).toBeGreaterThanOrEqual(4);
+      for (const notice of TestChannel.posted) {
+        expect(Object.keys(notice as object).sort().join()).toMatch(/^(id,kind,token|id,kind|kind)$/);
+        expect(JSON.stringify(notice)).not.toContain("must not travel");
+      }
+    });
+
+    it("that are malformed or arrive before start-up has finished are ignored", async () => {
+      const { a, b, id } = await bothOpen();
+      const stray = new TestChannel("facelab.analyses.v1");
+      for (const junk of [null, 42, "written", {}, { kind: "written" }, { kind: "written", id: 7 }, { kind: "unknown", id }]) stray.postMessage(junk);
+      await deliver();
+      expect(b.store().active?.name).toBe("base");
+      expect(b.store().conflicts).toEqual([]);
+      expect(a.store().conflicts).toEqual([]);
+      stray.close();
+    });
+
+    it("stop when the page lets go of the store", async () => {
+      const { a, b } = await bothOpen();
+      b.close();
+      await editAndSave(a, "edited in tab A");
+      await deliver();
+      expect(b.store().active?.name).toBe("base"); // not listening any more
+    });
+  });
+});

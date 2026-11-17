@@ -104,6 +104,17 @@ export const switchView = async (page: Page, view: View): Promise<void> => {
 /** Waits for the photograph of the current view; the overlay exists once it has been decoded from storage. */
 export const waitForPhotograph = (page: Page, timeoutMs = 60_000) => page.waitForSelector(OVERLAY, { timeout: timeoutMs });
 
+/** Waits until the photograph itself is on screen: decoded pixels, not only the frame around it. */
+export const waitForPhotographShown = (page: Page, timeoutMs = 60_000) =>
+  page.waitForFunction(
+    (editor) => {
+      const image = document.querySelector<HTMLImageElement>(`${editor} img`);
+      return Boolean(image && image.complete && image.naturalWidth > 0);
+    },
+    { timeout: timeoutMs },
+    EDITOR
+  );
+
 /** Size of the stored image in pixels and where the overlay sits in the window. */
 export const photograph = (page: Page): Promise<{ width: number; height: number; top: number; bottom: number; windowHeight: number }> =>
   page.$eval(OVERLAY, (svg) => {
@@ -386,7 +397,7 @@ export const redo = (page: Page) => chord(page, ["Control", "Shift", "KeyZ"]);
 
 // --------------------------------------------------------------------------------------- save
 
-export type SaveState = "idle" | "saving" | "saved" | "error";
+export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
 export const saveState = (page: Page): Promise<SaveState> =>
   page.$eval('[data-testid="save-status"]', (element) => (element as HTMLElement).dataset.state as SaveState);
@@ -412,6 +423,271 @@ export const waitForOpenAnalysis = (page: Page, id: string, timeoutMs = 60_000) 
 /** Keys of the unsaved-change journal that are present in this page's localStorage. */
 export const journalKeys = (page: Page): Promise<string[]> =>
   page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("facelab.unsaved.")));
+
+// ----------------------------------------------------------------------------------- two tabs
+
+/**
+ * Waits until this tab has nothing on its way to storage and says where that left it: everything is
+ * stored (`saved`), or what remains is a change another tab's version stands against (`conflict`) or
+ * a write that failed (`error`).
+ */
+export const waitForSettled = async (page: Page, timeoutMs = 30_000): Promise<SaveState> => {
+  const handle = await page.waitForFunction(
+    (): string | false => {
+      const state = document.querySelector<HTMLElement>('[data-testid="save-status"]')?.dataset.state;
+      return state === "saved" || state === "conflict" || state === "error" ? state : false;
+    },
+    { timeout: timeoutMs }
+  );
+  return (await handle.jsonValue()) as SaveState;
+};
+
+export type ConflictChoice = "keep-both" | "take-theirs" | "keep-mine";
+
+export interface ConflictOnScreen {
+  id: string;
+  /** What happened to the stored analysis. */
+  kind: "changed" | "deleted";
+  /** How the tab found out: a refused write, a look at storage, or a journaled change at start-up. */
+  source: "write" | "storage" | "recovery";
+  headline: string;
+  explanation: string;
+  /** The choices offered, in the order of the buttons. */
+  choices: { choice: ConflictChoice; label: string; consequence: string }[];
+}
+
+const CONFLICT = '[data-testid="save-conflict"]';
+
+/** The save conflicts this tab is showing. */
+export const saveConflicts = (page: Page): Promise<ConflictOnScreen[]> =>
+  page.evaluate((selector) =>
+    [...document.querySelectorAll<HTMLElement>(selector)].map((row) => {
+      const line = (name: string) => row.querySelector<HTMLElement>(`[data-testid="${name}"]`)?.textContent?.trim() ?? "";
+      return {
+        id: row.dataset.analysisId ?? "",
+        kind: row.dataset.kind as "changed" | "deleted",
+        source: row.dataset.source as "write" | "storage" | "recovery",
+        headline: line("save-conflict-headline"),
+        explanation: line("save-conflict-detail"),
+        choices: [...row.querySelectorAll<HTMLButtonElement>("button[data-choice]")].map((button) => ({
+          choice: button.dataset.choice as "keep-both" | "take-theirs" | "keep-mine",
+          label: button.textContent?.trim() ?? "",
+          consequence: button.title,
+        })),
+      };
+    }),
+    CONFLICT
+  );
+
+export const waitForConflict = async (page: Page, id: string, timeoutMs = 30_000): Promise<ConflictOnScreen> => {
+  await page.waitForSelector(`${CONFLICT}[data-analysis-id="${id}"]`, { timeout: timeoutMs });
+  const found = (await saveConflicts(page)).find((conflict) => conflict.id === id);
+  if (!found) throw new Error(`The conflict notice for ${id} went away while it was being read.`);
+  return found;
+};
+
+export const waitForNoConflict = (page: Page, timeoutMs = 30_000) =>
+  page.waitForFunction((selector) => !document.querySelector(selector), { timeout: timeoutMs }, CONFLICT);
+
+/**
+ * Presses a choice in the conflict notice, as a person does. A choice that discards a version asks
+ * once more; what that question says is returned (`null` when the choice went through at once), and
+ * it is answered with yes unless `confirm` is `false` — then "Back" is pressed and nothing changes.
+ */
+export const settleConflict = async (
+  page: Page,
+  id: string,
+  choice: ConflictChoice,
+  options: { confirm?: boolean } = {}
+): Promise<{ question: string; button: string } | null> => {
+  const row = `${CONFLICT}[data-analysis-id="${id}"]`;
+  await page.waitForSelector(`${row} button[data-choice="${choice}"]:not([disabled])`, { timeout: 30_000 });
+  await page.click(`${row} button[data-choice="${choice}"]`);
+  // Either the row asks once more, or the choice is already being carried out and the row goes away.
+  const handle = await page.waitForFunction(
+    (selector): string | false => {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element) return "gone";
+      return element.querySelector("button[data-confirm]") ? "asked" : false;
+    },
+    { timeout: 30_000 },
+    row
+  );
+  if ((await handle.jsonValue()) !== "asked") return null;
+  const question = await page.$eval(row, (element) => ({
+    question: element.querySelector<HTMLElement>('[data-testid="save-conflict-detail"]')?.textContent?.trim() ?? "",
+    button: element.querySelector<HTMLElement>("button[data-confirm]")?.textContent?.trim() ?? "",
+  }));
+  await page.click(options.confirm === false ? `${row} button[data-cancel]` : `${row} button[data-confirm]`);
+  return question;
+};
+
+export interface StoredAnalysis {
+  id: string;
+  name: string;
+  updatedAt: number;
+  /** How many times the record has been stored, and the id of the write that stored it last. */
+  revision: number | null;
+  writeId: string | null;
+  images: { role: string; blobId: string; blobStored: boolean }[];
+  /** Image pixels per view and landmark, exactly as stored. */
+  landmarks: Record<string, Record<string, { x: number; y: number; source: string }>>;
+}
+
+/**
+ * What is stored, read from IndexedDB directly — not through the app, whose copy in memory is the
+ * thing under test. Reads only; the database is the one the app has already created.
+ */
+export const storedAnalyses = (page: Page): Promise<StoredAnalysis[]> =>
+  page.evaluate(async () => {
+    if (!(await indexedDB.databases()).some((database) => database.name === "facelab")) return [];
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("facelab");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction(["analyses", "images"], "readonly");
+      const all = <T,>(store: string): Promise<T[]> =>
+        new Promise((resolve, reject) => {
+          const request = tx.objectStore(store).getAll();
+          request.onsuccess = () => resolve(request.result as T[]);
+          request.onerror = () => reject(request.error);
+        });
+      type Point = { x: number; y: number; source?: string };
+      type Raw = {
+        id: string;
+        name: string;
+        updatedAt: number;
+        revision?: number;
+        writeId?: string;
+        images?: { role: string; blobId: string }[];
+        landmarkSets?: Record<string, { points?: Record<string, Point> } | undefined>;
+      };
+      const [analyses, images] = await Promise.all([all<Raw>("analyses"), all<{ id: string }>("images")]);
+      const blobs = new Set(images.map((image) => image.id));
+      return analyses.map((analysis) => ({
+        id: analysis.id,
+        name: analysis.name,
+        updatedAt: analysis.updatedAt,
+        revision: analysis.revision ?? null,
+        writeId: analysis.writeId ?? null,
+        images: (analysis.images ?? []).map((image) => ({ role: image.role, blobId: image.blobId, blobStored: blobs.has(image.blobId) })),
+        landmarks: Object.fromEntries(
+          Object.entries(analysis.landmarkSets ?? {}).map(([view, set]) => [
+            view,
+            Object.fromEntries(Object.entries(set?.points ?? {}).map(([id, point]) => [id, { x: point.x, y: point.y, source: point.source ?? "" }])),
+          ])
+        ),
+      }));
+    } finally {
+      db.close();
+    }
+  });
+
+export const storedAnalysis = async (page: Page, id: string): Promise<StoredAnalysis | null> =>
+  (await storedAnalyses(page)).find((analysis) => analysis.id === id) ?? null;
+
+/**
+ * Makes pages of this tab behave like an engine without `BroadcastChannel`: the tab hears nothing
+ * from other tabs and tells them nothing. Call before the page is loaded; it holds for every page
+ * the tab loads afterwards.
+ */
+export const withoutTabNotices = async (page: Page): Promise<void> => {
+  await page.evaluateOnNewDocument(() => {
+    delete (window as { BroadcastChannel?: unknown }).BroadcastChannel;
+  });
+};
+
+/**
+ * Lets a test decide when this tab hears from other tabs. A notice between tabs can be late — a
+ * frozen tab, a busy one — and the app has to cope with that; holding notices back makes "late"
+ * something a test can arrange instead of hoping for.
+ *
+ * Call before the page is loaded. Afterwards `holdTabNotices` makes incoming notices wait and
+ * `releaseTabNotices` delivers them in order. What the tab sends is never held. A reload starts
+ * over with nothing held.
+ */
+export const controlTabNotices = async (page: Page): Promise<void> => {
+  await page.evaluateOnNewDocument(() => {
+    const Original = window.BroadcastChannel;
+    if (typeof Original !== "function") return;
+    const control = { hold: false, waiting: [] as (() => void)[] };
+    (window as unknown as { __tabNotices: typeof control }).__tabNotices = control;
+    type Listener = ((this: BroadcastChannel, event: MessageEvent) => unknown) | null;
+    const parent = Object.getOwnPropertyDescriptor(Original.prototype, "onmessage")!;
+    window.BroadcastChannel = class extends Original {
+      get onmessage(): Listener {
+        return parent.get!.call(this) as Listener;
+      }
+      set onmessage(listener: Listener) {
+        parent.set!.call(
+          this,
+          listener &&
+            ((event: MessageEvent) => {
+              if (control.hold) control.waiting.push(() => listener.call(this, event));
+              else listener.call(this, event);
+            })
+        );
+      }
+    };
+  });
+};
+
+type NoticeControl = { hold: boolean; waiting: (() => void)[] };
+
+export const holdTabNotices = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const control = (window as unknown as { __tabNotices?: NoticeControl }).__tabNotices;
+    if (!control) throw new Error("controlTabNotices was not called before this page loaded.");
+    control.hold = true;
+  });
+
+/** Delivers what was held back and lets later notices through again. Returns how many were waiting. */
+export const releaseTabNotices = (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    const control = (window as unknown as { __tabNotices?: NoticeControl }).__tabNotices;
+    if (!control) throw new Error("controlTabNotices was not called before this page loaded.");
+    control.hold = false;
+    const waiting = control.waiting.splice(0);
+    for (const deliver of waiting) deliver();
+    return waiting.length;
+  });
+
+/** Waits until a landmark is drawn at the given stored position (image pixels). */
+export const waitForLandmarkAt = (page: Page, id: string, at: { x: number; y: number }, timeoutMs = 30_000) =>
+  page.waitForFunction(
+    (pointId, x, y) => {
+      const group = document.querySelector<SVGGElement>(`[data-point-id="${pointId}"]`);
+      return Boolean(group) && Number(group!.dataset.x) === x && Number(group!.dataset.y) === y;
+    },
+    { timeout: timeoutMs },
+    id,
+    at.x,
+    at.y
+  );
+
+/** Deletes an analysis from its overview page, through the dialog a person gets. */
+export const deleteAnalysis = async (page: Page, baseUrl: string, id: string): Promise<void> => {
+  await page.goto(`${baseUrl}/analysis/${id}`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector('button[aria-label="Delete analysis"]', { timeout: 60_000 });
+  // The button exists before React listens to it; press until the dialog is there.
+  await page.waitForFunction(
+    () => {
+      const confirm = [...document.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Delete permanently");
+      if (confirm) return true;
+      document.querySelector<HTMLButtonElement>('button[aria-label="Delete analysis"]')?.click();
+      return false;
+    },
+    { timeout: 30_000, polling: 200 }
+  );
+  await clickButton(page, "Delete permanently");
+  await page.waitForFunction(() => location.pathname === "/", { timeout: 30_000 });
+};
+
+/** What an analysis route says when it cannot show the analysis; `null` while the analysis is shown. */
+export const analysisUnavailable = (page: Page): Promise<string | null> =>
+  page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="analysis-unavailable"]')?.textContent?.trim() ?? null);
 
 // ------------------------------------------------------------------------------------ scoring
 

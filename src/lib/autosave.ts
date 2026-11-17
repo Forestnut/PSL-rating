@@ -21,6 +21,9 @@
  *     next flush tries again with the newest state.
  *  8. Discarded means gone. `discard(id)` drops the queued state and the journal entry and waits for
  *     writes in flight, so a deleted record cannot be written back.
+ *  9. A refused write is held, not retried. When `write` answers `"held"` — the store found a
+ *     newer record from another tab — the state stays queued and unsaved, is still journaled when the
+ *     page is hidden, and is not written again until `release(id)`. Other records are unaffected.
  */
 
 export interface SaveStatus {
@@ -29,11 +32,17 @@ export interface SaveStatus {
   saving: boolean;
   /** Message of the last failed write; cleared by the next successful one. */
   error: string | null;
+  /** Records whose write was refused and that wait for `release` (always part of `unsaved`). */
+  held: string[];
 }
 
 export interface SaveQueueOptions<T extends { id: string }> {
-  /** Writes one record. Must issue the write without waiting for a further turn of the event loop. */
-  write: (record: T) => Promise<void>;
+  /**
+   * Writes one record, issuing the write as early as it can. Resolving with `"held"` means the
+   * write was refused for a reason a retry cannot fix; the queue then keeps the state and stops
+   * writing that record until `release`.
+   */
+  write: (record: T) => Promise<void | "held">;
   /** Quiet period after an edit before the write starts. */
   delayMs?: number;
   /** Longest time continuous edits can postpone a write. */
@@ -44,12 +53,23 @@ export interface SaveQueueOptions<T extends { id: string }> {
 }
 
 export interface SaveQueue<T extends { id: string }> {
-  /** Records the newest state of a record. `schedule: false` tracks it without starting the timer. */
-  track(record: T, options?: { schedule?: boolean }): void;
+  /**
+   * Records the newest state of a record. `schedule: false` tracks it without starting the timer;
+   * `journaled: true` says the journal already holds exactly this state (it was read from there).
+   */
+  track(record: T, options?: { schedule?: boolean; journaled?: boolean }): void;
   /** Writes everything that is waiting, one record at a time. Resolves when the queue is idle. */
   flush(): Promise<void>;
   /** For page-hide: journals and issues every waiting write in the current task. */
   flushNow(): Promise<void>;
+  /** Stops writing a record until `release`; its queued state is kept. */
+  hold(id: string): void;
+  /** Lets a held record be written again. Call `flush` to write it now. */
+  release(id: string): void;
+  /** The newest state of a record that has not been written yet, if any. */
+  unsavedState(id: string): T | undefined;
+  /** Ids of every record with a state that has not been written yet. */
+  unsavedIds(): string[];
   /** Forgets a record: queued state, journal entry, and waits for its writes in flight. */
   discard(id: string): Promise<void>;
   discardAll(): Promise<void>;
@@ -82,6 +102,10 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
   /** Revision that was copied to the journal, per record. */
   const journaled = new Map<string, number>();
   const discarding = new Set<string>();
+  /** Records whose write was refused; see guarantee 9. */
+  const held = new Set<string>();
+  /** Newest revision of each record that the store has confirmed. */
+  const written = new Map<string, number>();
 
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -95,11 +119,12 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
     unsaved: pending.size > 0 || inFlight.size > 0,
     saving: inFlight.size > 0,
     error,
+    held: [...held],
   });
 
   const notify = () => {
     const next = status();
-    const signature = `${next.unsaved}|${next.saving}|${next.error ?? ""}`;
+    const signature = `${next.unsaved}|${next.saving}|${next.error ?? ""}|${next.held.join(",")}`;
     if (signature === announced) return;
     announced = signature;
     options.onChange?.(next);
@@ -119,6 +144,24 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
     if (options.journal.write(job.record)) journaled.set(job.record.id, job.revision);
   };
 
+  /**
+   * Returns a state whose write did not go through to the queue — unless a newer state of the same
+   * record is waiting, is being written, or has been written. Hiding the page lets two writes of one
+   * record overlap (`flushNow`), so the one that comes back is not necessarily the newest; putting it
+   * back regardless would write an older state over a newer one on the next flush.
+   */
+  const putBack = (job: Job<T>): boolean => {
+    const id = job.record.id;
+    if (discarding.has(id)) return false;
+    if ((written.get(id) ?? -1) >= job.revision) return false;
+    if ((pending.get(id)?.revision ?? -1) >= job.revision) return false;
+    for (const flight of inFlight) {
+      if (flight.job !== job && flight.job.record.id === id && flight.job.revision > job.revision) return false;
+    }
+    pending.set(id, job);
+    return true;
+  };
+
   /** Starts one write. `options.write` is called before this function returns. */
   const run = (job: Job<T>): Promise<boolean> => {
     const id = job.record.id;
@@ -126,7 +169,15 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
     inFlight.add(flight);
     flight.done = (async () => {
       try {
-        await options.write(job.record);
+        if ((await options.write(job.record)) === "held") {
+          // Refused, and trying again would be refused again. Keep the state and leave the journal
+          // entry alone: it may be the only copy.
+          const superseded = (written.get(id) ?? -1) >= job.revision;
+          if (!superseded && !discarding.has(id)) held.add(id);
+          putBack(job);
+          return true;
+        }
+        written.set(id, Math.max(written.get(id) ?? -1, job.revision));
         error = null;
         // The journal entry is only as new as `journaled`; keep it if a newer state was journaled since.
         const mark = journaled.get(id);
@@ -136,9 +187,9 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
         }
         return true;
       } catch (cause) {
-        error = cause instanceof Error ? cause.message : String(cause);
-        // Keep the state for the next attempt unless a newer one is already waiting or the record was discarded.
-        if (!discarding.has(id) && !pending.has(id)) pending.set(id, job);
+        // A failure of a state that a newer, stored one has replaced is nothing to report.
+        if ((written.get(id) ?? -1) < job.revision) error = cause instanceof Error ? cause.message : String(cause);
+        putBack(job);
         return false;
       } finally {
         inFlight.delete(flight);
@@ -156,9 +207,10 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
           await Promise.all([...inFlight].map((flight) => flight.done));
           continue;
         }
-        const next = pending.entries().next();
-        if (next.done) return;
-        const [id, job] = next.value;
+        // The first record that may be written; held ones stay where they are.
+        const next = [...pending.entries()].find(([candidate]) => !held.has(candidate));
+        if (!next) return;
+        const [id, job] = next;
         pending.delete(id);
         // A failed write was put back; stop here and let the next flush try again.
         if (!(await run(job))) return;
@@ -193,9 +245,10 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
     );
   };
 
-  const track = (record: T, { schedule = true }: { schedule?: boolean } = {}) => {
+  const track = (record: T, { schedule = true, journaled: inJournal = false }: { schedule?: boolean; journaled?: boolean } = {}) => {
     revision += 1;
     pending.set(record.id, { record, revision });
+    if (inJournal) journaled.set(record.id, revision);
     if (schedule) arm();
     notify();
   };
@@ -206,9 +259,10 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
     //    flight with nothing newer waiting (its completion is no longer certain).
     for (const job of pending.values()) journal(job);
     for (const { job } of inFlight) if (!pending.has(job.record.id)) journal(job);
-    // 2. Issue every waiting write now, in order, without waiting for writes in flight.
-    const jobs = [...pending.values()];
-    pending.clear();
+    // 2. Issue every waiting write now, in order, without waiting for writes in flight. A held
+    //    record is journaled above and stays queued: its write would only be refused again.
+    const jobs = [...pending.values()].filter((job) => !held.has(job.record.id));
+    for (const job of jobs) pending.delete(job.record.id);
     const started = jobs.map((job) => run(job));
     return Promise.all([...started, ...[...inFlight].map((flight) => flight.done)]).then(() => undefined);
   };
@@ -216,14 +270,17 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
   const discard = async (id: string): Promise<void> => {
     discarding.add(id);
     try {
-      pending.delete(id);
-      journaled.delete(id);
-      options.journal?.clear(id);
+      const forget = () => {
+        held.delete(id);
+        pending.delete(id);
+        journaled.delete(id);
+        options.journal?.clear(id);
+      };
+      forget();
       await Promise.all([...inFlight].filter((flight) => flight.job.record.id === id).map((flight) => flight.done));
-      // Clear once more: the page may have been hidden while the write was in flight, which journals it.
-      pending.delete(id);
-      journaled.delete(id);
-      options.journal?.clear(id);
+      // Once more: the page may have been hidden while the write was in flight, which journals it.
+      forget();
+      written.delete(id);
     } finally {
       discarding.delete(id);
       notify();
@@ -240,6 +297,21 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
     track,
     flush,
     flushNow,
+    hold: (id) => {
+      held.add(id);
+      notify();
+    },
+    release: (id) => {
+      held.delete(id);
+      notify();
+    },
+    unsavedState: (id) => {
+      // Usually the waiting state; a state in flight can be the newer one after overlapping writes.
+      let newest = pending.get(id);
+      for (const { job } of inFlight) if (job.record.id === id && (!newest || job.revision > newest.revision)) newest = job;
+      return newest?.record;
+    },
+    unsavedIds: () => [...new Set([...pending.keys(), ...[...inFlight].map((flight) => flight.job.record.id)])],
     discard,
     discardAll,
     status,
@@ -258,24 +330,46 @@ interface EventSource {
 export interface PageLifecycle {
   /** `document`: `visibilitychange` fires here; `visibilityState` says whether the page is hidden. */
   document: EventSource & { visibilityState: string };
-  /** `window`: `pagehide` fires here, also when the page enters the back/forward cache. */
+  /** `window`: `pagehide` / `pageshow` fire here, also for the back/forward cache. */
   window: EventSource;
 }
+
+const pageLifecycle = (lifecycle?: PageLifecycle): PageLifecycle | null =>
+  lifecycle ?? (typeof document !== "undefined" && typeof window !== "undefined" ? { document, window } : null);
+
+/**
+ * Calls `onShow` whenever the page is in front of the user again: the tab becomes visible, or the
+ * page is shown — which includes being restored from the back/forward cache, where it sat frozen
+ * and heard nothing. Used to compare what the tab holds with what is stored meanwhile.
+ *
+ * Returns a function that removes the listeners.
+ */
+export const onPageShow = (onShow: () => void, lifecycle?: PageLifecycle): (() => void) => {
+  const env = pageLifecycle(lifecycle);
+  if (!env) return () => undefined;
+  const onVisibility = () => {
+    if (env.document.visibilityState === "visible") onShow();
+  };
+  env.document.addEventListener("visibilitychange", onVisibility);
+  env.window.addEventListener("pageshow", onShow);
+  return () => {
+    env.document.removeEventListener("visibilitychange", onVisibility);
+    env.window.removeEventListener("pageshow", onShow);
+  };
+};
 
 /**
  * Calls `onHide` whenever the page stops being visible or is about to go away.
  *
  * `visibilitychange → hidden` is the last event a browser reliably delivers (tab switch, minimise,
  * app switch on mobile, and in current engines also reload, navigation and close). `pagehide` covers
- * engines and cases where the first does not fire on unload. `beforeunload` / `unload` are not used:
- * they are unreliable on mobile and keep the page out of the back/forward cache.
+ * engines and cases where the first does not fire on unload. `unload` is not used: it is unreliable
+ * on mobile and keeps the page out of the back/forward cache. For `beforeunload` see `onPageLeaving`.
  *
  * Returns a function that removes the listeners.
  */
 export const onPageHide = (onHide: () => void, lifecycle?: PageLifecycle): (() => void) => {
-  const env =
-    lifecycle ??
-    (typeof document !== "undefined" && typeof window !== "undefined" ? { document, window } : null);
+  const env = pageLifecycle(lifecycle);
   if (!env) return () => undefined;
   const onVisibility = () => {
     if (env.document.visibilityState === "hidden") onHide();
@@ -285,5 +379,42 @@ export const onPageHide = (onHide: () => void, lifecycle?: PageLifecycle): (() =
   return () => {
     env.document.removeEventListener("visibilitychange", onVisibility);
     env.window.removeEventListener("pagehide", onHide);
+  };
+};
+
+export interface LeaveGuard {
+  /** Adds the listener (`true`) or removes it (`false`). Idempotent. */
+  arm(on: boolean): void;
+  remove(): void;
+}
+
+/**
+ * Calls `onLeave` when the page is asked to unload (`beforeunload`): a reload, a navigation away,
+ * closing the tab. Never asks the user anything.
+ *
+ * Why this exists next to `onPageHide`: a conditional write has to read the stored record before it
+ * may replace it, which takes one more turn of the event loop — and a page that is being torn down
+ * does not get one (measured in Chromium, 2026-11-12: of 24 writes issued at `pagehide`, none
+ * landed; the journal restored all 24). `beforeunload` fires earlier, while the page still runs —
+ * for a reload or a navigation until the next document arrives — so the write issued here usually
+ * completes. It is a head start, not a guarantee: the event is not delivered on mobile or to a tab
+ * that is killed, and then hide + journal carry the change as before.
+ *
+ * The listener exists only while armed. A `beforeunload` listener can keep a page out of the
+ * back/forward cache, so it is there only while something is unsaved.
+ */
+export const onPageLeaving = (onLeave: () => void, lifecycle?: PageLifecycle): LeaveGuard => {
+  const env = pageLifecycle(lifecycle);
+  let armed = false;
+  return {
+    arm(on) {
+      if (!env || on === armed) return;
+      armed = on;
+      if (on) env.window.addEventListener("beforeunload", onLeave);
+      else env.window.removeEventListener("beforeunload", onLeave);
+    },
+    remove() {
+      this.arm(false);
+    },
   };
 };

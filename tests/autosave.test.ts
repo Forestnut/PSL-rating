@@ -12,15 +12,20 @@
 import "fake-indexeddb/auto";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSaveQueue, onPageHide, type SaveStatus } from "../src/lib/autosave";
+import { createSaveQueue, onPageHide, onPageLeaving, onPageShow, type SaveStatus } from "../src/lib/autosave";
 import { emptyAnalysis, type Analysis, type AnalysisSnapshot } from "../src/domain/analysis/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "../src/domain/scoring/profiles";
 import {
   UNSAVED_JOURNAL_PREFIX,
   createUnsavedJournal,
+  getDatabase,
+  guardOf,
+  migrateAnalysis,
   replayUnsavedJournal,
   repositories,
   resetDatabaseConnection,
+  writeToken,
+  type SaveOutcome,
 } from "../src/lib/persistence";
 
 // ------------------------------------------------------------------------------------ helpers
@@ -56,11 +61,11 @@ const analysis = (id: string, updatedAt: number, name = `state@${updatedAt}`): A
   updatedAt,
 });
 
-/** A writer whose writes finish only when the test says so. */
+/** A writer whose writes finish only when the test says so. `resolve("held")` is a refused write. */
 const manualWriter = <T extends { id: string }>() => {
-  const calls: { record: T; resolve: () => void; reject: (error: Error) => void }[] = [];
+  const calls: { record: T; resolve: (answer?: "held") => void; reject: (error: Error) => void }[] = [];
   const write = (record: T) =>
-    new Promise<void>((resolve, reject) => {
+    new Promise<void | "held">((resolve, reject) => {
       calls.push({ record, resolve, reject });
     });
   return { calls, write };
@@ -115,7 +120,7 @@ describe("save queue: timing", () => {
     await flushed;
     vi.advanceTimersByTime(5000);
     expect(writer.calls).toHaveLength(1);
-    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null });
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
   });
 });
 
@@ -142,7 +147,7 @@ describe("save queue: ordering", () => {
 
     writer.calls[1].resolve();
     await flushed;
-    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null });
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
     expect(seen.at(-1)?.unsaved).toBe(false);
     expect(seen.filter((status) => !status.unsaved)).toHaveLength(1); // "saved" was announced exactly once, at the end
   });
@@ -186,7 +191,7 @@ describe("save queue: ordering", () => {
     const flushed = queue.flush();
     writer.calls[0].reject(new Error("QuotaExceededError"));
     await flushed;
-    expect(queue.status()).toEqual({ unsaved: true, saving: false, error: "QuotaExceededError" });
+    expect(queue.status()).toEqual({ unsaved: true, saving: false, error: "QuotaExceededError", held: [] });
 
     queue.track({ id: "a", value: 2 });
     const retried = queue.flush();
@@ -194,7 +199,7 @@ describe("save queue: ordering", () => {
     expect(writer.calls.at(-1)?.record.value).toBe(2);
     writer.calls.at(-1)?.resolve();
     await retried;
-    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null });
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
   });
 
   it("discard drops the queued state and waits for a write that is in flight", async () => {
@@ -303,7 +308,253 @@ describe("save queue: hiding the page", () => {
   });
 });
 
+describe("save queue: a refused write", () => {
+  it("holds the record, keeps its state, writes other records, and does not try again until released", async () => {
+    const writer = manualWriter<Item>();
+    const seen: SaveStatus[] = [];
+    const queue = createSaveQueue<Item>({ write: writer.write, onChange: (status) => seen.push(status) });
+    queue.track({ id: "a", value: 1 });
+    queue.track({ id: "b", value: 1 });
+    const flushed = queue.flush();
+    expect(writer.calls.map((call) => call.record.id)).toEqual(["a"]);
+    writer.calls[0].resolve("held"); // the store found another tab's record
+    await settle();
+    expect(writer.calls.map((call) => call.record.id)).toEqual(["a", "b"]); // the next record is not blocked
+    writer.calls[1].resolve();
+    await flushed;
+
+    expect(queue.status()).toEqual({ unsaved: true, saving: false, error: null, held: ["a"] });
+    expect(queue.unsavedState("a")).toEqual({ id: "a", value: 1 });
+    expect(queue.unsavedIds()).toEqual(["a"]);
+    expect(seen.at(-1)?.held).toEqual(["a"]);
+
+    await queue.flush();
+    await queue.flushNow();
+    expect(writer.calls).toHaveLength(2); // refused once is refused again: no retry
+
+    queue.release("a");
+    expect(queue.status().held).toEqual([]);
+    const retried = queue.flush();
+    expect(writer.calls.map((call) => `${call.record.id}${call.record.value}`)).toEqual(["a1", "b1", "a1"]);
+    writer.calls[2].resolve();
+    await retried;
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
+    expect(queue.unsavedState("a")).toBeUndefined();
+  });
+
+  it("keeps the newest state while held: edits replace it, and only the newest is written after release", async () => {
+    const writer = manualWriter<Item>();
+    const queue = createSaveQueue<Item>({ write: writer.write });
+    queue.track({ id: "a", value: 1 });
+    const flushed = queue.flush();
+    writer.calls[0].resolve("held");
+    await flushed;
+
+    queue.track({ id: "a", value: 2 });
+    queue.track({ id: "a", value: 3 });
+    await queue.flush();
+    expect(writer.calls).toHaveLength(1);
+    expect(queue.unsavedState("a")).toEqual({ id: "a", value: 3 });
+
+    queue.release("a");
+    const retried = queue.flush();
+    expect(writer.calls.map((call) => call.record.value)).toEqual([1, 3]);
+    writer.calls[1].resolve();
+    await retried;
+    expect(queue.status().unsaved).toBe(false);
+  });
+
+  it("copies a held state to the journal when the page is hidden, without issuing its write, and keeps the entry", async () => {
+    const writer = manualWriter<Item>();
+    const journal = new Map<string, Item>();
+    const queue = createSaveQueue<Item>({
+      write: writer.write,
+      journal: { write: (record) => !!journal.set(record.id, record), clear: (id) => void journal.delete(id) },
+    });
+    queue.track({ id: "a", value: 1 });
+    const flushed = queue.flush();
+    writer.calls[0].resolve("held");
+    await flushed;
+    expect(journal.size).toBe(0);
+
+    queue.track({ id: "a", value: 2 });
+    void queue.flushNow();
+    expect(journal.get("a")).toEqual({ id: "a", value: 2 }); // the only copy outside this page
+    expect(writer.calls).toHaveLength(1);
+
+    queue.release("a");
+    const retried = queue.flush();
+    writer.calls[1].resolve();
+    await retried;
+    expect(journal.size).toBe(0); // written, so the copy is no longer needed
+  });
+
+  it("holds a record on request and forgets the hold when the record is discarded", async () => {
+    const writer = manualWriter<Item>();
+    const queue = createSaveQueue<Item>({ write: writer.write });
+    queue.track({ id: "a", value: 1 });
+    queue.hold("a");
+    await queue.flush();
+    expect(writer.calls).toHaveLength(0);
+    expect(queue.status()).toEqual({ unsaved: true, saving: false, error: null, held: ["a"] });
+
+    await queue.discard("a");
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
+    queue.track({ id: "a", value: 2 }); // a new record under the same id is written normally
+    const flushed = queue.flush();
+    expect(writer.calls.map((call) => call.record.value)).toEqual([2]);
+    writer.calls[0].resolve();
+    await flushed;
+  });
+});
+
+describe("save queue: two overlapping writes of one record", () => {
+  /** State 1 is in flight; the page is hidden, which issues state 2 without waiting. */
+  const overlapping = () => {
+    const writer = manualWriter<Item>();
+    const queue = createSaveQueue<Item>({ write: writer.write });
+    queue.track({ id: "a", value: 1 });
+    void queue.flush();
+    queue.track({ id: "a", value: 2 });
+    const hidden = queue.flushNow();
+    expect(writer.calls.map((call) => call.record.value)).toEqual([1, 2]);
+    return { writer, queue, hidden };
+  };
+
+  it.each([
+    ["the older fails first", [0, 1]],
+    ["the newer fails first", [1, 0]],
+  ])("keeps the newer state when both fail (%s)", async (_name, order) => {
+    const { writer, queue, hidden } = overlapping();
+    for (const index of order) {
+      writer.calls[index].reject(new Error(`write ${index + 1} failed`));
+      await settle();
+    }
+    await hidden;
+    // The older state used to be put back first and then shadowed the newer one.
+    expect(queue.unsavedState("a")).toEqual({ id: "a", value: 2 });
+    const retried = queue.flush();
+    expect(writer.calls.map((call) => call.record.value)).toEqual([1, 2, 2]);
+    writer.calls[2].resolve();
+    await retried;
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
+  });
+
+  it.each([
+    ["the failure is reported first", [0, 1]],
+    ["the success is reported first", [1, 0]],
+  ])("never writes the older state after the newer one was stored (%s)", async (_name, order) => {
+    const { writer, queue, hidden } = overlapping();
+    for (const index of order) {
+      if (index === 0) writer.calls[0].reject(new Error("the older write failed"));
+      else writer.calls[1].resolve();
+      await settle();
+    }
+    await hidden;
+    // State 2 is stored. Putting state 1 back would write it over state 2 with the next flush.
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
+    await queue.flush();
+    expect(writer.calls).toHaveLength(2);
+  });
+
+  it("keeps the newer state when both are refused", async () => {
+    const { writer, queue, hidden } = overlapping();
+    writer.calls[0].resolve("held");
+    await settle();
+    writer.calls[1].resolve("held");
+    await hidden;
+    expect(queue.status().held).toEqual(["a"]);
+    expect(queue.unsavedState("a")).toEqual({ id: "a", value: 2 });
+  });
+
+  it("reports the state in flight as the unsaved one while nothing newer is waiting", () => {
+    const writer = manualWriter<Item>();
+    const queue = createSaveQueue<Item>({ write: writer.write });
+    expect(queue.unsavedState("a")).toBeUndefined();
+    queue.track({ id: "a", value: 1 });
+    void queue.flush();
+    expect(queue.unsavedState("a")).toEqual({ id: "a", value: 1 });
+    queue.track({ id: "a", value: 2 });
+    expect(queue.unsavedState("a")).toEqual({ id: "a", value: 2 });
+    expect(queue.unsavedIds()).toEqual(["a"]);
+  });
+});
+
+describe("save queue: a state that came from the journal", () => {
+  it("is not journaled a second time, and its entry is removed once the state is written", async () => {
+    const writer = manualWriter<Item>();
+    const written: Item[] = [];
+    const cleared: string[] = [];
+    const queue = createSaveQueue<Item>({
+      write: writer.write,
+      journal: { write: (record) => written.push(record) > 0, clear: (id) => void cleared.push(id) },
+    });
+    queue.track({ id: "a", value: 1 }, { schedule: false, journaled: true });
+    queue.hold("a");
+    void queue.flushNow();
+    expect(written).toEqual([]); // the journal already holds exactly this state
+    expect(writer.calls).toHaveLength(0);
+
+    queue.release("a");
+    const flushed = queue.flush();
+    writer.calls[0].resolve();
+    await flushed;
+    expect(cleared).toEqual(["a"]);
+  });
+});
+
 describe("page lifecycle", () => {
+  it("reports the page coming back into view: visible again, or shown (also from the back/forward cache)", () => {
+    const document = Object.assign(new EventTarget(), { visibilityState: "hidden" });
+    const window = new EventTarget();
+    const onShow = vi.fn();
+    const remove = onPageShow(onShow, { document, window });
+
+    document.dispatchEvent(new Event("visibilitychange")); // still hidden
+    expect(onShow).toHaveBeenCalledTimes(0);
+    document.visibilityState = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(onShow).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("pageshow"));
+    expect(onShow).toHaveBeenCalledTimes(2);
+
+    remove();
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pageshow"));
+    expect(onShow).toHaveBeenCalledTimes(2);
+    expect(() => onPageShow(() => undefined)()).not.toThrow(); // outside a browser
+  });
+
+  it("listens for beforeunload only while armed", () => {
+    const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const window = new EventTarget();
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    const onLeave = vi.fn();
+    const guard = onPageLeaving(onLeave, { document, window });
+
+    window.dispatchEvent(new Event("beforeunload"));
+    expect(onLeave).toHaveBeenCalledTimes(0); // nothing unsaved: no listener at all
+    expect(added).not.toHaveBeenCalled();
+
+    guard.arm(true);
+    guard.arm(true);
+    expect(added).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("beforeunload"));
+    expect(onLeave).toHaveBeenCalledTimes(1);
+
+    guard.arm(false);
+    expect(removed).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("beforeunload"));
+    expect(onLeave).toHaveBeenCalledTimes(1);
+
+    guard.arm(true);
+    guard.remove();
+    window.dispatchEvent(new Event("beforeunload"));
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    expect(() => onPageLeaving(() => undefined).arm(true)).not.toThrow(); // outside a browser
+  });
+
   it("fires when the page becomes hidden and on pagehide, not when it becomes visible", () => {
     const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
     const window = new EventTarget();
@@ -407,7 +658,7 @@ describe("recovery at start-up", () => {
     journal.write(analysis("a", 20, "last edit"));
 
     const replay = await replayUnsavedJournal(journal, repositories.analyses.recover);
-    expect(replay).toEqual({ recovered: ["a"], stale: [], missing: [], failed: [] });
+    expect(replay).toEqual({ recovered: ["a"], stale: [], missing: [], conflict: [], failed: [] });
     const stored = await repositories.analyses.load("a");
     expect(stored?.name).toBe("last edit");
     expect(stored?.updatedAt).toBe(20);
@@ -448,37 +699,256 @@ describe("recovery at start-up", () => {
     expect(replay.failed).toEqual(["a"]);
     expect(journal.entries().map((entry) => entry.id)).toEqual(["a"]);
   });
+
+  // ------------------------------------------------------- with a guard: by origin, not by clock
+
+  const saved = (outcome: SaveOutcome) => {
+    if (outcome.status !== "saved") throw new Error("expected the write to be stored");
+    return outcome;
+  };
+
+  it("applies a journaled change while the stored record is the one it was made from — whatever the clocks say", async () => {
+    const base = saved(await repositories.analyses.save({ ...analysis("a", 50, "base"), snapshots: [snapshot("s1")], snapshot: snapshot("s1") }));
+    // The edit carries an *earlier* time than the stored record: the clock was set back in between.
+    const outcome = await repositories.analyses.recover(analysis("a", 40, "last edit"), { expect: [base.token], writeId: "tab.2" });
+    expect(outcome).toBe("recovered");
+    const stored = await repositories.analyses.load("a");
+    expect(stored?.name).toBe("last edit");
+    expect(stored?.writeId).toBe("tab.2"); // under the id its tab gave it, so that tab recognises it
+    expect(stored?.revision).toBe(2);
+    expect(stored?.snapshots.map((item) => item.id)).toEqual(["s1"]);
+  });
+
+  it("reports a conflict and writes nothing when somebody else stored the record since — even an older-looking one", async () => {
+    const base = saved(await repositories.analyses.save(analysis("a", 10, "base")));
+    await repositories.analyses.save(analysis("a", 15, "saved by another tab"), { expect: [base.token] });
+    const journal = journalOn(memoryStorage());
+    // Newer by the clock, which is exactly what used to make it overwrite the other tab's save.
+    journal.write(analysis("a", 20, "edit of the closed tab"), { expect: [base.token], writeId: "tab.2" });
+
+    const replay = await replayUnsavedJournal(journal, repositories.analyses.recover);
+    expect(replay).toEqual({ recovered: [], stale: [], missing: [], conflict: ["a"], failed: [] });
+    const stored = await repositories.analyses.load("a");
+    expect(stored?.name).toBe("saved by another tab");
+    expect(stored?.revision).toBe(2);
+    // The entry is the only copy of that edit: it stays until a person decides.
+    expect(journal.entry("a")?.analysis.name).toBe("edit of the closed tab");
+    expect((await replayUnsavedJournal(journal, repositories.analyses.recover)).conflict).toEqual(["a"]);
+  });
+
+  it("is stale when the stored record is this very state: the write issued while the page closed did land", async () => {
+    const base = saved(await repositories.analyses.save(analysis("a", 10, "base")));
+    await repositories.analyses.save(analysis("a", 20, "last edit"), { expect: [base.token], writeId: "tab.2" });
+    const journal = journalOn(memoryStorage());
+    journal.write(analysis("a", 20, "last edit"), { expect: [base.token], writeId: "tab.2" });
+    const replay = await replayUnsavedJournal(journal, repositories.analyses.recover);
+    expect(replay.stale).toEqual(["a"]);
+    expect((await repositories.analyses.load("a"))?.revision).toBe(2); // not written a second time
+    expect(journal.entries()).toEqual([]);
+  });
+
+  it("is stale when the same tab stored a later state than the journaled one", async () => {
+    const base = saved(await repositories.analyses.save(analysis("a", 10, "base")));
+    await repositories.analyses.save(analysis("a", 30, "later state of the same tab"), { expect: [base.token], writeId: "tab.3" });
+    const outcome = await repositories.analyses.recover(analysis("a", 20, "earlier state"), { expect: [base.token], writeId: "tab.2" });
+    expect(outcome).toBe("stale");
+    expect((await repositories.analyses.load("a"))?.name).toBe("later state of the same tab");
+  });
+
+  it("does not take a later write of another tab for its own", async () => {
+    const base = saved(await repositories.analyses.save(analysis("a", 10, "base")));
+    await repositories.analyses.save(analysis("a", 30, "another tab"), { expect: [base.token], writeId: "other.3" });
+    expect(await repositories.analyses.recover(analysis("a", 20, "mine"), { expect: [base.token], writeId: "tab.2" })).toBe("conflict");
+  });
+
+  it("never brings a deleted analysis back, guard or not", async () => {
+    expect(await repositories.analyses.recover(analysis("gone", 20), { expect: ["x@1"], writeId: "tab.2" })).toBe("missing");
+    expect(await repositories.analyses.load("gone")).toBeUndefined();
+  });
+
+  it("stores the guard with the entry and ignores one that is damaged", () => {
+    const storage = memoryStorage();
+    const journal = journalOn(storage);
+    journal.write(analysis("a", 20), { expect: ["tab.1@10"], writeId: "tab.2" });
+    const entry = journal.entry("a")!;
+    expect(guardOf(entry)).toEqual({ expect: ["tab.1@10"], writeId: "tab.2" });
+    expect(journal.entry("other")).toBeNull();
+
+    journal.write(analysis("b", 20)); // as entries were written before write ids
+    expect(guardOf(journal.entry("b")!)).toBeUndefined();
+    const damagedGuards = [
+      { expect: "tab.1@10", writeId: "tab.2" },
+      { expect: [1], writeId: "tab.2" },
+      { expect: ["tab.1@10"], writeId: "" },
+      { expect: ["tab.1@10"], writeId: undefined },
+      { expect: undefined, writeId: "tab.2" },
+    ];
+    for (const damaged of damagedGuards) {
+      expect(guardOf({ ...entry, ...damaged } as never), JSON.stringify(damaged)).toBeUndefined();
+    }
+  });
+});
+
+// ----------------------------------------------------------------------------- conditional write
+
+describe("conditional write: what storage does when two tabs hold one analysis", () => {
+  beforeEach(freshDatabase);
+
+  const saved = (outcome: SaveOutcome) => {
+    if (outcome.status !== "saved") throw new Error("expected the write to be stored");
+    return outcome;
+  };
+
+  it("stamps every stored write with a revision that counts up and a write id of its own", async () => {
+    const first = saved(await repositories.analyses.save(analysis("a", 10)));
+    const second = saved(await repositories.analyses.save(analysis("a", 20)));
+    expect([first.revision, second.revision]).toEqual([1, 2]);
+    expect(second.writeId).not.toBe(first.writeId);
+    const stored = (await repositories.analyses.load("a"))!;
+    expect(stored.revision).toBe(2);
+    expect(stored.writeId).toBe(second.writeId);
+    expect(second.token).toBe(writeToken(stored));
+    // What the caller holds in memory says nothing: the stored stamps are the adapter's.
+    const third = saved(await repositories.analyses.save({ ...analysis("a", 30), revision: 99, writeId: "made-up" }));
+    expect(third.revision).toBe(3);
+    expect((await repositories.analyses.load("a"))?.writeId).toBe(third.writeId);
+  });
+
+  it("uses the write id it is given, so the caller knows the token before the write lands", async () => {
+    const outcome = saved(await repositories.analyses.save(analysis("a", 10), { writeId: "tab.7" }));
+    expect(outcome).toEqual({ status: "saved", revision: 1, writeId: "tab.7", token: "tab.7@10" });
+  });
+
+  it("writes only while the stored record is a state the caller knows, and says what is there instead", async () => {
+    const base = saved(await repositories.analyses.save(analysis("a", 10, "base")));
+    const mine = saved(await repositories.analyses.save(analysis("a", 20, "tab A"), { expect: [base.token] }));
+
+    // Tab B still holds the base and is newer by the clock. Last-save-wins would store it.
+    const refused = await repositories.analyses.save(analysis("a", 99, "tab B"), { expect: [base.token] });
+    expect(refused.status).toBe("conflict");
+    expect(refused.status === "conflict" && refused.stored?.name).toBe("tab A");
+    const stored = (await repositories.analyses.load("a"))!;
+    expect([stored.name, stored.revision, stored.writeId]).toEqual(["tab A", 2, mine.writeId]);
+
+    // Once the caller knows the stored state, the same write goes through.
+    expect((await repositories.analyses.save(analysis("a", 99, "tab B"), { expect: [base.token, mine.token] })).status).toBe("saved");
+  });
+
+  it("stores exactly one of two writes issued at the same moment from the same base", async () => {
+    const base = saved(await repositories.analyses.save(analysis("a", 10, "base")));
+    // Neither is awaited before the other is issued: both transactions exist before either has run.
+    const outcomes = await Promise.all([
+      repositories.analyses.save(analysis("a", 20, "tab A"), { expect: [base.token] }),
+      repositories.analyses.save(analysis("a", 20, "tab B"), { expect: [base.token] }),
+    ]);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(["saved", "conflict"]);
+    expect(outcomes[1].status === "conflict" && outcomes[1].stored?.name).toBe("tab A");
+    const stored = (await repositories.analyses.load("a"))!;
+    expect([stored.name, stored.revision]).toEqual(["tab A", 2]);
+  });
+
+  it("refuses to write a deleted analysis back", async () => {
+    const base = saved(await repositories.analyses.save(analysis("a", 10)));
+    await repositories.analyses.remove("a");
+    const outcome = await repositories.analyses.save(analysis("a", 20, "edited after the delete"), { expect: [base.token] });
+    expect(outcome).toEqual({ status: "conflict", stored: null });
+    expect(await repositories.analyses.load("a")).toBeUndefined();
+  });
+
+  it("treats a record from before write ids like any other state", async () => {
+    const db = await getDatabase();
+    const legacy = migrateAnalysis(analysis("a", 10, "stored by an earlier version"));
+    await db.put("analyses", legacy);
+    expect(legacy.writeId).toBeUndefined();
+    expect(writeToken(legacy)).toBe("@10");
+
+    expect((await repositories.analyses.save(analysis("a", 20, "stale tab"), { expect: ["@9"] })).status).toBe("conflict");
+    const outcome = saved(await repositories.analyses.save(analysis("a", 20, "first stamped write"), { expect: ["@10"] }));
+    expect(outcome.revision).toBe(1);
+    expect((await repositories.analyses.load("a"))?.writeId).toBe(outcome.writeId);
+  });
+
+  it("notices a write by a build without write ids: the id comes back unchanged, the edit time does not", async () => {
+    const base = saved(await repositories.analyses.save(analysis("a", 10, "base")));
+    const db = await getDatabase();
+    // What such a build does: spread the record it read, change it, put it.
+    await db.put("analyses", { ...(await db.get("analyses", "a"))!, name: "edited by the old build", updatedAt: 15 });
+    expect((await db.get("analyses", "a"))?.writeId).toBe(base.writeId);
+
+    const outcome = await repositories.analyses.save(analysis("a", 20, "new build"), { expect: [base.token] });
+    expect(outcome.status).toBe("conflict");
+    expect((await repositories.analyses.load("a"))?.name).toBe("edited by the old build");
+  });
+
+  it("writes unconditionally only when no expectation is given", async () => {
+    saved(await repositories.analyses.save(analysis("a", 10, "base")));
+    expect((await repositories.analyses.save(analysis("a", 5, "explicit overwrite"))).status).toBe("saved");
+    expect((await repositories.analyses.load("a"))?.name).toBe("explicit overwrite");
+    // An empty expectation is an expectation: nothing matches it.
+    expect((await repositories.analyses.save(analysis("a", 20), { expect: [] })).status).toBe("conflict");
+    expect((await repositories.analyses.save(analysis("new", 20), { expect: [] })).status).toBe("conflict");
+    expect(await repositories.analyses.load("new")).toBeUndefined();
+  });
+
+  it("stamps what a backup import replaces, so a tab that holds the old record cannot write over the import", async () => {
+    const base = saved(await repositories.analyses.save(analysis("a", 10, "in the backup")));
+    const backup = await repositories.data.exportAll();
+    const edited = saved(await repositories.analyses.save(analysis("a", 20, "edited after the backup"), { expect: [base.token] }));
+
+    await repositories.data.importAll(backup, { onConflict: "replace" });
+    const restored = (await repositories.analyses.load("a"))!;
+    expect(restored.name).toBe("in the backup");
+    expect(restored.revision).toBe(3); // one more than what it replaced, not the number in the file
+    expect([base.writeId, edited.writeId]).not.toContain(restored.writeId);
+
+    const stale = await repositories.analyses.save(analysis("a", 30, "tab that slept through the import"), { expect: [edited.token] });
+    expect(stale.status).toBe("conflict");
+    // Not even the token of the very record that was in the backup: the import is a write of its own.
+    expect((await repositories.analyses.save(analysis("a", 30, "x"), { expect: [base.token] })).status).toBe("conflict");
+  });
+
+  it("keeps valid stamps when a record is read and drops damaged ones", () => {
+    const kept = migrateAnalysis({ ...analysis("a", 10), revision: 4, writeId: "tab.4" });
+    expect([kept.revision, kept.writeId]).toEqual([4, "tab.4"]);
+    const dropped = migrateAnalysis({ ...analysis("a", 10), revision: "4", writeId: 7 } as never);
+    expect("revision" in dropped).toBe(false);
+    expect("writeId" in dropped).toBe(false);
+    expect(migrateAnalysis(analysis("a", 10)).revision).toBeUndefined(); // absent stays absent
+  });
 });
 
 // -------------------------------------------------------------------------------------- store
 
 /**
- * The store is loaded afresh for every test (and again to stand in for "the next session"), with one
- * IndexedDB and one localStorage shared between the two. `saves.hang` makes the adapter accept a write
- * and never confirm it, which is what a page that dies mid-write looks like from the inside.
+ * The store and the persistence layer are loaded afresh for every test (and again to stand in for
+ * "the next session"), over one IndexedDB and one localStorage. `saves.hang` makes the adapter accept
+ * a write and never confirm it, which is what a page that dies mid-write looks like from the inside.
+ *
+ * `vi.doMock` after `vi.resetModules()`, not a hoisted `vi.mock`: a hoisted factory runs once per
+ * file, so every "session" would share one persistence module and one database connection.
  */
-const saves = vi.hoisted(() => ({ hang: false, issued: [] as string[] }));
+const saves = { hang: false, issued: [] as string[] };
 
-vi.mock("../src/lib/persistence", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/lib/persistence")>();
-  return {
-    ...actual,
-    saveAnalysis: (record: Analysis) => {
-      saves.issued.push(record.name);
-      return saves.hang ? new Promise<void>(() => undefined) : actual.saveAnalysis(record);
-    },
-  };
-});
+const loadPage = async () => {
+  vi.resetModules();
+  vi.doMock("../src/lib/persistence", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../src/lib/persistence")>();
+    return {
+      ...actual,
+      saveAnalysis: (record: Analysis, options?: Parameters<typeof actual.saveAnalysis>[1]) => {
+        saves.issued.push(record.name);
+        return saves.hang ? new Promise<never>(() => undefined) : actual.saveAnalysis(record, options);
+      },
+    };
+  });
+  return Promise.all([import("../src/store/analysis"), import("../src/lib/persistence")]);
+};
 
 describe("store: the last change survives", () => {
   let storage: ReturnType<typeof memoryStorage>;
 
   const session = async () => {
-    vi.resetModules();
-    const [{ useAnalysisStore, installAutosaveGuards }, persistence] = await Promise.all([
-      import("../src/store/analysis"),
-      import("../src/lib/persistence"),
-    ]);
+    const [{ useAnalysisStore, installAutosaveGuards }, persistence] = await loadPage();
     const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
     const window = new EventTarget();
     installAutosaveGuards({ document, window });
@@ -508,6 +978,7 @@ describe("store: the last change survives", () => {
   });
 
   afterEach(() => {
+    vi.doUnmock("../src/lib/persistence");
     delete (globalThis as unknown as { localStorage?: unknown }).localStorage;
   });
 

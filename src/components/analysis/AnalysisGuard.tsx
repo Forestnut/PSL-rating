@@ -50,7 +50,7 @@ export const AnalysisGuard = ({ id, children }: { id: string; children: React.Re
   }
 
   return (
-    <div className="mx-auto max-w-xl p-6">
+    <div className="mx-auto max-w-xl p-6" data-testid="analysis-unavailable">
       <EmptyState
         icon={<AlertTriangle className="h-4 w-4" />}
         title="Analysis not found"

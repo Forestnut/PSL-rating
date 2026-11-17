@@ -298,19 +298,45 @@ Rules:
   and do not add a second timer.
 - **The last change survives the page.** When the page is hidden (`visibilitychange`) or leaving (`pagehide`), the
   queue issues every waiting write in the same task and also copies the unsaved analysis to the journal
-  (`lib/persistence/journal.ts`, `localStorage`, no images, no snapshot history). A journal entry is removed when the
-  store confirms the write; otherwise the next start applies it — only if the record still exists and is older. An
-  IndexedDB write issued during unload is *usually* committed, not always: do not remove the journal because a test
-  passed without it.
+  (`lib/persistence/journal.ts`, `localStorage`, no images, no snapshot history). While something is unsaved the
+  write is issued already at `beforeunload`; the listener exists only then, because a permanent one would keep the
+  page out of the back/forward cache. A journal entry is removed when the store confirms the write; otherwise the
+  next start applies it — only if the record still exists and is still a state the change was made from (see the next
+  rule). **The journal is what makes this hold, not the write:** a conditional write has to read before it puts, and
+  in Chromium a write issued while the page is being hidden then does not complete (0 of 24 in the probe of
+  2026-11-12; every one came back through the journal). Do not remove the journal because a test passed without it.
+- **A write never replaces a version its tab has not seen.** Two tabs can hold the same analysis. Every stored write
+  carries an id (`Analysis.writeId`, plus a count in `Analysis.revision`); id and edit time name one stored state
+  (`writeToken`). A tab remembers the stored states its copy was made from — the record it read, then its own
+  writes — and `AnalysisRepository.save(analysis, { expect })` reads, checks and puts in **one** readwrite
+  transaction: if the stored record is none of them, nothing is written and the adapter answers `conflict`. Storage
+  decides; `BroadcastChannel` notices between tabs (`lib/tab-notices.ts`) only let a tab find out sooner and may be
+  late or missing. **No clock is compared to decide which tab is newer**, in a write or in journal recovery.
+  - A refused change stays in its tab, is journaled when the page is hidden, and is shown in the notice under the
+    top bar (`SaveConflictNotice`) until a person chooses: keep both (this tab's version becomes a new analysis with
+    its own image copies), use the other version, or overwrite with this one. The two choices that discard a version
+    ask once more. **The app never chooses**, and never retries a refused write on its own.
+  - A tab with nothing unsaved follows the stored version (on a notice, and whenever it becomes visible again). It
+    then raises `replacedFromStorage`; a screen that keeps a history of the open analysis of its own — the editor's
+    undo steps — must drop it, because applying such a step would put the earlier version back over the other tab's
+    work.
+  - An analysis deleted in another tab is never written back by a pending change. Restoring it is an explicit
+    choice and restores the record without its photographs.
+  - A journal entry carries the same guard (`expect`, `writeId`). At start-up it is applied only while the stored
+    record is one of the states it expects; otherwise it is kept and offered as a conflict.
+  - New code that stores an existing analysis must go through the queue, which supplies `expect`. A call to
+    `saveAnalysis` without `expect` is unconditional and is correct only for a record nobody else can hold: a new id.
 - **Storage changed behind the store goes through the store.** Deleting an analysis discards its pending save first;
   "delete all local data" and a backup import use `wipeLocalData` / `beforeStorageChange` + `afterStorageChange`, so
-  a pending save cannot write a deleted or replaced record back.
+  a pending save cannot write a deleted or replaced record back. `beforeStorageChange` throws while a change is left
+  that is not stored — an unsettled conflict or a failed write — because the import would drop it unasked. Both paths
+  tell other tabs, which follow or raise a conflict like after any other write.
 - **Do not add cloud services, auth, payments or an API surface until the core product is finished.** The point of
   the boundary is that adding them later is a new adapter plus an auth gate, not a refactor.
 
 Deliberately **not** decided yet (do not invent semantics): merging two workspaces, re-owning imported analyses,
-fine-grained per-analysis sharing, image lifecycle in object storage, and conflict resolution — including the same
-analysis open in two tabs, where the tab that saves last still wins and silently drops what the other one changed.
+fine-grained per-analysis sharing, image lifecycle in object storage, and merging two versions of one analysis. Two
+tabs are *detected* (rule above) and a person picks a version; nothing is merged field by field.
 
 ### 8.2 Privacy defaults
 
@@ -476,7 +502,11 @@ analysis open in two tabs, where the tab that saves last still wins and silently
 - No absolute scale calibration yet: displayed distances are image pixels, and the UI says so. Proportions are the
   cross-photograph-comparable quantities.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
-- Two tabs editing the same analysis overwrite each other (last save wins); nothing detects it.
+- Two tabs editing the same analysis are detected, not merged: the second save is refused and a person picks a
+  version (or keeps both as two analyses). Limits: exercised in Chromium only; a browser without `BroadcastChannel`
+  finds out at its next write or when the tab becomes visible again, not at once; a tab running a build from before
+  2026-11-17 writes unconditionally and can still overwrite (a newer tab then notices and asks); following another
+  tab's version clears the editor's undo steps.
 - A crash or a killed tab — no `visibilitychange`, no `pagehide` — can still lose up to the quiet period of the
   save queue (450 ms, at most two seconds under continuous editing).
 - Mirror-pair editing and pinch zoom are not implemented; zoom is wheel/buttons only (pointer drag pans, `F` centres

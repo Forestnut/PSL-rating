@@ -207,6 +207,18 @@ export interface Analysis {
   /** Snapshots taken over time; the newest is also mirrored in `snapshot`. */
   snapshots: AnalysisSnapshot[];
   snapshot?: AnalysisSnapshot;
+  /**
+   * Number of times this record has been written to storage. Set by the persistence adapter on every
+   * write; absent on records written before 2026-11-17 (read as 0). What is held in memory is the
+   * value that was loaded — only the stored record is authoritative.
+   */
+  revision?: number;
+  /**
+   * Id of the write that produced the stored record, new on every write. Two tabs that edit the same
+   * analysis are told apart by it: a tab may replace only a write it has seen or made itself
+   * (`AnalysisRepository.save`, `expect`). Absent on older records.
+   */
+  writeId?: string;
 }
 
 /**

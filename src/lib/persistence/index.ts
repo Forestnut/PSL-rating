@@ -15,9 +15,11 @@ import { repositories as indexedDbRepositories } from "./indexeddb";
 export * from "./types";
 export { getDatabase, resetDatabaseConnection, userSettingKey } from "./indexeddb";
 export { migrateAnalysis, migratePortableExport, MigrationError } from "./migrations";
+export { createWriteIds, isLaterWriteOfSameSession, revisionOf, standaloneWriteId, writeToken, type WriteIdSource } from "./write-stamp";
 export {
   UNSAVED_JOURNAL_PREFIX,
   createUnsavedJournal,
+  guardOf,
   replayUnsavedJournal,
   type JournalReplay,
   type UnsavedEntry,

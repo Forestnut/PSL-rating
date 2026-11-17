@@ -89,7 +89,7 @@ runtime sends usage metrics to Google (§7).
 
 | Module | Status | Notes |
 |---|---|---|
-| Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database; durable autosave (one save queue, write on page hide, unsaved-change journal) — two tabs on one analysis still overwrite each other |
+| Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database; durable autosave (one save queue, write on page hide, unsaved-change journal); two tabs on one analysis are detected — a write is conditional on the stored version, a refused change is kept and a person chooses |
 | Browser harness | New | `npm run test:e2e` (48 tests, synthetic renders), `npm run test:photos` (reference landmarks on your photographs; none supplied yet), `npm run bench:mediapipe`; Chromium only, no CI |
 | Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
 | Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), touch-safe surface, annotation toggle |
@@ -136,7 +136,12 @@ runtime sends usage metrics to Google (§7).
 - **One writer for analyses.** `patch` hands every new state to the save queue; only the queue calls the repository,
   one record at a time, newest state per analysis. When the page is hidden the write is issued in the same task *and*
   the state is copied to a `localStorage` journal; at the next start a leftover entry is applied only to a record that
-  still exists and is older. Both are needed: the write alone was confirmed in 23 of 24 page-leave trials.
+  still exists and is still a version the change was made from. The journal carries the guarantee: since writes are
+  conditional (next point) the write issued while the page is being hidden does not complete in Chromium.
+- **A write never replaces a version its tab has not seen.** Every stored write carries an id; a tab remembers the
+  stored states its copy was made from, and the adapter reads, checks and puts in one transaction. A refused change
+  is kept in its tab (and in the journal) until a person chooses: keep both, use the other version, overwrite. No
+  clock decides, nothing is merged, the app never chooses, and notices between tabs are only a hint.
 - **Synthetic tests are named as such.** The browser suite runs on renders of one head scan and proves that the
   pipeline runs. Accuracy claims need `npm run test:photos`. Nothing private or large is committed.
 - **Dependencies that run next to a photograph are measured before they are trusted** — what they compute and what
@@ -255,9 +260,11 @@ synthetic; no photograph has been run.
   pillar; overall coverage takes the last weight seen for an input; a front-only analysis can score 9.35 / 10 from 61 %
   of the model under `renormalize`; custom metrics never enter a pillar; an adjusted landmark keeps the detector's
   confidence.
-- **Two tabs on the same analysis overwrite each other**: the tab that saves last wins and drops what the other
-  changed. What a conflict should do is a product decision. A crash or killed tab (no page-hide event) can still lose
-  up to the quiet period of the save queue — 450 ms, two seconds at most.
+- **Two tabs on the same analysis are detected, not merged.** The second save is refused, both versions are kept and
+  the tab asks which to keep. Limits: Chromium only; without `BroadcastChannel` a tab finds out at its next write or
+  when it becomes visible again; a tab still running a build from before 2026-11-17 writes unconditionally; following
+  another tab's version clears the editor's undo steps. A crash or killed tab (no page-hide event) can still lose up
+  to the quiet period of the save queue — 450 ms, two seconds at most.
 - **Pressing Detect again discards hand-placed and hand-corrected points of that view** — only custom landmarks are
   kept (`toLandmarkSet`). One undo step while the page is open; gone after a reload. Not fixed, not asked for yet.
 - With only a front photograph, 21 of the 30 side metrics appear nowhere — not even as missing — and the "Side

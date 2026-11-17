@@ -176,8 +176,10 @@ Goal: use the solid transport layer for more than single-shot chat.
    and the numerical effect of each.
 ☑ Durable autosave: one save queue, a write issued when the page is hidden, an unsaved-change journal replayed at
    start-up (`lib/autosave.ts`, `lib/persistence/journal.ts`).
-☐ The same analysis open in two tabs: the last save wins and drops the other tab's change. Needs a decision about
-   what a conflict does (warn, lock, merge) before any code.
+☑ The same analysis open in two tabs: the second save is refused instead of overwriting, both versions are kept,
+   and the tab asks which to keep — both, the other one, or this one (`store/analysis.ts`, `SaveConflictNotice`,
+   conditional write in the adapter). A tab with nothing unsaved follows the other tab. Nothing is merged field by
+   field, and the app never chooses.
 ☐ Re-running detection discards hand-placed and hand-corrected points of that view (only custom landmarks are kept).
 ☐ Performance budget: virtualised metric lists, memoised computation, overlay diffing.
 ☐ Visual refinement pass: typography scale for overlays, motion (reduced-motion aware), focus rings,

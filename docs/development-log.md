@@ -4,6 +4,142 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-12 / 17 (third pass) — MediaPipe pinned, pointer input on the photograph, CPU by default, Detect keeps a person's points, two tabs detected
+
+What was asked for after the second pass: pin MediaPipe to 0.10.35; make the CPU the default delegate and record the
+delegate with every run; make *Detect* keep what a person placed; detect two tabs editing one analysis, with race
+tests. Then, separately: the part of the scoring proposal that changes what is shown and not what is scored, and a
+landmark-visibility experiment that stays inside the harness. This entry covers the first four; the other two get
+their own sections when they are done.
+
+### MediaPipe pinned to exactly 0.10.35 (`ba676dc`)
+
+- `package.json` names `"@mediapipe/tasks-vision": "0.10.35"` — a version, not a range; the lockfile's integrity hash
+  equals the registry's. `postinstall` runs `scripts/sync-mediapipe.mjs`, which refills the git-ignored
+  `public/mediapipe/wasm` (six files; 1.2.2 shipped four). The `.task` model is untouched.
+- **Verified:** `tests/dependency-pin.test.ts` (exact version, lockfile, served runtime); `third-party.e2e.ts` saw no
+  foreign request during import and detection, for 80 s with a detector loaded, or after leaving the page. The host
+  the 1.x usage logger reports to does not occur in the code files of 0.10.35 and occurs once in the 1.2.2 bundle.
+  This is evidence for the paths that were exercised, not a proof about every path of a closed binary.
+
+### The photograph takes pointer input again (`15e1422`) — found on the way, not asked for
+
+- The first run of the new *Detect* spec failed 7 of 10 tests: "Place missing" did nothing. The SVG over the
+  photograph had been `pointer-events: none` since `9306ba8`, so the add tool, guided placement, panning by the
+  background and click-to-deselect were all dead. Markers kept working, which is why dragging had hidden it.
+- Fixed in `ImageWithOverlay.tsx` / `EditorCanvas.tsx`: the overlay takes pointer input where a surface handler
+  listens (the editor) and nowhere else. Covered by `tests/render.test.tsx`, three new tests in `editor.e2e.ts` and
+  the whole of `redetect.e2e.ts`.
+
+### Delegate: CPU unless somebody chose otherwise, and recorded (`b1c4415`)
+
+- Why: for the same image, CPU and software-GPU landmarks differ by a mean of 1.2–3.0 px and up to 8.9 px for yaw
+  ≤ 45° on 1024 px renders (19.1 px at −60°); CPU results repeat within 0.01 px (`docs/mediapipe-benchmark.md` §4).
+  A measuring tool should not give two answers for one photograph depending on the machine.
+- `DEFAULT_DELEGATE = "CPU"`. A stored `GPU` counts only together with `detection.delegateChosen`, which is set when
+  the delegate is picked in Settings → Detection; a `GPU` left over from the time it was the default therefore reads
+  as CPU, and a deliberate GPU choice has to be made once more. With the CPU default nothing falls back to the GPU.
+- Every run records `LandmarkSet.detection.delegate` and `.requestedDelegate`; the Quality tab shows them. Sets stored
+  earlier say "delegate not recorded". All three fields are optional and additive: no schema version changed.
+- The README no longer says the GPU is faster. On real hardware it has not been measured.
+
+### Detect keeps what a person placed (`b1c4415`)
+
+- **Reproduced first** with `toLandmarkSet` as it was: a second *Detect* replaced hand-placed and hand-corrected
+  points of the view; only custom landmarks survived.
+- **Rule** (`mergeDetection`): a run replaces points whose `source` is `detected` and that are not filed under a
+  custom definition. `manual`, `adjusted`, `custom`, `template` — and any source the code does not know — are kept
+  exactly: position, confidence, source. Detector points the new run no longer produces are removed. The toast says
+  how many points were kept.
+- **A result that arrives too late is not written.** Inference takes seconds. If the analysis or the view's image
+  changed meanwhile, the result is discarded and a toast says so (`detectionStillApplies`); if only the view on screen
+  changed, the result goes to the view it was started on and files no undo step under the other one.
+- One undo step restores exactly the set from before the run; redo brings the merged set back.
+- **Verified:** `tests/detection-merge.test.ts` (42), `tests/detection-runtime.test.ts` (25),
+  `tests/settings-backup.test.ts` (11); `redetect.e2e.ts` (12) in Chromium — corrected, hand-placed and custom points
+  keep position and provenance through *Detect*, through a reload and through another *Detect*; a removed detector
+  point comes back; the delegate rules above; the two late-result cases. Mutation check: with the two late-result
+  guards removed, both of their tests fail.
+- **Limits:** a landmark cannot be placed exactly on top of another one's marker (the click selects the marker);
+  touch input, real GPUs and other engines are untested.
+
+### Two tabs on one analysis: detected — not merged, and never decided by the app
+
+- **Reproduced first**, in Chromium on the build of `b1c4415`: the same analysis in two tabs, one drag in each within
+  the same second, three rounds. Every time both tabs said "Saved locally", storage held tab B's landmark and not tab
+  A's, and tab A went on showing an edit that was not stored. After tab A deleted the analysis, an edit in tab B
+  wrote the record back — without its photograph, which had been deleted with it.
+- **Cause:** each tab stored the whole record it held; nothing compared it with what was stored. The journal had the
+  same hole one step later: at start-up an entry was applied when it was *newer by the clock*, also over a record
+  another tab had written since.
+- **Now a write is conditional.** Every stored write carries an id (`Analysis.writeId`) and a count
+  (`Analysis.revision`); id and edit time together name one stored state. A tab remembers the states its copy was made
+  from — the record it read, then its own writes. `save(analysis, { expect, writeId })` reads, checks and puts in one
+  readwrite transaction and answers `saved` or `conflict` (with the stored record, or `null` when it was deleted).
+  Readwrite transactions on one store run one after the other, also across tabs, so two tabs cannot both pass.
+  No clock is compared anywhere.
+- **A refused change is kept.** It stays in its tab, counts as unsaved, is journaled when the page is hidden, and is
+  never retried by the app. A notice under the top bar says what happened and offers: *Keep both* (this tab's version
+  becomes a new analysis, "… (my version)", with its own copies of the photographs), *Use the other version*, or
+  *Overwrite with mine*. The two that discard a version ask once more and say what will be lost. For an analysis
+  deleted in the other tab the choices are *Discard my change* and *Restore my version* — restored without
+  photographs, and the notice says so before the click.
+- **A tab with nothing unsaved follows.** Tabs tell each other about stored writes over a `BroadcastChannel`
+  (`lib/tab-notices.ts`; ids and tokens only, never an analysis). A tab that has nothing to lose shows the stored
+  version; a tab with an unsaved change raises the conflict without sending its write at all. The same comparison
+  runs whenever a tab becomes visible again. A notice is a hint: it may be late or missing, and the decision is made
+  in the write transaction either way.
+- **The editor drops its undo steps when it follows.** They are whole landmark sets of the version shown before;
+  applying one would silently put that version back over the other tab's work (`replacedFromStorage`).
+- **The journal carries the same guard.** An entry holds the states its change expects and the id its tab gave it.
+  At start-up: already stored, or the same session stored something later → dropped; the stored record is one of the
+  expected states → applied, under the tab's own id, so a tab that is still alive recognises the record as its own;
+  anything else → nothing is written, the entry is kept, and the change is offered as a conflict ("An unsaved change
+  … was found"). Entries from before this change have no guard and are applied by age as they always were.
+- **What it did to the write on page hide.** A conditional write has to read before it puts, and in Chromium a write
+  issued while the page is being hidden then does not complete: 0 of 24 landed (the unconditional put landed 23 of
+  24). All 24 edits came back through the journal — which is what the journal is for, but every reload would have
+  shown "Unsaved change restored". So while something is unsaved the write is issued already at `beforeunload`.
+  With that, 8 rounds each: reload — 8 kept, none through the journal; navigation — 8 kept, 1 through the journal;
+  closing the tab — 8 kept, all through the journal (closing fires no `beforeunload`). Nothing was lost in any round.
+  The listener exists only while something is unsaved; a permanent one keeps a page out of the back/forward cache.
+- **Also changed:** a backup import is refused while a change is left that is not stored — an unsettled conflict or a
+  failed write — because the import would drop it unasked; a change recovered from the journal is announced to the
+  other tabs; start-up installs the page guards before it reads storage.
+- **A defect in the save queue found on the way:** after two overlapping writes on page hide, a failed older state
+  could be put back over a newer one. The queue now puts a failed state back only if nothing newer was stored or is
+  waiting.
+- **Storage contract:** `Analysis.revision` and `Analysis.writeId` are optional and additive — no schema version
+  changed, records and backups from before read as before, and a record without stamps is still protected (its edit
+  time stands in for the id). `AnalysisRepository.save` now returns an outcome and takes `{ expect, writeId }`;
+  without `expect` it writes unconditionally, which is right only for a new id. `recover` takes the guard and can
+  answer `conflict`.
+- **Verified, unit level** (458 tests in 24 files, type check clean): `tests/two-tabs.test.ts` (44) stands two copies
+  of the store over one IndexedDB, one `localStorage` and one channel whose notices are delivered when the test says
+  so — both tabs saving at the same moment in either order; a notice arriving before, during and after an edit; page
+  hide against the other tab's save and the journal at the next start; start-up recovery against a tab that is still
+  alive; every choice; deletion; import; records without stamps; a tab running the old build.
+  `tests/autosave.test.ts` (63) adds the conditional write, guarded recovery and the queue; `tests/write-stamp.test.ts`
+  (8); `tests/save-conflict-notice.test.tsx` (8). Sixteen mutants of the store and the adapter — the write made
+  unconditional, the journal applied by age, the check moved outside the transaction, a deleted record written back,
+  and twelve more — each fail at least one test.
+- **Verified, in Chromium** on the production build: `e2e/synthetic/two-tabs.e2e.ts` (12) — following without a
+  reload and without a write; undo steps dropped; three rounds of near-simultaneous edits, asserting what must hold
+  whoever wins; a refused save with the notice, the status and storage checked; no retry over time; the reload; all
+  three choices; a browser without `BroadcastChannel`; deletion. Whole browser suite: 75 of 75.
+  Against a build without the conditional write and without the undo reset, 9 of the 12 fail; against the build of
+  `b1c4415` the near-simultaneous test fails.
+- **Limits.** Chromium only. The browser used for the suite reports every tab as visible, so "hidden" and "visible
+  again" are covered by the unit suite only. In the three rounds of the near-simultaneous test the losing tab was
+  stopped by the notice each time, before its write was sent; the check in the write transaction is pinned by the
+  tests that hold the notice back, not by that one. Nothing is merged field by field: one whole version wins, and
+  *Overwrite with mine* also replaces snapshots the other tab took meanwhile. A tab that still runs a build from
+  before this change writes unconditionally and can overwrite; a newer tab then notices and asks. Without
+  `BroadcastChannel` a tab finds out at its next write or when it becomes visible again. A crash or a killed tab
+  still loses up to the quiet period, as before.
+
+---
+
 ## 2026-11-11 (second pass) — Durable autosave, a browser harness in the repository, MediaPipe benchmark, two design proposals
 
 The owner's answers to the audit: fix autosave; make the browser checks repeatable; measure MediaPipe 1.2.2 against

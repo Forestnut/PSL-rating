@@ -161,8 +161,7 @@ tests           vitest: geometry, metrics, expression, scoring, quality, AI pars
 from storage is behind `src/lib/persistence` (repository contracts, a single IndexedDB adapter, versioned record
 migrations), records carry their own `ownerId`/`visibility`/`schemaVersion`, and backups are self-describing files that
 can be re-imported years later. Adding accounts or cloud storage later means a new adapter and an auth gate — not a
-rewrite of the analysis engine. No analysis, image or setting is uploaded today (one caveat about the detection
-runtime's own usage metrics is listed under Status).
+rewrite of the analysis engine. No analysis, image or setting is uploaded today.
 
 Read `PROJECT_GUIDELINES.md` before changing the domain, scoring or AI layers — it states the invariants
 (deterministic geometry, provenance separation, evidence tags, no arbitrary code execution, privacy). The development
@@ -172,15 +171,22 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 306 unit tests passing (including migration of a real v1 database, a portable round-trip, import
+- Typecheck clean, 458 unit tests passing (including migration of a real v1 database, a portable round-trip, import
   conflict policies with rollback, mesh→landmark mapping, snapping, viewport centring, the missing-input list, the
-  detection runtime's log routing, the save queue and the unsaved-change journal), production build succeeds.
-- A browser suite (`npm run test:e2e`, 48 tests) drives the production build in Chrome with the real MediaPipe model:
-  import, detection, a landmark drag with undo / redo, autosave across reload / navigation / tab close, Scoring, every
-  page route, the missing-model path and the hosts the app contacts. Its input is a set of **renders of one 3D head
-  scan**: a pass shows that the pipeline runs, not that landmarks are accurate on photographs. Accuracy is measured
-  only by `npm run test:photos`, on photographs you supply; none has been run yet.
+  detection runtime's log routing, the merge rule of *Detect*, the save queue, the unsaved-change journal and two tabs
+  on one analysis), production build succeeds.
+- A browser suite (`npm run test:e2e`, 75 tests) drives the production build in Chrome with the real MediaPipe model:
+  import, detection, editing on the photograph with undo / redo, *Detect* over hand-placed points, autosave across
+  reload / navigation / tab close, two tabs on one analysis, Scoring, every page route, the missing-model path and the
+  hosts the app contacts. Its input is a set of **renders of one 3D head scan**: a pass shows that the pipeline runs,
+  not that landmarks are accurate on photographs. Accuracy is measured only by `npm run test:photos`, on photographs
+  you supply; none has been run yet.
 - The last edit survives an immediate reload, navigation or closed tab (it used to be lost every time).
+- The same analysis open in two tabs no longer loses work: a save that would overwrite a version its tab has not seen
+  is refused, both versions are kept, and the tab asks which to keep — both, the other one, or this one. A tab with
+  nothing unsaved simply follows the other. Nothing is merged field by field.
+- *Detect* keeps points a person placed or corrected; it replaces only the detector's own. Detection runs on the CPU
+  unless the GPU is chosen in Settings → Detection, and each run records which delegate produced it.
 - On the frontal render, detection placed every core landmark. Away from the frontal view it is **not reliable yet**: points hidden by
   the head's rotation are still reported as detected, and a true profile is not detected at all — place profile
   landmarks manually. Details in `docs/audit.md` (notes of 2026-11-11).

@@ -161,25 +161,67 @@ export type JournaledAnalysis = Omit<Analysis, "snapshots" | "snapshot">;
 
 /**
  * Result of applying a journal entry.
- *  - `recovered` — the stored record was older and has been replaced;
- *  - `stale`     — the stored record is as new or newer, nothing was written;
- *  - `missing`   — the record no longer exists (it was deleted), nothing was written.
+ *  - `recovered` — the stored record was the one the change was made from and has been replaced;
+ *  - `stale`     — the stored record already holds this change, or a later state of the same tab;
+ *                  nothing was written;
+ *  - `missing`   — the record no longer exists (it was deleted), nothing was written;
+ *  - `conflict`  — somebody else has written the record since the journaled change was based on
+ *                  it. Nothing was written; which of the two to keep is for a person to decide.
  */
-export type RecoveryOutcome = "recovered" | "stale" | "missing";
+export type RecoveryOutcome = "recovered" | "stale" | "missing" | "conflict";
+
+/**
+ * Tokens (`writeToken`) of the stored states a caller's copy is based on: the record it read and the
+ * writes it has issued itself since.
+ */
+export type KnownWrites = readonly string[];
+
+export interface SaveOptions {
+  /**
+   * Makes the write conditional: the record is written only if the stored record is one of these
+   * states. Otherwise — another tab wrote it, or it was deleted — nothing is written and the outcome
+   * is `conflict`. Omit only for a write that cannot conflict (a record with a new id) or that a
+   * person has asked for knowing what it replaces.
+   */
+  expect?: KnownWrites;
+  /** Id of this write. Generated when absent; pass one to know the resulting token beforehand. */
+  writeId?: string;
+}
+
+export type SaveOutcome =
+  | { status: "saved"; revision: number; writeId: string; token: string }
+  /** `stored` is the record that is there instead; `null` when it has been deleted. */
+  | { status: "conflict"; stored: Analysis | null };
+
+/** What a journaled change knows about where it came from; see `AnalysisRepository.recover`. */
+export interface RecoveryGuard {
+  /** Stored states the change was made from. */
+  expect: KnownWrites;
+  /** The write id the tab had assigned to this state. Recovery stores the state under it. */
+  writeId: string;
+}
 
 export interface AnalysisRepository {
   /**
-   * Writes the record. The write must be *issued* without waiting for a further turn of the event
-   * loop once the connection is open, because a save can start while the page is being hidden.
-   * Saves issued in order must be applied in order.
+   * Writes the record and stamps it: `revision` is the stored revision plus one, `writeId` is new.
+   * Check and write happen in one transaction, so two tabs cannot both pass the check.
+   *
+   * Saves issued in order must be applied in order. The write is issued as soon as the stored record
+   * has been read — one callback after the call, with an open connection. A save that starts while
+   * the page is being hidden may therefore not land; that is what the unsaved-change journal is for.
    */
-  save(analysis: Analysis): Promise<void>;
+  save(analysis: Analysis, options?: SaveOptions): Promise<SaveOutcome>;
   /**
-   * Applies an unsaved change recovered from the journal, atomically: the stored record is replaced
-   * only when it still exists and is older than `candidate`. The stored snapshot history is kept,
-   * because the journal does not carry it. A record that no longer exists is never recreated.
+   * Applies an unsaved change recovered from the journal, atomically. The stored snapshot history is
+   * kept, because the journal does not carry it. A record that no longer exists is never recreated.
+   *
+   * With a `guard`, the decision follows where the change came from, not a clock:
+   *  - the stored record is this very state, or a later write of the same tab → `stale`;
+   *  - the stored record is one the change was made from → replaced, `recovered`;
+   *  - anything else was written by somebody else → `conflict`, nothing is written.
+   * Without one (entries journaled before write ids existed) the newer `updatedAt` wins, as before.
    */
-  recover(candidate: JournaledAnalysis): Promise<RecoveryOutcome>;
+  recover(candidate: JournaledAnalysis, guard?: RecoveryGuard): Promise<RecoveryOutcome>;
   load(id: string): Promise<Analysis | undefined>;
   /** Newest first. `ownerId` filters by ownership; omit to list everything in the workspace. */
   list(ownerId?: string): Promise<Analysis[]>;

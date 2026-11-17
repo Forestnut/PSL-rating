@@ -15,13 +15,15 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
 
   const recovered = useAnalysisStore((s) => s.recovered);
 
+  // Pending changes are written the moment the page is hidden, reloaded or closed, and other tabs
+  // are told about stored changes. Installed before start-up reads storage, so a change recovered
+  // from the journal at start-up is announced as well.
+  React.useEffect(() => installAutosaveGuards(), []);
+
   React.useEffect(() => {
     hydrateSettings();
     void hydrateAnalysis();
   }, [hydrateSettings, hydrateAnalysis]);
-
-  // Pending changes are written the moment the page is hidden, reloaded or closed.
-  React.useEffect(() => installAutosaveGuards(), []);
 
   // Say so when the last session ended before its final change reached the store and it was restored now.
   React.useEffect(() => {
