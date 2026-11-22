@@ -388,6 +388,114 @@ describe("undo and redo around a removal", () => {
     editor.apply((set) => removeLandmarkFromSet(set, "nasion", 9));
     expect(editor.current.removed).toEqual({ nasion: { at: 9, point: point(100, 110, "detected", 0.92) } });
   });
+
+  // ------------------------------------------------------------------ control of 2026-11-22
+  // The question asked: can undo or redo bring back something that is out of date?
+
+  it("offers no redo after a new edit: an undone removal is not applied again over a point that was moved since", () => {
+    const editor = history(workedSet());
+    editor.apply((set) => removeLandmarkFromSet(set, "nasion", 7));
+    editor.undo();
+    editor.apply((set) => placeLandmarkInSet(set, "nasion", point(150, 160, "adjusted", 0.92)));
+    const moved = editor.current;
+    editor.redo();
+    expect(editor.current).toBe(moved);
+    expect(editor.current.points.nasion).toEqual(point(150, 160, "adjusted", 0.92));
+    expect("removed" in editor.current).toBe(false);
+    // …and the moved point is a person's: the next run keeps it.
+    expect(mergeDetection("front", detectionOf(), editor.current).set.points.nasion).toEqual(point(150, 160, "adjusted", 0.92));
+  });
+
+  it("after 'put back', a move and two undos the removal is the recorded one — 'put back' returns the point of then, not the moved one", () => {
+    const editor = history(workedSet());
+    editor.apply((set) => removeLandmarkFromSet(set, "pronasale", 7));
+    const removed = editor.current;
+    editor.apply((set) => restoreRemovedLandmark(set, "pronasale"));
+    editor.apply((set) => placeLandmarkInSet(set, "pronasale", point(900, 901, "adjusted", 0.92)));
+    editor.undo();
+    editor.undo();
+    expect(editor.current).toBe(removed);
+    expect(editor.current.removed?.pronasale).toEqual({ at: 7, point: point(201.5, 212.25, "adjusted", 0.92) });
+    editor.apply((set) => restoreRemovedLandmark(set, "pronasale"));
+    expect(editor.current).toEqual(workedSet());
+  });
+
+  it("a removal made, undone and made again after a move remembers the moved point — not the one of the first removal", () => {
+    const editor = history(workedSet());
+    editor.apply((set) => removeLandmarkFromSet(set, "nasion", 7));
+    editor.undo();
+    editor.apply((set) => placeLandmarkInSet(set, "nasion", point(150, 160, "adjusted", 0.92)));
+    editor.apply((set) => removeLandmarkFromSet(set, "nasion", 11));
+    expect(editor.current.removed).toEqual({ nasion: { at: 11, point: point(150, 160, "adjusted", 0.92) } });
+    expect(restoreRemovedLandmark(editor.current, "nasion").points.nasion).toEqual(point(150, 160, "adjusted", 0.92));
+  });
+
+  it("in any order of operations: undo gives exactly the state before, redo exactly the state undone, and no state is changed after it was made", () => {
+    // The history holds whole sets and hands the same objects back. If an operation changed a set it
+    // was given — or a record or a point shared between two sets — undo would "restore" a state that
+    // never was. 300 histories of 30 steps from a fixed seed; every state is compared with the text
+    // it had when it was made.
+    let seed = 20261122;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    const pick = <T,>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+    const IDS = ["nasion", "pronasale", "subnasale", "menton", "my.point", "pupil.l", "stomion"] as const;
+    let clock = 100;
+    const operations: ((set: LandmarkSet) => LandmarkSet)[] = [
+      (set) => removeLandmarkFromSet(set, pick(IDS), (clock += 1)),
+      (set) => removeLandmarkFromSet(set, pick(IDS), (clock += 1)),
+      (set) => restoreRemovedLandmark(set, pick(IDS)),
+      (set) => forgetRemoval(set, pick(IDS)),
+      (set) => placeLandmarkInSet(set, pick(IDS), point(Math.round(random() * 1000), Math.round(random() * 1000), pick(["manual", "adjusted"] as const))),
+      (set) => mergeDetection("front", detectionOf(), set).set,
+    ];
+    let undone = 0;
+    let redone = 0;
+    let refused = 0;
+    for (let run = 0; run < 300; run += 1) {
+      const editor = history(workedSet());
+      // What the history must show: the states in order, and where in them the editor stands.
+      let timeline: { set: LandmarkSet; text: string }[] = [{ set: editor.current, text: JSON.stringify(editor.current) }];
+      let cursor = 0;
+      for (let step = 0; step < 30; step += 1) {
+        const roll = random();
+        if (roll < 0.25) {
+          editor.undo();
+          if (cursor > 0) {
+            cursor -= 1;
+            undone += 1;
+          }
+        } else if (roll < 0.4) {
+          editor.redo();
+          if (cursor < timeline.length - 1) {
+            cursor += 1;
+            redone += 1;
+          } else {
+            refused += 1;
+          }
+        } else {
+          const before = editor.current;
+          editor.apply(pick(operations));
+          if (editor.current !== before) {
+            timeline = [...timeline.slice(0, cursor + 1), { set: editor.current, text: JSON.stringify(editor.current) }];
+            cursor += 1;
+          }
+        }
+        expect(editor.current).toBe(timeline[cursor].set);
+        // No landmark is placed and removed at once, in this state or in any state still in the history.
+        for (const { set, text } of timeline) {
+          expect(JSON.stringify(set)).toBe(text);
+          for (const id of removedIds(set)) expect(set.points[id]).toBeUndefined();
+        }
+      }
+    }
+    // The run did go through what it is about.
+    expect(undone).toBeGreaterThan(500);
+    expect(redone).toBeGreaterThan(200);
+    expect(refused).toBeGreaterThan(200);
+  });
 });
 
 describe("a removal survives storage", () => {
@@ -455,6 +563,81 @@ describe("a removal survives storage", () => {
     const stored = (await repositories.analyses.load("removal-6"))!.landmarkSets.front!;
     expect("removed" in stored).toBe(false);
     expect(removedIds(stored)).toEqual([]);
+  });
+
+  // ------------------------------------------------------------------ control of 2026-11-22
+  // The question asked: do a removal *and its end* survive export and import?
+
+  const carried = async (id: string, set: LandmarkSet) => {
+    await repositories.analyses.save(analysisWith(id, set));
+    const file = JSON.parse(JSON.stringify(await repositories.data.exportAll())) as { analyses: Analysis[] };
+    freshDatabase();
+    const summary = await repositories.data.importAll(file);
+    expect(summary.analyses).toBe(1);
+    expect(summary.skipped).toEqual([]);
+    return { file, imported: (await repositories.analyses.load(id))!.landmarkSets.front! };
+  };
+
+  it("a landmark put back before the export travels as a placed point: the file holds no trace of the removal", async () => {
+    const putBack = restoreRemovedLandmark(restoreRemovedLandmark(removedSet(), "nasion"), "pronasale");
+    expect(putBack).toEqual(workedSet());
+    const { file, imported } = await carried("removal-7", putBack);
+    expect("removed" in file.analyses[0].landmarkSets.front!).toBe(false);
+    expect(imported).toEqual(workedSet());
+    // Detect treats each by its source again: the detector's own point is replaced, the correction kept.
+    const merge = mergeDetection("front", detectionOf(), imported);
+    expect(merge.withheld).toEqual([]);
+    expect(merge.set.points.nasion).toMatchObject({ x: 500, y: 600, source: "detected" });
+    expect(merge.set.points.pronasale).toEqual(workedSet().points.pronasale);
+  });
+
+  it("a landmark removed before the export can be put back after the import — exactly the point that was removed", async () => {
+    const { imported } = await carried("removal-8", removedSet());
+    expect(removedIds(imported)).toEqual(["nasion", "pronasale"]);
+    expect(restoreRemovedLandmark(restoreRemovedLandmark(imported, "nasion"), "pronasale")).toEqual(workedSet());
+  });
+
+  it("one landmark put back and one still removed travel as exactly that", async () => {
+    const mixed = restoreRemovedLandmark(removedSet(), "nasion");
+    const { imported } = await carried("removal-9", mixed);
+    expect(imported).toEqual(mixed);
+    expect(imported.points.nasion).toEqual(workedSet().points.nasion);
+    expect(removedIds(imported)).toEqual(["pronasale"]);
+    expect(mergeDetection("front", detectionOf(), imported).withheld).toEqual(["pronasale"]);
+  });
+
+  it("a removal ended by placing the landmark by hand, or by allowing detection, travels as ended", async () => {
+    const placed = placeLandmarkInSet(removedSet(), "nasion", point(9, 8, "manual"));
+    const allowed = forgetRemoval(placed, "pronasale");
+    const { imported } = await carried("removal-10", allowed);
+    expect("removed" in imported).toBe(false);
+    expect(imported.points.nasion).toEqual(point(9, 8, "manual"));
+    expect(imported.points.pronasale).toBeUndefined();
+    const merge = mergeDetection("front", detectionOf(), imported);
+    expect(merge.set.points.nasion).toEqual(point(9, 8, "manual")); // a hand-placed point stays
+    expect(merge.set.points.pronasale).toMatchObject({ x: 501, source: "detected" }); // the detector may place it again
+  });
+
+  it("export, import and export again: the second file says about the set what the first did", async () => {
+    const { file } = await carried("removal-11", removedSet());
+    const again = JSON.parse(JSON.stringify(await repositories.data.exportAll())) as { analyses: Analysis[] };
+    expect(again.analyses[0].landmarkSets).toEqual(file.analyses[0].landmarkSets);
+  });
+
+  it("a backup written before removals were recorded is imported as it always was: nothing removed, Detect fills and replaces", async () => {
+    await repositories.analyses.save(analysisWith("removal-12", workedSet()));
+    const file = JSON.parse(JSON.stringify(await repositories.data.exportAll())) as { analyses: Analysis[] };
+    // Such a file has no `removed` anywhere — which is also what this build writes for a set without removals.
+    expect(JSON.stringify(file.analyses[0].landmarkSets)).not.toContain("removed");
+    freshDatabase();
+    await repositories.data.importAll(file);
+    const imported = (await repositories.analyses.load("removal-12"))!.landmarkSets.front!;
+    expect(imported).toEqual(workedSet());
+    const merge = mergeDetection("front", detectionOf(), imported);
+    expect(merge.withheld).toEqual([]);
+    expect(Object.keys(merge.set.points).sort()).toEqual([...new Set([...Object.keys(workedSet().points), ...DETECTOR_IDS])].sort());
+    // …and the first removal in such an analysis starts the record.
+    expect(removeLandmarkFromSet(imported, "nasion", 7).removed).toEqual({ nasion: { at: 7, point: point(100, 110, "detected", 0.92) } });
   });
 });
 
