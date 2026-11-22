@@ -4,6 +4,117 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-22 (fourth pass) — detection measured on real photographs, a removed landmark stays removed, a change survives a page that dies without warning
+
+Three topics, in the order of the brief. **The remaining points of the brief (4 to 8) were not started in this
+pass**; nothing below touches them.
+
+### Detection against hand-placed landmarks on real photographs
+
+- **Why:** until now every figure about detection came from renders of one head scan, or from comparing two builds
+  of the detector with each other. Neither says whether a landmark is where a person would put it.
+- **Datasets considered** (contents, annotation, terms as the authors state them, whether obtainable from the
+  sandbox): MUCT, 300-W, Menpo 2D, AFLW, AFLW2000-3D, WFLW, COFW, MERL-RAV, COCO-WholeBody — table in
+  `docs/real-photo-evaluation.md` §1. Only MUCT could be downloaded (GitHub); every other host is unreachable from
+  here. COFW is the one with a clearly open licence (CC-BY 4.0) and real occlusion, and is first on the list for a
+  machine that can reach it.
+- **MUCT:** 3755 photographs of 276 people, 76 hand-placed landmarks, five cameras at once, ten lighting set-ups.
+  Terms: "freely available for academic use"; the images must not be reproduced in any public document. Nothing of
+  it is in the repository — no image, no coordinate, no per-photograph result. Whether this use falls under
+  "academic" is the owner's call; the document says so.
+- **Harness:** `e2e/datasets/muct.ts` (format, and which of FaceLab's landmarks corresponds to which MUCT point:
+  26 point to point — 12 with the same definition, 14 close — and 8 against a line), `e2e/datasets/evaluation.ts`
+  (distances, percentiles, offset and scatter, geometry of the made-up conditions), `e2e/datasets/muct.exp.ts` (the
+  run, 20 conditions, the report), `npm run eval:muct`. The detector page moved from `e2e/visibility/` to
+  `e2e/support/detector/detect.html` so both experiments share it. What runs is the app's build of MediaPipe with
+  the app's options and the app's `mapMeshToLandmarks`, imported.
+- **Result** (CPU delegate, 917 s): a face found in 3755 of 3755. Error in percent of the frontal interpupillary
+  distance, all 26 landmarks: frontal median 3.6, 90th percentile 9.6; about 21° of yaw: 4.1 / 12.2. Pupils 1.6,
+  eye corners 3.3, mouth 2.5, nose 6.0, inner brow ends about 10 (mostly a constant offset — possibly a difference
+  of definition), chin 5.1. **All 1420 points the annotators marked as hidden were returned as detected.** The far
+  zygion is 14.8 % off the drawn face outline at 21°. Small faces: with pupils 11 px apart the median doubles (7.7);
+  a face small in a 1920 × 1080 frame is not found in 9 % of photographs. Covered landmarks are still returned, with
+  two to three times the error.
+- **Verified:** `tests/dataset-evaluation.test.ts` (20) for the arithmetic and the parser; a cross-check of ten
+  photographs through the app itself (`npm run test:photos`) against the harness path — 259 landmark errors, largest
+  difference 0.05 px; the mirrored run of all 3755 gives the same pooled error with left and right swapped; the
+  mesh-visibility experiment re-run after the detector page moved reports the same four headline figures as before.
+- **Not established:** anything beyond about 21° of yaw; real occlusion; photographs taken outside a studio;
+  differences by age or skin tone (the dataset records neither); 11 of the 45 detectable landmarks; how much of the
+  error is disagreement between annotators (one annotation per point). `docs/real-photo-evaluation.md` §4 and §6.
+
+### A landmark a person removed stays removed
+
+- **Defect:** the editor deleted the point and nothing else. To the next *Detect* the landmark was simply missing,
+  so the detector put it back. `redetect.e2e.ts` even asserted it ("brings back the one that was removed").
+- **Rule** (`src/domain/landmarks/removal.ts`): removing a catalogue landmark writes `LandmarkSet.removed[id] =
+  { at, point }` — the point as it was. `mergeDetection` leaves every recorded landmark out and reports them
+  (`withheld`); the toast says "N you removed was / were left out". Only a person ends a removal: placing the
+  landmark, *Put back* (the point returns exactly as removed, also a corrected one), *Place by hand* (one click on
+  the photograph for this landmark only), *Allow detection* (the record is dropped; the next run may fill it), or
+  undoing the removal. A custom landmark is deleted with its definition and records nothing.
+- The record is a field of the set, optional and additive — no schema version changed. Undo / redo (whole sets),
+  saving, the journal, snapshots, duplicates and backups therefore carry it with no code of their own. It changes no
+  measurement and no score. A record that is not of the expected shape (a hand-edited backup) is dropped when the
+  analysis is read, entry by entry.
+- **In the list** a landmark is `placed`, `removed` or `absent` (`data-state`); a removed one has its own card with
+  the three actions. Automatic detection on first opening does not run on a view with removals.
+- **Tests that changed because they described the defect:** `redetect.e2e.ts` (the removed point now stays away; a
+  second removed point, for which detection is allowed again, comes back) and one test of
+  `tests/detection-merge.test.ts`, renamed to what it actually sets up — a landmark that is absent with no record,
+  which is still filled.
+- **Verified:** `tests/landmark-removal.test.ts` (61: every source, the merge, undo / redo, IndexedDB, the journal's
+  JSON form, backup export and import, the store's `removeLandmark` / `moveLandmark`, damaged records, scores
+  unchanged); `removal.e2e.ts` (12, Chromium, production build): removed → Detect → reload → Detect → leave and
+  reopen → Detect; undo and redo, also across a run; a corrected point removed and put back; placed by hand;
+  exported, the browser's data deleted, imported — still removed; allowed again → detected again.
+
+### A change survives a page that dies without warning
+
+- **Gap:** the journal copy was made when the page was hidden. A page is not always told that it is going away — a
+  crashed or killed renderer, a tab discarded to free memory get no `visibilitychange`, no `pagehide`, no
+  `beforeunload`. Whatever had been edited inside the quiet period (450 ms, up to 2 s under continuous editing) or
+  while a write was failing was then lost.
+- **Now** (`lib/autosave.ts`, guarantee 10): every tracked state is copied to the journal **before `track` returns**.
+  The quiet period only delays the IndexedDB write. If the journal refuses the copy (storage blocked or full) the
+  store write is issued at once. The page-hide and `beforeunload` handlers stay, to bring the store write forward.
+- **One journal slot per analysis and page session** (`facelab.unsaved.v2:<analysis>~<session>`). This became
+  necessary with journaling on change: `localStorage` is shared by all tabs, so with one slot per analysis the other
+  tab's edit replaced this tab's copy and its confirmed save removed it — three existing two-tab tests failed on
+  exactly that. A session writes and clears only its own slot; start-up reads all slots, newest change first, and
+  still reads and removes the single-slot entries of earlier builds. Two dead tabs with a change each of the same
+  analysis: the newer is restored, the older is kept and offered as a conflict (one shared slot silently kept one).
+- **A starting tab can meet the slot of a tab that is alive.** It stores that state under the write id its tab gave
+  it; the store registers every journaled state as its tab's own, so that tab's own write is not a conflict, nor is
+  its next edit. The start-up notice no longer claims that a page closed.
+- **Cost, measured** (headless Chromium, the test machine): one copy is about 13 000 characters and takes 0.24 to
+  0.30 ms (mean of 200, two runs). It is made once per committed change — a finished drag, not every pointer move.
+- **Before / after:** the same two browser tests against a build that journals only when the page is hidden: the
+  journal is empty after the crash and the edit is gone (both fail at that assertion). With the change: restored at
+  the next start, stored once, not restored a second time.
+- **Verified:** `tests/autosave.test.ts` (75; 10 new for journaling on change — the copy exists before `track`
+  returns, an edit during a write, two records, a failed write, a held record, a refused copy, discard — and the
+  journal's slots); `tests/two-tabs.test.ts` (61; 17 new — a page that dies inside the quiet period, after a burst
+  of edits, with a write on its way, between two of its own writes, after switching between analyses while storage
+  fails, with storage still down at the next start, after deleting the analysis, with another tab deleting it,
+  deleting all data or importing a backup over it, both tabs dying, a conflict taken over and edited further; and a
+  tab that starts while another has a change on its way). `autosave.e2e.ts` (3 new, Chromium): the renderer process is crashed
+  (`Page.crash`) about 40 ms after a drag — store unchanged, journal has the drag, the next start restores it; the store
+  rejects every write with the page alive and in front — the journal has the change, the next start stores it.
+- **Mutation checks** (`tests/two-tabs.test.ts` unless stated): journaling only when hidden — 14 tests fail, and
+  2 browser tests; journaled states not registered as the tab's own — 3 fail; a taken-over entry kept beside the
+  tab's own slot — 1 fails; one shared slot per analysis — 6 fail.
+- **Not promised, and said so in the code:** a browser that crashes, or a machine that loses power, before the
+  browser has written to disk what `localStorage.setItem` accepted. No web API closes that window. Also not
+  recovered: a snapshot taken in the last moments before the page died (the journal carries the state, not the
+  snapshot history), and a photograph being imported when the page died (images are never journaled).
+- **Known rough edge:** a tab opened while another tab is inside its quiet period stores that tab's change and
+  shows "Unsaved change restored" although nothing was at risk. Harmless for the data (tested); telling a live
+  session from a dead one would need the Web Locks API, held only while something is unsaved so as not to keep the
+  page out of the back/forward cache. Not built.
+
+---
+
 ## 2026-11-12 … 22 (third pass) — MediaPipe pinned, pointer input on the photograph, CPU by default, Detect keeps a person's points, two tabs detected, scoring says what it rests on, mesh-visibility experiment
 
 What was asked for after the second pass: pin MediaPipe to 0.10.35; make the CPU the default delegate and record the
@@ -286,7 +397,8 @@ a circle of 2 % of the interpupillary distance, so that a point next to an edge 
   winding check, per-vertex facing and depth, the rule, the tally.
 - `tests/mesh-visibility.test.ts` — 26 tests on meshes whose answer is known (a cap turned to six angles, a wall on
   a sheet, the real triangulation). Part of `npm test`.
-- `e2e/visibility/mesh-visibility.exp.ts`, `detect.html`, `e2e/vitest.visibility.config.ts`, `npm run
+- `e2e/visibility/mesh-visibility.exp.ts`, `detect.html` (since 2026-11-22 in `e2e/support/detector/`, shared with
+  the photograph evaluation), `e2e/vitest.visibility.config.ts`, `npm run
   exp:visibility` — the experiment; about 3½ minutes; report, data and fourteen pictures in
   `e2e/.artifacts/mesh-visibility/<delegate>/` (ignored by git).
 - `e2e/support/render/render.html` — the renderer can now say where a spot of the scan lies in a pose and whether

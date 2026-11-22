@@ -1,9 +1,11 @@
 # FaceLab — project state
 
 Handover document. A new session should be able to continue from this file plus the repository alone.
-Last updated: 2026-11-22 (third pass: MediaPipe pinned, CPU delegate recorded, Detect keeps a person's points, two
-tabs detected, engine 0.5.2 — input states and two coverage figures with no score moved; mesh-visibility experiment
-run in the harness — the visibility design's mesh test does not meet its own acceptance check).
+Last updated: 2026-11-22 (fourth pass: detection measured against hand-placed landmarks on the MUCT photographs; a
+landmark a person removed stays removed through Detect; every change is journaled when it is made, one journal slot
+per tab, so a page that dies without warning loses nothing the next start cannot restore. Points 4 to 8 of that
+pass's brief were not started. Third pass before it: MediaPipe pinned, CPU delegate recorded, Detect keeps a
+person's points, two tabs detected, engine 0.5.2, mesh-visibility experiment).
 
 | Question | Read |
 |---|---|
@@ -91,18 +93,24 @@ only when the local model is missing or fails to load). The runtime's stderr is 
   ran on and the one that was asked for (`LandmarkSet.detection.delegate`, `.requestedDelegate`).
 - **Detect merges.** A run replaces points whose `source` is `detected` and keeps everything a person placed or
   corrected (`mergeDetection`); a result that arrives after the analysis or the image changed is discarded.
+- **A removal is recorded.** A landmark a person removed is written into the set (`LandmarkSet.removed`, with the
+  point as it was) and a run leaves it out until a person places it, puts it back, or allows detection for it
+  (`domain/landmarks/removal.ts`).
+- **Measured on real photographs once** (MUCT, studio, up to about 21° of yaw): frontal median error 3.6 % of the
+  interpupillary distance, 90th percentile 9.6 %; all 1420 points annotators marked hidden were returned as detected
+  (`docs/real-photo-evaluation.md`).
 - **Open:** the mapping has no notion of a point hidden by the head's rotation (§7).
 
 ## 3. Module status
 
 | Module | Status | Notes |
 |---|---|---|
-| Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database; durable autosave (one save queue, write on page hide, unsaved-change journal); two tabs on one analysis are detected — a write is conditional on the stored version, a refused change is kept and a person chooses |
-| Browser harness | Solid for what it covers | `npm run test:e2e` (83 tests, synthetic renders), `npm run test:photos` (reference landmarks on your photographs; none supplied yet), `npm run bench:mediapipe`, `npm run exp:visibility` (an experiment, not a test); Chromium only, no CI |
+| Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database; durable autosave (one save queue; every change journaled when it is made, one slot per tab; write brought forward on page hide); a page that dies without any event is covered — a browser or machine that dies before `localStorage` reaches the disk is not; two tabs on one analysis are detected — a write is conditional on the stored version, a refused change is kept and a person chooses |
+| Browser harness | Solid for what it covers | `npm run test:e2e` (98 tests, synthetic renders), `npm run eval:muct` (3755 hand-annotated photographs you download; measured once), `npm run test:photos` (reference landmarks on your photographs), `npm run bench:mediapipe`, `npm run exp:visibility` (experiments, not tests); Chromium only, no CI |
 | Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
 | Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), touch-safe surface, annotation toggle |
 | Measurement tools | Solid | 8 kinds incl. ratio/parallel/perpendicular/symmetry; one chip per measurement |
-| Detection (MediaPipe) | Runs end to end; unreliable off-frontal | 0.10.35 pinned, CPU by default, delegate recorded, Detect keeps a person's points. Observed in headless Chromium with the real model on rendered images: frontal works; from 10° of yaw hidden far-side points are still written as `detected`; a true profile is not detected; accuracy on real photographs unmeasured |
+| Detection (MediaPipe) | Runs end to end; unreliable off-frontal | 0.10.35 pinned, CPU by default, delegate recorded, Detect keeps a person's points. Observed in headless Chromium with the real model on rendered images: frontal works; from 10° of yaw hidden far-side points are still written as `detected`; a true profile is not detected. On real photographs (MUCT, studio, yaw up to about 21°; `docs/real-photo-evaluation.md`): a face found in 3755 of 3755; frontal median error 3.6 % of the interpupillary distance, 90th percentile 9.6 %; eyes and mouth 2–3 %, inner brow ends, alar base and chin 5–10 %; every one of 1420 points annotators marked hidden was returned as detected. Unmeasured: larger turns, real occlusion, photographs outside a studio, differences by age or skin tone, 11 of the 45 detectable landmarks. A landmark a person removed stays removed through Detect |
 | Scoring / PSL | Solid; says what it rests on; rules that move scores are open | profiles, reliability, overrides, explanation trail, snapshots. Engine 0.5.2: every input has a state and a sentence, pillars list every input the profile asks for, model and photo coverage, "partial model" label, custom metrics labelled "not scored", source photograph kept. No score moved (216 scenarios against a 0.5.1 record). Open: §7, §8 |
 | Harmony / Angularity / Dimorphism | Basic–Solid | metric explorers; limited spatial explanation |
 | Features | Partial | manual + AI ratings with provenance; no crops/anchors |
@@ -153,10 +161,12 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 - **No measurement, no recommendation.** A view is suggested only from a measured yaw; at import, roles are handed out
   in a fixed order and confirmed by the user.
 - **One writer for analyses.** `patch` hands every new state to the save queue; only the queue calls the repository,
-  one record at a time, newest state per analysis. When the page is hidden the write is issued in the same task *and*
-  the state is copied to a `localStorage` journal; at the next start a leftover entry is applied only to a record that
-  still exists and is still a version the change was made from. The journal carries the guarantee: since writes are
-  conditional (next point) the write issued while the page is being hidden does not complete in Chromium.
+  one record at a time, newest state per analysis. Every state is copied to a `localStorage` journal the moment it
+  is made — one slot per analysis and tab — and the write follows after a quiet period, or at once when the page is
+  hidden. At the next start a leftover entry is applied only to a record that still exists and is still a version
+  the change was made from. The journal carries the guarantee, and it does not depend on the page being told that
+  it is going away: a crashed or discarded page gets no event, and a write issued while the page is being hidden
+  does not complete in Chromium anyway.
 - **A write never replaces a version its tab has not seen.** Every stored write carries an id; a tab remembers the
   stored states its copy was made from, and the adapter reads, checks and puts in one transaction. A refused change
   is kept in its tab (and in the journal) until a person chooses: keep both, use the other version, overwrite. No
@@ -174,7 +184,11 @@ branch `arena/3fc77b43-psl-rating` (PR #1), which is therefore fully contained i
 Nothing from this branch has been merged; no pull request is open.
 
 ```
-(newest)  test(e2e): mesh-visibility experiment — §5.2 of the visibility design measured against the scan
+(fourth pass, newest first — hashes: `git log --oneline -5`)
+          fix(store): journal every change when it is made, one slot per tab — a page that dies unannounced loses nothing
+          fix(editor): a landmark a person removed stays removed through Detect
+          test(e2e): detection against hand-placed landmarks on the MUCT photographs
+d8b5219   test(e2e): mesh-visibility experiment — §5.2 of the visibility design measured against the scan
 9b94fa3   feat(scoring): engine 0.5.2 — input states, two coverage figures, partial label; no score moved
 a820473   fix(store): two tabs on one analysis — a save that would overwrite an unseen version is refused
 b1c4415   feat(detection): CPU delegate by default, delegate recorded; Detect keeps a person's points
@@ -305,7 +319,43 @@ tests / 9 files** against the production build. Scores: 216 scenarios equal, bit
 0.5.1 in a clean checkout of `a820473`. Mutation checks: 16 mutants of the two-tab code, 16 of the scoring code and
 16 of the mesh test each fail at least one test. All browser input is synthetic; no photograph has been run.
 
+### Fourth pass (2026-11-22, this one)
+
+Three of the eight points of the brief; **points 4 to 8 were not started.**
+
+17. **Detection measured against hand-placed landmarks on real photographs.** Nine public datasets surveyed with
+    their terms; only MUCT could be obtained. 3755 photographs, 26 landmarks point to point, 8 against a line, 20
+    made-up conditions on the 276 frontal ones. Figures and limits: `docs/real-photo-evaluation.md`. Nothing of the
+    dataset is in the repository. New: `e2e/datasets/`, `npm run eval:muct`, `tests/dataset-evaluation.test.ts`;
+    the detector page moved to `e2e/support/detector/`.
+18. **A landmark a person removed stays removed.** `LandmarkSet.removed`, `domain/landmarks/removal.ts`,
+    `mergeDetection` leaves recorded landmarks out; the list shows *removed*; *Put back*, *Place by hand*, *Allow
+    detection*. Two existing tests described the defect and were changed (`redetect.e2e.ts`, one test of
+    `tests/detection-merge.test.ts`).
+19. **A change survives a page that dies without warning.** Journal on change instead of on hide; one journal slot
+    per analysis and tab; start-up reads all slots and the old single slot. Before / after shown by a browser test
+    that crashes the renderer 40 ms after a drag.
+
+Verification performed: `tsc --noEmit` clean; **673 unit tests / 30 files**; production build green; **98 browser
+tests / 10 files** against the production build; `npm run eval:muct` over all 3755 photographs (917 s);
+`npm run exp:visibility` again after the detector page moved — the same headline figures. Mutation checks: four
+mutants of the journal code each fail at least one test, one of them also the two new browser tests.
+
 ## 7. Known limitations and open risks
+
+- **Accuracy is measured on one dataset, and it is a studio dataset.** Everything in `docs/real-photo-evaluation.md`
+  §4 under "not measured" is still unknown: head turns beyond about 21° and profiles, real occlusion, photographs
+  taken with a phone or outdoors, differences by age or skin tone, 11 of the 45 detectable landmarks, and the share
+  of the error that is disagreement between annotators. The plan for each is §6 of that document; none of the
+  datasets it names could be reached from the development sandbox.
+- **A point hidden by the head is still reported as detected** — now measured on real faces: 1420 of 1420 at about
+  11° and 21° of yaw. Nothing in the app marks such a point.
+- **The journal's limit is the browser's.** A change is in `localStorage` before the edit handler returns; whether
+  it is on disk is the browser's business. A browser crash or power loss in that moment can lose it. A snapshot
+  taken in the last moments before a page died is not restored (the state it was taken of is), and a photograph
+  whose import was in progress is not either.
+- **A tab opened while another is about to save says "Unsaved change restored"** although nothing was at risk. The
+  data is right (tested); the notice is a false alarm. Telling a live tab from a dead one needs the Web Locks API.
 
 - **MediaPipe is pinned to 0.10.35 because 1.x reports usage metrics to Google.** With the pin the suite sees no
   request to a foreign host during import and detection, for 80 s with a detector loaded, or on leaving the page.
@@ -383,8 +433,12 @@ list is still inside "the instrument" — no new modules.
    - the six questions at the end of `docs/design/landmark-visibility.md` — the sixth is new: the mesh test misses
      its acceptance check, so either the check changes, or `visible` claims less, or the test goes;
    - whether the first automatic snapshot should wait for a score (§7).
-2. **Real photographs.** A handful, consented, with hand-placed reference points, run through `npm run test:photos`
-   — and through the benchmark. Until then every statement about detection quality is about a rendered scan.
+2. **Real photographs — what one studio dataset could not say.** In the order of
+   `docs/real-photo-evaluation.md` §6: COFW for real occlusion (CC-BY 4.0; needs a machine that reaches
+   CaltechDATA), Menpo 2D / MERL-RAV for large turns and visibility (research-only terms; the owner has to request
+   them), WFLW or 300-W for in-the-wild quality (terms to be clarified), and an annotation of FaceLab's own for the
+   landmarks no dataset has. Also open from the MUCT run: whether the constant offset of the inner brow ends, alare
+   and subalare is a difference of definition or a wrong mesh vertex.
 3. **View-aware detection**, in the order of the design's plan: experiment in the harness (the mesh half is done,
    with a negative answer; the pose calibration is not fitted) → pure pose and visibility functions (wait for
    question 6) → states shown in the editor → near/far side → metric pose ranges (the step that moves scores).
@@ -415,8 +469,9 @@ start sharing/auth/cloud work.
 ```bash
 npm install            # postinstall syncs MediaPipe WASM into public/mediapipe
 npm run typecheck      # must be clean
-npm test               # 563 tests / 28 files at the time of writing; needs no browser
-npm run test:e2e       # builds, then 83 browser tests on synthetic images (5 to 6 minutes); see e2e/README.md
+npm test               # 673 tests / 30 files at the time of writing; needs no browser
+npm run test:e2e       # builds, then 98 browser tests on synthetic images (about 7 minutes); see e2e/README.md
+npm run eval:muct      # FACELAB_MUCT_DIR=/folder — the MUCT photographs you downloaded (about 15 minutes); results: docs/real-photo-evaluation.md
 npm run test:photos    # FACELAB_REAL_PHOTOS=/folder — reference landmarks on your photographs; skipped without it
 npm run bench:mediapipe  # compares MediaPipe builds (about 12 minutes); results: docs/mediapipe-benchmark.md
 npm run exp:visibility   # mesh visibility against the scan (about 3½ minutes); results: docs/mesh-visibility-experiment.md

@@ -175,8 +175,21 @@ Conventions that must not drift:
 - **Detect replaces detector output only** (`mergeDetection` in `lib/detection.ts`). Points with source `manual`,
   `adjusted`, `custom`, `template` — and any point filed under a custom landmark definition, and any source this
   version does not know — keep coordinates, confidence and source, also when the detector has a position for the same
-  landmark. Detector points the new run no longer produces are removed. To let the detector place a hand-placed
-  landmark again, remove it first. The run is one undo step back to exactly the previous set.
+  landmark. Detector points the new run no longer produces are removed. The run is one undo step back to exactly the
+  previous set.
+- **A landmark a person removed stays removed** (`domain/landmarks/removal.ts`). "No point" used to mean both
+  "nobody placed it" and "somebody deleted it", and the next *Detect* put a deleted detector point straight back.
+  Removing a catalogue landmark now writes a record into the set (`LandmarkSet.removed[id] = { at, point }`, the
+  point as it was), and `mergeDetection` leaves every recorded landmark out — whatever its source was — and says how
+  many (`withheld`). **Only a person ends a removal:** by placing the landmark (by hand, guided placement, a
+  template), by *Put back* (the point returns exactly as it was removed), by *Allow detection* (the record is
+  dropped and the next run may fill it), or by undoing the removal. The record is part of the set, so undo / redo,
+  saving, the journal, snapshots, duplicates and backups carry it without code of their own; it changes no
+  measurement and no score. Removing a custom landmark deletes point and definition and records nothing. Placing or
+  removing a catalogue landmark goes through the functions in that file — a bare assignment to `set.points[id]` or a
+  `delete` breaks the invariant that a landmark with a point is not listed as removed.
+  `migrateAnalysis` drops a record that is not of that shape (a hand-edited backup), entry by entry. Automatic
+  detection when an analysis is first opened does not run on a view that has removals: it has been worked on.
 - **A result belongs to the photograph the run was started on.** It is written only if `detectionStillApplies`: the
   same analysis is open and the same image is still filed under that view; otherwise it is discarded and the user is
   told. The undo step is filed only when the view the run was started on is still the one on screen — a step filed
@@ -319,15 +332,29 @@ Rules:
   analysis, writes one record at a time, reports `unsaved` until the *newest* state is stored, and never postpones a
   write for more than two seconds. Do not call `saveAnalysis` for an existing analysis from a page or a component,
   and do not add a second timer.
-- **The last change survives the page.** When the page is hidden (`visibilitychange`) or leaving (`pagehide`), the
-  queue issues every waiting write in the same task and also copies the unsaved analysis to the journal
-  (`lib/persistence/journal.ts`, `localStorage`, no images, no snapshot history). While something is unsaved the
-  write is issued already at `beforeunload`; the listener exists only then, because a permanent one would keep the
-  page out of the back/forward cache. A journal entry is removed when the store confirms the write; otherwise the
-  next start applies it — only if the record still exists and is still a state the change was made from (see the next
-  rule). **The journal is what makes this hold, not the write:** a conditional write has to read before it puts, and
-  in Chromium a write issued while the page is being hidden then does not complete (0 of 24 in the probe of
-  2026-11-12; every one came back through the journal). Do not remove the journal because a test passed without it.
+- **The last change survives the page — also a page that is not told it is going away.** Every change is copied to
+  the journal (`lib/persistence/journal.ts`, `localStorage`, no images, no snapshot history) **before `patch`
+  returns**: the save queue journals on change (`journal.onChange`, guarantee 10 in `lib/autosave.ts`). The quiet
+  period only delays the IndexedDB write. A page can die without `visibilitychange`, `pagehide` or `beforeunload` — a
+  crashed or killed renderer, a discarded tab — so nothing that keeps a change safe may depend on those events;
+  they only bring the store write forward (issued in the same task when the page is hidden, and already at
+  `beforeunload` while something is unsaved; that listener exists only then, because a permanent one would keep the
+  page out of the back/forward cache). When the journal cannot take the copy (storage blocked or full) the store
+  write is issued at once instead of after the quiet period. A journal entry is removed when the store confirms the
+  write; otherwise the next start applies it — only if the record still exists and is still a state the change was
+  made from (see the next rule). **The journal is what makes this hold, not the write:** a conditional write has to
+  read before it puts, and in Chromium a write issued while the page is being hidden then does not complete (0 of 24
+  in the probe of 2026-11-12; every one came back through the journal). Do not remove the journal because a test
+  passed without it, and do not move the copy back to the page-hide handler.
+  - **One journal slot per analysis and page session** (`facelab.unsaved.v2:<analysis>~<session>`). `localStorage` is
+    shared by every tab; with one slot per analysis a second tab's copy replaced the first's. A session writes and
+    clears only its own slot; start-up reads all of them, newest change first, and still reads the single slot of
+    earlier builds (`facelab.unsaved.v1:<analysis>`).
+  - A tab that starts can meet the slot of a tab that is alive and about to save. It stores that state under the
+    write id its tab gave it; the store registers every journaled state as the tab's own (`issued`), so the tab's
+    own write is not a conflict. Keep both halves.
+  - **What this does not promise:** a browser that crashes, or a machine that loses power, before the browser has put
+    on disk what `localStorage.setItem` accepted. No web API closes that window. Do not write "never loses data".
 - **A write never replaces a version its tab has not seen.** Two tabs can hold the same analysis. Every stored write
   carries an id (`Analysis.writeId`, plus a count in `Analysis.revision`); id and edit time name one stored state
   (`writeToken`). A tab remembers the stored states its copy was made from — the record it read, then its own
@@ -335,7 +362,7 @@ Rules:
   transaction: if the stored record is none of them, nothing is written and the adapter answers `conflict`. Storage
   decides; `BroadcastChannel` notices between tabs (`lib/tab-notices.ts`) only let a tab find out sooner and may be
   late or missing. **No clock is compared to decide which tab is newer**, in a write or in journal recovery.
-  - A refused change stays in its tab, is journaled when the page is hidden, and is shown in the notice under the
+  - A refused change stays in its tab, stays in the journal (every further edit of it is journaled as well), and is shown in the notice under the
     top bar (`SaveConflictNotice`) until a person chooses: keep both (this tab's version becomes a new analysis with
     its own image copies), use the other version, or overwrite with this one. The two choices that discard a version
     ask once more. **The app never chooses**, and never retries a refused write on its own.
@@ -439,9 +466,18 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   and the hosts the app contacts. Run it for any change to the editor, the store, detection or routing.
   `e2e/README.md` describes what it needs (a browser; the model; nothing else is committed).
 - **Synthetic is not validation.** The suite's images are renders of one 3D head scan. A pass means the pipeline
-  *runs*. Only `npm run test:photos` — hand-placed reference landmarks on real photographs kept outside the
-  repository — says anything about accuracy, and only about those photographs. Every claim states which of the two
-  it rests on.
+  *runs*. Accuracy is said only from hand-placed reference landmarks on real photographs kept outside the
+  repository: `npm run eval:muct` (the MUCT database, measured once — `docs/real-photo-evaluation.md`) and
+  `npm run test:photos` (photographs you supply). Each says something about its photographs and nothing beyond them.
+  Every claim states what it rests on, and names what was not measured: at the time of writing, head turns beyond
+  about 20°, real occlusion, photographs taken outside a studio, differences by age or skin tone, and every landmark
+  the dataset has no reference for.
+- **A dataset of faces stays outside the repository — all of it.** No photograph, no coordinate, no per-photograph
+  result, no picture drawn from one; not in a commit, not in a fixture, not in a document. The harness reads a
+  dataset from a directory named by an environment variable and writes under `e2e/.artifacts/`. What is committed is
+  the format reader, the arithmetic, and aggregate figures over hundreds of photographs. A dataset's terms are
+  recorded as its authors state them (`docs/real-photo-evaluation.md` §1) before it is used, and "found on a mirror"
+  is not a licence.
 - **An experiment reports; it does not gate.** `npm run exp:visibility` and `npm run bench:mediapipe` measure
   something on the synthetic subject and write a report. Nothing passes or fails on the outcome, and nothing under
   `src/` reads their figures. What is to be compared is written down before the first run; anything added after

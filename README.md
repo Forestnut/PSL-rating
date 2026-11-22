@@ -41,6 +41,9 @@ and — optionally — ask a language model to explain the numbers.
 - *Detect* never overwrites your work: run again on a view that already has landmarks, it replaces only the
   detector's own points. Landmarks you corrected, placed by hand or defined yourself keep their position and their
   provenance; one undo step restores the previous set.
+- A landmark you removed stays removed: *Detect* leaves it out, through reloads, undo / redo and a backup, until you
+  place it by hand, put it back as it was, or allow detection for it again. The landmark list shows it as *removed*,
+  not as one nobody placed.
 - Manual geometry tools: distance, angle, ratio, reference line, parallel, perpendicular, midpoint, symmetry offset,
   plus one-click presets (facial midline, interpupillary line, E-line, S-line, jawlines, mandibular plane).
 - 91 declared metrics (43 front harmony, 19 side harmony, 6 symmetry, 13 angularity, 10 dimorphism) across five
@@ -71,6 +74,10 @@ and — optionally — ask a language model to explain the numbers.
 
 **Data**
 - Everything lives in IndexedDB in your browser. Images are local blobs behind object URLs.
+- Changes are saved by themselves, and every change is also copied to a small recovery journal the moment you make
+  it. If the tab crashes, is killed or is discarded before the save went through, the next start restores the change
+  and says so. What this cannot cover: a browser or a machine that goes down in the instant before the browser has
+  written the copy to disk.
 - Export everything as one JSON file (including images and settings), import a backup, export metrics as CSV, report as
   Markdown, or print to PDF. Imports never merge blindly: you choose *keep mine* (default), *replace*, or *keep both*.
   Full local deletion with a confirmation step.
@@ -120,6 +127,7 @@ curl -L -o public/models/face_landmarker.task \
 | `npm test` | Vitest unit suite (no browser needed) |
 | `npm run test:e2e` | Builds the app and drives it in Chrome on synthetic images — see `e2e/README.md` |
 | `npm run test:photos` | Detection against hand-placed reference landmarks on your own photographs (never committed) |
+| `npm run eval:muct` | Detection against the 3755 hand-annotated photographs of the MUCT database, which you download yourself — result in `docs/real-photo-evaluation.md` |
 | `npm run bench:mediapipe` | Compares builds of `@mediapipe/tasks-vision`: timings, memory, output, network |
 | `npm run exp:visibility` | Experiment: can the detector's mesh tell which points the camera sees? Result in `docs/mesh-visibility-experiment.md` |
 | `npm run lint` | Next lint |
@@ -176,16 +184,25 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 563 unit tests passing (including migration of a real v1 database, a portable round-trip, import
+- Typecheck clean, 673 unit tests passing (including migration of a real v1 database, a portable round-trip, import
   conflict policies with rollback, mesh→landmark mapping, snapping, viewport centring, the missing-input list, the
-  detection runtime's log routing, the merge rule of *Detect*, the save queue, the unsaved-change journal, two tabs
-  on one analysis, and 216 scoring scenarios compared with a record of the previous engine), production build succeeds.
-- A browser suite (`npm run test:e2e`, 83 tests) drives the production build in Chrome with the real MediaPipe model:
-  import, detection, editing on the photograph with undo / redo, *Detect* over hand-placed points, autosave across
-  reload / navigation / tab close, two tabs on one analysis, what the Scoring page says about a score, every page
+  detection runtime's log routing, the merge rule of *Detect*, removed landmarks, the save queue, the unsaved-change
+  journal, two tabs on one analysis, a page that dies without warning, and 216 scoring scenarios compared with a
+  record of the previous engine), production build succeeds.
+- A browser suite (`npm run test:e2e`, 98 tests) drives the production build in Chrome with the real MediaPipe model:
+  import, detection, editing on the photograph with undo / redo, *Detect* over hand-placed and over removed points,
+  autosave across reload / navigation / tab close / a crashed renderer / a store that rejects writes, two tabs on one
+  analysis, what the Scoring page says about a score, every page
   route, the missing-model path and the hosts the app contacts. Its input is a set of **renders of one 3D head scan**:
-  a pass shows that the pipeline runs, not that landmarks are accurate on photographs. Accuracy is measured only by
-  `npm run test:photos`, on photographs you supply; none has been run yet.
+  a pass shows that the pipeline runs, not that landmarks are accurate on photographs.
+- **Accuracy on real photographs has been measured on one dataset** (MUCT: 3755 studio photographs of 276 people,
+  landmarks placed by hand; `docs/real-photo-evaluation.md`). Frontal, the detected landmarks are 3.6 % of the
+  interpupillary distance from the hand-placed ones in the median and 9.6 % at the 90th percentile; eyes and mouth
+  are the best (2–3 %), inner eyebrow ends, the alar base and the chin the worst (5–10 %). Every point the annotators
+  marked as hidden by the nose or the side of the face (1420, at head turns of only about 10° and 20°) was returned
+  by the detector as an ordinary landmark. **Not measured:** head turns beyond about 20° and profiles, real occlusion,
+  outdoor or phone photographs, differences by age or skin tone, and 11 of the 45 detectable landmarks. The document
+  names the datasets that would cover these and what their licences allow.
 - Scoring engine 0.5.2 changed what a score *says*, not what it *is*: no score moved against the previous engine in
   216 scenarios. What did change is the coverage figure — it now counts every input a profile asks for, so it reads
   lower than before (55 % instead of 61 % for a front-only analysis in the test fixtures) and cannot be compared with

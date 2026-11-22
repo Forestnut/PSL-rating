@@ -117,10 +117,16 @@ steps change nothing a user sees. Every later step changes which inputs exist an
 ### Technical
 
 ☐ Editor state persistence (tool, layer toggles, zoom) per analysis, with an explicit reset.
-☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 83 tests): import, detection, placing / dragging /
-   deleting with undo and redo, *Detect* over a person's points, autosave across reload / navigation / tab close, two
-   tabs on one analysis, what the Scoring page says about a score, missing model, every route, third-party hosts.
-   Synthetic images only; see `e2e/README.md`.
+☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 98 tests): import, detection, placing / dragging /
+   deleting with undo and redo, *Detect* over a person's points and over removed ones, autosave across reload /
+   navigation / tab close / a crashed renderer / a store that rejects writes, two tabs on one analysis, what the
+   Scoring page says about a score, missing model, every route, third-party hosts. Synthetic images only; see
+   `e2e/README.md`.
+☑ Detection measured against hand-placed landmarks on real photographs — one studio dataset (MUCT;
+   `npm run eval:muct`, `docs/real-photo-evaluation.md`).
+☐ The same for what that dataset lacks, in the order of §6 of that document: real occlusion (COFW), large turns and
+   visibility (Menpo 2D, MERL-RAV), in-the-wild quality (WFLW / 300-W), and an annotation of FaceLab's own for the
+   landmarks no dataset has. Each needs the dataset obtained under its terms, on a machine that can reach it.
 ☐ Extend it: measurement creation, guide toggles, loupe and snapping indicator, keyboard nudging, touch; layout at
    phone widths on more than one page (only the Scoring page at 390 px is checked).
 ☐ Run it somewhere automatically (there is no CI) and in a second browser engine.
@@ -193,6 +199,11 @@ Goal: use the solid transport layer for more than single-shot chat.
    ☐ Honest headline beyond a label: a range (D1-B) or no headline below a minimum (D1-C).
 ☑ Durable autosave: one save queue, a write issued when the page is hidden, an unsaved-change journal replayed at
    start-up (`lib/autosave.ts`, `lib/persistence/journal.ts`).
+☑ The journal copy is made when the change is made, one slot per tab: a page that dies without any event is covered.
+☐ Tell a live tab's journal slot from a dead tab's at start-up (Web Locks, held only while something is unsaved), so
+   that a second tab does not announce a restored change that was never at risk.
+☑ A landmark a person removed stays removed through *Detect* (`domain/landmarks/removal.ts`); *Put back*, *Place by
+   hand*, *Allow detection*.
 ☑ The same analysis open in two tabs: the second save is refused instead of overwriting, both versions are kept,
    and the tab asks which to keep — both, the other one, or this one (`store/analysis.ts`, `SaveConflictNotice`,
    conditional write in the adapter). A tab with nothing unsaved follows the other tab. Nothing is merged field by

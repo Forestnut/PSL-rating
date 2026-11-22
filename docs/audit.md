@@ -503,3 +503,30 @@ New in this pass:
 3. **The first automatic snapshot of a new analysis is empty**: it is taken some 35 ms after creation, before
    detection has delivered a point, and the next automatic one comes ten minutes later. Not changed.
 4. **The overview said "0 side-view metrics cannot be evaluated"** without a side photograph. Fixed (30).
+
+---
+
+## Follow-up after the fourth pass (2026-11-22)
+
+Three items were worked on. Details, figures and limits: `docs/development-log.md`,
+`docs/real-photo-evaluation.md`. Items not listed are unchanged — among them D (an adjusted landmark keeps the
+detector's confidence), item 5 (a drag shorter than one frame), the pages wider than a phone screen, and the empty
+first automatic snapshot.
+
+| Item above | Status now |
+| --- | --- |
+| Accuracy on photographs | **Measured once, on one studio dataset** (MUCT, 3755 photographs, hand-placed landmarks, head turns up to about 21°). Frontal: median 3.6 % of the interpupillary distance, 90th percentile 9.6 %. Weak: inner brow ends, alar base, chin; the nose and the far side of the face under a turn; small faces. Unmeasured: larger turns, real occlusion, photographs outside a studio, age and skin tone, 11 of 45 detectable landmarks. |
+| Non-frontal landmarks | Unchanged in the product. New evidence from real faces: all 1420 points that annotators marked as hidden by the nose or the side of the face were returned as detected, at about 11° and 21° of yaw. |
+| Item 1, last sentence — "a landmark a person deleted still comes back" | **Fixed.** A removal is recorded in the landmark set; a run leaves the landmark out until a person places it, puts it back, or allows detection for it. |
+| E. Autosave | **Extended.** The journal copy is made when the change is made, not when the page is hidden, so a page that gets no event — a crashed renderer, a discarded tab — loses nothing the next start cannot restore. One journal slot per tab. Not covered, and not coverable from a page: the browser or the machine going down before `localStorage` reaches the disk. |
+
+New in this pass:
+
+1. **The journal was shared between tabs.** One `localStorage` key per analysis: with two tabs holding unsaved
+   changes of one analysis, the second copy replaced the first. Before journaling on change this needed both tabs
+   to be hidden with unsaved changes; with it, it would have happened on every edit. Fixed with one slot per tab.
+2. **A tab opened while another is about to save announces a restored change** although nothing was at risk. The
+   stored data is right. Not fixed; it needs a way to tell a live tab from a dead one (Web Locks).
+3. **`migrateAnalysis` does not look inside a landmark set.** A damaged `points` entry in a hand-edited backup is
+   stored as it is. Only the new `removed` records are checked. Not changed beyond that.
+

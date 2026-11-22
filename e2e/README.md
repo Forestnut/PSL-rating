@@ -1,25 +1,28 @@
 # Browser harness
 
-Four things live here. They share one set of helpers and none of them is part of `npm test`.
+Five things live here. They share one set of helpers and none of them is part of `npm test`.
 
 | Command | What it does | Input | What a pass means |
 | --- | --- | --- | --- |
 | `npm run test:e2e` | builds the app, starts it, drives it in Chrome | renders of one 3D head scan | the pipeline **runs**: import, detection, editing, saving, scoring, failure handling, routes |
 | `npm run test:photos` | detection against hand-placed reference points | **your** photographs, outside the repository | how far detected landmarks are from the reference, per landmark |
+| `npm run eval:muct` | the same comparison over a whole public dataset, by camera, landmark, lighting, and under made-up degradations | the MUCT face database (3755 photographs, 76 hand-placed landmarks), which **you** download; never in the repository | nothing passes or fails on the size of an error: it reports — results in `docs/real-photo-evaluation.md` |
 | `npm run bench:mediapipe` | compares builds of `@mediapipe/tasks-vision` | the same renders (plus your photographs, if given) | timings, memory, output agreement, network requests of each build — results in `docs/mediapipe-benchmark.md` |
 | `npm run exp:visibility` | compares a visibility test on the detector's own mesh with the occlusion the renderer knows | the same scan at 35 known rotations | nothing passes or fails on the outcome: it reports how many hidden points the test calls visible and how many visible ones it calls hidden — results in `docs/mesh-visibility-experiment.md` |
 
 **A pass of the synthetic suite says nothing about accuracy on photographs.** The subject is a single scan — bald,
 eyes closed — rendered at known angles. Irises, eye aperture, hair, skin tone, lighting and lenses are not exercised.
-Only `test:photos` measures accuracy, and only on the photographs you give it.
+Accuracy is measured by `eval:muct` (one public dataset, which you download; `docs/real-photo-evaluation.md`) and
+`test:photos` (your photographs) — each on its photographs and nothing beyond them.
 
 ## Running
 
 ```bash
-npm run test:e2e          # next build, then the synthetic suite (5 to 6 minutes; 83 tests)
+npm run test:e2e          # next build, then the synthetic suite (about 7 minutes; 98 tests)
 npm run test:e2e:run      # the suite against the existing build in .next
 FACELAB_BASE_URL=http://localhost:3000 npm run test:e2e:run   # against an app that is already running
 npm run exp:visibility    # the mesh-visibility experiment (about 3½ minutes); does not need the app
+FACELAB_MUCT_DIR=/folder npm run eval:muct   # detection against the MUCT photographs (about 15 minutes); does not need the app
 ```
 
 Stop `next dev` before `npm run test:e2e`: the build and the dev server share `.next`.
@@ -66,6 +69,7 @@ e2e/
   vitest.config.ts          synthetic suite          global-setup.ts   browser, fixtures, app server
   vitest.real.config.ts     photographs              vitest.bench.config.ts   benchmark
   vitest.visibility.config.ts   mesh-visibility experiment
+  vitest.datasets.config.ts     detection against a dataset of hand-annotated photographs
   support/
     env.ts                  paths, pinned fixtures, switches
     browser.ts              finds and launches a browser
@@ -81,12 +85,34 @@ e2e/
     landmark-error.ts       comparison with reference landmarks (unit-tested in tests/landmark-error.test.ts)
     mesh-visibility.ts      which mesh vertices face the camera unobstructed — pure functions, no browser
                             (unit-tested in tests/mesh-visibility.test.ts)
-  synthetic/                import-detect, editor, redetect, autosave, two-tabs, scoring, detection-failure, routes,
-                            third-party
+    detector/detect.html    runs the project's build of MediaPipe on one picture with the app's options and returns
+                            the raw mesh; can alter the picture first (mirror, scale, blur, exposure, rotate, cover,
+                            JPEG) and draw points over it. Used by visibility/ and datasets/
+  synthetic/                import-detect, editor, redetect, removal, autosave, two-tabs, scoring, detection-failure,
+                            routes, third-party
   real/                     photographs.e2e.ts, README.md, manifest.example.json
   bench/                    mediapipe.bench.ts, page.html, protobuf.ts
-  visibility/               mesh-visibility.exp.ts, detect.html
+  visibility/               mesh-visibility.exp.ts
+  datasets/                 muct.ts (file format, which MUCT point is which FaceLab landmark), evaluation.ts (the
+                            arithmetic; unit-tested in tests/dataset-evaluation.test.ts), muct.exp.ts (the run and
+                            the report). The dataset itself is never here: FACELAB_MUCT_DIR names where you put it
 ```
+
+### A dataset of faces is never in the repository
+
+`npm run eval:muct` reads the MUCT photographs and landmarks from the directory in `FACELAB_MUCT_DIR` and writes its
+report, its raw results and a few overlay pictures to `e2e/.artifacts/dataset-eval/`, which git ignores. No
+photograph, coordinate, per-photograph figure or picture drawn from one goes into a commit, a fixture or a document —
+the dataset's terms forbid reproducing the images, and the people in them did not agree to more. Only aggregate
+figures are written down (`docs/real-photo-evaluation.md`). Without the variable the run reports itself as skipped.
+
+### Ending a page without telling it
+
+`autosave.e2e.ts` crashes the renderer process of a tab (`Page.crash` over the DevTools protocol) right after an
+edit. Unlike `page.close()` this delivers no `visibilitychange`, `pagehide` or `beforeunload` — it is what a killed
+or discarded tab looks like. What is left behind is read by a page of the same origin that does not run the app (a
+static file), so nothing can act on it while it is being inspected. The test first asserts that the store does *not*
+have the edit — otherwise the crash came too late and the test would prove nothing.
 
 ## How the specs find things
 
@@ -99,7 +125,9 @@ Through attributes the app publishes for this purpose, not through class names o
 | `data-point-id` | each landmark marker | `data-x`, `data-y` in image pixels, `data-source` (`detected`, `adjusted`, `manual`, `custom`, `template`), `data-confidence` |
 | `data-testid="selected-landmark"` | landmark card | `data-landmark-id`, `data-source`, `data-confidence` |
 | `data-testid="core-completeness"` | landmark panel | `data-placed`, `data-total` |
-| `data-testid="guided-placement"` | banner while "Place missing" runs | `data-landmark-id` (the one asked for), `data-remaining` |
+| `data-testid="guided-placement"` | banner while "Place missing" or "Place by hand" runs | `data-landmark-id` (the one asked for), `data-remaining` |
+| `data-testid="landmark-row"` | each row of the landmark list | `data-landmark-id`, `data-state` (`placed`; `removed`: a person removed it and Detect leaves it out; `absent`: nobody placed it) |
+| `data-testid="removed-landmark"` | card of a selected landmark that is removed | `data-landmark-id`, `data-source` (of the point as it was removed). Inside: `restore-landmark` ("Put back"), `place-landmark` ("Place by hand"), `allow-detection` |
 | `data-testid="detection-info"` | editor, Quality tab | `data-delegate`, `data-requested-delegate`; the text a person reads |
 | `data-testid="detection-delegate"` | Settings → Detection | the `<select>`; its value is the delegate in use |
 | `data-testid="save-status"` | top bar | `data-state` (`idle`, `saving`, `saved`, `error`, `conflict`), `data-analysis-id` (the open analysis) |
