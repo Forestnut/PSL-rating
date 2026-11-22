@@ -442,6 +442,11 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   *runs*. Only `npm run test:photos` — hand-placed reference landmarks on real photographs kept outside the
   repository — says anything about accuracy, and only about those photographs. Every claim states which of the two
   it rests on.
+- **An experiment reports; it does not gate.** `npm run exp:visibility` and `npm run bench:mediapipe` measure
+  something on the synthetic subject and write a report. Nothing passes or fails on the outcome, and nothing under
+  `src/` reads their figures. What is to be compared is written down before the first run; anything added after
+  results were seen is named as such in the write-up, and a threshold picked from the results is called what it is:
+  fitted to one head.
 - **Nothing private or large is committed:** no photograph, no model file, no head scan, no render, no report.
   Fixtures are fetched on demand into `e2e/.cache`, checked against a pinned SHA-256, and ignored by git.
 - **The `data-*` attributes the specs use are a contract** (`data-testid`, `data-point-id`, `data-detection`,
@@ -521,8 +526,11 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 - **Detection is not trustworthy away from the frontal view.** The mesh carries no visibility information, so points
   hidden by the head's own rotation are emitted as `detected` with normal confidence; the yaw read from the
   transformation matrix under-reads (a 40° turn reads about 32°); a true profile (about ±80–90°) is not detected at
-  all. Nothing in the code handles this yet — see `docs/audit.md`, notes of 2026-11-11.
-- The MediaPipe runtime sends usage metrics to Google (§8.2). Unresolved.
+  all. Nothing in the code handles this yet — see `docs/audit.md`, notes of 2026-11-11. Asking the detector's own
+  mesh which points are hidden was measured on the scan and is not enough: it stops most hidden points and lets some
+  through (`docs/mesh-visibility-experiment.md`).
+- MediaPipe is pinned to 0.10.35 because the 1.x releases send usage metrics to Google (§8.2). The pin is the whole
+  answer: an upgrade brings the question back.
 - The role of an imported photograph (front / side / three-quarter) is not inferred from the picture; roles are
   handed out in selection order and confirmed by the user.
 - PDF export is the browser print pipeline (print stylesheet), not a server-rendered PDF generator.

@@ -121,6 +121,7 @@ curl -L -o public/models/face_landmarker.task \
 | `npm run test:e2e` | Builds the app and drives it in Chrome on synthetic images — see `e2e/README.md` |
 | `npm run test:photos` | Detection against hand-placed reference landmarks on your own photographs (never committed) |
 | `npm run bench:mediapipe` | Compares builds of `@mediapipe/tasks-vision`: timings, memory, output, network |
+| `npm run exp:visibility` | Experiment: can the detector's mesh tell which points the camera sees? Result in `docs/mesh-visibility-experiment.md` |
 | `npm run lint` | Next lint |
 
 ---
@@ -175,7 +176,7 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 537 unit tests passing (including migration of a real v1 database, a portable round-trip, import
+- Typecheck clean, 563 unit tests passing (including migration of a real v1 database, a portable round-trip, import
   conflict policies with rollback, mesh→landmark mapping, snapping, viewport centring, the missing-input list, the
   detection runtime's log routing, the merge rule of *Detect*, the save queue, the unsaved-change journal, two tabs
   on one analysis, and 216 scoring scenarios compared with a record of the previous engine), production build succeeds.
@@ -199,7 +200,9 @@ history and honest verification status live in `docs/development-log.md`.
   unless the GPU is chosen in Settings → Detection, and each run records which delegate produced it.
 - On the frontal render, detection placed every core landmark. Away from the frontal view it is **not reliable yet**: points hidden by
   the head's rotation are still reported as detected, and a true profile is not detected at all — place profile
-  landmarks manually. Details in `docs/audit.md` (notes of 2026-11-11).
+  landmarks manually. Details in `docs/audit.md` (notes of 2026-11-11). A way to recognise hidden points from the
+  detector's own mesh was measured on the rendered scan and falls short of what its design asks for: it would stop
+  most of them and still let some through (`docs/mesh-visibility-experiment.md`). Nothing of it is in the app.
 - The MediaPipe runtime is pinned to `@mediapipe/tasks-vision` **0.10.35** — exactly, no version range. The 1.x
   releases report usage metrics to Google while a detector is loaded; 0.10.35 is the last one that does not, and it
   returned identical landmarks in the comparison (`docs/mediapipe-benchmark.md`, which also says how to repeat the

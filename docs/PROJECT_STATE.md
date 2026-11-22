@@ -2,7 +2,8 @@
 
 Handover document. A new session should be able to continue from this file plus the repository alone.
 Last updated: 2026-11-22 (third pass: MediaPipe pinned, CPU delegate recorded, Detect keeps a person's points, two
-tabs detected, engine 0.5.2 — input states and two coverage figures with no score moved).
+tabs detected, engine 0.5.2 — input states and two coverage figures with no score moved; mesh-visibility experiment
+run in the harness — the visibility design's mesh test does not meet its own acceptance check).
 
 | Question | Read |
 |---|---|
@@ -19,7 +20,8 @@ Module-level critique and improvement ideas: [`docs/audit.md`](./audit.md).
 Phased plan: [`docs/roadmap.md`](./roadmap.md). History of what was verified: [`docs/development-log.md`](./development-log.md).
 Designs: [`docs/design/scoring-semantics.md`](./design/scoring-semantics.md) — the part that moves no score is built
 (engine 0.5.2); the rules that move scores wait for the owner. [`docs/design/landmark-visibility.md`](./design/landmark-visibility.md)
-— a proposal; nothing of it is built. Measurements behind the MediaPipe pin: [`docs/mediapipe-benchmark.md`](./mediapipe-benchmark.md).
+— a proposal; nothing of it is built. Its first experiment has been run and went against it:
+[`docs/mesh-visibility-experiment.md`](./mesh-visibility-experiment.md). Measurements behind the MediaPipe pin: [`docs/mediapipe-benchmark.md`](./mediapipe-benchmark.md).
 
 ---
 
@@ -96,7 +98,7 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 | Module | Status | Notes |
 |---|---|---|
 | Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database; durable autosave (one save queue, write on page hide, unsaved-change journal); two tabs on one analysis are detected — a write is conditional on the stored version, a refused change is kept and a person chooses |
-| Browser harness | Solid for what it covers | `npm run test:e2e` (83 tests, synthetic renders), `npm run test:photos` (reference landmarks on your photographs; none supplied yet), `npm run bench:mediapipe`; Chromium only, no CI |
+| Browser harness | Solid for what it covers | `npm run test:e2e` (83 tests, synthetic renders), `npm run test:photos` (reference landmarks on your photographs; none supplied yet), `npm run bench:mediapipe`, `npm run exp:visibility` (an experiment, not a test); Chromium only, no CI |
 | Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
 | Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), touch-safe surface, annotation toggle |
 | Measurement tools | Solid | 8 kinds incl. ratio/parallel/perpendicular/symmetry; one chip per measurement |
@@ -172,7 +174,8 @@ branch `arena/3fc77b43-psl-rating` (PR #1), which is therefore fully contained i
 Nothing from this branch has been merged; no pull request is open.
 
 ```
-(newest)  feat(scoring): engine 0.5.2 — input states, two coverage figures, partial label; no score moved
+(newest)  test(e2e): mesh-visibility experiment — §5.2 of the visibility design measured against the scan
+9b94fa3   feat(scoring): engine 0.5.2 — input states, two coverage figures, partial label; no score moved
 a820473   fix(store): two tabs on one analysis — a save that would overwrite an unseen version is refused
 b1c4415   feat(detection): CPU delegate by default, delegate recorded; Detect keeps a person's points
 15e1422   fix(editor): the photograph takes pointer input — placing, adding and panning work
@@ -187,7 +190,7 @@ f5802e4   fix(scoring): list each missing input once and stop truncating the lis
 9306ba8   Merge pull request #1 from Forestnut/arena/3fc77b43-psl-rating
 ```
 
-Run `git log --oneline -14` for the authoritative list.
+Run `git log --oneline -15` for the authoritative list.
 
 ## 6. Completed in the last iteration
 
@@ -285,11 +288,22 @@ Details, reproductions and limits of each item: `docs/development-log.md`, entry
 22. **Not built, on purpose:** D5 (a corrected landmark counts as placed) — it moves scores and needs a plan with
     numeric-impact tests; whether `penalize` penalises a missing photograph (D2) — only what moves no score was built;
     anything from the landmark-visibility design.
+23. **Mesh-visibility experiment — in the harness only, nothing under `src/`.** Step 1 of the visibility design's
+    plan: the scan is rendered at 35 known rotations, and a visibility test on the detector's own mesh (§5.2 of the
+    design) is compared with what the renderer knows to be hidden. Outcome, 31 poses with a face, CPU: the test
+    calls 6 % to 18 % of the hidden mesh vertices and 2 % to 11 % of the hidden landmark readings visible, and 4 %
+    to 7 % of the visible ones hidden — the ranges are three ways of counting points close to an edge. **The
+    design's check "no hidden point reported visible" is not met,** with no threshold variant and not together with
+    the pose table either. Also measured: a face is found up to ±60°, not at ±65° or ±70°; several starting
+    thresholds of the pose table are off by 5° to 15°; the near-side inner eye corner is hidden from 55°.
+    Everything: `docs/mesh-visibility-experiment.md`. **Stopped there:** no pose calibration fitted, no `pose.ts`,
+    no `visibility.ts`. New: `e2e/support/mesh-visibility.ts`, `tests/mesh-visibility.test.ts` (26),
+    `e2e/visibility/`, `npm run exp:visibility`; the renderer can say whether the camera sees a spot of the scan.
 
-Verification performed: `tsc --noEmit` clean; **537 unit tests / 27 files**; production build green; **83 browser
+Verification performed: `tsc --noEmit` clean; **563 unit tests / 28 files**; production build green; **83 browser
 tests / 9 files** against the production build. Scores: 216 scenarios equal, bit for bit, a record made by engine
-0.5.1 in a clean checkout of `a820473`. Mutation checks: 16 mutants of the two-tab code and 16 of the scoring code
-each fail at least one test. All browser input is synthetic; no photograph has been run.
+0.5.1 in a clean checkout of `a820473`. Mutation checks: 16 mutants of the two-tab code, 16 of the scoring code and
+16 of the mesh test each fail at least one test. All browser input is synthetic; no photograph has been run.
 
 ## 7. Known limitations and open risks
 
@@ -304,6 +318,12 @@ each fail at least one test. All browser input is synthetic; no photograph has b
 - **Detection is unreliable away from the frontal view.** Hidden far-side points are written as `detected` with normal
   confidence from about 10° of yaw; the measured yaw under-reads; a true profile is not detected, so the side view is
   manual. The symmetry read-out of a 40° render is 12.79 % for a head that reads 0.24 % frontally.
+- **There is no reliable way yet to tell a hidden landmark from a seen one.** MediaPipe gives no visibility. The
+  proposed test on its mesh was measured on the scan (2026-11-22): it would stop most hidden points — today all of
+  them pass as detected — but lets 2 % to 11 % of the hidden landmark readings through and withholds 4 % to 7 % of
+  the visible ones; with the pose table next to it, 3 to 12 hidden readings still pass. Around the far eye the
+  detector draws the face as if it were seen. Nothing of this is built; what to do with the result is undecided
+  (`docs/design/landmark-visibility.md`, question 6). One scan, no photograph.
 - **Accuracy on real photographs is unmeasured.** Every browser observation so far used renders of one 3D head scan
   (bald, eyes closed). Irises, eye aperture and hairline have not been exercised at all.
 - **Browser checks are repeatable, not automatic.** `npm run test:e2e` exists; nothing runs it for you (no CI). It is
@@ -360,12 +380,14 @@ list is still inside "the instrument" — no new modules.
      is a written plan with numeric-impact tests, not code;
    - D2 — whether `penalize` penalises a missing photograph (today a region does, a pillar does not);
    - the threshold of the "partial model" label (0.8 now) and whether B (a range) or C (no headline) should follow;
-   - the five questions at the end of `docs/design/landmark-visibility.md`;
+   - the six questions at the end of `docs/design/landmark-visibility.md` — the sixth is new: the mesh test misses
+     its acceptance check, so either the check changes, or `visible` claims less, or the test goes;
    - whether the first automatic snapshot should wait for a score (§7).
 2. **Real photographs.** A handful, consented, with hand-placed reference points, run through `npm run test:photos`
    — and through the benchmark. Until then every statement about detection quality is about a rendered scan.
-3. **View-aware detection**, in the order of the design's plan: experiment in the harness → pure pose and visibility
-   functions → states shown in the editor → near/far side → metric pose ranges (the step that moves scores).
+3. **View-aware detection**, in the order of the design's plan: experiment in the harness (the mesh half is done,
+   with a negative answer; the pose calibration is not fitted) → pure pose and visibility functions (wait for
+   question 6) → states shown in the editor → near/far side → metric pose ranges (the step that moves scores).
 4. **Scoring semantics**, the rest of that design: step 1 and 2 of its plan are done (engine 0.5.2); what is left are
    the rules that move numbers, each with its own decision.
 5. **Mirror-pair editing**, placement guidance, visual explanation of geometry — unchanged from before, after 1–4.
@@ -375,10 +397,11 @@ list is still inside "the instrument" — no new modules.
 
 **Collect the decisions listed in §8.1.** What can be done without them:
 
-1. *Changes nothing a user sees:* step 1 of the visibility design's plan — in `e2e/`, render the scan at known
-   angles, compare a mesh-based visibility test with the occlusion the renderer knows, and report false-visible and
-   false-occluded per angle. The outcome decides whether §5.2 of that design holds. Synthetic renders only; nothing
-   under `src/` changes.
+1. *Changes nothing a user sees:* the other half of step 1 of the visibility design's plan — the pose calibration.
+   `npm run exp:visibility` already lists, per pose, what the matrix and the outer canthi read for a known turn
+   (`results.json`); fit the map, report its error per pose, keep it in `e2e/`. Do **not** go on to
+   `src/domain/landmarks/pose.ts` or `visibility.ts`: after the experiment's result that step waits for question 6
+   of the design.
 2. *A plan, not code:* the numeric-impact plan for D5 — which stored analyses would change and by how much, measured
    over the scenarios of `tests/score-scenarios.ts` with adjusted points added; the engine version; what an older
    snapshot shows.
@@ -392,10 +415,11 @@ start sharing/auth/cloud work.
 ```bash
 npm install            # postinstall syncs MediaPipe WASM into public/mediapipe
 npm run typecheck      # must be clean
-npm test               # 537 tests / 27 files at the time of writing; needs no browser
+npm test               # 563 tests / 28 files at the time of writing; needs no browser
 npm run test:e2e       # builds, then 83 browser tests on synthetic images (5 to 6 minutes); see e2e/README.md
 npm run test:photos    # FACELAB_REAL_PHOTOS=/folder — reference landmarks on your photographs; skipped without it
 npm run bench:mediapipe  # compares MediaPipe builds (about 12 minutes); results: docs/mediapipe-benchmark.md
+npm run exp:visibility   # mesh visibility against the scan (about 3½ minutes); results: docs/mesh-visibility-experiment.md
 npm run build          # stop `next dev` first — both use .next
 npm run dev            # Next dev on 0.0.0.0:3000 (live preview)
 ```

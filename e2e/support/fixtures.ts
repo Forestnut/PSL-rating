@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { Browser } from "puppeteer-core";
+import type { Browser, Page } from "puppeteer-core";
 import { CACHE_DIR, E2E_ROOT, HEAD_SCAN, MODEL, POSES, RENDER, RENDER_REVISION, REPO_ROOT, THREE_VERSION, env, type Pose, type RemoteFile } from "./env";
 import { serveStatic } from "./static-server";
 
@@ -145,9 +145,42 @@ export const renderPoses = async (browser: Browser, poses: Record<string, Pose>)
   }
   if (missing.length === 0) return result;
 
+  const renderer = await openRenderer(browser);
+  try {
+    for (const [name, pose] of missing) {
+      const dataUrl = (await renderer.page.evaluate(
+        (options: object) => (window as unknown as { renderHead(options: object): string }).renderHead(options),
+        renderOptions(pose)
+      )) as string;
+      await fs.writeFile(result[name].file, Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64"));
+    }
+  } finally {
+    await renderer.close();
+  }
+  return result;
+};
+
+/** What `render.html` is given for a pose: the shared camera and framing, with the pose's pitch added to the camera's. */
+export const renderOptions = (pose: Pose): Record<string, number> => ({
+  ...RENDER,
+  pitch: RENDER.pitch + (pose.pitch ?? 0),
+  yaw: pose.yaw ?? 0,
+  roll: pose.roll ?? 0,
+});
+
+/**
+ * Opens the renderer page with the scan loaded. Besides pictures it answers questions about the
+ * surface it draws (`scanPointsAt`, `scanVisibilityAt` in `render.html`), which is what makes the
+ * renders a ground truth for experiments. The caller closes it.
+ */
+export const openRenderer = async (browser: Browser): Promise<{ page: Page; close(): Promise<void> }> => {
   const [scan, three] = await Promise.all([ensureHeadScan(), ensureNpmPackage("three", THREE_VERSION)]);
   const server = await serveStatic({ "/three/": three, "/assets/": scan.directory, "/": path.join(E2E_ROOT, "support", "render") });
   const page = await browser.newPage();
+  const close = async (): Promise<void> => {
+    await page.close().catch(() => undefined);
+    await server.close();
+  };
   try {
     const failures: string[] = [];
     page.on("pageerror", (error) => failures.push(String(error)));
@@ -155,19 +188,11 @@ export const renderPoses = async (browser: Browser, poses: Record<string, Pose>)
     await page.waitForFunction("window.__ready === true || window.__failed", { timeout: 120_000 });
     const failed = await page.evaluate("window.__failed ?? null");
     if (failed || failures.length) throw new Error(`The renderer failed: ${String(failed ?? failures[0])}`);
-    for (const [name, pose] of missing) {
-      const dataUrl = (await page.evaluate(
-        (settings: object, requested: Pose) => (window as unknown as { renderHead(options: object): string }).renderHead({ ...settings, ...requested }),
-        { ...RENDER, pitch: RENDER.pitch + (pose.pitch ?? 0) },
-        { yaw: pose.yaw ?? 0, roll: pose.roll ?? 0 }
-      )) as string;
-      await fs.writeFile(result[name].file, Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64"));
-    }
-  } finally {
-    await page.close().catch(() => undefined);
-    await server.close();
+  } catch (error) {
+    await close();
+    throw error;
   }
-  return result;
+  return { page, close };
 };
 
 export const renderStandardPoses = (browser: Browser) => renderPoses(browser, POSES);

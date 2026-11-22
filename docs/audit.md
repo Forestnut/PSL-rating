@@ -4,7 +4,7 @@ Date: 2026-11-08 · Branch `arena/3fc77b43-psl-rating` · Engine 0.5.0 · 91 met
 
 Latest notes: **2026-11-11** (engine 0.5.1, 263 tests) at the end of this file — scoring gaps, the detection runtime,
 landmarks in non-frontal views, and a privacy finding that needs a decision — followed by what the second and the
-third pass (2026-11-12 … 22, engine 0.5.2, 537 tests) did about each.
+third pass (2026-11-12 … 22, engine 0.5.2, 563 tests) did about each.
 
 This audit judges **what a user can actually do**, not how many files or metrics exist. Every claim below
 was checked against the source in this repository. The reference product (FaceIQ Labs) was used only for
@@ -490,7 +490,7 @@ What the owner decided after the second pass, and what was done. Details and lim
 | D — an adjusted landmark keeps the detector's confidence | **Open.** It moves scores; needs a plan with numeric-impact tests. |
 | Item 4 — two tabs overwrite each other | **Fixed** (see above). |
 | Item 5 — a drag shorter than one frame | Unchanged. |
-| Non-frontal landmarks | Unchanged in the product: hidden points are still written as detected, a true profile is not detected. Designed; an experiment in the test harness is the next step. |
+| Non-frontal landmarks | Unchanged in the product: hidden points are still written as detected, a true profile is not detected. Designed, and the design's first experiment was run in the test harness (2026-11-22): a visibility test on the detector's mesh stops most hidden points but not all — 2 % to 11 % of the hidden landmark readings on the scan still pass as visible — so the design's own acceptance check is not met. `docs/mesh-visibility-experiment.md`. What follows from that is undecided. |
 | Accuracy on photographs | Still unmeasured. Every browser test uses renders of one head scan. |
 
 New in this pass:

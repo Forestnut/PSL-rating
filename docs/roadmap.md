@@ -20,7 +20,7 @@ Status legend: ☑ done · ◐ in progress · ☐ planned · ◇ stretch / idea
 ☑ Server-side AI transport with a grounded context and consent gate
 ☑ Local-first storage, export/report, compare, history, profiles, settings
 ☑ Persistence boundary + schema v2 migrations + ownership fields + portable backup v2
-☑ 537 unit + SSR tests in 27 files (incl. migration of a real v1 database, two tabs over one database, 216 scoring
+☑ 563 unit + SSR tests in 28 files (incl. migration of a real v1 database, two tabs over one database, 216 scoring
    scenarios compared with a record of the previous engine), production build green
 
 ---
@@ -91,8 +91,14 @@ as `detected`, yaw is under-read, and a true profile is not detected. The design
 aliases and a pose range per metric. It ends with five questions for the owner and a six-step plan whose first three
 steps change nothing a user sees. Every later step changes which inputs exist and therefore scores.
 
-◐ Design written and waiting for answers (§14 of the design).
-☐ Step 1 — experiment in the harness: pose calibration and the mesh visibility test against the rendered scan.
+◐ Design written and waiting for answers (§14 of the design; a sixth question was added by the experiment).
+◐ Step 1 — experiment in the harness.
+   ☑ The mesh visibility test against the rendered scan (2026-11-22, `npm run exp:visibility`,
+     [`docs/mesh-visibility-experiment.md`](./mesh-visibility-experiment.md)). **Answer: §5.2 does not hold as
+     written.** The test stops most hidden points and not all — 2 % to 11 % of the hidden landmark readings pass as
+     visible, 4 % to 7 % of the visible ones are withheld, and the pose table next to it does not close the gap.
+   ☐ Pose calibration: the readings are collected per pose; no map has been fitted.
+☐ Step 2 (pure pose and visibility functions) — waits for the answer to question 6 of the design.
 
 ☐ **Yaw from the canthal 3D vector** instead of the transformation-matrix decomposition; view suitability from it.
 ☐ **Pose-derived landmark state** — `visible`, `estimated`, `hidden`, with per-landmark thresholds. Hidden points are

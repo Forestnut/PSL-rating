@@ -41,9 +41,9 @@
         head.add(pivot);
         scene.add(head);
 
-        window.renderHead = ({ yaw = 0, pitch = 0, roll = 0, size = 1024, targetY = 1.55, distance = 30, fov = 14, background = 0x868d96 } = {}) => {
+        // One place sets camera and head, so a picture and the geometry asked about it cannot disagree.
+        const applyPose = ({ yaw = 0, pitch = 0, roll = 0, size = 1024, targetY = 1.55, distance = 30, fov = 14 } = {}) => {
           renderer.setSize(size, size);
-          scene.background = new THREE.Color(background);
           pivot.position.set(0, -targetY, 0);
           camera.fov = fov;
           camera.updateProjectionMatrix();
@@ -51,8 +51,83 @@
           camera.lookAt(0, 0, 0);
           head.rotation.order = "ZXY";
           head.rotation.set(THREE.MathUtils.degToRad(pitch), THREE.MathUtils.degToRad(yaw), THREE.MathUtils.degToRad(roll));
+          return size;
+        };
+
+        window.renderHead = ({ background = 0x868d96, ...pose } = {}) => {
+          applyPose(pose);
+          scene.background = new THREE.Color(background);
           renderer.render(scene, camera);
           return renderer.domElement.toDataURL("image/png");
+        };
+
+        // ---- What the renderer knows about the surface (used by e2e/visibility, not by the suite) ----
+        //
+        // Pixels are image coordinates as a detector reports them: (0, 0) is the top-left corner of the
+        // picture, (size, size) the bottom-right one. Scan points are in the scan's own coordinates, so
+        // they stay on the same spot of the skin whatever the pose.
+
+        const raycaster = new THREE.Raycaster();
+        const poseForGeometry = (options) => {
+          const size = applyPose(options);
+          scene.updateMatrixWorld(true);
+          camera.updateMatrixWorld(true);
+          return size;
+        };
+
+        /** The spot of the scan under each pixel at this pose, or null where the pixel shows background. */
+        window.scanPointsAt = (options, pixels) => {
+          const size = poseForGeometry(options);
+          const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+          return pixels.map(([x, y]) => {
+            raycaster.setFromCamera(new THREE.Vector2((x / size) * 2 - 1, 1 - (y / size) * 2), camera);
+            const hit = raycaster.intersectObject(mesh, false)[0];
+            if (!hit) return null;
+            const point = mesh.worldToLocal(hit.point.clone());
+            const normal = hit.face.normal;
+            const facing = -normal.clone().applyMatrix3(normalMatrix).normalize().dot(raycaster.ray.direction);
+            return { point: [point.x, point.y, point.z], normal: [normal.x, normal.y, normal.z], facing };
+          });
+        };
+
+        /**
+         * For spots of the scan: where each lands in the picture at this pose and whether the camera
+         * sees it. `inFront` is how far in front of the spot the ray from the camera first meets the
+         * scan, in scene units: about 0 when it meets the spot itself, positive when another part of
+         * the head is in the way, null or negative when the spot's own surface faces away and nothing
+         * is in front of it. `facing` is the cosine between the surface there and the line of sight.
+         */
+        window.scanVisibilityAt = (options, spots) => {
+          const size = poseForGeometry(options);
+          const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+          const origin = camera.getWorldPosition(new THREE.Vector3());
+          return spots.map((spot) => {
+            if (!spot) return null;
+            const world = mesh.localToWorld(new THREE.Vector3(...spot.point));
+            const projected = world.clone().project(camera);
+            const direction = world.clone().sub(origin);
+            const distance = direction.length();
+            direction.normalize();
+            raycaster.set(origin, direction);
+            const first = raycaster.intersectObject(mesh, false)[0];
+            const facing = -new THREE.Vector3(...spot.normal).applyMatrix3(normalMatrix).normalize().dot(direction);
+            return {
+              x: ((projected.x + 1) / 2) * size,
+              y: ((1 - projected.y) / 2) * size,
+              inFront: first ? distance - first.distance : null,
+              facing,
+            };
+          });
+        };
+
+        /** Size of the scene in the picture: scene units per pixel at the head's distance, and the scan's triangle count. */
+        window.scanScale = (options) => {
+          const size = poseForGeometry(options);
+          const distance = camera.getWorldPosition(new THREE.Vector3()).length();
+          return {
+            unitsPerPixel: (2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / size,
+            triangles: mesh.geometry.index ? mesh.geometry.index.count / 3 : mesh.geometry.attributes.position.count / 3,
+          };
         };
         window.__ready = true;
       } catch (error) {

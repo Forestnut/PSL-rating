@@ -1,12 +1,13 @@
 # Browser harness
 
-Three things live here. They share one set of helpers and none of them is part of `npm test`.
+Four things live here. They share one set of helpers and none of them is part of `npm test`.
 
 | Command | What it does | Input | What a pass means |
 | --- | --- | --- | --- |
 | `npm run test:e2e` | builds the app, starts it, drives it in Chrome | renders of one 3D head scan | the pipeline **runs**: import, detection, editing, saving, scoring, failure handling, routes |
 | `npm run test:photos` | detection against hand-placed reference points | **your** photographs, outside the repository | how far detected landmarks are from the reference, per landmark |
 | `npm run bench:mediapipe` | compares builds of `@mediapipe/tasks-vision` | the same renders (plus your photographs, if given) | timings, memory, output agreement, network requests of each build — results in `docs/mediapipe-benchmark.md` |
+| `npm run exp:visibility` | compares a visibility test on the detector's own mesh with the occlusion the renderer knows | the same scan at 35 known rotations | nothing passes or fails on the outcome: it reports how many hidden points the test calls visible and how many visible ones it calls hidden — results in `docs/mesh-visibility-experiment.md` |
 
 **A pass of the synthetic suite says nothing about accuracy on photographs.** The subject is a single scan — bald,
 eyes closed — rendered at known angles. Irises, eye aperture, hair, skin tone, lighting and lenses are not exercised.
@@ -18,6 +19,7 @@ Only `test:photos` measures accuracy, and only on the photographs you give it.
 npm run test:e2e          # next build, then the synthetic suite (5 to 6 minutes; 83 tests)
 npm run test:e2e:run      # the suite against the existing build in .next
 FACELAB_BASE_URL=http://localhost:3000 npm run test:e2e:run   # against an app that is already running
+npm run exp:visibility    # the mesh-visibility experiment (about 3½ minutes); does not need the app
 ```
 
 Stop `next dev` before `npm run test:e2e`: the build and the dev server share `.next`.
@@ -37,6 +39,11 @@ Every downloaded file is checked against a SHA-256 pinned in `support/env.ts`; a
 Other switches: `FACELAB_E2E_GPU=hardware` (use the real GPU instead of software rendering),
 `FACELAB_E2E_HEADFUL=1` (show the browser), `FACELAB_E2E_PORT`, `FACELAB_E2E_CACHE`, `FACELAB_E2E_ARTIFACTS`.
 
+The experiment has its own switches: `FACELAB_VIS_DELEGATE` (`CPU`, the default, or `GPU`), `FACELAB_VIS_YAW_MAX`
+(70), `FACELAB_VIS_YAW_STEP` (5) and `FACELAB_VIS_RADIUS_PERCENT` (2 — how far around a point it is traced a second
+time, in percent of the interpupillary distance). It writes `report.md`, `results.json` and fourteen pictures to
+`e2e/.artifacts/mesh-visibility/<delegate>/`.
+
 Behind a proxy that re-signs TLS, Node's `fetch` rejects the certificate; the downloader then falls back to `curl`,
 which uses the system's certificates. In a sandbox that cannot reach `storage.googleapis.com`, obtain the model from
 anywhere, check its SHA-256 against `support/env.ts`, and pass it with `FACELAB_MODEL_PATH`.
@@ -47,12 +54,18 @@ anywhere, check its SHA-256 against `support/env.ts`, and pass it with `FACELAB_
 with the three.js examples. It is a scan of a real person, so it is **fetched on demand and never committed** — and
 neither are its renders. `support/render/render.html` turns it by a known angle; `support/env.ts` lists the poses.
 
+The renderer also answers two questions about the scan itself, without drawing anything: which spot of the surface a
+pixel shows (`scanPointsAt`), and where that spot lies in another pose and whether the camera sees it there
+(`scanVisibilityAt`). The visibility experiment takes its ground truth from these two. The pictures are what they
+were before the functions were added: the five standard renders are byte-identical.
+
 ## Layout
 
 ```
 e2e/
   vitest.config.ts          synthetic suite          global-setup.ts   browser, fixtures, app server
   vitest.real.config.ts     photographs              vitest.bench.config.ts   benchmark
+  vitest.visibility.config.ts   mesh-visibility experiment
   support/
     env.ts                  paths, pinned fixtures, switches
     browser.ts              finds and launches a browser
@@ -66,10 +79,13 @@ e2e/
                             `storeSnapshotsAsOlderEngine`)
     context.ts              one browser per spec file; evidence (screenshot + console) on failure
     landmark-error.ts       comparison with reference landmarks (unit-tested in tests/landmark-error.test.ts)
+    mesh-visibility.ts      which mesh vertices face the camera unobstructed — pure functions, no browser
+                            (unit-tested in tests/mesh-visibility.test.ts)
   synthetic/                import-detect, editor, redetect, autosave, two-tabs, scoring, detection-failure, routes,
                             third-party
   real/                     photographs.e2e.ts, README.md, manifest.example.json
   bench/                    mediapipe.bench.ts, page.html, protobuf.ts
+  visibility/               mesh-visibility.exp.ts, detect.html
 ```
 
 ## How the specs find things
@@ -158,3 +174,6 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
   the number it gets (7.38 from the frontal render) means nothing. That no score moved between engine versions is the
   unit suite's claim (`tests/score-golden.test.ts`), on synthetic geometry.
 - Layout is checked for one page at one width: the Scoring page at 390 px. Nothing else is measured.
+- `exp:visibility` measures one scan. Its figures are rates on that scan, not thresholds, and nothing in the app
+  reads them. Its ground truth starts from where the detector puts a point in the frontal render; a point the
+  detector misplaces there is followed from the wrong spot.

@@ -3,6 +3,11 @@
 **Status: proposal. Nothing in this document is implemented.** It changes which inputs exist and therefore scores, so
 it waits for the owner's decision. Companion: [`scoring-semantics.md`](./scoring-semantics.md).
 
+**Step 1 of the plan (§13) has been run — 2026-11-22, [`../mesh-visibility-experiment.md`](../mesh-visibility-experiment.md).**
+The mesh test of §5.2 does not meet the acceptance check of §12, alone or together with the pose table. What was
+measured is marked *Measured* in §1, §5.1, §5.2, §12 and §13, and question 6 was added to §14. The proposal itself is
+as it was written: no threshold and no rule below has been changed on the strength of one scan.
+
 What is measured below was measured on **renders of one 3D head scan** (35 poses, see `docs/audit.md`, notes of
 2026-11-11). Thresholds derived from that are starting values to be calibrated, not findings about faces in general.
 
@@ -24,6 +29,11 @@ visible point.
 | Points behind the head, still written as `detected` | 4 from 10°, 11 of 44 at 40–50°, 14 at 60°, 18 at 70° |
 | Their error at 60° | mean 17 %, max 49 % of interocular distance |
 | Symmetry read-out, same head | 0.24 % frontal, 12.79 % at 40° |
+
+*Measured, 2026-11-22* — the library pinned to 0.10.35, pictures rendered by the harness, occlusion taken from the
+scan itself and not from rotated frontal positions: a face is found up to ±60° and not at ±65° or ±70°, on either
+delegate; yaw from the matrix reads 7.5 / 15.6 / 24.2 / 32.4 / 37.4 / 46.4° for 10 … 60°, from the outer canthi
+8.1 / 17.4 / 26.6 / 36.5 / 44.1 / 57.3°; the scan hides 3 of 45 mapped landmarks at 10°, 10 at 40°, 15 at 60°.
 
 In the code: `mapMeshToLandmarks` maps every landmark that has mesh vertices; confidence depends only on the *role*
 the user gave the image; metrics for the side view always take the left landmark of a pair; a metric declared for
@@ -125,6 +135,21 @@ Starting values from the scan, to be calibrated:
 | midline (glabella, nasion, pronasale, subnasale, lips, menton) | 60° | no face | error 6 % at 60°, 9 % at 70° |
 | near-side points | — | no face | visible throughout the detection range |
 
+*Measured, 2026-11-22* (smallest turn at which the scan hides the point, 5° steps; the table above is unchanged):
+
+| Landmarks (when on the far side) | `estimated` from, above | The scan hides it from |
+| --- | ---: | ---: |
+| tragion; zygion | 8°; 10° | 10° |
+| gonion; malar | 10° | 15°; 15–20° |
+| alare; mid-jaw | 20° | 20–25°; 10° on one side, 20° on the other |
+| subalare | 30° | 25–30° |
+| chelion | 30° | 55–60° — later |
+| lateral brow; exocanthion | 40° | **30°; 25–35° — earlier** |
+| endocanthion | 50° | **40° — earlier** |
+| brow peak; lower eyelid; upper eyelid, medial brow, pupil | 50° | 60°; 65–70°; 70° — later |
+| midline | 60° | not up to 65°; subnasale, stomion and menton at 70° |
+| **near-side** endocanthion | — | **55°** — the last row above does not hold for it |
+
 ### 5.2 Mesh test (the per-image check)
 
 The detector returns a 3D mesh and its triangulation is fixed and public. For the mesh *of this image*, a vertex
@@ -135,8 +160,24 @@ model, a few hundred lines of pure code, exact unit tests on synthetic meshes.
 It cannot be trusted alone: the far side of the mesh is itself extrapolated, and the mesh has no ears or skull. It is
 therefore used only to **downgrade**: `visible` requires both tests; one "hidden" is enough for `estimated`.
 
-Whether the regressed depth is good enough for this is **not yet shown**. It is the first experiment of the plan
-(§11): compare the mesh test with the known occlusion of the rendered scan at every pose.
+Whether the regressed depth is good enough for this was the first experiment of the plan (§13): compare the mesh
+test with the known occlusion of the rendered scan at every pose.
+
+*Measured, 2026-11-22:* **it is not good enough for the check in §12.** Over the 31 poses with a face, the rule as
+worded above
+
+- calls 6 % to 18 % of the hidden mesh vertices and 2 % to 11 % of the hidden landmark readings visible — the range
+  is how points close to an edge of what the camera sees are counted;
+- hides 4 % to 7 % of the visible ones, among them the centre of a closed mouth in more than half of the poses;
+- used only to downgrade, next to the pose table of §5.1 given the *true* turn, still leaves 3 to 12 hidden landmark
+  readings `visible` and raises the share of visible landmarks withheld to 9 % to 12 %;
+- has no threshold variant, of the 25 tried, that reaches zero at a bearable cost.
+
+The misses are not marginal: two thirds are around the far eye, which the detector lays out facing the camera with
+nothing in front of it, where on the scan it lies behind the bridge of the nose or past the edge of the face. That
+is the extrapolation named above; a test on the mesh cannot see through it. Compared with today — every hidden point
+`detected` — it would still remove most of them. Whether that is worth the visible points it withholds is question 6
+in §14.
 
 ### 5.3 Examples (starting thresholds, right side towards the camera)
 
@@ -259,19 +300,21 @@ verified before any of them is adopted**. None is a paid service, all run locall
 
 ## 12. Validation and acceptance
 
-| Check | Where | Passes when |
-| --- | --- | --- |
-| Calibration table reproduces the known angles | synthetic sweep in the harness | error within the stated `yawRange` at every pose |
-| Mesh test agrees with the true occlusion of the scan | synthetic sweep | no hidden point reported `visible`; false "hidden" rate reported |
-| No point the scan hides is ever `detected` | synthetic sweep | zero, at every pose |
-| A frontal image is untouched | unit test on a frontal mesh | every landmark and metric identical to today |
-| The pose map transfers to real faces | `npm run test:photos`, photographs with a bracketed turn | calibrated yaw inside the bracket; otherwise fall back to coarse bins |
-| Scores before / after | owner's photographs | reviewed by the owner — a judgement, not a threshold |
+| Check | Where | Passes when | Measured, 2026-11-22 |
+| --- | --- | --- | --- |
+| Calibration table reproduces the known angles | synthetic sweep in the harness | error within the stated `yawRange` at every pose | not run: no table was fitted; the raw readings are in the experiment's report |
+| Mesh test agrees with the true occlusion of the scan | synthetic sweep | no hidden point reported `visible`; false "hidden" rate reported | **not met:** 114 of 1881 hidden vertices and 3 of 187 hidden landmark readings reported visible in the clear cases, more when every case is counted; false "hidden" 3.7 % of vertices, 4.6 % of landmarks |
+| No point the scan hides is ever `detected` | synthetic sweep | zero, at every pose | **not met** by pose table and mesh test together, the table given the true turn: 3 of 187 (clear cases), 12 of 218 (majority) |
+| A frontal image is untouched | unit test on a frontal mesh | every landmark and metric identical to today | the mesh test alone: no landmark hidden at 0° (6 of 466 vertices are); 4 visible landmarks hidden at −5° |
+| The pose map transfers to real faces | `npm run test:photos`, photographs with a bracketed turn | calibrated yaw inside the bracket; otherwise fall back to coarse bins | not run: no photographs |
+| Scores before / after | owner's photographs | reviewed by the owner — a judgement, not a threshold | not run |
 
 ## 13. Plan, in steps that can each be reviewed
 
 1. **Experiment, no product change:** mesh test and pose calibration against the rendered scan, in the harness.
    Decides whether §5.2 holds. *Changes nothing for users.*
+   — *Mesh test: run on 2026-11-22; §5.2 does not hold as written. Pose calibration: the readings are collected, no
+   map was fitted.*
 2. `domain/landmarks/pose.ts` and `visibility.ts`: pure functions, tables, tests. *Changes nothing for users.*
 3. Store `visibility` and `side`; show the three states in the editor; metrics unchanged. *Display only.*
 4. `.near` / `.far` in the resolver; side metrics use them. *Changes right-facing profiles.*
@@ -281,6 +324,9 @@ verified before any of them is adopted**. None is a paid service, all run locall
 Steps 1–3 are safe to start on a go-ahead for the design; step 5 needs the scoring decisions in
 `scoring-semantics.md`.
 
+After step 1: step 2 should wait for the answer to question 6 below. `visibility.ts` as described would implement a
+rule that is known to miss its own acceptance check.
+
 ## 14. Questions for the owner
 
 1. Is `estimated` allowed to feed any metric at all (tagged, down-weighted), or should estimates be display-only?
@@ -288,3 +334,11 @@ Steps 1–3 are safe to start on a go-ahead for the design; step 5 needs the sco
 3. Starting thresholds in §5.1 and §8: adopt as provisional, or wait for the calibration on your photographs?
 4. May a person place a point on a hidden surface (flagged), or should the editor refuse?
 5. Run the Pose Landmarker experiment (option B)?
+6. *Added after the experiment of 2026-11-22.* Neither test, nor both together, keeps every hidden point from being
+   called `visible` on the scan. Which way out?
+   - keep the design and replace "zero" in §12 by a measured rate with a stated limit;
+   - let `visible` claim less — "not known to be hidden" — and say so wherever it is shown;
+   - drop the mesh test and rely on a pose table with new starting values and a near-side limit (§5.1, *Measured*) —
+     simpler; with the present values and the true turn the table lets 10 of 187 hidden readings through where the
+     mesh test lets 3, and values fitted to this one scan would say little about faces;
+   - look for another source of occlusion (options B, D or E in §11) before building anything.

@@ -4,7 +4,7 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
-## 2026-11-12 … 22 (third pass) — MediaPipe pinned, pointer input on the photograph, CPU by default, Detect keeps a person's points, two tabs detected, scoring says what it rests on
+## 2026-11-12 … 22 (third pass) — MediaPipe pinned, pointer input on the photograph, CPU by default, Detect keeps a person's points, two tabs detected, scoring says what it rests on, mesh-visibility experiment
 
 What was asked for after the second pass: pin MediaPipe to 0.10.35; make the CPU the default delegate and record the
 delegate with every run; make *Detect* keep what a person placed; detect two tabs editing one analysis, with race
@@ -242,6 +242,85 @@ side photograph: 30 inputs need one." and "Rate the features: 32 features are no
 - The occlusion flag, `estimated` and `out-of-range` are not built; they are part of the visibility design.
 - The 0.8 threshold is a judgement, not a measurement.
 - Layout was checked on the Scoring page only, in Chromium, by page width — not on a phone.
+
+### Mesh visibility experiment — in the harness only. §5.2 of the visibility design does not hold as written.
+
+Asked for: an experiment that stays inside the harness, reports false-visible and false-occluded, and stops. It is
+step 1 of the plan in `docs/design/landmark-visibility.md`. **Nothing under `src/` changed; nothing a user sees
+changed.** Full account with every table: [`docs/mesh-visibility-experiment.md`](./mesh-visibility-experiment.md).
+
+**The question.** The design proposes to ask the detector's own 3D mesh which of its points the camera sees (§5.2)
+and had left open whether the regressed depth is good enough for that.
+
+**How.** The harness renders the head scan at 35 known rotations (yaw −70° … 70° in steps of 5°, and yaw 0° / ±30°
+with ±15° of pitch). The project's MediaPipe build detects each picture. Every mesh vertex and FaceLab landmark of
+the *frontal* detection is traced onto the scan; in every other pose the renderer says whether the camera sees that
+spot of skin. The mesh test gets only the mesh of each picture. Each point is traced nine times, at its pixel and on
+a circle of 2 % of the interpupillary distance, so that a point next to an edge can be told from a clear case.
+
+**Result** — the rule as §5.2 words it, 31 poses with a face, CPU delegate:
+
+| Truth read from | Vertices false-visible | Vertices false-occluded | Landmarks false-visible | Landmarks false-occluded |
+| --- | ---: | ---: | ---: | ---: |
+| clear cases (all nine traces agree) | 114 / 1881 (6.1 %) | 402 / 10 848 (3.7 %) | 3 / 187 (1.6 %) | 46 / 1010 (4.6 %) |
+| majority of the nine | 292 / 2377 (12.3 %) | 777 / 12 069 (6.4 %) | 13 / 218 (6.0 %) | 80 / 1115 (7.2 %) |
+| the centre trace | 464 / 2612 (17.8 %) | 714 / 11 834 (6.0 %) | 26 / 235 (11.1 %) | 76 / 1098 (6.9 %) |
+
+- The design's check "no hidden point reported `visible`" is **not met**. Today every hidden point passes as
+  detected; the test would stop most of them, not all.
+- No threshold repairs it: of 25 rules written down before the first run, none has zero false-visible vertices, and
+  the one with zero false-visible landmarks hides 47 % of the visible ones.
+- With the pose table of §5.1 next to it, as the design intends, and the table given the true turn: 3 (clear cases)
+  to 12 (majority) hidden landmark readings are still called visible; visible ones withheld: 8.9 % to 12.1 %.
+- Where it misses: two thirds of the hidden vertices it lets through are around the far eye, one in ten at the
+  inner corner of the *near* eye. What it hides wrongly: the mouth (`stomion` in 14 of 24 poses) and `subnasale` (13
+  of 29).
+- Beside the question: a face is found up to ±60° and not at ±65° or ±70° (the design records +70°); the scan hides
+  the far lateral brow, exocanthion and endocanthion 5° to 15° earlier than the design's starting thresholds and the
+  near-side endocanthion from 55°, for which the design has no limit.
+- The GPU delegate gives the same picture (5.5 % / 4.2 % and 1.6 % / 5.6 %).
+
+**What was built** (all outside `src/`):
+
+- `e2e/support/mesh-visibility.ts` — the test as pure functions: triangles from MediaPipe's connection list, a
+  winding check, per-vertex facing and depth, the rule, the tally.
+- `tests/mesh-visibility.test.ts` — 26 tests on meshes whose answer is known (a cap turned to six angles, a wall on
+  a sheet, the real triangulation). Part of `npm test`.
+- `e2e/visibility/mesh-visibility.exp.ts`, `detect.html`, `e2e/vitest.visibility.config.ts`, `npm run
+  exp:visibility` — the experiment; about 3½ minutes; report, data and fourteen pictures in
+  `e2e/.artifacts/mesh-visibility/<delegate>/` (ignored by git).
+- `e2e/support/render/render.html` — the renderer can now say where a spot of the scan lies in a pose and whether
+  the camera sees it. `e2e/support/fixtures.ts` — the render options and the renderer page are shared. The five
+  standard renders are byte-identical to before (SHA-256 compared).
+
+**Verified.**
+
+- The experiment asserts its own footing: the triangulation is consistently wound; the frontal mesh faces the viewer;
+  every traced spot projects back to within 0.05 px and is seen in the frontal picture; at 30° and more, more is
+  hidden on the far side than on the near side; every mapped landmark has a row in the pose table.
+- Repeated CPU runs gave identical counts. Left and right turns mirror each other.
+- Hidden landmarks per pose are close to the earlier sweep, which was made without the scan's geometry.
+- Sixteen deliberate defects in the test each fail at least one unit test (facing sign, depth direction, own
+  triangles, inside test, interpolation, landmark combination, the two error kinds swapped, the rate's denominator,
+  each half of the rule ignored, …).
+- With nearer and farther swapped the false-occluded rate of vertices rises from 3.7 % to 14.9 %: the depth is read
+  the right way round.
+- Unit: 563 tests in 28 files; type check clean. Because the renderer and the fixture helpers were touched, the
+  whole browser suite was run again afterwards: 83 of 83 in 9 files.
+
+**Added after the first run, and why it matters.** The list of rules was fixed before any result existed. Added
+after the first results were seen: the majority reading of the truth and the summary that puts the three readings
+side by side (the clear cases alone flatter the test), the depth-scale check, the comparison with the pose table,
+the tables of where the errors are and from which turn the scan hides a landmark. None of them changes the first
+run's figures; the first and the third row of the table above are that run.
+
+**Limits.** One head — bald, eyes closed, no hair, glasses or hand in the way; one lens and light; a render, not a
+photograph. The truth starts from the detector's own frontal placement. The pose table was given the true turn and
+thresholds that were derived from this same scan. Chromium; the GPU figures come from software WebGL.
+
+**Stopped here, as asked.** No pose calibration was fitted — the two yaw readings are listed per pose and nothing
+more. `src/domain/landmarks/pose.ts` and `visibility.ts` (step 2 of the plan) were not started. The design document
+carries the measurements as dated notes and a sixth question; none of its thresholds or rules was changed.
 
 ---
 
