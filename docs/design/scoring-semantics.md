@@ -3,6 +3,12 @@
 **Status (2026-11-17): the part that moves no score is built — engine 0.5.2. Everything that moves a score is still a
 proposal and waits for the owner's decision.** Companion: [`landmark-visibility.md`](./landmark-visibility.md).
 
+**2026-11-22:** D2, D5 and the 80 % "partial" label were worked through with numbers in
+[`scoring-decisions.md`](./scoring-decisions.md) — what each choice does to a score on four sets of photographs,
+asserted by `tests/scoring-decisions.test.ts`. Still nothing built. Where that document and this one differ, that
+one is the later: it withdraws this document's recommendation of confidence 1 for a corrected landmark (§6) and of
+"exempt by default" for a missing photograph (§3), and it shows two cases in which the 80 % label misleads (§4).
+
 | Decision | Status | Where |
 | --- | --- | --- |
 | D7 — a pillar lists every input the profile asks for | **built in 0.5.2** | §3 |
@@ -10,8 +16,8 @@ proposal and waits for the owner's decision.** Companion: [`landmark-visibility.
 | Two coverage figures, computed per layer | **built in 0.5.2** — `ScoreReport.coverage` changed meaning and value | §4 |
 | D3-A — custom metrics labelled "not scored" | **built in 0.5.2** | §5 |
 | D6 — the photograph a value was measured on is kept | **built in 0.5.2** | §8 |
-| D2 — `penalize` and a missing photograph | **built only as far as no score moves**; the rule itself is open | §3 |
-| D5 — a corrected landmark counts as placed (confidence 1) | **not built** — moves scores; needs its own plan with numeric-impact tests | §6 |
+| D2 — `penalize` and a missing photograph | **built only as far as no score moves**; the rule itself is open — variants with numbers: `scoring-decisions.md` §2 | §3 |
+| D5 — the confidence of a corrected landmark | **not built** — moves scores (by hundredths, measured); five variants with numbers: `scoring-decisions.md` §3 | §6 |
 | D4, `estimated`, `out-of-range` | **not built** — depend on the visibility work, which is not approved | §7 |
 | D1-B / D1-C, D3-B | not built | §4, §5 |
 
@@ -167,7 +173,10 @@ shows a notice with what would supply the rest ("Add a side photograph: 30 input
 overview, the printed report, the comparison, the dashboard, the AI grounding and the Markdown export carry the same
 words. Two things to know about the threshold:
 
-- 0.8 is this document's "say 80 %", not a measured value.
+- 0.8 is this document's "say 80 %", not a measured value. `scoring-decisions.md` §4 shows what it costs: a
+  front-only analysis with every feature rated reads 80.5 % and loses the label with no side photograph at all; two
+  analyses one rating apart both print "80%", one labelled partial and one not. A replacement without a threshold is
+  proposed there.
 - The front-and-side fixture is partial too (74 %): the 32 features are unrated, and the PSL profile gives them weight.
   With the built-in profiles a score stops being partial only once most features are rated.
 
@@ -207,7 +216,13 @@ landmark, report the interval), not something to hide inside the confidence valu
 Effect if adopted: a metric built only from adjusted points gains 6 % reliability (0.94 → 1.0) and, under reliability
 weighting, 4 % weight. Scores move in the second decimal at most; they do move, so it is a rule.
 
-**Status: not built.** It moves scores, so it is outside 0.5.2. It needs a plan of its own before any code: which
+**Status: not built — and "1" is no longer the recommendation.** `scoring-decisions.md` §3 measured the effect (at
+most 0.51 of 100 on the cases tried, in either direction) and sets "1" beside four other rules: a drag is not
+evidence that a point is exact, or that it was visible. It also found that the detector's value is a constant from a
+table, not a measurement, and that the pages' "low confidence" mark can never appear with it. What follows is the
+text as it stood.
+
+It moves scores, so it is outside 0.5.2. It needs a plan of its own before any code: which
 stored analyses change and by how much (a numeric-impact test over the scenario set of `tests/score-scenarios.ts`,
 with adjusted points added), an engine version that says so (0.6.0), and what a snapshot made before it shows.
 
