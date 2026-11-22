@@ -282,7 +282,7 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
       "/lib/": path.join(REPO_ROOT, "node_modules", "@mediapipe", "tasks-vision"),
       "/model/face_landmarker.task": model,
       "/images/": path.dirname(images[FRONTAL].file),
-      "/": path.join(E2E_ROOT, "visibility"),
+      "/": path.join(E2E_ROOT, "support", "detector"),
     });
     mkdirSync(OUT, { recursive: true });
   });

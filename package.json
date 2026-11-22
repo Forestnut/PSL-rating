@@ -16,6 +16,7 @@
     "test:photos": "vitest run --config e2e/vitest.real.config.ts",
     "bench:mediapipe": "vitest run --config e2e/vitest.bench.config.ts",
     "exp:visibility": "vitest run --config e2e/vitest.visibility.config.ts",
+    "eval:muct": "vitest run --config e2e/vitest.datasets.config.ts",
     "postinstall": "node scripts/sync-mediapipe.mjs"
   },
   "dependencies": {

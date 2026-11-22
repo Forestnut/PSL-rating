@@ -348,5 +348,5 @@ real person and stay out of the repository, like every render.
 | `e2e/support/mesh-visibility.ts` | the test: pure functions, no browser |
 | `tests/mesh-visibility.test.ts` | its unit tests |
 | `e2e/visibility/mesh-visibility.exp.ts` | the experiment and the report |
-| `e2e/visibility/detect.html` | runs the detector on a picture and returns the raw mesh |
+| `e2e/support/detector/detect.html` | runs the detector on a picture and returns the raw mesh (was `e2e/visibility/detect.html` until 2026-11-22; moved so that `e2e/datasets/` can use the same page — the experiment was run again afterwards and reports the same figures) |
 | `e2e/support/render/render.html` | the renderer; it now also answers where a spot of the scan is and whether the camera sees it |
