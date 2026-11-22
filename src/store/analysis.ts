@@ -17,6 +17,7 @@
  * here and `conflicts` says so, until a person chooses (`resolveConflict`). A tab with nothing
  * unsaved follows what the other tab stored. See "two tabs" below.
  */
+import { current as plain } from "immer";
 import { create } from "zustand";
 import { immer } from "zustand/middleware/immer";
 import {
@@ -48,6 +49,7 @@ import {
   type CustomMetricDef,
   type Measurement,
 } from "../domain/analysis/types";
+import { placeLandmarkInSet, removeLandmarkFromSet } from "../domain/landmarks/removal";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "../domain/landmarks/types";
 import type { FeatureRating } from "../domain/features/catalog";
 import type { MetricOverride } from "../domain/metrics/evaluate";
@@ -839,13 +841,14 @@ export const useAnalysisStore = create<AnalysisState>()(
         const set = draft.landmarkSets[view];
         if (!set) return;
         const existing = set.points[id];
-        set.points[id] = {
+        // Placing a landmark ends a removal: it has a point again.
+        draft.landmarkSets[view] = placeLandmarkInSet(plain(set), id, {
           x: point.x ?? existing?.x ?? 0,
           y: point.y ?? existing?.y ?? 0,
           z: point.z ?? existing?.z,
           confidence: point.source === "manual" || point.source === "custom" ? 1 : point.confidence ?? existing?.confidence ?? 1,
           source: point.source ?? existing?.source ?? "manual",
-        };
+        });
       });
     },
 
@@ -853,8 +856,8 @@ export const useAnalysisStore = create<AnalysisState>()(
       get().patch((draft) => {
         const set = draft.landmarkSets[view];
         if (!set) return;
-        delete set.points[id];
-        set.customDefs = set.customDefs.filter((c) => c.id !== id);
+        // A removal by a person is recorded, so that a later detector run does not put the point back.
+        draft.landmarkSets[view] = removeLandmarkFromSet(plain(set), id);
       });
     },
 

@@ -44,6 +44,7 @@ import {
   withNativeLogRoutingSync,
   type NativeLogEntry,
 } from "./detectionLog";
+import { isRemoved, removalsBeside } from "../domain/landmarks/removal";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "../domain/landmarks/types";
 import type { HeadPose } from "../domain/analysis/types";
 
@@ -982,6 +983,8 @@ export interface DetectionMerge {
   superseded: string[];
   /** Detector points of the previous set that the new run no longer produced. */
   dropped: string[];
+  /** Ids the detector produced a position for, but a person had removed that landmark: it stays removed. */
+  withheld: string[];
 }
 
 /**
@@ -992,13 +995,20 @@ export interface DetectionMerge {
  * - Every other point — `manual`, `adjusted`, `custom`, `template`, and any point filed under a
  *   custom landmark definition — keeps its coordinates, confidence and source, also when the
  *   detector produced a position for the same landmark.
+ * - A landmark a person removed (`LandmarkSet.removed`) stays removed: the detector's position for
+ *   it is not written, and the record of the removal is carried over. Only a person ends a removal.
  * - Custom landmark definitions are kept.
  * - Pose and detector provenance describe the new run, including the delegate that produced it.
  *
  * Pure: `existing` is not modified, so the caller can keep it as the undo step.
  */
 export const mergeDetection = (view: ViewType, detection: DetectionResult, existing?: LandmarkSet | null): DetectionMerge => {
-  const points: Record<string, LandmarkPoint> = { ...detection.points };
+  const points: Record<string, LandmarkPoint> = {};
+  const withheld: string[] = [];
+  for (const [id, point] of Object.entries(detection.points)) {
+    if (isRemoved(existing, id)) withheld.push(id);
+    else points[id] = point;
+  }
   const kept = { manual: 0, adjusted: 0, custom: 0, other: 0, total: 0 };
   const superseded: string[] = [];
   const dropped: string[] = [];
@@ -1009,7 +1019,7 @@ export const mergeDetection = (view: ViewType, detection: DetectionResult, exist
       if (!(id in detection.points)) dropped.push(id);
       continue;
     }
-    if (id in detection.points) superseded.push(id);
+    if (id in detection.points && !withheld.includes(id)) superseded.push(id);
     points[id] = previous;
     if (custom) kept.custom += 1;
     else if (previous.source === "manual" || previous.source === "adjusted") kept[previous.source] += 1;
@@ -1030,7 +1040,9 @@ export const mergeDetection = (view: ViewType, detection: DetectionResult, exist
     },
     pose: detection.pose ?? undefined,
   };
-  return { set, kept, superseded, dropped };
+  const removed = removalsBeside(points, existing?.removed);
+  if (removed) set.removed = removed;
+  return { set, kept, superseded, dropped, withheld };
 };
 
 /** The landmark set after a detection run; see `mergeDetection` for what is kept. */

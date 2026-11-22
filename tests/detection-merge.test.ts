@@ -227,11 +227,18 @@ describe("mergeDetection", () => {
     for (const id of ["pronasale", "subnasale", "menton", "my.point", "tragion.l"]) expect(set.points[id]).toEqual(original.points[id]);
   });
 
-  it("lets the detector place a landmark again once the hand-placed one has been removed", () => {
+  // Until 2026-11-22 this test was called "lets the detector place a landmark again once the
+  // hand-placed one has been removed". What it sets up is a landmark that is absent with no record of
+  // a removal — every set stored before removals were recorded looks like this — and that is still
+  // filled. A landmark a person removed in the editor is recorded and stays away:
+  // tests/landmark-removal.test.ts.
+  it("fills a landmark that is absent and that nobody is recorded to have removed", () => {
     const before = editedSet();
     delete before.points.subnasale;
-    const { set } = mergeDetection("front", detectionOf(DETECTOR_IDS), before);
+    const { set, withheld } = mergeDetection("front", detectionOf(DETECTOR_IDS), before);
     expect(set.points.subnasale.source).toBe("detected");
+    expect(withheld).toEqual([]);
+    expect(set.removed).toBeUndefined();
   });
 
   it("toLandmarkSet is the same merge", () => {

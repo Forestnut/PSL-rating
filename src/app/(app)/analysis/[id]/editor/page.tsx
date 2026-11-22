@@ -16,6 +16,7 @@ import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
 import { CORE_LANDMARKS_BY_VIEW, LANDMARK_BY_ID, LANDMARK_CATALOG } from "@/domain/landmarks/catalog";
+import { forgetRemoval, placeLandmarkInSet, removeLandmarkFromSet, removedIds, restoreRemovedLandmark } from "@/domain/landmarks/removal";
 import { LandmarkResolver } from "@/domain/landmarks/resolver";
 import { VIEW_LABEL } from "@/domain/landmarks/types";
 import { MEASUREMENT_ARITY, REFERENCE_LINE_PRESETS, evaluateMeasurement, measurementOverlay } from "@/domain/analysis/measurements";
@@ -179,6 +180,23 @@ const EditorContent = ({ id }: { id: string }) => {
     [setLandmarkSet, view]
   );
 
+  /**
+   * Replaces the set by what `make` returns from the current one, as one undo step. For changes that
+   * touch more than the points — a removal also writes its record (`LandmarkSet.removed`).
+   */
+  const replaceSet = React.useCallback(
+    (make: (current: LandmarkSet) => LandmarkSet) => {
+      const current = useAnalysisStore.getState().active?.landmarkSets[view];
+      if (!current) return;
+      const next = make(current);
+      if (next === current) return;
+      setPast((p) => [...p.slice(-49), current]);
+      setFuture([]);
+      setLandmarkSet(view, next);
+    },
+    [setLandmarkSet, view]
+  );
+
   const undo = React.useCallback(() => {
     const previous = past[past.length - 1];
     const current = useAnalysisStore.getState().active?.landmarkSets[view];
@@ -202,21 +220,36 @@ const EditorContent = ({ id }: { id: string }) => {
     const base: LandmarkSet = current ?? { view, points: {}, customDefs: [] };
     setPast((p) => [...p.slice(-49), base]);
     setFuture([]);
-    const next: LandmarkSet = {
-      ...base,
-      points: { ...base.points, [landmarkId]: { ...point, confidence: 1, source: "manual", ...extra } },
-      customDefs: [...base.customDefs],
-    };
-    setLandmarkSet(view, next);
+    // Placing a landmark by hand ends a removal: it has a point again.
+    setLandmarkSet(view, placeLandmarkInSet(base, landmarkId, { ...point, confidence: 1, source: "manual", ...extra }));
   };
 
+  /**
+   * A person takes a landmark away. For a catalogue landmark that is written down, so that the next
+   * Detect does not put it back; Undo, placing it again or "Put back" in the list ends it.
+   */
   const removeLandmark = (landmarkId: string) => {
-    edit((draft) => {
-      delete draft.points[landmarkId];
-      draft.customDefs = draft.customDefs.filter((c) => c.id !== landmarkId);
-    });
+    const current = useAnalysisStore.getState().active?.landmarkSets[view];
+    const wasCustom = Boolean(current?.customDefs.some((definition) => definition.id === landmarkId));
+    replaceSet((existing) => removeLandmarkFromSet(existing, landmarkId));
     setSelectedId(null);
-    toast.info("Landmark removed", "Dependent metrics now report a missing input.");
+    toast.info(
+      "Landmark removed",
+      wasCustom
+        ? "Dependent metrics now report a missing input."
+        : "Detect will not put it back. Place it again, press Undo, or use “Put back” in the landmark list. Dependent metrics now report a missing input."
+    );
+  };
+
+  /** The removed point returns exactly as it was — position, confidence and source. */
+  const restoreLandmark = (landmarkId: string) => {
+    replaceSet((existing) => restoreRemovedLandmark(existing, landmarkId));
+    setSelectedId(landmarkId);
+  };
+
+  /** The landmark is "not placed" again: nothing is put back, and the next Detect may fill it. */
+  const allowDetection = (landmarkId: string) => {
+    replaceSet((existing) => forgetRemoval(existing, landmarkId));
   };
 
   const toggleMeasurementVisible = (measurement: Measurement) => {
@@ -378,6 +411,14 @@ const EditorContent = ({ id }: { id: string }) => {
     toast.success("Reference line added", preset.description);
   };
 
+  /** Guided placement of one landmark: the next click on the photograph is its position. */
+  const placeByHand = (landmarkId: string) => {
+    setTab("landmarks");
+    setTool("add");
+    setPlacingQueue([landmarkId]);
+    setCustomPoint(null);
+  };
+
   const startGuidedPlacement = () => {
     const core = CORE_LANDMARKS_BY_VIEW[view];
     const missing = core.filter((landmarkId) => !set?.points[landmarkId]);
@@ -451,8 +492,12 @@ const EditorContent = ({ id }: { id: string }) => {
         });
         if (!silent) {
           const run = `${result.runtimeMs} ms · ${result.modelUrl.split("/").pop()} · ${result.delegate}`;
+          // Said every time: a landmark that stays away after Detect would otherwise look like a failure.
+          const withheld = merge.withheld.length
+            ? ` · ${merge.withheld.length} you removed ${merge.withheld.length === 1 ? "was" : "were"} left out`
+            : "";
           if (merge.kept.total === 0) {
-            toast.success("Landmarks detected", `${Object.keys(result.points).length} points in ${run}`);
+            toast.success("Landmarks detected", `${Object.keys(result.points).length - merge.withheld.length} points in ${run}${withheld}`);
           } else {
             const kinds = [
               merge.kept.manual ? `${merge.kept.manual} placed by hand` : "",
@@ -462,7 +507,7 @@ const EditorContent = ({ id }: { id: string }) => {
             ].filter(Boolean);
             toast.success(
               "Landmarks detected",
-              `${Object.keys(result.points).length - merge.superseded.length} detector points replaced; ${merge.kept.total} of yours kept (${kinds.join(", ")}) · ${run}`
+              `${Object.keys(result.points).length - merge.superseded.length - merge.withheld.length} detector points replaced; ${merge.kept.total} of yours kept (${kinds.join(", ")}) · ${run}${withheld}`
             );
           }
           for (const warning of result.warnings.slice(0, 2)) toast.warn("Detector note", warning);
@@ -523,7 +568,9 @@ const EditorContent = ({ id }: { id: string }) => {
     const wants = new URLSearchParams(window.location.search).get("autodetect") === "1";
     if (!wants) return;
     const hasPoints = Object.keys(analysis.landmarkSets[view]?.points ?? {}).length > 0;
-    if (hasPoints) return;
+    // A set with removals has been worked on by a person: an automatic run would only repeat a
+    // detection whose points they took away.
+    if (hasPoints || removedIds(analysis.landmarkSets[view]).length > 0) return;
     autoRan.current = true;
     void runDetection(true);
   }, [analysis, image, runDetection, view]);
@@ -1121,6 +1168,9 @@ const EditorContent = ({ id }: { id: string }) => {
                 selectedId={selectedId}
                 onSelect={setSelectedId}
                 onDelete={removeLandmark}
+                onRestore={restoreLandmark}
+                onPlace={placeByHand}
+                onAllowDetection={allowDetection}
                 hiddenGroups={hiddenGroups}
                 onToggleGroup={(group) =>
                   setHiddenGroups((current) => {

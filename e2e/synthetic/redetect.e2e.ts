@@ -7,6 +7,11 @@
  * points are replaced. This spec does what a person does — drag, delete, place, add — and then
  * presses Detect again: once in the same session, once after a reload, once on the GPU.
  *
+ * Since 2026-11-22 a landmark a person removed stays removed through a run; this spec used to assert
+ * that the run "brings back the one that was removed", which was the defect. The whole cycle of a
+ * removal has its own spec, `removal.e2e.ts`; here one removed point stays away and a second one,
+ * for which detection was allowed again, comes back — so the run still visibly changes the set.
+ *
  * The delegate: CPU unless the GPU was picked in Settings, and the one that produced a set is
  * recorded with it.
  */
@@ -15,6 +20,7 @@ import { keepEvidenceOnFailure, openSession, type Session, type Tab } from "../s
 import { applicationErrors } from "../support/network";
 import {
   addCustomLandmark,
+  allowDetectionFor,
   chooseDelegate,
   clickAtOnce,
   createAnalysis,
@@ -45,8 +51,10 @@ type Stored = Pick<LandmarkOnScreen, "x" | "y" | "source">;
 
 const CORRECTED = "menton";
 const PLACED_BY_HAND = "subnasale";
-/** A detector point that is removed before the repeated run, so the run visibly changes the set. */
+/** A detector point a person removes before the repeated run: it must stay away. */
 const REMOVED = "glabella";
+/** A detector point that is removed and then released for detection: the run brings it back, so the run visibly changes the set. */
+const RELEASED = "brow.peak.r";
 
 describe("repeated detection (synthetic render)", () => {
   let session: Session;
@@ -96,7 +104,7 @@ describe("repeated detection (synthetic render)", () => {
     expect(info.text).toContain("CPU delegate");
   });
 
-  it("lets a person correct a point, place one by hand, add one of their own and remove one", async () => {
+  it("lets a person correct a point, place one by hand, add one of their own and remove two", async () => {
     // Corrected: dragged away from where the detector put it.
     const dragged = await dragLandmark(tab.page, CORRECTED, 26, 19);
     expect({ x: dragged.after.x, y: dragged.after.y }).not.toEqual({ x: first[CORRECTED].x, y: first[CORRECTED].y });
@@ -116,8 +124,11 @@ describe("repeated detection (synthetic render)", () => {
     customId = custom.id;
     expect(Math.hypot(custom.x - 120, custom.y - 900)).toBeLessThan(1.5);
 
-    // A detector point removed, so the next run has something to bring back.
+    // Two detector points removed. One stays removed; for the other, detection is allowed again, so
+    // the next run has something to bring back.
     await removeLandmark(tab.page, REMOVED);
+    await removeLandmark(tab.page, RELEASED);
+    await allowDetectionFor(tab.page, RELEASED);
     await waitForSaved(tab.page);
 
     beforeRun = await read();
@@ -126,6 +137,7 @@ describe("repeated detection (synthetic render)", () => {
     for (const point of placed) expect(beforeRun[point.id].source, point.id).toBe("manual");
     expect(Math.hypot(beforeRun[PLACED_BY_HAND].x - first[PLACED_BY_HAND].x, beforeRun[PLACED_BY_HAND].y - first[PLACED_BY_HAND].y)).toBeGreaterThan(10);
     expect(beforeRun[REMOVED]).toBeUndefined();
+    expect(beforeRun[RELEASED]).toBeUndefined();
 
     mine = Object.fromEntries(Object.entries(beforeRun).filter(([, point]) => point.source !== "detected"));
     expect(Object.keys(mine).sort()).toEqual([...new Set([CORRECTED, customId, ...placed.map((point) => point.id)])].sort());
@@ -134,14 +146,18 @@ describe("repeated detection (synthetic render)", () => {
   it("keeps all of them — position and provenance — when Detect is pressed again", async () => {
     expect(await detect(tab.page)).toBe("ok");
     // The person is told what happened to their points.
-    expect(await tab.page.evaluate(() => document.body.innerText)).toMatch(/\d+ of yours kept/);
+    const said = await tab.page.evaluate(() => document.body.innerText);
+    expect(said).toMatch(/\d+ of yours kept/);
+    // …and that the landmark they removed was left out on purpose, not missed.
+    expect(said).toMatch(/1 you removed was left out/);
     afterRun = await read();
     expectMineUntouched(afterRun, "after the repeated run");
     expectTheRestDetected(afterRun, "after the repeated run");
   });
 
-  it("replaces the detector's own points and brings back the one that was removed", async () => {
-    expect(afterRun[REMOVED]?.source).toBe("detected");
+  it("replaces the detector's own points, leaves out the one a person removed, and brings back the one detection was allowed for", async () => {
+    expect(afterRun[REMOVED]).toBeUndefined();
+    expect(afterRun[RELEASED]?.source).toBe("detected");
     // The CPU delegate repeats itself: the same image gives the same points as the first run.
     for (const [pointId, point] of Object.entries(afterRun)) {
       if (pointId in mine) continue;
@@ -176,6 +192,7 @@ describe("repeated detection (synthetic render)", () => {
     const again = await read();
     expectMineUntouched(again, "after reload and Detect");
     expectTheRestDetected(again, "after reload and Detect");
+    expect(again[REMOVED], "the removed landmark after reload and Detect").toBeUndefined();
     expect((await history(tab.page)).canUndo).toBe(true);
     await waitForSaved(tab.page);
   });

@@ -277,6 +277,64 @@ export const removeLandmark = async (page: Page, id: string): Promise<void> => {
   await chooseTool(page, "select");
 };
 
+export type LandmarkRowState = "placed" | "removed" | "absent";
+
+/** Shows the Landmarks tab of the editor's side panel (it is the one open by default). */
+const showLandmarkList = async (page: Page): Promise<void> => {
+  if (await page.$('[data-testid="core-completeness"]')) return;
+  await clickButton(page, "Landmarks");
+  await page.waitForSelector('[data-testid="core-completeness"]', { timeout: 10_000 });
+};
+
+/** What the landmark list says about a catalogue landmark: it has a point, a person removed it, or nobody placed it. */
+export const landmarkRowState = async (page: Page, id: string): Promise<LandmarkRowState> => {
+  await showLandmarkList(page);
+  return page.$eval(`[data-testid="landmark-row"][data-landmark-id="${id}"]`, (row) => (row as HTMLElement).dataset.state as LandmarkRowState);
+};
+
+/** Selects a landmark in the list — the way to reach one that has no marker on the photograph. */
+export const selectInLandmarkList = async (page: Page, id: string): Promise<void> => {
+  await showLandmarkList(page);
+  await page.$eval(`[data-testid="landmark-row"][data-landmark-id="${id}"]`, (row) => (row as HTMLElement).click());
+};
+
+/** "Put back" on a removed landmark: the point returns as it was removed. */
+export const putBackLandmark = async (page: Page, id: string): Promise<void> => {
+  await selectInLandmarkList(page, id);
+  await page.waitForSelector(`[data-testid="removed-landmark"][data-landmark-id="${id}"]`, { timeout: 10_000 });
+  await page.$eval('[data-testid="restore-landmark"]', (button) => (button as HTMLElement).click());
+  await page.waitForFunction((pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`), { timeout: 10_000 }, id);
+};
+
+/**
+ * "Place by hand" on a removed landmark, then one click on the photograph at `at` (image pixels).
+ * Unlike "Place missing" this asks for this landmark only, so other removed landmarks stay removed.
+ */
+export const placeRemovedByHand = async (page: Page, id: string, at: { x: number; y: number }): Promise<{ x: number; y: number }> => {
+  await selectInLandmarkList(page, id);
+  await page.waitForSelector(`[data-testid="removed-landmark"][data-landmark-id="${id}"]`, { timeout: 10_000 });
+  await page.$eval('[data-testid="place-landmark"]', (button) => (button as HTMLElement).click());
+  await page.waitForSelector(`[data-testid="guided-placement"][data-landmark-id="${id}"]`, { timeout: 10_000 });
+  await clickPhotograph(page, at);
+  await page.waitForFunction((pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`), { timeout: 10_000 }, id);
+  await page.waitForFunction(() => !document.querySelector('[data-testid="guided-placement"]'), { timeout: 10_000 });
+  await chooseTool(page, "select");
+  const point = await landmark(page, id);
+  return { x: point.x, y: point.y };
+};
+
+/** "Allow detection" on a removed landmark: nothing returns, but the next Detect may place it. */
+export const allowDetectionFor = async (page: Page, id: string): Promise<void> => {
+  await selectInLandmarkList(page, id);
+  await page.waitForSelector(`[data-testid="removed-landmark"][data-landmark-id="${id}"]`, { timeout: 10_000 });
+  await page.$eval('[data-testid="allow-detection"]', (button) => (button as HTMLElement).click());
+  await page.waitForFunction(
+    (pointId) => document.querySelector<HTMLElement>(`[data-testid="landmark-row"][data-landmark-id="${pointId}"]`)?.dataset.state === "absent",
+    { timeout: 10_000 },
+    id
+  );
+};
+
 /** The landmark guided placement is asking for, or `null` when it is not running. */
 export const guidedPlacement = (page: Page): Promise<{ id: string; remaining: number } | null> =>
   page.evaluate(() => {
@@ -386,6 +444,61 @@ export const chooseDelegate = async (page: Page, baseUrl: string, delegate: Dele
     { timeout: 10_000 },
     delegate
   );
+};
+
+/** Settings → Privacy & data: export, import, delete. Opens the settings page. */
+export const openSettingsData = async (page: Page, baseUrl: string): Promise<void> => {
+  await page.goto(`${baseUrl}/settings`, { waitUntil: "domcontentloaded" });
+  // The tab buttons exist in the server-rendered markup before React listens to them.
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Privacy & data"), { timeout: 60_000 });
+  const open = () => page.evaluate(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Export everything"));
+  for (let attempt = 0; attempt < 40 && !(await open()); attempt += 1) {
+    await clickButton(page, "Privacy & data");
+    await sleep(250);
+  }
+  if (!(await open())) throw new Error("Settings → Privacy & data did not open.");
+};
+
+/**
+ * "Export everything", as a person presses it. Returns the text of the file the app hands to the
+ * browser for download — caught where the app creates the download, so no file leaves the page.
+ */
+export const exportBackup = async (page: Page, baseUrl: string): Promise<string> => {
+  await openSettingsData(page, baseUrl);
+  await page.evaluate(() => {
+    const bag = window as unknown as { __exports?: string[]; __exportHook?: boolean };
+    bag.__exports = [];
+    if (bag.__exportHook) return;
+    bag.__exportHook = true;
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (object: Blob | MediaSource) => {
+      if (object instanceof Blob) void object.text().then((text) => bag.__exports?.push(text));
+      return create(object);
+    };
+  });
+  await clickButton(page, "Export everything");
+  await page.waitForFunction(() => ((window as unknown as { __exports?: string[] }).__exports?.length ?? 0) > 0, { timeout: 30_000 });
+  return page.evaluate(() => (window as unknown as { __exports: string[] }).__exports[0]);
+};
+
+/** "Delete all local data", confirmed. */
+export const deleteAllLocalData = async (page: Page, baseUrl: string): Promise<void> => {
+  await openSettingsData(page, baseUrl);
+  await clickButton(page, "Delete all local data");
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Delete everything"), { timeout: 10_000 });
+  await clickButton(page, "Delete everything");
+  await page.waitForFunction(() => document.body.innerText.includes("Local data deleted"), { timeout: 30_000 });
+};
+
+/** "Import backup" with the default policy (keep what is here, add what is not), confirmed. */
+export const importBackup = async (page: Page, baseUrl: string, file: string): Promise<void> => {
+  await openSettingsData(page, baseUrl);
+  const input = await page.$('input[type="file"][accept="application/json"]');
+  if (!input) throw new Error("Settings → Privacy & data has no file input for a backup.");
+  await (input as unknown as { uploadFile(path: string): Promise<void> }).uploadFile(file);
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Import"), { timeout: 30_000 });
+  await clickButton(page, "Import");
+  await page.waitForFunction(() => document.body.innerText.includes("Backup imported"), { timeout: 60_000 });
 };
 
 const chord = async (page: Page, keys: string[]) => {
@@ -532,6 +645,8 @@ export interface StoredAnalysis {
   images: { role: string; blobId: string; blobStored: boolean }[];
   /** Image pixels per view and landmark, exactly as stored. */
   landmarks: Record<string, Record<string, { x: number; y: number; source: string }>>;
+  /** Per view: the landmarks a person removed, with the source of the point that was removed. */
+  removed: Record<string, Record<string, string>>;
 }
 
 /**
@@ -562,7 +677,7 @@ export const storedAnalyses = (page: Page): Promise<StoredAnalysis[]> =>
         revision?: number;
         writeId?: string;
         images?: { role: string; blobId: string }[];
-        landmarkSets?: Record<string, { points?: Record<string, Point> } | undefined>;
+        landmarkSets?: Record<string, { points?: Record<string, Point>; removed?: Record<string, { point?: Point }> } | undefined>;
       };
       const [analyses, images] = await Promise.all([all<Raw>("analyses"), all<{ id: string }>("images")]);
       const blobs = new Set(images.map((image) => image.id));
@@ -578,6 +693,9 @@ export const storedAnalyses = (page: Page): Promise<StoredAnalysis[]> =>
             view,
             Object.fromEntries(Object.entries(set?.points ?? {}).map(([id, point]) => [id, { x: point.x, y: point.y, source: point.source ?? "" }])),
           ])
+        ),
+        removed: Object.fromEntries(
+          Object.entries(analysis.landmarkSets ?? {}).map(([view, set]) => [view, Object.fromEntries(Object.entries(set?.removed ?? {}).map(([id, record]) => [id, record.point?.source ?? ""]))])
         ),
       }));
     } finally {
