@@ -2,6 +2,8 @@
  * The arithmetic and the bookkeeping behind `npm run eval:muct`. No photograph and no coordinate of
  * the dataset is used here: the rows below are made up in the dataset's format.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LANDMARK_CATALOG } from "@/domain/landmarks/catalog";
 import { biasAndScatter, distanceToPolyline, isCovered, otherSide, percentile, shareAbove, summarise, transformGeometry } from "../e2e/datasets/evaluation";
@@ -184,5 +186,27 @@ describe("what a change to the photograph does to the reference points", () => {
     expect(isCovered({ x: 15, y: 12 }, boxes)).toBe(true);
     expect(isCovered({ x: 15, y: 16 }, boxes)).toBe(false);
     expect(isCovered({ x: 15, y: 12 }, undefined)).toBe(false);
+  });
+});
+
+describe("what the MUCT run leaves behind", () => {
+  // The dataset's README: "DO NOT REPRODUCE the MUCT images in any publically available document";
+  // eight named people may be shown "in academic papers", which this project is not. The run used to
+  // write overlay pictures of those eight to the artifacts directory. It writes a report and figures
+  // now, and this holds the source to that: a picture needs one of the things looked for here.
+  const source = readFileSync(path.join(__dirname, "..", "e2e", "datasets", "muct.exp.ts"), "utf8");
+  const code = source
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("//") && !line.trim().startsWith("*") && !line.trim().startsWith("/*"))
+    .join("\n");
+
+  it("writes two files, both text: the report and the raw results", () => {
+    const written = [...code.matchAll(/writeFileSync\(\s*path\.join\(OUT, ([^)]+)\)/g)].map((match) => match[1].trim());
+    expect(written).toEqual(['"report.md"', '"results.json"']);
+    expect(code.match(/writeFileSync\(/g)?.length).toBe(2);
+  });
+
+  it("draws no picture of a photograph: no overlay, no screenshot, no canvas export, no image file", () => {
+    for (const forbidden of [/\.overlay\(/, /\.screenshot\(/, /toDataURL/, /toBlob/, /\.png\b/, /MAY_BE_SHOWN/]) expect(code).not.toMatch(forbidden);
   });
 });

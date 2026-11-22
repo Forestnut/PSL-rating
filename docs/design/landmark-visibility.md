@@ -8,6 +8,12 @@ The mesh test of §5.2 does not meet the acceptance check of §12, alone or toge
 measured is marked *Measured* in §1, §5.1, §5.2, §12 and §13, and question 6 was added to §14. The proposal itself is
 as it was written: no threshold and no rule below has been changed on the strength of one scan.
 
+**The mesh route failed acceptance, on the scan and on real faces** (MUCT: all 1420 points marked hidden were
+returned as detected). It is not being built. What other sources of occlusion information exist, what each can and
+cannot tell, under which terms, and how any of them would be validated before use:
+[`landmark-visibility-sources.md`](./landmark-visibility-sources.md) — an analysis, also not implemented. A landmark
+returned by MediaPipe is not evidence that it was visible.
+
 What is measured below was measured on **renders of one 3D head scan** (35 poses, see `docs/audit.md`, notes of
 2026-11-11). Thresholds derived from that are starting values to be calibrated, not findings about faces in general.
 

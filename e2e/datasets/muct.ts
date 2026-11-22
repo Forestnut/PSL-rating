@@ -10,6 +10,9 @@
  * any public document. NOTHING of it belongs in this repository — no image, no coordinate, no
  * per-image result. This file knows the format and the meaning of the points, nothing else.
  *
+ * Whether this project's use is "academic use" is unresolved (docs/real-photo-evaluation.md, §1).
+ * Until it is settled the dataset is not used further and this file is not extended.
+ *
  * What the annotation gives beyond coordinates: a point that another part of the face hides (behind
  * the nose, round the side of the face) is marked *unavailable* instead of guessed — only in the
  * turned views b and c. Points behind hair or glasses were estimated by the annotators.

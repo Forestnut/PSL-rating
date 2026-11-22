@@ -5,7 +5,12 @@ with points that people placed on real photographs. Everything before it — the
 two MediaPipe versions with each other — said whether detection is *stable*, not whether it is *right*.
 
 What this document is not: a statement that detection is accurate. It gives errors for the conditions one dataset
-covers, names the conditions it does not cover, and says what would be needed to cover them.
+covers, names the conditions it does not cover, and says what would be needed to cover them. The figures describe
+3755 studio photographs of 276 people taken in one room with five webcams; they are not evidence about any other
+kind of photograph, and they must not be quoted as "the accuracy of FaceLab".
+
+**Whether this project may use MUCT at all is unresolved (§1, "On the MUCT terms"). Until it is resolved the run is
+not repeated, not extended, and its figures are not used to make a claim to users.**
 
 Nothing of the dataset is in this repository: no photograph, no coordinate, no per-photograph result. The figures
 below are aggregates over hundreds of photographs.
@@ -19,7 +24,7 @@ advice, and whoever downloads a dataset has to read them again.
 
 | Dataset | Faces | Reference landmarks | Conditions it covers | Terms, as the authors state them | Obtainable here | Verdict |
 | --- | ---: | --- | --- | --- | --- | --- |
-| **MUCT** (Milborrow, Morkel, Nicolls; PRASA 2010) | 3755 of 276 people | 76, placed by hand; points hidden by the nose or the side of the face are marked *unavailable* instead of guessed | five cameras at once (frontal, two to one side, above, below), ten lighting set-ups, 18 % with glasses, 51 % women; indoors, 480 × 640 | "freely available for academic use" (the paper); "DO NOT REPRODUCE the MUCT images in any publically available document (especially web pages)" (the README); eight named subjects may be shown in academic papers, not on web pages; no licence file | yes (GitHub) | **used** — the only hand-annotated set that could be obtained here |
+| **MUCT** (Milborrow, Morkel, Nicolls; PRASA 2010) | 3755 of 276 people | 76, placed by hand; points hidden by the nose or the side of the face are marked *unavailable* instead of guessed | five cameras at once (frontal, two to one side, above, below), ten lighting set-ups, 18 % with glasses, 51 % women; indoors, 480 × 640 | "freely available for academic use" (the paper); "DO NOT REPRODUCE the MUCT images in any publically available document (especially web pages)" (the README); eight named subjects may be shown in academic papers, not on web pages; no licence file | yes (GitHub) | **used once (2026-11-22); whether that use is covered by the terms is unresolved — no further use until it is** |
 | 300-W (Helen, LFPW, AFW, IBUG re-annotated) | about 4000 | 68, semi-automatic, then corrected | in-the-wild photographs, moderate pose | "for research purposes only", commercial use not allowed | no (host unreachable) | usable later by somebody who accepts the terms |
 | Menpo 2D | thousands | 68 on near-frontal faces, 39 on profiles | in the wild, includes true profiles | "non-commercial research purposes only"; images from FDDB and AFLW | no | the public set with profile annotations |
 | AFLW | about 25 000 | up to 21, visible points only | in the wild (Flickr), large pose range | "non-commercial research purposes only"; access by request form; use of the images is to be negotiated with their owners | no | the images behind MERL-RAV |
@@ -33,14 +38,38 @@ None of these annotates the landmarks that matter most for FaceLab's side view �
 (trichion), the soft-tissue profile (sellion, pogonion, gnathion, cervicale, submental). No public dataset with
 hand-placed points for them was found; see §6.
 
-**On the MUCT terms.** The authors' words are "freely available for academic use". Whether measuring a personal,
-non-commercial tool against it is such a use is for the project owner to decide — this document records the terms
-rather than reading them generously. What was done stays inside what they plainly allow: the dataset was
-downloaded from the authors' repository, processed on one machine, and nothing of it was copied into this
-repository or shown anywhere — no photograph, no coordinate, no per-photograph figure. The harness reads it from
-a directory outside the repository (`FACELAB_MUCT_DIR`) and writes its report under `e2e/.artifacts/`, which git
-ignores. The overlay pictures it draws are limited to the eight people the README names, and are for looking at on
-the machine that made them.
+**On the MUCT terms — unresolved.** What the authors say, in full: the paper — "The database is freely available
+for academic use"; the README shipped with the files — "Please respect the privacy of the people who volunteered to
+have their faces photographed and DO NOT REPRODUCE the MUCT images in any publically available document (especially
+web pages). However, the following subjects have agreed to allow their faces to be reproduced in academic papers:
+000, 001, 002, 200, 201, 400, 401, 402." The repository has no licence file, and GitHub reports none.
+
+What that settles and what it does not:
+
+| Question | Answer |
+| --- | --- |
+| May the photographs be shown anywhere public? | **No.** Stated outright. |
+| May the eight named people be shown? | Only "in academic papers". This project writes none. |
+| Is measuring a detector for this project "academic use"? | **Not settled.** FaceLab is not an academic work, and its own state document names a professional, commercial platform as the long-term ambition (`PROJECT_STATE.md` §1). "Freely available for academic use" grants academic use; it grants nothing else, and it does not say that anything else is forbidden. The earlier wording of this paragraph called the tool "personal, non-commercial" and the run "inside what they plainly allow" — both were assumptions, and are withdrawn. |
+| Who can settle it? | The authors (Stephen Milborrow, milbo.org/muct), by answering a request that names the use; or the owner, with legal advice. Not this document. |
+
+What follows, until it is settled:
+
+- **No further use.** `npm run eval:muct` is not run again; no new condition, landmark or analysis is added to it;
+  nothing is tuned against its figures; MUCT is not used as reference data for the visibility work
+  (`design/landmark-visibility-sources.md`).
+- **No picture of a MUCT photograph, for anybody.** Until 2026-11-22 the run wrote overlay pictures of the eight
+  named people to the artifacts directory, for looking at on the machine that made them. That is not an academic
+  paper either. The code that drew them is removed, and `tests/dataset-evaluation.test.ts` holds the run to writing
+  two text files and no image.
+- **The figures already in this document stay, labelled as what they are**: aggregates over hundreds of photographs,
+  from one run, of a dataset whose terms for this use are unresolved. Nothing of the dataset is or was in the
+  repository — no photograph, no coordinate, no per-photograph result; the harness reads it from a directory
+  outside the repository (`FACELAB_MUCT_DIR`) and writes under `e2e/.artifacts/`, which git ignores.
+- **If the answer is no:** §3 and §4 of this document, the MUCT sentences in `README.md` and `docs/audit.md`, and
+  `e2e/datasets/muct*.ts` are removed in one commit, and the local copy of the dataset is deleted. The arithmetic
+  (`e2e/datasets/evaluation.ts`) is the project's own and stays.
+- **If the answer is yes:** the conditions of the answer are recorded here, word for word.
 
 ## 2. How the comparison was made
 
@@ -337,42 +366,88 @@ FACELAB_MUCT_DIR=<dir> npm run eval:muct
 
 About 15 minutes on the test machine (no GPU). `FACELAB_EVAL_LIMIT=12` runs twelve photographs per camera
 as a smoke test; `FACELAB_EVAL_DELEGATE=GPU` uses the GPU delegate; `FACELAB_EVAL_CONDITIONS=a,b` restricts the
-made-up conditions. The report, the raw results and — for the eight people whose faces may be shown in academic
-papers — overlay pictures are written to `e2e/.artifacts/dataset-eval/muct-<delegate>/`, which git ignores. None
-of it belongs in the repository or on a web page.
+made-up conditions. The report and the raw results — two text files, no picture — are written to
+`e2e/.artifacts/dataset-eval/muct-<delegate>/`, which git ignores. Neither belongs in the repository or on a web
+page.
+
+**Not to be run while the terms are unresolved (§1).** The command is described so that the figures above can be
+traced, and so that it can be run if the authors allow it.
 
 The pieces: `e2e/datasets/muct.ts` (the file format and the point correspondence), `e2e/datasets/evaluation.ts`
 (the arithmetic: distances, percentiles, offset and scatter, the geometry of the made-up conditions),
 `e2e/datasets/muct.exp.ts` (the run and the report), `e2e/support/detector/detect.html` (the page that runs the
 detector), `tests/dataset-evaluation.test.ts` (20 unit tests of the first two, part of `npm test`).
 
-## 6. Plan for what MUCT cannot cover
+## 6. The next evaluation: COFW first
 
-In order of what it would settle. Each step names the data, the licence question, and what has to be true before
-its result is used.
+In order of what it would settle. Each step names the data, what its terms do and do not cover, and what has to be
+true before its result is used. **Nothing below has been downloaded or run.**
 
-1. **Real occlusion: COFW.** 1007 faces, 29 hand-placed points, each flagged occluded or not, CC-BY 4.0.
-   Obtain from CaltechDATA (DOI 10.22002/D1.20099) on a machine that can reach it; write `e2e/datasets/cofw.ts`
-   beside `muct.ts` (the `.mat` annotation needs a reader); reuse `evaluation.ts`. Report error for occluded and
-   unoccluded points separately, and how often an occluded point is returned. This is also the first real test
-   set for any visibility method.
+### 6.1 COFW — real occlusion, on a dataset with an open licence
+
+**What it is.** Caltech Occluded Faces in the Wild (Burgos-Artizzu, Perona, Dollár; ICCV 2013). 1007 faces of its
+own, 29 landmarks placed by hand, each flagged occluded or not; on average 23 % of the points are flagged. The usual
+split is 1345 faces for training (845 taken over from LFPW, 500 new) and 507 for testing. Occlusion by hands, hair,
+hats, sunglasses, food, microphones — the conditions MUCT has none of.
+
+**Terms, as checked on 2026-11-22.** The dataset is published by its authors on CaltechDATA
+(https://data.caltech.edu/records/bc0bf-nc666, DOI 10.22002/D1.20099, version 1.0 of 2022-04-12; files `COFW.zip`
+178.0 MB, `COFW_color.zip` 503.3 MB, `documentation.zip` 1.1 MB). The record's rights block names the licence
+**Creative Commons Attribution 4.0 International**. The record page was read directly for everything except the
+rights block, which was read from a search engine's copy of the same page; whoever downloads the files reads the
+block and `documentation.zip` again.
+
+| Question | Answer |
+| --- | --- |
+| May it be used for something that is not academic, including something commercial? | **Yes**, under CC-BY 4.0: any purpose, with attribution. |
+| What does attribution require? | Naming the creators, the title, the source and the licence, and saying if the material was changed. Proposed text, wherever a COFW figure appears: *"Caltech Occluded Faces in the Wild (COFW), X. P. Burgos-Artizzu, P. Perona, P. Dollár, CaltechDATA, doi:10.22002/D1.20099, CC BY 4.0."* |
+| Does the licence cover the photographs themselves? | **Only as far as the licensors hold the rights.** The faces were collected from the web. CC-BY licenses what the licensor may license and gives no warranty; whether every photograph was the authors' to license is not something the record states. |
+| Does it cover the people in the photographs? | **No.** CC licences do not license privacy or personality rights. A photograph of an identifiable face is personal data wherever data-protection law applies, whatever the copyright licence says. |
+| So what use is proposed? | The same narrow one as for MUCT, with the copyright side now clear: measurement on one machine, **nothing of the dataset in the repository or in any document — no photograph, no coordinate, no per-photograph result, no picture drawn on a photograph** — and only aggregates published, with the attribution. That use does not redistribute or display anybody's face. Whether it is acceptable given the last two rows is the owner's decision, not this document's. |
+
+**Verdict.** The licence is clear where MUCT's is not, and the proposed use stays well inside it. It is the first
+choice. It is not obtained until the owner has read the table above and agreed.
+
+**What would be measured.** With the existing arithmetic (`e2e/datasets/evaluation.ts`), a reader for the `.mat`
+annotation (`e2e/datasets/cofw.ts`, beside `muct.ts`) and a written correspondence between COFW's 29 points and
+FaceLab's landmarks:
+
+1. Detection rate: of 507 test faces, how many give a face at all — by how much of the face is flagged.
+2. Error on points flagged visible and on points flagged occluded, separately, per landmark group, as a share of
+   the interocular distance (median, 90th percentile).
+3. How often a point flagged occluded is returned as an ordinary landmark. On MUCT that was every one of 1420;
+   COFW says whether the same holds under external occlusion.
+4. The signals of `design/landmark-visibility-sources.md` §3 against the flags — only after 1 to 3, and only as
+   measurement.
+
+**What it will not say.** COFW's 29 points do not include the ear, the hairline or the profile points; its faces are
+small web photographs, mostly near-frontal; its flags do not say why a point is hidden. 507 faces give about 3400
+flagged points — enough for rates with intervals of a few percentage points per landmark group, not per landmark.
+It is one dataset more, not a general proof either.
+
+**Where it runs.** CaltechDATA is not reachable from the development sandbox. The run needs a machine that can
+download 0.7 GB, with the dataset kept outside the repository (`FACELAB_COFW_DIR`), as MUCT was.
+
+### 6.2 After COFW
+
 2. **Large turns and profiles: Menpo 2D (profile subset), then MERL-RAV.** Both under research-only terms that
-   forbid redistribution — the owner has to request them. MERL-RAV's three-way label (unoccluded, self-occluded,
-   externally occluded) is exactly the distinction FaceLab lacks; the experiment in
-   `docs/mesh-visibility-experiment.md` should be re-scored against it before any visibility rule is adopted.
+   forbid redistribution; MERL-RAV's labels state no licence and its images are AFLW's, by request and for
+   non-commercial research. Neither is usable for this project without the owners' permission. MERL-RAV's three-way
+   label (unoccluded, self-occluded, externally occluded) is exactly the distinction FaceLab lacks.
    AFLW2000-3D is not a substitute: its landmarks come from a fitted model.
 3. **In-the-wild quality: WFLW or 300-W.** WFLW's attributes (blur, illumination, make-up, expression) match the
-   brief; its licence has to be clarified with the authors first. 300-W is the fallback under its research-only
-   terms.
+   brief; its licence has to be clarified with the authors first. 300-W is research-only.
 4. **Landmarks no dataset has: an annotation of FaceLab's own.** Trichion, glabella, nasion, tragion, the
-   side-view profile points, and the *close* landmarks whose definition differs from MUCT's. Requirements: at least 100 photographs with
-   consent for this use (frontal, three-quarter, profile; a third with glasses, fringe or beard); two people
-   placing every landmark independently by FaceLab's written definitions, blind to the detector's output; the
-   disagreement between the two reported next to the detector's error, since an error below it means nothing.
-   The photographs stay outside the repository; `e2e/real/` already runs such a private set.
-5. **The offset of the *close* landmarks.** Before step 4 exists: put the detector's and MUCT's inner-brow, alare
-   and subalare points side by side on the eight MUCT faces that may be viewed, and decide per landmark whether
-   FaceLab's definition or the mesh vertex chosen in `src/domain/landmarks/catalog.ts` is what should change.
+   side-view profile points, and the *close* landmarks whose definition differs from MUCT's. Requirements: at least
+   100 photographs with consent for this use (frontal, three-quarter, profile; a third with glasses, fringe or
+   beard); two people placing every landmark independently by FaceLab's written definitions, blind to the
+   detector's output; the disagreement between the two reported next to the detector's error, since an error below
+   it means nothing. The photographs stay outside the repository; `e2e/real/` already runs such a private set.
+   This is the only route that depends on nobody else's terms.
+5. **The offset of the *close* landmarks.** The inner-brow, alare and subalare points differ from the reference by
+   a steady offset (§3). Deciding whether FaceLab's definition or the mesh vertex chosen in
+   `src/domain/landmarks/catalog.ts` should change needs the two looked at side by side on photographs — on the
+   set of step 4. (An earlier version of this step proposed looking at eight MUCT faces. Withdrawn: §1.)
 
-Until steps 1–3 are done, anything FaceLab says about a turned, covered or outdoor photograph is not backed by a
-measurement.
+Until steps 6.1 to 3 are done, anything FaceLab says about a turned, covered or outdoor photograph is not backed by
+a measurement.

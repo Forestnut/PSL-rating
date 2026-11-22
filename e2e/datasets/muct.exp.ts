@@ -3,10 +3,14 @@
  *
  *   FACELAB_MUCT_DIR=/folder npm run eval:muct
  *
+ * NOT TO BE RUN FOR NOW. MUCT is "freely available for academic use"; whether this project's use is
+ * covered is unresolved (docs/real-photo-evaluation.md, §1). The file is kept so the figures in that
+ * document can be traced. It is not to be extended — no new condition, landmark or output.
+ *
  * The folder holds `jpg/` (the 3755 photographs) and `muct-landmarks/muct76-opencv.csv`, unpacked
  * from https://github.com/StephenMilborrow/muct. Without the variable the run reports itself as
- * skipped. Nothing of the dataset is ever written into the repository: the report and the figures
- * go to `e2e/.artifacts/`, which git ignores.
+ * skipped. Nothing of the dataset is ever written into the repository: the report and the raw
+ * results — two text files, no picture of a photograph — go to `e2e/.artifacts/`, which git ignores.
  *
  * What runs is the project's build of MediaPipe with the app's options and input preparation
  * (`e2e/support/detector/detect.html`) and the app's own mapping from mesh to landmarks
@@ -139,13 +143,14 @@ interface DetectorWindow {
   detector: {
     create(delegate: string): Promise<{ ok: boolean; error?: string }>;
     detect(url: string, options?: { transform?: PictureTransform; luma?: { x: number; y: number; width: number; height: number } }): Promise<Detection>;
-    overlay(url: string, marks: [number, number, string, number, boolean][], caption: string, transform?: PictureTransform): Promise<string>;
     close(): string | null;
   };
 }
 
-/** The people who "agreed to allow their faces to be reproduced in academic papers" (README of the dataset). Pictures are drawn for them only. */
-const MAY_BE_SHOWN = new Set(["000", "001", "002", "200", "201", "400", "401", "402"]);
+// No picture of a photograph is drawn or written, for anybody. The README of the dataset asks that
+// the images are not reproduced in any publicly available document, and lets eight named people be
+// shown "in academic papers" — which this project is not. Until 2026-11-22 the run wrote overlay
+// pictures of those eight to the artifacts directory; that was removed (docs/real-photo-evaluation.md, §1).
 
 // ---------------------------------------------------------------------------------- results
 
@@ -248,7 +253,6 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
 
     const conditions = CONDITIONS.filter((condition) => !settings.conditions || settings.conditions.includes(condition.id));
     const results: Record<string, ImageResult[]> = {};
-    const pictures: string[] = [];
     const started = Date.now();
 
     for (const condition of conditions) {
@@ -324,24 +328,6 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
           }
           const values = Object.values(result.errors);
           result.mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-
-          // A picture for a person to look at: reference points and detected points on the photograph.
-          if (condition.id === "original" && MAY_BE_SHOWN.has(image.subject) && (image.camera === "a" || image.camera === "c") && firstOfSubject.get(image.subject)?.lighting === image.lighting) {
-            const marks: [number, number, string, number, boolean][] = [];
-            for (const id of LANDMARKS) {
-              const truth = reference[id];
-              const found = detectedFor(id);
-              if (truth) marks.push([truth.x, truth.y, "#22c55e", 2.2, true]);
-              if (found) marks.push([found.x, found.y, truth ? "#f97316" : "#ef4444", 3.5, false]);
-            }
-            const dataUrl = await page.evaluate(
-              (url: string, list2: [number, number, string, number, boolean][]) => (window as unknown as DetectorWindow).detector.overlay(url, list2, ""),
-              `${server.url}/images/${image.file}`,
-              marks
-            );
-            writeFileSync(path.join(OUT, `${image.name}.png`), Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64"));
-            pictures.push(`${image.name}.png`);
-          }
         }
         list.push(result);
       }
@@ -593,17 +579,6 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
           })
         );
       }
-    }
-    if (pictures.length) {
-      lines.push(
-        "## Pictures",
-        "",
-        "Green dot: where a person placed the point. Orange ring: where the detector put the landmark. Red ring: a landmark the detector returned although the annotators marked the point unavailable.",
-        "Only the eight people who allowed their faces to be shown in academic papers; still not for the repository or any web page.",
-        "",
-        ...pictures.map((file) => `- ${file}`),
-        ""
-      );
     }
     if (pageErrors.length || closed) lines.push("## Page errors", "", ...pageErrors.map((error) => `- ${error}`), ...(closed ? [`- close: ${closed}`] : []), "");
 
