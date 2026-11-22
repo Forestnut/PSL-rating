@@ -101,7 +101,7 @@ pass**; nothing below touches them.
   tab that starts while another has a change on its way). `autosave.e2e.ts` (3 new, Chromium): the renderer process is crashed
   (`Page.crash`) about 40 ms after a drag — store unchanged, journal has the drag, the next start restores it; the store
   rejects every write with the page alive and in front — the journal has the change, the next start stores it.
-- **Mutation checks** (`tests/two-tabs.test.ts` unless stated): journaling only when hidden — 14 tests fail, and
+- **Mutation checks** (`tests/two-tabs.test.ts` unless stated): journaling only when hidden — 15 tests fail, and
   2 browser tests; journaled states not registered as the tab's own — 3 fail; a taken-over entry kept beside the
   tab's own slot — 1 fails; one shared slot per analysis — 6 fail.
 - **Not promised, and said so in the code:** a browser that crashes, or a machine that loses power, before the
