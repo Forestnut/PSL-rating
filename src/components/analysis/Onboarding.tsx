@@ -57,7 +57,7 @@ export const Onboarding = () => (
       </div>
     </div>
 
-    <div className="grid gap-3 md:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
       {STEPS.map((step, index) => (
         <Panel key={step.title} className="flex flex-col gap-2 p-4">
           <div className="flex items-center justify-between">
@@ -70,7 +70,7 @@ export const Onboarding = () => (
       ))}
     </div>
 
-    <Panel className="grid gap-4 p-4 md:grid-cols-3">
+    <Panel className="grid grid-cols-1 gap-4 p-4 md:grid-cols-3">
       <div>
         <div className="micro-label mb-1">Deterministic by design</div>
         <p className="text-[11.5px] leading-relaxed text-muted">

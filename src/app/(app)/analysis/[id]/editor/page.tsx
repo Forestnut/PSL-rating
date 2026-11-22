@@ -291,7 +291,7 @@ const EditorContent = ({ id }: { id: string }) => {
   }, [committedResolver, view]);
 
   const handleDragMove = React.useCallback(
-    (point: Point, modifiers: { altKey: boolean; shiftKey: boolean }) => {
+    (point: Point, modifiers: { altKey: boolean; shiftKey: boolean; touch: boolean }) => {
       const result = snapPoint(
         point,
         {
@@ -307,7 +307,10 @@ const EditorContent = ({ id }: { id: string }) => {
           // 7 screen px of pull, whatever the zoom or the image resolution.
           threshold: SNAP_SCREEN_PX / Math.max(viewInfo.screenPxPerImagePx, 1e-6),
           // Hold Alt for a free move; the indicator disappears so the state is never ambiguous.
-          disabled: modifiers.altKey,
+          // A finger always moves freely: it cannot hold Alt, and on a phone the landmarks are so
+          // close together on screen that the 7 px pull of one neighbour or another reaches
+          // everywhere — the point could only be put on a grid of other points' coordinates.
+          disabled: modifiers.altKey || modifiers.touch,
         }
       );
       setDrag((current) => (current ? { ...current, x: result.point.x, y: result.point.y } : current));
@@ -656,6 +659,7 @@ const EditorContent = ({ id }: { id: string }) => {
   const activeTool = TOOL_BY_ID[tool];
   const missingCore = CORE_LANDMARKS_BY_VIEW[view].filter((landmarkId) => !set?.points[landmarkId]);
   const placingAs = placingQueue[0] ?? null;
+  const placingDescription = placingAs ? (LANDMARK_BY_ID[placingAs]?.description ?? "") : "";
   const canvasHint = placingAs
     ? `Placing ${LANDMARK_BY_ID[placingAs]?.name ?? placingAs} — click its anatomical position (${placingQueue.length} left)`
     : activeTool.group === "measure"
@@ -664,6 +668,14 @@ const EditorContent = ({ id }: { id: string }) => {
         : `${activeTool.label}: pick ${activeTool.picks} landmarks`
       : tool === "add"
         ? "Click anywhere on the image to place a custom landmark"
+        : null;
+  // The rules of `EditorCanvas` for a finger, said where a finger works. With a mouse the tool's
+  // hint in the status line below the canvas says the mouse's rules.
+  const touchHint =
+    tool === "select"
+      ? "Tap a landmark to select it, then drag it. Drag anywhere else to move the photograph; two fingers zoom."
+      : tool === "delete"
+        ? "Tap a landmark to remove it. Drag to move the photograph; two fingers zoom."
         : null;
 
   const affectedMetrics: Record<string, string[]> = {};
@@ -831,12 +843,16 @@ const EditorContent = ({ id }: { id: string }) => {
     >
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
-        <Link href={`/analysis/${id}`} className="text-faint transition-colors hover:text-ink" aria-label="Back to overview">
+        <Link href={`/analysis/${id}`} className="tap-link text-faint transition-colors hover:text-ink" aria-label="Back to overview">
           <ArrowLeft className="h-4 w-4" />
         </Link>
-        <div className="mr-1">
+        {/* Below `lg` the title takes what is left of the first row, whatever its text says, so the rows
+            of controls break in the same places when "1 min ago" becomes "just now". Sized by its text,
+            the block let the view buttons onto its row or pushed them off it (375 px), and the canvas
+            under the toolbar moved by a row in the middle of a correction. A long name wraps here. */}
+        <div className="mr-1 min-w-0 flex-1 basis-48 lg:flex-none lg:basis-auto" data-testid="editor-title">
           <div className="text-[12.5px] font-medium leading-tight text-ink">Landmark editor</div>
-          <div className="text-[10px] text-faint">
+          <div className="break-words text-[10px] text-faint">
             {analysis.name} · {formatRelative(analysis.updatedAt)}
           </div>
         </div>
@@ -927,17 +943,29 @@ const EditorContent = ({ id }: { id: string }) => {
 
       {placingAs && (
         <div
-          className="flex items-center gap-2 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-[11px]"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-[11px] lg:flex-nowrap"
           data-testid="guided-placement"
           data-landmark-id={placingAs}
           data-remaining={placingQueue.length}
         >
-          <Sparkles className="h-3.5 w-3.5 text-accent" />
-          <span className="text-ink">
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
+          <span className="min-w-0 flex-1 break-words text-ink lg:flex-initial">
             Placing <strong>{LANDMARK_BY_ID[placingAs]?.name ?? placingAs}</strong>
           </span>
-          <span className="text-faint">— {LANDMARK_BY_ID[placingAs]?.description?.slice(0, 110)}…</span>
-          <span className="numeric ml-auto text-faint">{placingQueue.length} left</span>
+          {/* Where the landmark is. Beside the canvas (`lg`) it is one line, cut to fit, as it was. Below
+              that the four parts of this row stood as four columns, the description in one a few words
+              wide — and cut all the same. There it is a line of its own, whole: it is the instruction. */}
+          {placingDescription && (
+            <>
+              <span className="order-last basis-full leading-snug text-faint lg:hidden" data-testid="guided-placement-description">
+                {placingDescription}
+              </span>
+              <span className="hidden text-faint lg:inline">
+                — {placingDescription.length > 110 ? `${placingDescription.slice(0, 110)}…` : placingDescription}
+              </span>
+            </>
+          )}
+          <span className="numeric ml-auto shrink-0 text-faint">{placingQueue.length} left</span>
           <IconButton label="Stop guided placement" size="xs" onClick={() => setPlacingQueue([])}>
             <X className="h-3 w-3" />
           </IconButton>
@@ -995,7 +1023,8 @@ const EditorContent = ({ id }: { id: string }) => {
         </button>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <span className="hidden text-[10px] text-faint md:inline">Metric focus</span>
+          {/* At every width: without it a phone showed a field that said "None", and not of what. */}
+          <span className="text-[10px] text-faint" data-testid="metric-focus-label">Metric focus</span>
           <Select
             value={focusedMetricId ?? ""}
             onChange={(event) => setFocusedMetricId(event.target.value || null)}
@@ -1061,10 +1090,19 @@ const EditorContent = ({ id }: { id: string }) => {
               status={snapLabel ? `snapped · ${snapLabel}` : null}
               onViewportChange={setViewInfo}
               showLoupe
+              // A finger hits the nearest landmark within reach — except while points are being placed:
+              // a new point has to be able to go right next to an existing one.
+              touchSlopPx={tool === "add" ? 0 : undefined}
+              canDragPoints={tool === "select"}
               onDragEnd={() => {
                 setSnapGuides(null);
                 setSnapKind(null);
                 commitDrag();
+              }}
+              onDragCancel={() => {
+                setSnapGuides(null);
+                setSnapKind(null);
+                setDrag(null);
               }}
               rotation={imageRotation}
               showLabels={showLabels}
@@ -1076,6 +1114,7 @@ const EditorContent = ({ id }: { id: string }) => {
               onDragMove={handleDragMove}
               onRotate={rotate}
               hint={canvasHint}
+              touchHint={touchHint}
               onPointPointerDown={(landmarkId) => {
                 if (activeTool.group === "measure") {
                   pickLandmark(landmarkId);
@@ -1111,7 +1150,8 @@ const EditorContent = ({ id }: { id: string }) => {
           {activeCaptions.length > 0 && (
             <div className="space-y-0.5 rounded-md border border-line/70 bg-panel/40 px-2 py-1 text-[10px] leading-relaxed text-faint">
               {activeCaptions.map((caption) => (
-                <div key={caption} className="truncate" title={caption}>
+                // Wraps below `lg`: on one line a phone showed "…max deviation 11.4 pp from e…" and lost the end.
+                <div key={caption} className="lg:truncate" title={caption} data-testid="overlay-caption">
                   {caption}
                 </div>
               ))}
@@ -1146,6 +1186,8 @@ const EditorContent = ({ id }: { id: string }) => {
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
+                data-panel-tab={item.id}
+                aria-pressed={tab === item.id}
                 className={cn(
                   "flex-1 border-b-2 px-2 py-2 text-[11px] transition-colors",
                   tab === item.id ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"

@@ -49,6 +49,8 @@ export default function FaceGPTPage() {
   const ai = useAI();
 
   const [chats, setChats] = React.useState<ChatRecord[]>([]);
+  /** The folded list of conversations shown below `lg`; closed again when one of them is opened. */
+  const foldRef = React.useRef<HTMLDetailsElement>(null);
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [messages, setMessages] = React.useState<ChatMessageRecord[]>([]);
   const [analysisId, setAnalysisId] = React.useState<string | null>(null);
@@ -212,8 +214,81 @@ export default function FaceGPTPage() {
 
   const providerOptions = ai.providers.filter((provider) => provider.hasKey || !PROVIDER_BY_ID[provider.id]?.requiresKey);
 
+  // The saved conversations and prompts, written once and shown twice: as a column beside the chat
+  // from `lg`, and folded above it below that — where the column used to be left out altogether, so a
+  // phone could neither open nor delete a saved conversation.
+  const conversationList = (
+    <>
+      {chats.length === 0 && <div className="px-2.5 py-3 text-[10.5px] text-faint">No saved chats.</div>}
+      {chats.map((chat) => (
+        <div
+          key={chat.id}
+          className={cn("group flex items-start gap-1 border-b border-line/50 px-2 py-1.5", activeId === chat.id && "bg-raised/50")}
+          data-testid="conversation"
+          data-chat-id={chat.id}
+        >
+          <button
+            onClick={() => {
+              setActiveId(chat.id);
+              setMessages(chat.messages);
+              setAnalysisId(chat.analysisId);
+              if (chat.provider) setProviderId(chat.provider);
+              if (chat.model) setModel(chat.model);
+              foldRef.current?.removeAttribute("open"); // the chat it opened is under the fold
+            }}
+            className="min-w-0 flex-1 text-left"
+          >
+            {/* One line in the 220 px column; the whole title where there is the width of the screen. */}
+            <div className="break-words text-[11px] text-ink lg:truncate">{chat.title}</div>
+            <div className="text-[9px] text-faint">{formatRelative(chat.updatedAt)} · {chat.messages.length} msg</div>
+          </button>
+          <IconButton
+            label="Delete conversation"
+            size="xs"
+            // Shown at rest on a touch screen: nothing hovers there, and a button nobody sees still took the tap.
+            className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100 coarse:opacity-100"
+            onClick={async () => {
+              await deleteChat(chat.id);
+              setChats((current) => current.filter((item) => item.id !== chat.id));
+              if (activeId === chat.id) newChat();
+            }}
+          >
+            <Trash2 className="h-3 w-3" />
+          </IconButton>
+        </div>
+      ))}
+    </>
+  );
+  const savedPrompts =
+    prompts.length > 0 ? (
+      <>
+        <div className="micro-label mb-1">Saved prompts</div>
+        <div className="space-y-1">
+          {prompts.map((prompt) => (
+            <button
+              key={prompt.id}
+              onClick={() => {
+                setInput(prompt.body);
+                foldRef.current?.removeAttribute("open");
+              }}
+              className="block w-full break-words text-left text-[10px] text-muted hover:text-ink lg:truncate"
+            >
+              {prompt.title}
+            </button>
+          ))}
+        </div>
+        <Link href="/library" className="tap-link mt-1 inline-block text-[9.5px] text-accent hover:underline">
+          Manage prompts
+        </Link>
+      </>
+    ) : null;
+
   return (
-    <div className="mx-auto flex h-[calc(100vh-56px)] max-w-[1240px] flex-col gap-3 p-4 lg:p-6">
+    // From `lg` the page is as high as the window and only the conversation scrolls. Below that the
+    // heading, three fields and the folded list take most of a phone's screen: at that height the
+    // conversation was left a strip a few lines high. There the page is at least as high as the screen
+    // and scrolls, and the conversation keeps a height of its own (`min-h` on its panel).
+    <div className="mx-auto flex min-h-[calc(100vh-56px)] max-w-[1240px] flex-col gap-3 p-4 lg:h-[calc(100vh-56px)] lg:min-h-0 lg:p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <div className="micro-label">Assistant</div>
@@ -255,68 +330,38 @@ export default function FaceGPTPage() {
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[220px_1fr]">
+      <details ref={foldRef} className="rounded-lg border border-line bg-panel/60 lg:hidden" data-testid="conversations-fold">
+        <summary className="cursor-pointer select-none px-3 py-2 text-[11.5px] leading-6 text-muted">
+          Conversations <span className="numeric text-faint">· {chats.length} saved</span>
+          {prompts.length > 0 && <span className="numeric text-faint"> · {prompts.length} prompts</span>}
+        </summary>
+        <div className="max-h-[40vh] overflow-y-auto border-t border-line">
+          {conversationList}
+          {savedPrompts && <div className="p-2">{savedPrompts}</div>}
+        </div>
+      </details>
+
+      <div className="grid grid-cols-1 min-h-0 flex-1 gap-3 lg:grid-cols-[220px_1fr]">
         <div className="hidden flex-col gap-2 lg:flex">
           <Panel className="min-h-0 flex-1 overflow-hidden">
             <PanelHeader title="Conversations" dense />
-            <div className="max-h-full overflow-y-auto">
-              {chats.length === 0 && <div className="px-2.5 py-3 text-[10.5px] text-faint">No saved chats.</div>}
-              {chats.map((chat) => (
-                <div key={chat.id} className={cn("group flex items-start gap-1 border-b border-line/50 px-2 py-1.5", activeId === chat.id && "bg-raised/50")}>
-                  <button
-                    onClick={() => {
-                      setActiveId(chat.id);
-                      setMessages(chat.messages);
-                      setAnalysisId(chat.analysisId);
-                      if (chat.provider) setProviderId(chat.provider);
-                      if (chat.model) setModel(chat.model);
-                    }}
-                    className="min-w-0 flex-1 text-left"
-                  >
-                    <div className="truncate text-[11px] text-ink">{chat.title}</div>
-                    <div className="text-[9px] text-faint">{formatRelative(chat.updatedAt)} · {chat.messages.length} msg</div>
-                  </button>
-                  <IconButton
-                    label="Delete conversation"
-                    size="xs"
-                    className="opacity-0 group-hover:opacity-100"
-                    onClick={async () => {
-                      await deleteChat(chat.id);
-                      setChats((current) => current.filter((item) => item.id !== chat.id));
-                      if (activeId === chat.id) newChat();
-                    }}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </IconButton>
-                </div>
-              ))}
-            </div>
+            <div className="max-h-full overflow-y-auto">{conversationList}</div>
           </Panel>
-          {prompts.length > 0 && (
-            <Panel className="p-2">
-              <div className="micro-label mb-1">Saved prompts</div>
-              <div className="space-y-1">
-                {prompts.map((prompt) => (
-                  <button key={prompt.id} onClick={() => setInput(prompt.body)} className="block w-full truncate text-left text-[10px] text-muted hover:text-ink">
-                    {prompt.title}
-                  </button>
-                ))}
-              </div>
-              <Link href="/library" className="mt-1 inline-block text-[9.5px] text-accent hover:underline">
-                Manage prompts
-              </Link>
-            </Panel>
-          )}
+          {savedPrompts && <Panel className="p-2">{savedPrompts}</Panel>}
         </div>
 
-        <Panel className="flex min-h-0 flex-col">
-          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5">
-            <button onClick={() => setShowGrounding((value) => !value)} className="flex items-center gap-1 text-[10.5px] text-faint hover:text-ink">
+        <Panel className="flex min-h-[26rem] flex-col lg:min-h-0">
+          {/* Wraps: beside three labels the button was a column one word wide on a narrow screen. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line px-3 py-1.5">
+            <button
+              onClick={() => setShowGrounding((value) => !value)}
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[10.5px] text-faint hover:text-ink"
+            >
               <Eye className="h-3 w-3" />
               {showGrounding ? "Hide what the model sees" : "Show what the model sees"}
               <ChevronDown className={cn("h-3 w-3 transition-transform", showGrounding && "rotate-180")} />
             </button>
-            <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               {activeAnalysis && <Badge tone="neutral">{activeAnalysis.name}</Badge>}
               {providerId && <Badge tone="ai">{PROVIDER_BY_ID[providerId]?.label ?? providerId}</Badge>}
               {providerId && PROVIDER_BY_ID[providerId]?.local && <Badge tone="good">local</Badge>}
@@ -329,7 +374,7 @@ export default function FaceGPTPage() {
             </pre>
           )}
 
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" data-testid="chat-messages">
             {messages.length === 0 && (
               <div className="mx-auto max-w-md space-y-3 pt-6">
                 {!activeAnalysis && (
@@ -375,7 +420,9 @@ export default function FaceGPTPage() {
           )}
 
           <div className="border-t border-line p-2">
-            <div className="flex items-end gap-1.5">
+            {/* The field over the button below `sm`: beside it the field was 190 px wide at 320 px, and
+                what it asks for — the placeholder — did not fit its two lines. */}
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-end">
               <textarea
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
@@ -391,9 +438,17 @@ export default function FaceGPTPage() {
                     ? "Ask about your measurements… (Enter to send, Shift+Enter for a new line)"
                     : "Configure a provider in Settings → AI to start a conversation"
                 }
-                className="min-h-[44px] flex-1 resize-none rounded border border-line bg-canvas px-2 py-1.5 text-[12px] text-ink outline-none focus:border-accent/50"
+                aria-label="Message"
+                className="min-h-[44px] w-full resize-none rounded border border-line bg-canvas px-2 py-1.5 text-[12px] text-ink outline-none focus:border-accent/50 sm:w-auto sm:flex-1"
               />
-              <Button size="sm" variant="primary" onClick={() => void send()} disabled={!input.trim() || sending} leadingIcon={<Send className="h-3.5 w-3.5" />}>
+              <Button
+                size="sm"
+                variant="primary"
+                className="self-end"
+                onClick={() => void send()}
+                disabled={!input.trim() || sending}
+                leadingIcon={<Send className="h-3.5 w-3.5" />}
+              >
                 Send
               </Button>
             </div>

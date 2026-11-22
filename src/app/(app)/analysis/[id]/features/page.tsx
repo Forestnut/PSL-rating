@@ -156,7 +156,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
         }
       />
 
-      <div className="grid gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         <Panel className="p-2.5">
           <div className="micro-label">Rated features</div>
           <div className="numeric mt-0.5 text-[18px] text-ink">
@@ -196,7 +196,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
 
       {aiNote && <Callout tone="accent" title="Model note on the image">{aiNote}</Callout>}
 
-      <div className="flex gap-1 overflow-x-auto pb-1">
+      <div className="flex flex-wrap gap-1 pb-1 sm:flex-nowrap sm:overflow-x-auto" data-testid="feature-categories">
         {FEATURE_CATEGORIES.map((cat) => {
           const defs = featuresByCategory(cat);
           const done = defs.filter((def) => ratings.has(def.id)).length;
@@ -235,7 +235,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
         </Button>
       </div>
 
-      <div className="grid gap-2 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
         {categoryDefs.map((def) => (
           <FeatureCard
             key={def.id}
@@ -280,7 +280,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
 
       <Panel>
         <PanelHeader title="All rated features" subtitle="Everything currently stored for this analysis." dense />
-        <div className="grid gap-x-6 gap-y-1 p-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-1 p-3 sm:grid-cols-2">
           {rated.length === 0 && <p className="text-[11.5px] text-faint">Nothing rated yet.</p>}
           {rated
             .slice()

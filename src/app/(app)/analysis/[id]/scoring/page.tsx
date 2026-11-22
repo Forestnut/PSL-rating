@@ -32,16 +32,26 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
   return (
     <div className="mt-1.5 space-y-0.5">
       {shown.map((contribution) => (
-        <div key={`${contribution.kind}:${contribution.id}`} className="flex items-center gap-2 text-[10.5px]">
-          <span className="w-9 shrink-0">
+        // Below `sm` the name has a line of its own and the figures go under it. On one line a 320 px
+        // screen left the name about 30 px: every contribution read "Fa…".
+        <div
+          key={`${contribution.kind}:${contribution.id}`}
+          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] sm:flex-nowrap"
+          data-contribution-row={contribution.id}
+        >
+          <span className="w-9 shrink-0" data-part="weight">
             <span className="numeric text-faint">{(contribution.weight * 100).toFixed(0)}%</span>
           </span>
-          <span className="min-w-0 flex-1 truncate text-muted">{contribution.label}</span>
-          <ProvenanceBadge provenance={contribution.provenance} withHint={false} />
-          <span className="w-10 shrink-0 text-right">
+          <span className="order-first min-w-0 basis-full text-muted sm:order-none sm:flex-1 sm:basis-0 sm:truncate" data-part="name">
+            {contribution.label}
+          </span>
+          <span className="ml-auto sm:ml-0" data-part="source">
+            <ProvenanceBadge provenance={contribution.provenance} withHint={false} />
+          </span>
+          <span className="w-10 shrink-0 text-right" data-part="reliability">
             <ConfidenceBar value={contribution.reliability} />
           </span>
-          <span className="numeric w-8 shrink-0 text-right text-ink">
+          <span className="numeric w-8 shrink-0 text-right text-ink" data-part="score">
             {contribution.score === null ? "—" : contribution.score.toFixed(0)}
           </span>
         </div>
@@ -63,7 +73,8 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
               data-state={contribution.state ?? ""}
               title={contribution.reason}
             >
-              <span className="min-w-0 truncate">
+              {/* The reason is the point of this line; on a phone it wraps instead of being cut. */}
+              <span className="min-w-0 sm:truncate">
                 {contribution.label}
                 {contribution.reason && <span className="text-faint/80"> — {contribution.reason}</span>}
               </span>
@@ -211,20 +222,22 @@ const ScoringContent = ({ id }: { id: string }) => {
 
       {/* `min-w-0`: a grid column is otherwise as wide as the longest unbroken row inside it — the
           missing-input rows made this page 631 px wide on a 390 px screen. */}
-      <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_1fr]">
         <div className="min-w-0 space-y-3">
           <Panel className="flex flex-col items-center p-4">
             <ScoreDial
               score={scores.raw}
               display={scores.display === null ? "—" : scores.display.toFixed(scores.scale.decimals)}
-              label={`${scores.scale.label} · ${scores.tier}`}
+              // The scale only: with the tier appended the caption was wider than the dial and lost its
+              // first and last letters. The tier is printed under the dial.
+              label={scores.scale.label}
               tier={scores.tier}
               coverage={scores.coverage}
               partial={scores.partial}
               size={160}
             />
             <div className="mt-2 text-center">
-              <Link href="/profiles" className="text-[11px] text-accent hover:underline">
+              <Link href="/profiles" className="tap-link text-[11px] text-accent hover:underline">
                 {scores.profileName} v{scores.profileVersion}
               </Link>
               <div className="mt-0.5 text-[10px] text-faint">
@@ -335,7 +348,7 @@ const ScoringContent = ({ id }: { id: string }) => {
                           squeezing it to "Fr…". */}
                       <button onClick={() => setExpandedPillar(expanded ? null : pillar.id)} className="flex min-w-[9rem] flex-1 items-center gap-2 text-left">
                         <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-faint transition-transform", expanded && "rotate-180")} />
-                        <span className="truncate text-[12px] text-ink">{pillar.label}</span>
+                        <span className="min-w-0 break-words text-[12px] text-ink">{pillar.label}</span>
                         {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
                       </button>
                       <span className="numeric text-[10px] text-faint">w {(pillar.weight * 100).toFixed(0)}%</span>
@@ -365,7 +378,7 @@ const ScoringContent = ({ id }: { id: string }) => {
 
           <Panel>
             <PanelHeader title="Regions" subtitle="Anatomical regions re-combine the same inputs into a second layer." dense />
-            <div className="grid gap-2 p-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
               {(scores.regions as RegionScore[]).map((region) => (
                 <div key={region.id} className="rounded border border-line/70 bg-canvas/30 p-2">
                   <div className="flex items-center justify-between gap-2">
@@ -430,7 +443,8 @@ const ScoringContent = ({ id }: { id: string }) => {
                       title={`${item.label} (${item.id}) — ${reason}.${usedBy ? ` Used by: ${usedBy}.` : ""}`}
                     >
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 truncate text-muted">
+                        {/* Below `sm` the line wraps: cut short, it lost the pillars and regions the input belongs to. */}
+                        <span className="min-w-0 text-muted sm:truncate" data-part="input-name">
                           {item.label}
                           {/* Different inputs can share a display name (the same measurement scored in two pillars); the id tells them apart. */}
                           {ambiguousMissingLabels.has(item.label) && <span className="numeric text-faint"> {item.id}</span>}

@@ -32,6 +32,18 @@ const text = (html: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * The two presentations of a metric table: one block per metric below the `md` breakpoint, the table
+ * from there up. CSS shows one of them; the markup holds both.
+ */
+const presentations = (html: string): { blocks: string; table: string } => {
+  const cut = html.indexOf("<table");
+  expect(cut).toBeGreaterThan(0);
+  const blocks = html.slice(0, cut);
+  expect(blocks).toContain('data-testid="metric-blocks"');
+  return { blocks, table: html.slice(cut) };
+};
+
 describe("partial model", () => {
   it("says how much of the model the score comes from, and what would supply the rest", () => {
     const html = renderToString(<PartialModelNotice report={frontOnly} />);
@@ -175,9 +187,13 @@ describe("custom metrics", () => {
     ];
     const computation = computeAnalysis(analysis);
     const html = renderToString(<MetricTable results={[...computation.customResults, computation.scoringResults[0]]} groupBy="none" />);
-    expect(html.match(/data-not-scored=/g)).toHaveLength(1); // the custom metric, not the registry metric next to it
-    expect(html).toContain('data-not-scored="custom.band"');
-    expect(text(html)).toContain("not scored");
+    // Both presentations are in the markup — blocks for a narrow screen, the table from `md` up — and
+    // each has to say it by itself: only one of them is on screen at a time.
+    for (const shown of Object.values(presentations(html))) {
+      expect(shown.match(/data-not-scored=/g)).toHaveLength(1); // the custom metric, not the registry metric next to it
+      expect(shown).toContain('data-not-scored="custom.band"');
+      expect(text(shown)).toContain("not scored");
+    }
   });
 });
 
@@ -185,12 +201,33 @@ describe("the photograph a value was measured on", () => {
   it("is named in the table when it is not the metric's own view", () => {
     const fromThreeQuarter = computeAnalysis(analysisWith({ threeQuarter: { ...frontSet(), view: "threeQuarter" } }));
     const html = renderToString(<MetricTable results={fromThreeQuarter.scoringResults.slice(0, 3)} groupBy="none" />);
-    expect(html.match(/data-source-view="threeQuarter"/g)).toHaveLength(3);
-    expect(text(html)).toContain("measured on the three-quarter image");
+    for (const shown of Object.values(presentations(html))) {
+      expect(shown.match(/data-source-view="threeQuarter"/g)).toHaveLength(3);
+      expect(text(shown).match(/measured on the three-quarter image/g)).toHaveLength(3);
+    }
 
     const fromFront = computeAnalysis(analysisWith({ front: frontSet() }));
     const plain = renderToString(<MetricTable results={fromFront.scoringResults.slice(0, 3)} groupBy="none" />);
     expect(plain).not.toContain("data-source-view");
     expect(text(plain)).not.toContain("measured on");
+  });
+
+  it("is one block per metric on a narrow screen, with everything the table row says and the two columns the table drops", () => {
+    const results = computeAnalysis(analysisWith({ front: frontSet() })).scoringResults.slice(0, 4);
+    const { blocks } = presentations(renderToString(<MetricTable results={results} groupBy="none" />));
+    const each = blocks.split("<li ").slice(1);
+    expect(each).toHaveLength(results.length);
+    each.forEach((block, index) => {
+      const result = results[index];
+      expect(block).toContain(`data-metric-block="${result.metricId}"`);
+      // Name, score, value, reference range, reliability and source: none is left out to make it fit.
+      for (const part of ["name", "score", "value", "reference", "reliability", "source"]) expect(block, `${result.metricId}: ${part}`).toContain(`data-part="${part}"`);
+      const shown = text(block);
+      expect(shown).toContain(result.label);
+      expect(shown).toContain(result.formatted);
+      expect(shown).toContain(`${Math.round(result.reliability * 100)}%`);
+      // The whole block is one button: the detail opens from anywhere on it.
+      expect(block.match(/<button/g)).toHaveLength(1);
+    });
   });
 });

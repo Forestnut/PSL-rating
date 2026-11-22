@@ -27,6 +27,7 @@ import { CompositionBar, MiniBars, RadarChart, ScoreDial, TrendChart } from "@/c
 import { CoverageNote } from "@/components/scoring/CoverageSummary";
 import { MetricHighlights } from "@/components/metric/MetricTable";
 import { Modal } from "@/components/ui/Overlay";
+import { GrowingField } from "@/components/ui/Controls";
 import { toast } from "@/store/ui";
 import type { ViewType } from "@/domain/landmarks/types";
 
@@ -167,22 +168,28 @@ const OverviewContent = ({ id }: { id: string }) => {
 
   return (
     <div className="mx-auto max-w-[1240px] space-y-5 p-4 lg:p-6">
+      {/* The name keeps a usable width: when the actions do not fit beside it they go underneath. With
+          `min-w-0` alone the name field was 10 px wide on a 320 px screen, under the buttons. */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[min(100%,16rem)] flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-1.5">
             <Badge tone={analysis.status === "ready" ? "good" : "warn"}>{analysis.status}</Badge>
             <Badge tone="neutral">{analysis.profile.name}</Badge>
             {analysis.settings.targetSex && <Badge tone="neutral">{analysis.settings.targetSex} reference</Badge>}
             <span className="text-[10.5px] text-faint">updated {formatRelative(analysis.updatedAt)}</span>
           </div>
-          <input
+          {/* The name is the title of this page, so it is shown whole: it wraps. As a single-line field
+              it showed a third of a long name on a phone, and the rest only by moving the caret. */}
+          <GrowingField
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => setName(event.target.value.replace(/[\r\n]+/g, " "))}
             onBlur={changeName}
             onKeyDown={(event) => {
-              if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+              if (event.key !== "Enter") return;
+              event.preventDefault(); // a name is one line; Enter finishes it
+              event.currentTarget.blur();
             }}
-            className="-ml-1 w-full max-w-md rounded border border-transparent bg-transparent px-1 py-0.5 text-xl font-medium tracking-tight text-ink outline-none hover:border-line focus:border-accent/50"
+            className="-ml-1 w-full max-w-md rounded border border-transparent bg-transparent px-1 py-0.5 text-xl font-medium leading-snug tracking-tight text-ink outline-none hover:border-line focus:border-accent/50"
             aria-label="Analysis name"
           />
         </div>
@@ -235,9 +242,9 @@ const OverviewContent = ({ id }: { id: string }) => {
         </Callout>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.45fr_1fr]">
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <ImageCard view="front" />
             <ImageCard view="side" />
             <ImageCard view="threeQuarter" />
@@ -248,7 +255,7 @@ const OverviewContent = ({ id }: { id: string }) => {
               title="Key measurements"
               subtitle="Strongest results and the values furthest from their reference range."
               action={
-                <Link href={`/analysis/${id}/harmony`} className="text-[11px] text-accent hover:underline">
+                <Link href={`/analysis/${id}/harmony`} className="text-[11px] text-accent hover:underline tap-link">
                   All metrics
                 </Link>
               }
@@ -317,12 +324,12 @@ const OverviewContent = ({ id }: { id: string }) => {
                   </summary>
                   <ul className="mt-2 space-y-1">
                     {scores.missing.slice(0, 10).map((item) => (
-                      <li key={`${item.kind ?? "input"}:${item.id}`} className="flex items-center justify-between gap-2 text-[10.5px] text-faint">
-                        <span className="truncate" title={`${item.label} (${item.id})`}>
+                      <li key={`${item.kind ?? "input"}:${item.id}`} className="flex flex-col gap-x-2 text-[10.5px] text-faint sm:flex-row sm:items-center sm:justify-between" data-missing-row>
+                        <span className="sm:truncate" title={`${item.label} (${item.id})`}>
                           {item.label}
                           {ambiguousMissingLabels.has(item.label) && <span className="numeric"> {item.id}</span>}
                         </span>
-                        <span className="max-w-[60%] shrink-0 truncate" title={item.reason}>
+                        <span className="sm:max-w-[60%] sm:shrink-0 sm:truncate" title={item.reason} data-part="reason">
                           {item.reason}
                         </span>
                       </li>
@@ -356,7 +363,7 @@ const OverviewContent = ({ id }: { id: string }) => {
               />
               <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-[10.5px] leading-snug text-warn" />
               <div className="mt-2 flex items-center gap-1.5">
-                <Link href={`/analysis/${id}/scoring`} className="text-[11px] text-accent hover:underline">
+                <Link href={`/analysis/${id}/scoring`} className="tap-link text-[11px] text-accent hover:underline">
                   {analysis.profile.name}
                 </Link>
                 {snapshot && <Badge tone="neutral">snapshot {formatRelative(snapshot.createdAt)}</Badge>}
@@ -445,7 +452,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                 <Link
                   key={step.label}
                   href={step.href}
-                  className="flex items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-muted transition-colors hover:bg-raised/60 hover:text-ink"
+                  className="tap-row flex items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-muted transition-colors hover:bg-raised/60 hover:text-ink"
                 >
                   <span
                     className={cn(
@@ -480,7 +487,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                 ))}
               </div>
             )}
-            <Link href={`/analysis/${id}/report`} className="mt-2 inline-flex items-center gap-1 text-[10.5px] text-accent hover:underline">
+            <Link href={`/analysis/${id}/report`} className="mt-2 inline-flex items-center gap-1 text-[10.5px] text-accent hover:underline tap-link">
               <FileText className="h-3 w-3" /> Generate report
             </Link>
           </Panel>

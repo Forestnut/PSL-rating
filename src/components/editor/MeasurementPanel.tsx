@@ -54,6 +54,8 @@ export const MeasurementPanel = ({
               key={measureTool.id}
               onClick={() => onToolSelect(measureTool.id)}
               title={measureTool.hint}
+              data-measure-tool={measureTool.id}
+              aria-pressed={tool === measureTool.id}
               className={cn(
                 "flex items-center justify-between rounded border px-2 py-1 text-left text-[11px] transition-colors",
                 tool === measureTool.id
@@ -139,6 +141,8 @@ export const MeasurementPanel = ({
                   role="button"
                   tabIndex={0}
                   aria-pressed={focused}
+                  data-testid="measurement-row"
+                  data-measurement-id={id}
                   onClick={() => onFocus(focused ? null : id)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
@@ -154,8 +158,11 @@ export const MeasurementPanel = ({
                 >
                   <Ruler className={cn("mt-0.5 h-3 w-3 shrink-0", focused ? "text-accent" : "text-faint")} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-[11.5px] text-ink">{result.measurement.name}</span>
+                    {/* One line beside the canvas (`lg`); the whole name where the panel is as wide as a phone. */}
+                    <div className="flex flex-wrap items-center gap-x-1.5 lg:flex-nowrap">
+                      <span className="min-w-0 break-words text-[11.5px] text-ink lg:truncate" data-part="name">
+                        {result.measurement.name}
+                      </span>
                       <span className="rounded border border-line px-1 text-[8.5px] uppercase tracking-wide text-faint">
                         {MEASUREMENT_KIND_LABEL[result.measurement.kind]}
                       </span>
@@ -176,7 +183,8 @@ export const MeasurementPanel = ({
                     label={hidden ? "Show measurement on image" : "Hide measurement on image"}
                     size="xs"
                     variant="ghost"
-                    className={hidden ? "" : "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"}
+                    // Shown at rest on a touch screen: nothing hovers there, and a button nobody sees still took the tap.
+                    className={hidden ? "" : "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 coarse:opacity-100"}
                     onClick={(event) => {
                       event.stopPropagation();
                       onToggleVisible(result.measurement);
@@ -188,7 +196,7 @@ export const MeasurementPanel = ({
                     label="Delete measurement"
                     size="xs"
                     variant="ghost"
-                    className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 coarse:opacity-100"
                     onClick={(event) => {
                       event.stopPropagation();
                       onRemove(id);

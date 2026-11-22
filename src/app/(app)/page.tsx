@@ -40,7 +40,7 @@ const LatestAnalysisPanel = () => {
           </Link>
         }
       />
-      <div className="grid gap-0 md:grid-cols-[190px_1fr]">
+      <div className="grid grid-cols-1 gap-0 md:grid-cols-[190px_1fr]">
         <div className="relative border-b border-line p-3 md:border-b-0 md:border-r">
           {url ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -58,7 +58,7 @@ const LatestAnalysisPanel = () => {
             ))}
           </div>
         </div>
-        <div className="grid gap-4 p-4 sm:grid-cols-[auto_1fr]">
+        <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-[auto_1fr]">
           <div className="flex flex-col items-center gap-2">
             <ScoreDial
               score={snapshot?.summary.overall ?? null}
@@ -69,7 +69,7 @@ const LatestAnalysisPanel = () => {
               partial={snapshot ? describeCoverage(snapshot.scores).partial : undefined}
               size={128}
             />
-            <Link href={`/analysis/${latest.id}/scoring`} className="text-[10px] text-accent hover:underline">
+            <Link href={`/analysis/${latest.id}/scoring`} className="tap-link text-[10px] text-accent hover:underline">
               {latest.profile.name}
             </Link>
           </div>
@@ -146,7 +146,7 @@ export default function DashboardPage() {
     return (
       <div className="mx-auto max-w-[1180px] space-y-4 p-6">
         <Skeleton className="h-8 w-64" />
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
@@ -181,7 +181,7 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: "Analyses", value: String(stats.analyses), icon: Database, hint: "Stored in this browser" },
           { label: "Images", value: String(stats.images), icon: Layers, hint: "Front, three-quarter and side" },
@@ -207,7 +207,7 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
         <LatestAnalysisPanel />
         <Panel>
           <PanelHeader title="Score history" subtitle="Overall score across stored snapshots" />
@@ -235,12 +235,12 @@ export default function DashboardPage() {
         title="All analyses"
         description="Each card reads the newest stored snapshot — never a live recomputation, so historical scores stay stable."
         action={
-          <Link href="/history" className="text-[11px] text-accent hover:underline">
+          <Link href="/history" className="text-[11px] text-accent hover:underline tap-link">
             Open history
           </Link>
         }
       />
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {library.map((analysis) => (
           <AnalysisCard key={analysis.id} analysis={analysis} />
         ))}

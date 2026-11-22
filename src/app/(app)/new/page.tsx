@@ -181,7 +181,7 @@ export default function NewAnalysisPage() {
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 p-4 lg:p-6">
       <div className="flex items-center gap-2">
-        <Link href="/" className="inline-flex items-center gap-1 text-[11px] text-faint hover:text-muted">
+        <Link href="/" className="tap-link inline-flex items-center gap-1 text-[11px] text-faint hover:text-muted">
           <ArrowLeft className="h-3 w-3" /> Dashboard
         </Link>
         <span className="text-line">/</span>
@@ -194,7 +194,7 @@ export default function NewAnalysisPage() {
         description="Use a straight-on front view and, ideally, a true profile. Shoot with the rear camera at arm's length or farther, level with the face, in soft even light. FaceLab measures lens-dependent distortion only indirectly, so a close selfie will skew width ratios."
       />
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
         <div className="space-y-3">
           <div
             onDragOver={(event) => {

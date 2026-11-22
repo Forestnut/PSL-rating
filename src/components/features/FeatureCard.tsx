@@ -84,8 +84,8 @@ export const FeatureCard = ({
       <div className="flex items-start gap-2.5 p-2.5">
         <RegionThumb url={imageUrl} region={def.region} className="h-12 w-12 shrink-0" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-[12px] text-ink">{def.label}</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[12px] text-ink sm:truncate">{def.label}</span>
             {rating && <ProvenanceBadge provenance={rating.source === "ai" ? "ai" : "manual"} withHint={false} />}
           </div>
           <div className="mt-0.5 text-[10.5px] text-faint">
@@ -136,7 +136,7 @@ export const FeatureCard = ({
           <p className="text-[10.5px] leading-relaxed text-muted">{def.description}</p>
           <div>
             <div className="micro-label mb-0.5">Look for</div>
-            <ul className="grid gap-0.5 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
               {def.lookFor.map((item) => (
                 <li key={item} className="flex items-start gap-1 text-[10px] text-faint">
                   <span className="mt-1 h-0.5 w-0.5 shrink-0 rounded-full bg-faint" />

@@ -25,7 +25,7 @@ export const AppShell = ({ children }: { children: React.ReactNode }) => {
       </aside>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden">
+        <div className="fixed inset-0 z-40 lg:hidden" data-testid="navigation-drawer">
           <div className="absolute inset-0 bg-black/70" onClick={() => setMobileOpen(false)} aria-hidden />
           <div className="relative h-full w-[260px] border-r border-line bg-panel">
             <div className="absolute right-2 top-2 z-10">

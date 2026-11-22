@@ -39,7 +39,7 @@ export const AnalysisGuard = ({ id, children }: { id: string; children: React.Re
     return (
       <div className="mx-auto max-w-[1180px] space-y-4 p-6">
         <Skeleton className="h-7 w-72" />
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <Skeleton className="h-44" />
           <Skeleton className="h-44" />
           <Skeleton className="h-44" />

@@ -323,7 +323,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
       </div>
 
       {/* ------------------------------------------------------------ interpretation */}
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {(
           [
             ["Low", def.interpretation.low, "border-bad/20"],
@@ -351,9 +351,11 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
             const missing = confidence === 0;
             return (
               <div key={id} className="flex items-center justify-between gap-2 rounded border border-line/60 bg-canvas/40 px-2 py-1">
-                <div className="min-w-0">
-                  <div className="truncate text-[11.5px] text-ink">{landmark?.name ?? id}</div>
-                  <div className="truncate text-[10px] text-faint">{landmark?.description.slice(0, 74)}{(landmark?.description.length ?? 0) > 74 ? "…" : ""}</div>
+                {/* Below `sm` both lines wrap: on one line a phone showed half of a description that had
+                    already been shortened to 74 characters. */}
+                <div className="min-w-0" data-source-landmark={id}>
+                  <div className="text-[11.5px] text-ink sm:truncate">{landmark?.name ?? id}</div>
+                  <div className="text-[10px] leading-snug text-faint sm:truncate">{landmark?.description.slice(0, 74)}{(landmark?.description.length ?? 0) > 74 ? "…" : ""}</div>
                 </div>
                 {missing ? <Badge tone="bad">missing</Badge> : <ConfidenceBar value={confidence} showLabel />}
               </div>
@@ -368,7 +370,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
           <Badge tone="manual">Manual override</Badge>
           <span className="text-[11px] text-muted">Replace the computed score with your own judgement.</span>
         </div>
-        <div className="grid gap-2 sm:grid-cols-[120px_1fr]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[120px_1fr]">
           <Field label="Score (0–100)">
             <NumberInput
               value={overrideScore === "" ? Number.NaN : Number(overrideScore)}

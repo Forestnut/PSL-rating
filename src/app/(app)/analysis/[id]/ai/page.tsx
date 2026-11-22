@@ -162,7 +162,7 @@ const AIContent = ({ id }: { id: string }) => {
         }
       />
 
-      <div className="grid gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         <Panel className="p-2.5">
           <div className="micro-label">Bound model</div>
           <div className="mt-0.5 truncate text-[12px] text-ink">{binding ? `${binding.label}` : "None"}</div>
@@ -205,7 +205,7 @@ const AIContent = ({ id }: { id: string }) => {
             </div>
           }
         />
-        <div className="grid gap-2 p-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
           <div className="rounded border border-line bg-canvas/30 p-2">
             <div className="flex items-center justify-between">
               <span className="text-[11.5px] text-ink">{AI_TASK_LABEL[task]}</span>
@@ -224,14 +224,14 @@ const AIContent = ({ id }: { id: string }) => {
               <div className="flex justify-between"><span className="text-faint">timeout</span><span className="numeric text-muted">{Math.round(settings.ai.requestTimeoutMs / 1000)} s</span></div>
               <div className="flex justify-between"><span className="text-faint">image in prompt</span><span className="numeric text-muted">{settings.ai.includeImageInInterpretation ? "yes" : "no"}</span></div>
             </div>
-            <Link href="/settings#ai" className="mt-1 inline-block text-[10px] text-accent hover:underline">
+            <Link href="/settings#ai" className="mt-1 inline-block text-[10px] text-accent hover:underline tap-link">
               Change in settings
             </Link>
           </div>
         </div>
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr]">
         <div className="space-y-3">
           <Panel>
             <PanelHeader
@@ -295,8 +295,8 @@ const AIContent = ({ id }: { id: string }) => {
                 const entry = analysis.interpretations[result.metricId];
                 return (
                   <div key={result.metricId} className="px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink">{result.label}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-[min(100%,9rem)] flex-1 text-[11.5px] text-ink sm:truncate">{result.label}</span>
                       <span className="numeric text-[10.5px] text-faint">{result.formatted}</span>
                       <ScorePill score={result.score} />
                       <Button
@@ -389,7 +389,7 @@ const AIContent = ({ id }: { id: string }) => {
         <span className={cn("numeric", ai.loading && "text-accent")}>{ai.loading ? "checking providers…" : `${ai.providers.length} providers known`}</span>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Stat label="Measured inputs" value={`${scoringResults.filter((r) => r.value !== null).length}`} hint="deterministic values" />
         <Stat label="AI outputs stored" value={`${stored.length}`} hint="all labelled with model" />
         <Stat label="Manual inputs" value={`${analysis.featureRatings.filter((r) => r.source === "manual").length}`} hint="human ratings" />

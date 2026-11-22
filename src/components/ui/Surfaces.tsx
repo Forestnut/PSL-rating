@@ -28,18 +28,23 @@ export const PanelHeader = ({
   className?: string;
   dense?: boolean;
 }) => (
+  // The action moves under the title when the two do not fit side by side. Without the wrap the
+  // title block was squeezed to a column one word wide next to a row of controls (a 320 px screen),
+  // and the title itself was cut with an ellipsis.
   <div
     className={cn(
-      "flex items-start justify-between gap-3 border-b border-line",
+      "flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-line",
       dense ? "px-3 py-2" : "px-4 py-3",
       className
     )}
   >
-    <div className="min-w-0">
-      <div className="truncate text-[13px] font-medium text-ink">{title}</div>
+    <div className="min-w-[min(100%,11rem)] flex-1">
+      <div className="break-words text-[13px] font-medium text-ink" data-panel-title>
+        {title}
+      </div>
       {subtitle && <div className="mt-0.5 text-xs leading-snug text-muted">{subtitle}</div>}
     </div>
-    {action && <div className="shrink-0">{action}</div>}
+    {action && <div className="max-w-full shrink-0">{action}</div>}
   </div>
 );
 

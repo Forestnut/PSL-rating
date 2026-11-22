@@ -85,6 +85,7 @@ export const MetricExplorer = ({
             value={filter}
             onChange={setFilter}
             size="sm"
+            wrap
             options={FILTERS.map((f) => ({
               value: f.value,
               label: (

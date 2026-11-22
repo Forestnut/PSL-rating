@@ -121,13 +121,13 @@ const ProviderCard = ({
           </div>
           <p className="mt-0.5 max-w-lg text-[10px] leading-relaxed text-faint">{definition.notes}</p>
         </div>
-        <a href={definition.docsUrl} target="_blank" rel="noreferrer" className="text-[10px] text-accent hover:underline">
+        <a href={definition.docsUrl} target="_blank" rel="noreferrer" className="text-[10px] text-accent hover:underline tap-link">
           docs
         </a>
       </div>
 
       {!isDemo && (
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Field label="Base URL">
             <Input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder={definition.defaultBaseUrl} />
           </Field>
@@ -258,7 +258,8 @@ export default function SettingsPage() {
           )}
         </div>
         <p className="mt-0.5 text-[9.5px] leading-snug text-faint">{AI_TASK_DESCRIPTION[task]}</p>
-        <div className="mt-1.5 flex gap-1">
+        {/* Two equal halves below `sm`: sized by their content, the provider took the room and the model read "first availa". */}
+        <div className="mt-1.5 grid grid-cols-2 gap-1 sm:flex" data-testid="task-binding">
           <Select
             value={providerId}
             onChange={(event) => {
@@ -268,7 +269,7 @@ export default function SettingsPage() {
               });
               void loadModels(nextProvider);
             }}
-            className="h-7 flex-1 text-[10.5px]"
+            className="h-7 w-full flex-1 text-[10.5px] sm:w-auto"
           >
             <option value="">auto</option>
             {PROVIDERS.filter((provider) => provider.id !== "demo").map((provider) => (
@@ -280,7 +281,7 @@ export default function SettingsPage() {
           <Select
             value={binding?.model ?? ""}
             onChange={(event) => update((draft) => void (draft.ai.taskBindings[task] = { providerId, model: event.target.value }))}
-            className="h-7 flex-1 text-[10.5px]"
+            className="h-7 w-full flex-1 text-[10.5px] sm:w-auto"
             disabled={!providerId}
           >
             <option value="">first available</option>
@@ -311,6 +312,8 @@ export default function SettingsPage() {
           <button
             key={item.id}
             onClick={() => setTab(item.id)}
+            data-settings-tab={item.id}
+            aria-pressed={tab === item.id}
             className={cn(
               "rounded-md border px-2.5 py-1 text-[11px] transition-colors",
               tab === item.id ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink"
@@ -335,7 +338,7 @@ export default function SettingsPage() {
             </div>
           )}
 
-          <div className="grid gap-2 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {PROVIDERS.map((definition) => (
               <ProviderCard
                 key={definition.id}
@@ -356,14 +359,14 @@ export default function SettingsPage() {
                 </Button>
               }
             />
-            <div className="grid gap-2 p-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2 xl:grid-cols-3">
               {(Object.keys(AI_TASK_LABEL) as AITask[]).map(bindingSelect)}
             </div>
           </Panel>
 
           <Panel>
             <PanelHeader title="Model behaviour" dense />
-            <div className="grid gap-3 p-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
               <Field label={`Temperature ${settings.ai.temperature.toFixed(2)}`} hint="Lower is more literal; useful for explanations.">
                 <Slider value={settings.ai.temperature} min={0} max={1} step={0.05} onChange={(value) => update((draft) => void (draft.ai.temperature = value))} />
               </Field>
@@ -400,7 +403,7 @@ export default function SettingsPage() {
         <div className="space-y-3">
           <Panel>
             <PanelHeader title="New analysis defaults" subtitle="Applied when you import images; every analysis can override them." dense />
-            <div className="grid gap-3 p-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
               <Field label="Reference presentation">
                 <Select
                   value={settings.analysis.referenceSex ?? "none"}
@@ -576,7 +579,7 @@ export default function SettingsPage() {
       {tab === "detection" && (
         <Panel>
           <PanelHeader title="Landmark detection" subtitle="MediaPipe Face Landmarker runs in the browser via WASM." dense />
-          <div className="grid gap-3 p-3">
+          <div className="grid grid-cols-1 gap-3 p-3">
             <Field label="Model URLs" hint="Tried in order. Leave empty to use the bundled path and the official CDN fallback.">
               <Textarea
                 rows={3}
@@ -626,7 +629,7 @@ export default function SettingsPage() {
       {tab === "interface" && (
         <Panel>
           <PanelHeader title="Appearance" dense />
-          <div className="grid gap-3 p-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
             <Field label="Density">
               <Select value={settings.ui.density} onChange={(event) => update((draft) => void (draft.ui.density = event.target.value as "comfortable" | "compact"))}>
                 <option value="comfortable">comfortable</option>
@@ -667,7 +670,7 @@ export default function SettingsPage() {
               anthropometry, published aesthetic literature and clearly-labelled heuristics — each metric declares
               which.
             </p>
-            <div className="mt-2 grid gap-1 text-[10px] text-faint sm:grid-cols-2">
+            <div className="mt-2 grid grid-cols-1 gap-1 text-[10px] text-faint sm:grid-cols-2">
               <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Deterministic measurements</div>
               <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Local-first storage</div>
               <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Provenance on every value</div>

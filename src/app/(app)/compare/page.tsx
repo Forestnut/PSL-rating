@@ -299,7 +299,7 @@ export default function ComparePage() {
 
       {leftLoaded && rightLoaded && (
         <>
-          <div className="grid gap-3 md:grid-cols-[1fr_auto_1fr]">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr]">
             {[leftLoaded, rightLoaded].map((side, index) => (
               <React.Fragment key={index}>
                 {index === 1 && (
@@ -308,10 +308,10 @@ export default function ComparePage() {
                     <span className="text-[9px] uppercase tracking-wider text-faint">overall</span>
                   </div>
                 )}
-                <Panel className="flex items-center gap-3 p-3">
+                <Panel className="flex min-w-0 items-center gap-3 p-3">
                   <ScoreDial score={side.scores.raw} display={side.scores.display === null ? "—" : side.scores.display.toFixed(0)} label={side.scores.scaleLabel} tier={side.scores.tier} coverage={side.scores.coverage} partial={side.scores.partial} size={96} />
                   <div className="min-w-0">
-                    <div className="truncate text-[12.5px] text-ink">{side.name}</div>
+                    <div className="break-words text-[12.5px] text-ink">{side.name}</div>
                     <div className="text-[10px] text-faint">{side.subtitle}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <Badge tone="neutral">{side.scores.profileName} v{side.scores.profileVersion}</Badge>
@@ -326,20 +326,20 @@ export default function ComparePage() {
             ))}
           </div>
 
-          <div className="grid gap-3 lg:grid-cols-2">
-            <Panel>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <Panel className="min-w-0">
               <PanelHeader title="Pillars" subtitle="Left is the hollow marker, right is the filled marker." dense />
               <div className="p-3">
                 {pillarRows.length > 0 ? <Dumbbell rows={pillarRows} /> : <p className="text-[11px] text-faint">No pillar scores.</p>}
               </div>
             </Panel>
-            <Panel>
+            <Panel className="min-w-0">
               <PanelHeader title="Images" subtitle="Same view, side by side." dense />
               <div className="grid grid-cols-2 gap-1.5 p-2">
                 {[leftLoaded, rightLoaded].map((side, index) => {
                   const image = side.images.find((item) => item.role === "front") ?? side.images[0];
                   return (
-                    <div key={index} className="space-y-0.5">
+                    <div key={index} className="min-w-0 space-y-0.5">
                       {image ? <ImageThumb blobId={image.blobId} /> : <div className="flex h-28 items-center justify-center rounded border border-dashed border-line text-[10px] text-faint">no image</div>}
                       <div className="text-[9.5px] text-faint">{index === 0 ? "left" : "right"} · {image?.role ?? "none"}</div>
                     </div>
@@ -354,12 +354,13 @@ export default function ComparePage() {
               title={`Metric differences · ${filteredDiffs.length}`}
               subtitle="Value deltas are in the metric's own unit; score deltas are points on the 0–100 internal scale."
               action={
-                <div className="flex items-center gap-1.5">
+                <div className="flex max-w-full flex-wrap items-center gap-1.5">
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Filter metrics"
-                    className="h-7 w-[140px] rounded border border-line bg-canvas px-2 text-[11px] text-ink outline-none focus:border-accent/50"
+                    aria-label="Filter metrics"
+                    className="h-7 w-[140px] min-w-0 rounded border border-line bg-canvas px-2 text-[11px] text-ink outline-none focus:border-accent/50"
                   />
                   <Button size="xs" variant={onlyChanges ? "secondary" : "ghost"} onClick={() => setOnlyChanges((value) => !value)}>
                     {onlyChanges ? "Only changes" : "All metrics"}
@@ -368,7 +369,53 @@ export default function ComparePage() {
               }
               dense
             />
-            <div className="overflow-x-auto">
+            {/* Below `md`: one block per metric. Eight columns need about 640 px; in a 288 px panel the
+                table scrolled sideways with the names and one figure in view, and dropped the evidence. */}
+            <ul className="md:hidden" data-testid="compare-blocks">
+              {filteredDiffs.map((row) => (
+                <li key={row.metricId} className="border-b border-line/50 px-3 py-2 last:border-0" data-compare-block={row.metricId}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11.5px] leading-snug text-ink" data-part="name">
+                        {row.label}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[9.5px] text-faint">
+                        {row.group}
+                        {row.evidence && <EvidenceBadge level={row.evidence} />}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right" data-part="score-delta">
+                      <Delta value={row.scoreDelta} suffix="" />
+                      <div className="text-[9px] uppercase tracking-wider text-faint">Δ score</div>
+                    </div>
+                  </div>
+                  <dl className="mt-1.5 grid grid-cols-3 gap-2 text-[11px]">
+                    <div data-part="left">
+                      <dt className="text-[9px] uppercase tracking-wider text-faint">Left</dt>
+                      <dd className="numeric text-muted">{row.a}</dd>
+                      <dd className="mt-0.5"><ScorePill score={row.aScore} /></dd>
+                    </div>
+                    <div data-part="right">
+                      <dt className="text-[9px] uppercase tracking-wider text-faint">Right</dt>
+                      <dd className="numeric text-ink">{row.b}</dd>
+                      <dd className="mt-0.5"><ScorePill score={row.bScore} /></dd>
+                    </div>
+                    <div data-part="value-delta">
+                      <dt className="text-[9px] uppercase tracking-wider text-faint">Δ value</dt>
+                      <dd className={cn("numeric", (row.valueDelta ?? 0) > 0 ? "text-good" : (row.valueDelta ?? 0) < 0 ? "text-warn" : "text-faint")}>
+                        {row.valueDelta === null ? "—" : `${row.valueDelta > 0 ? "+" : ""}${row.valueDelta.toFixed(row.unit === "deg" ? 1 : 3)}`}
+                      </dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+              {filteredDiffs.length === 0 && (
+                <li className="px-3 py-6 text-center text-[11px] text-faint">
+                  {onlyChanges ? "No metric changed between these two states." : "No metrics match the filter."}
+                </li>
+              )}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left text-[11px]">
                 <thead>
                   <tr className="border-b border-line text-[9px] uppercase tracking-wider text-faint">

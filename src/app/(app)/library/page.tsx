@@ -104,14 +104,14 @@ const CustomMetrics = () => {
   };
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[1fr_380px]">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_380px]">
       <div className="space-y-3">
         <Panel>
           <PanelHeader
             title="New custom metric"
             subtitle="A safe expression language — not JavaScript. Landmarks are referenced by id; functions are fixed and statically type-checked."
           />
-          <div className="grid gap-2 p-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
             <Field label="Name">
               <Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="e.g. My cheekbone ratio" />
             </Field>
@@ -208,7 +208,7 @@ const CustomMetrics = () => {
           </div>
           <div className="border-t border-line p-3">
             <div className="micro-label mb-1.5">Reference band (optional)</div>
-            <div className="grid gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
               <Select value={reference.kind} onChange={(event) => setReference({ ...reference, kind: event.target.value as typeof reference.kind })}>
                 <option value="band">band</option>
                 <option value="minimum">minimum</option>
@@ -443,7 +443,7 @@ const Prompts = () => {
   }, [refresh]);
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[1fr_360px]">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_360px]">
       <Panel>
         <PanelHeader title="Saved prompts" subtitle="Reusable questions for FaceGPT. Stored locally alongside your analyses." dense />
         <div className="divide-y divide-line/60">

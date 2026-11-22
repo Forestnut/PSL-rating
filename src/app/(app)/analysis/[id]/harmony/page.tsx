@@ -136,7 +136,7 @@ const HarmonyContent = ({ id }: { id: string }) => {
         </div>
       </Panel>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {views.map((view) => {
           const results = view === "front" ? front : side;
           const worst = [...results]
@@ -159,7 +159,7 @@ const HarmonyContent = ({ id }: { id: string }) => {
                   <Badge tone={(result.score ?? 0) < 50 ? "bad" : "warn"}>{Math.round(result.score ?? 0)}</Badge>
                 </div>
               ))}
-              <Link href={`/analysis/${id}/editor?view=${view}`} className="mt-2 inline-block text-[10.5px] text-accent hover:underline">
+              <Link href={`/analysis/${id}/editor?view=${view}`} className="mt-2 inline-block text-[10.5px] text-accent hover:underline tap-link">
                 Check landmark placement →
               </Link>
             </Panel>

@@ -24,10 +24,13 @@ export const SectionHeader = ({
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         <div className="mb-1 flex items-center gap-1 text-[10.5px] text-faint">
-          <Link href={`/analysis/${id}`} className="truncate max-w-[240px] hover:text-ink">
-            {analysis?.name ?? "Analysis"}
+          {/* From `sm` up a long name is cut at 240 px and the pointer shows the rest; below, where there
+              is no pointer, it wraps. (Cut inside a span: on a touch screen the link is a flex box, and
+              a flex box draws no ellipsis for text that is its direct content.) */}
+          <Link href={`/analysis/${id}`} className="tap-link min-w-0 hover:text-ink sm:max-w-[240px]" title={analysis?.name}>
+            <span className="block min-w-0 break-words sm:truncate">{analysis?.name ?? "Analysis"}</span>
           </Link>
-          <ChevronRight className="h-3 w-3" />
+          <ChevronRight className="h-3 w-3 shrink-0" />
           <span className="text-muted">{title}</span>
         </div>
         <h1 className="text-[19px] font-medium tracking-tight text-ink">{title}</h1>

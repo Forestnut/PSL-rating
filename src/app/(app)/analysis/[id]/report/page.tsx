@@ -9,7 +9,7 @@ import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/
 import { FEATURE_BY_ID } from "@/domain/features/catalog";
 import { ENGINE_VERSION } from "@/domain/analysis/types";
 import { METRIC_COLLECTIONS, METRIC_BY_ID } from "@/domain/metrics/registry";
-import { EVIDENCE_HINT, EVIDENCE_LABEL } from "@/domain/metrics/reference";
+import { EVIDENCE_HINT, EVIDENCE_LABEL, plainReference } from "@/domain/metrics/reference";
 import { analysisToMarkdown, downloadJson, downloadText, metricsToCsv, slugify } from "@/lib/export";
 import { formatRelative } from "@/lib/utils";
 import type { MetricResult } from "@/domain/metrics/types";
@@ -42,18 +42,16 @@ const MetricRows = ({ results }: { results: readonly MetricResult[] }) => (
     <tbody>
       {results.map((result) => (
         <tr key={`${result.metricId}-${result.view}`} className="border-b border-line/40 last:border-0">
-          <td className="py-1 pr-2 text-ink">{result.label}</td>
+          <td className="py-1 pr-2 text-ink">
+            {result.label}
+            {/* Below `sm` the two right-hand columns do not fit; what they say moves under the name. */}
+            <span className="mt-0.5 block text-[9px] text-faint sm:hidden" data-testid="report-row-evidence">
+              {result.reference?.evidence ?? "no reference"} · reliability {Math.round(result.reliability * 100)}%
+            </span>
+          </td>
           <td className="numeric px-2 py-1 text-muted">{result.formatted}</td>
-          <td className="numeric px-2 py-1 text-faint">
-            {result.reference
-              ? result.reference.kind === "band"
-                ? `${result.reference.min}–${result.reference.max}`
-                : result.reference.kind === "minimum"
-                  ? `≥ ${result.reference.min}`
-                  : result.reference.kind === "maximum"
-                    ? `≤ ${result.reference.max}`
-                    : `≈ ${result.reference.target}`
-              : "—"}
+          <td className="numeric px-2 py-1 text-faint" data-testid="report-row-reference">
+            {plainReference(result.reference)}
           </td>
           <td className="numeric px-2 py-1 text-right text-ink">{result.score === null ? "—" : Math.round(result.score)}</td>
           <td className="hidden px-2 py-1 text-right sm:table-cell">
@@ -101,7 +99,7 @@ const ReportContent = ({ id }: { id: string }) => {
       <div className="no-print flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-[10.5px] text-faint">
-            <Link href={`/analysis/${id}`} className="hover:text-ink">
+            <Link href={`/analysis/${id}`} className="tap-link hover:text-ink">
               {analysis.name}
             </Link>{" "}
             / Report
@@ -187,7 +185,7 @@ const ReportContent = ({ id }: { id: string }) => {
         )}
 
         <Section title="Summary" subtitle="Pillars combine measured geometry, and for features, human or model ratings.">
-          <div className="grid gap-1.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {scores.pillars.map((pillar) => (
               <div key={pillar.id} className="flex items-center justify-between rounded border border-line/70 px-2 py-1 text-[10.5px]">
                 <span className="text-muted">

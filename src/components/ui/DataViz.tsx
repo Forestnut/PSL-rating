@@ -8,6 +8,7 @@
  */
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { useElementWidth } from "@/hooks/useElementWidth";
 import {
   defaultSigma,
   formatValue,
@@ -286,13 +287,31 @@ export const RadarChart = ({
   max?: number;
   className?: string;
 }) => {
-  const center = size / 2;
-  const radius = size / 2 - 34;
+  const [ref, measured] = useElementWidth<HTMLDivElement>();
   const count = Math.max(3, items.length);
   const angleFor = (index: number) => (index / count) * Math.PI * 2 - Math.PI / 2;
+  // A label starts at the tip of its axis and runs outwards, so the widest label decides how large
+  // the polygon can be: in a 288 px panel a fixed 260-unit chart cut "Side harmony" and "Dimorphism"
+  // off at the edges. The chart is drawn in the width it has; only the polygon gives way.
+  const LABEL_SIZE = 9.5;
+  const LABEL_REACH = 1.16;
+  const labelWidth = (text: string) => text.length * LABEL_SIZE * 0.58 + 4;
+  const width = measured === null ? size : Math.max(160, Math.min(measured, size + 140));
+  const nominal = size / 2 - 34;
+  const radius = Math.max(
+    36,
+    items.reduce((limit, item, index) => {
+      const reach = Math.abs(Math.cos(angleFor(index))) * LABEL_REACH;
+      if (reach < 0.05) return limit; // the label is centred above or below the chart
+      return Math.min(limit, (width / 2 - 2 - labelWidth(item.label)) / reach);
+    }, nominal)
+  );
+  const centerX = width / 2;
+  const centerY = 14 + radius * LABEL_REACH;
+  const height = Math.round(centerY + radius * LABEL_REACH + 24);
   const pointFor = (index: number, value: number) => {
     const r = (Math.max(0, Math.min(max, value)) / max) * radius;
-    return { x: center + Math.cos(angleFor(index)) * r, y: center + Math.sin(angleFor(index)) * r };
+    return { x: centerX + Math.cos(angleFor(index)) * r, y: centerY + Math.sin(angleFor(index)) * r };
   };
   const polygon = items
     .map((item, index) => pointFor(index, item.value ?? 0))
@@ -300,7 +319,8 @@ export const RadarChart = ({
     .join(" ");
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={className} role="img" aria-label="Pillar profile">
+    <div ref={ref} className={cn("flex w-full justify-center", className)} data-testid="radar-chart">
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Pillar profile">
       {[0.25, 0.5, 0.75, 1].map((ring) => (
         <polygon
           key={ring}
@@ -317,28 +337,30 @@ export const RadarChart = ({
       ))}
       {items.map((item, index) => {
         const p = pointFor(index, max);
-        return <line key={item.id} x1={center} y1={center} x2={p.x} y2={p.y} stroke="rgb(var(--line))" strokeWidth={1} />;
+        return <line key={item.id} x1={centerX} y1={centerY} x2={p.x} y2={p.y} stroke="rgb(var(--line))" strokeWidth={1} />;
       })}
       <polygon points={polygon} fill="rgb(var(--measured) / 0.14)" stroke="rgb(var(--measured))" strokeWidth={1.5} strokeLinejoin="round" />
       {items.map((item, index) => {
         const p = pointFor(index, item.value ?? 0);
-        const labelP = pointFor(index, max * 1.16);
+        const labelP = pointFor(index, max * LABEL_REACH);
+        const anchor = labelP.x > centerX + 4 ? "start" : labelP.x < centerX - 4 ? "end" : "middle";
         return (
           <g key={item.id}>
             {item.value !== null && <circle cx={p.x} cy={p.y} r={2.5} fill="rgb(var(--measured))" />}
             <text
               x={labelP.x}
               y={labelP.y}
-              textAnchor={labelP.x > center + 4 ? "start" : labelP.x < center - 4 ? "end" : "middle"}
+              textAnchor={anchor}
               dominantBaseline="middle"
-              style={{ fill: "rgb(var(--muted))", fontSize: 9.5, letterSpacing: "0.02em" }}
+              data-radar-label={item.id}
+              style={{ fill: "rgb(var(--muted))", fontSize: LABEL_SIZE, letterSpacing: "0.02em" }}
             >
               {item.label}
             </text>
             <text
               x={labelP.x}
               y={labelP.y + 11}
-              textAnchor={labelP.x > center + 4 ? "start" : labelP.x < center - 4 ? "end" : "middle"}
+              textAnchor={anchor}
               dominantBaseline="middle"
               className="numeric"
               style={{ fill: "rgb(var(--faint))", fontSize: 8.5 }}
@@ -349,6 +371,7 @@ export const RadarChart = ({
         );
       })}
     </svg>
+    </div>
   );
 };
 
@@ -381,13 +404,23 @@ export const TrendChart = ({
   formatX?: (ts: number) => string;
   className?: string;
 }) => {
-  const width = 640;
+  // Drawn in the width the chart has, up to 640 units; a wider container scales those 640 units up
+  // as it always did. Scaling them *down* is what made the axis unreadable on a phone: 9 px labels
+  // came out at under 4 px in a 260 px panel.
+  const [ref, measured] = useElementWidth<HTMLDivElement>();
+  const width = measured === null ? 640 : Math.max(200, Math.min(640, measured));
+  const narrow = width < 640;
+  const labelSize = narrow ? 10 : 9;
   const padding = { left: 34, right: 12, top: 12, bottom: 22 };
   const allPoints = series.flatMap((s) => s.points.filter((p) => p.value !== null));
   const [hover, setHover] = React.useState<{ x: number; label: string } | null>(null);
 
   if (allPoints.length === 0) {
-    return <div className="flex h-[140px] items-center justify-center text-xs text-faint">No stored snapshots yet</div>;
+    return (
+      <div ref={ref} className="flex h-[140px] items-center justify-center text-xs text-faint">
+        No stored snapshots yet
+      </div>
+    );
   }
 
   const xs = allPoints.map((p) => p.t);
@@ -405,7 +438,7 @@ export const TrendChart = ({
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + f * spanY);
 
   return (
-    <div className={cn("relative", className)}>
+    <div ref={ref} className={cn("relative", className)} data-testid="trend-chart" data-drawn-width={width}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="w-full"
@@ -422,7 +455,7 @@ export const TrendChart = ({
         {ticks.map((tick) => (
           <g key={tick}>
             <line x1={padding.left} x2={width - padding.right} y1={yFor(tick)} y2={yFor(tick)} stroke="rgb(var(--line))" strokeWidth={1} />
-            <text x={padding.left - 6} y={yFor(tick) + 3} textAnchor="end" style={{ fill: "rgb(var(--faint))", fontSize: 9 }} className="numeric">
+            <text x={padding.left - 6} y={yFor(tick) + 3} textAnchor="end" style={{ fill: "rgb(var(--faint))", fontSize: labelSize }} className="numeric">
               {formatY(tick)}
             </text>
           </g>
@@ -440,10 +473,10 @@ export const TrendChart = ({
             </g>
           );
         })}
-        <text x={padding.left} y={height - 6} style={{ fill: "rgb(var(--faint))", fontSize: 9 }}>
+        <text x={padding.left} y={height - 6} style={{ fill: "rgb(var(--faint))", fontSize: labelSize }}>
           {formatX ? formatX(xMin) : new Date(xMin).toLocaleDateString()}
         </text>
-        <text x={width - padding.right} y={height - 6} textAnchor="end" style={{ fill: "rgb(var(--faint))", fontSize: 9 }}>
+        <text x={width - padding.right} y={height - 6} textAnchor="end" style={{ fill: "rgb(var(--faint))", fontSize: labelSize }}>
           {formatX ? formatX(xMax) : new Date(xMax).toLocaleDateString()}
         </text>
         {hover && <line x1={hover.x} x2={hover.x} y1={padding.top} y2={height - padding.bottom} stroke="rgb(var(--faint))" strokeDasharray="3 3" />}
@@ -474,11 +507,13 @@ export const Dumbbell = ({
       const pa = row.a === null ? null : Math.max(0, Math.min(1, row.a / max)) * 100;
       const pb = row.b === null ? null : Math.max(0, Math.min(1, row.b / max)) * 100;
       return (
-        <div key={row.id} className="flex items-center gap-3">
-          <span className="w-40 shrink-0 truncate text-[11px] text-muted" title={row.label}>
+        // On a narrow screen the label takes a line of its own: beside a 160 px label and two 64 px
+        // figures the bar had no width left at 320 px, and both markers sat on one spot.
+        <div key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-dumbbell-row={row.id}>
+          <span className="w-full shrink-0 text-[11px] text-muted sm:w-40 sm:truncate" title={row.label}>
             {row.label}
           </span>
-          <div className="relative h-2 flex-1 rounded-full bg-line/60">
+          <div className="relative h-2 min-w-[6rem] flex-1 rounded-full bg-line/60" data-part="bar">
             {pa !== null && pb !== null && (
               <div
                 className="absolute inset-y-0 rounded-full bg-faint/50"
@@ -488,8 +523,8 @@ export const Dumbbell = ({
             {pa !== null && <span className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-faint ring-2 ring-panel" style={{ left: `${pa}%` }} />}
             {pb !== null && <span className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-measured ring-2 ring-panel" style={{ left: `${pb}%` }} />}
           </div>
-          <span className="numeric w-16 shrink-0 text-right text-[11px] text-muted">{row.a === null ? "—" : row.a.toFixed(1)}</span>
-          <span className="numeric w-16 shrink-0 text-right text-[11px] text-ink">{row.b === null ? "—" : row.b.toFixed(1)}</span>
+          <span className="numeric w-12 shrink-0 text-right text-[11px] text-muted sm:w-16">{row.a === null ? "—" : row.a.toFixed(1)}</span>
+          <span className="numeric w-12 shrink-0 text-right text-[11px] text-ink sm:w-16">{row.b === null ? "—" : row.b.toFixed(1)}</span>
         </div>
       );
     })}
