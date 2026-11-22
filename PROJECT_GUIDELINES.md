@@ -232,6 +232,29 @@ Conventions that must not drift:
 - The engine version is read from `ENGINE_VERSION`; never type it as a literal in a page or an export.
 - Changing a profile after the fact must never rewrite history: use snapshots, which clone the profile.
 
+Since engine 0.5.2 (`docs/design/scoring-semantics.md` says which decisions are built and which are open):
+
+- **Every input is in exactly one state** (`InputState`: `measured`, `overridden`, `rated`, `missing-landmark`,
+  `no-view`, `unrated`, `not-scored`) and has one sentence that says why. The engine writes the sentence; pages, the AI
+  grounding and the exports print it. A screen never words a reason of its own, and never tells a missing photograph
+  from a missing point by parsing text — it reads `state`.
+- **What a pillar lists and what it aggregates are two sets.** It lists every metric of its category. It aggregates
+  only those that were evaluated, in the order 0.5.1 did. Moving an input from one set to the other moves scores under
+  `penalize`; that is decision D2, and it is not made.
+- **Coverage is two figures**, each computed per layer with that layer's weights and blended like the score:
+  `coverage` (model coverage — how much of the scoring model was evaluated) and `photoCoverage` (the same without the
+  inputs that wait for a photograph). `coverage` meant something else before 0.5.2: never compare or average a figure
+  across that line; `hasModelCoverage` says which side a stored report is on.
+- **`partial` is a label.** It is set when a score exists and model coverage is under `PARTIAL_MODEL_THRESHOLD`. No
+  number may depend on it and no score is withheld because of it.
+- **Custom metrics are not scored**, and every place that shows one says so (`ScoreReport.notScored`).
+- **A result keeps the photograph it was measured on** (`MetricResult.sourceView`) when that is not the view it is
+  filed under.
+- **`tests/score-golden.test.ts` is the guard for "no score moved".** It compares 216 scenarios with a record made by
+  engine 0.5.1. A change that makes it fail either has a defect or is a scoring rule: a rule needs the owner's
+  decision, a new engine version and a golden file of its own. `tests/golden/scores-0.5.1.json` is a record and is
+  never regenerated from a later engine.
+
 ---
 
 ## 7. AI rules
@@ -430,9 +453,15 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   `third-party.e2e.ts` fails on a host it does not know. Run it after every dependency upgrade.
 - Clipboard and detection fallbacks are unit-tested at the contract level (`tests/clipboard.test.ts`,
   `tests/detection.test.ts`, `tests/detection-runtime.test.ts`). The runtime in those tests is a stand-in.
-- There is **no DOM test environment** in the unit suite. Editor maths is covered by pure-function tests
-  (`viewport.test.ts`, `snapping.test.ts`, `invariance.test.ts`); pointer interaction is covered by the browser suite
-  for one drag path only — loupe, snapping indicator, touch and keyboard nudging are still unexercised.
+- There is **no DOM test environment** in the unit suite: components are rendered to a string on the server
+  (`render.test.tsx`, `coverage-summary.test.tsx`, `save-conflict-notice.test.tsx`), which covers what they show and
+  not what happens when they are used. Editor maths is covered by pure-function tests (`viewport.test.ts`,
+  `snapping.test.ts`, `invariance.test.ts`); pointer interaction by the browser suite (`editor.e2e.ts`,
+  `redetect.e2e.ts`: placing, dragging, deleting, undo, the guided queue) — loupe, snapping indicator, touch and
+  keyboard nudging are still unexercised.
+- **Layout is checked at one phone width, on one page.** `scoring.e2e.ts` asserts that the Scoring page is no wider
+  than a 390 px screen and that no reason in the missing-input list is cut. No other page has such a check; at 320 and
+  360 px the report, comparison and profile pages are wider than the screen (§15).
 - The suite runs in Chromium with software WebGL unless told otherwise. A real GPU delegate failure, timings on real
   hardware, touch input and browsers other than Chromium remain unverified. There is no CI: the suites run when a
   person or an agent runs them.
@@ -501,6 +530,21 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   ratings and the report are the current equivalents.
 - No absolute scale calibration yet: displayed distances are image pixels, and the UI says so. Proportions are the
   cross-photograph-comparable quantities.
+- **A score from part of the model is labelled, not corrected.** Under `renormalize` an analysis with fewer inputs can
+  score higher than the same face with more (9.35 from a front photograph, 8.07 with the profile added, on the unit
+  fixtures). Engine 0.5.2 says "partial" and what is missing; it does not change the number. The threshold (0.8) is a
+  round figure, not a measured one, and with the built-in profiles a score stays partial until most features are rated.
+- **Scoring rules that are still open** (`docs/design/scoring-semantics.md`): whether `penalize` penalises a missing
+  photograph (today a region does and a pillar does not), whether a corrected landmark counts as placed (D5), custom
+  metrics in the score (D3-B), everything about estimated or out-of-range inputs (D4).
+- **Coverage figures of snapshots made before engine 0.5.2 are counted differently.** They are marked "older count"
+  and left out of the dashboard mean; nothing recomputes them.
+- **The first automatic snapshot of a new analysis is empty.** The automatic snapshot is taken at the first save once
+  a landmark set exists — which is before detection has delivered a point — so it records no score and 0 % coverage,
+  and the next automatic one is ten minutes away. Found 2026-11-17; not changed (it decides what gets recorded).
+- **Phone widths below 390 px are not laid out.** At 320 and 360 px the printed report (320 only), the comparison and
+  the profile editor are wider than the screen. The Scoring page had the same defect up to 390 px and was fixed with
+  0.5.2.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
 - Two tabs editing the same analysis are detected, not merged: the second save is refused and a person picks a
   version (or keeps both as two analyses). Limits: exercised in Chromium only; a browser without `BroadcastChannel`

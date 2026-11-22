@@ -33,7 +33,9 @@ export const SectionHeader = ({
         <h1 className="text-[19px] font-medium tracking-tight text-ink">{title}</h1>
         {description && <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* `max-w-full`: without it the row keeps the width of all its controls side by side and
+          cannot wrap them — the Scoring page was 422 px wide on a 390 px screen. */}
+      {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 };

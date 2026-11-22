@@ -7,7 +7,8 @@ import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
 import { computeAnalysis } from "@/domain/analysis/compute";
 import { METRIC_BY_ID } from "@/domain/metrics/registry";
 import type { MetricResult } from "@/domain/metrics/types";
-import type { Analysis, AnalysisSnapshot } from "@/domain/analysis/types";
+import { ENGINE_VERSION, type Analysis, type AnalysisSnapshot } from "@/domain/analysis/types";
+import { describeCoverage } from "@/domain/scoring/describe";
 import { formatRelative, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Badge, Delta, EvidenceBadge, ScorePill } from "@/components/ui/Indicators";
@@ -30,6 +31,10 @@ interface Loaded {
     tier: string;
     scaleLabel: string;
     coverage: number;
+    /** The score rests on only part of the model. */
+    partial: boolean;
+    /** Engine that produced the figures; coverage is comparable only between equal versions. */
+    engineVersion: string;
     pillars: { id: string; label: string; score: number | null }[];
     profileName: string;
     profileVersion: number;
@@ -64,6 +69,8 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
         tier: computation.scores.tier,
         scaleLabel: computation.scores.scale.label,
         coverage: computation.scores.coverage,
+        partial: describeCoverage(computation.scores).partial,
+        engineVersion: ENGINE_VERSION,
         pillars: computation.scores.pillars.map((pillar) => ({ id: pillar.id, label: pillar.label, score: pillar.score })),
         profileName: computation.scores.profileName,
         profileVersion: computation.scores.profileVersion,
@@ -86,6 +93,8 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
       tier: snapshot.scores.tier,
       scaleLabel: snapshot.scores.scale.label,
       coverage: snapshot.scores.coverage,
+      partial: describeCoverage(snapshot.scores).partial,
+      engineVersion: snapshot.engineVersion,
       pillars: snapshot.scores.pillars.map((pillar) => ({ id: pillar.id, label: pillar.label, score: pillar.score })),
       profileName: snapshot.profile.name,
       profileVersion: snapshot.profile.version,
@@ -300,13 +309,15 @@ export default function ComparePage() {
                   </div>
                 )}
                 <Panel className="flex items-center gap-3 p-3">
-                  <ScoreDial score={side.scores.raw} display={side.scores.display === null ? "—" : side.scores.display.toFixed(0)} label={side.scores.scaleLabel} tier={side.scores.tier} coverage={side.scores.coverage} size={96} />
+                  <ScoreDial score={side.scores.raw} display={side.scores.display === null ? "—" : side.scores.display.toFixed(0)} label={side.scores.scaleLabel} tier={side.scores.tier} coverage={side.scores.coverage} partial={side.scores.partial} size={96} />
                   <div className="min-w-0">
                     <div className="truncate text-[12.5px] text-ink">{side.name}</div>
                     <div className="text-[10px] text-faint">{side.subtitle}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <Badge tone="neutral">{side.scores.profileName} v{side.scores.profileVersion}</Badge>
-                      <Badge tone={side.scores.coverage > 0.6 ? "good" : "warn"}>coverage {Math.round(side.scores.coverage * 100)}%</Badge>
+                      <Badge tone={side.scores.partial ? "warn" : "good"} title={`Model coverage as engine ${side.scores.engineVersion} computed it. Coverage is comparable only between equal engine versions.`}>
+                        {side.scores.partial ? "partial · " : ""}coverage {Math.round(side.scores.coverage * 100)}% · engine {side.scores.engineVersion}
+                      </Badge>
                       <span className="text-[9.5px] text-faint">{side.measurementCount} measurements</span>
                     </div>
                   </div>

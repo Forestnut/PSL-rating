@@ -10,6 +10,8 @@ import type { AnalysisComputation } from "@/domain/analysis/compute";
 import { ENGINE_VERSION } from "@/domain/analysis/types";
 import { FEATURE_BY_ID } from "@/domain/features/catalog";
 import { METRIC_BY_ID } from "@/domain/metrics/registry";
+import { coverageLine, describeCoverage } from "@/domain/scoring/describe";
+import { INPUT_STATE_LABEL } from "@/domain/scoring/types";
 
 export const downloadBlob = (blob: Blob, filename: string) => {
   if (typeof document === "undefined") return;
@@ -60,7 +62,14 @@ export const metricsToCsv = (analysis: Analysis, computation: AnalysisComputatio
     "reference_evidence",
     "deviation_relative",
     "override_score",
+    // Appended, so the columns before it keep their positions. `view` is the view the metric is filed
+    // under; `measured_on` is the photograph the value was read from, which can be another one.
+    "measured_on",
+    "state",
   ];
+  const stateById = new Map(
+    [...computation.scores.pillars, ...computation.scores.regions].flatMap((owner) => owner.contributions.map((c) => [c.id, c.state] as const))
+  );
   const rows = computation.scoringResults.map((result) => {
     const reference = result.reference;
     return [
@@ -80,6 +89,9 @@ export const metricsToCsv = (analysis: Analysis, computation: AnalysisComputatio
       reference?.evidence,
       result.deviation?.relative,
       result.override?.score,
+      result.sourceView ?? result.view,
+      // Custom metrics have no weight in any profile and therefore no state among its inputs.
+      stateById.get(result.metricId) ?? "not-scored",
     ];
   });
   const featureHeader = ["feature_id", "label", "value", "source", "model", "note", "at"];
@@ -148,7 +160,9 @@ export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComp
     "",
     `- Profile: **${scores.profileName}** v${scores.profileVersion} · scale ${scores.scale.label}`,
     `- Overall: **${scores.display === null ? "—" : scores.display.toFixed(scores.scale.decimals)}${scores.scale.suffix ?? ""}** (${scores.tier})`,
-    `- Coverage: ${Math.round(scores.coverage * 100)}% of modelled inputs`,
+    `- Coverage: ${coverageLine(scores)}`,
+    ...(describeCoverage(scores).note ? [`- **${describeCoverage(scores).note}**`] : []),
+    ...describeCoverage(scores).actions.map((action) => `  - ${action}`),
     `- Engine: ${ENGINE_VERSION}${snapshot ? ` · snapshot ${new Date(snapshot.createdAt).toLocaleString()}` : ""}`,
     "",
     "## Pillars",
@@ -164,6 +178,30 @@ export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComp
       ["Pillar", "Score", "Weight", "Coverage", "Note"]
     ),
     "",
+    ...(scores.missing.length === 0
+      ? []
+      : [
+          `## Missing inputs (${scores.missing.length})`,
+          "",
+          "Not part of the score above. What the score does without them depends on the profile's missing-data policy.",
+          "",
+          table(
+            scores.missing.map((item) => [item.label, item.id, item.state ? INPUT_STATE_LABEL[item.state] : "", item.reason]),
+            ["Input", "Id", "State", "What is missing"]
+          ),
+          "",
+        ]),
+    ...(scores.notScored && scores.notScored.length > 0
+      ? [
+          "## Computed, not scored",
+          "",
+          table(
+            scores.notScored.map((item) => [item.label, item.formattedValue ?? "—", item.reason]),
+            ["Value", "Result", "Why it has no score"]
+          ),
+          "",
+        ]
+      : []),
     "## Values furthest from their reference band",
     "",
     table(

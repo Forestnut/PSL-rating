@@ -4,13 +4,13 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
-## 2026-11-12 / 17 (third pass) — MediaPipe pinned, pointer input on the photograph, CPU by default, Detect keeps a person's points, two tabs detected
+## 2026-11-12 … 22 (third pass) — MediaPipe pinned, pointer input on the photograph, CPU by default, Detect keeps a person's points, two tabs detected, scoring says what it rests on
 
 What was asked for after the second pass: pin MediaPipe to 0.10.35; make the CPU the default delegate and record the
 delegate with every run; make *Detect* keep what a person placed; detect two tabs editing one analysis, with race
 tests. Then, separately: the part of the scoring proposal that changes what is shown and not what is scored, and a
-landmark-visibility experiment that stays inside the harness. This entry covers the first four; the other two get
-their own sections when they are done.
+landmark-visibility experiment that stays inside the harness. Each has its own section below, in the order the work
+was done.
 
 ### MediaPipe pinned to exactly 0.10.35 (`ba676dc`)
 
@@ -137,6 +137,111 @@ their own sections when they are done.
   before this change writes unconditionally and can overwrite; a newer tab then notices and asks. Without
   `BroadcastChannel` a tab finds out at its next write or when it becomes visible again. A crash or a killed tab
   still loses up to the quiet period, as before.
+
+### Scoring: engine 0.5.2 — what a score rests on. No score moved.
+
+Scope, as asked: the part of `docs/design/scoring-semantics.md` that changes what is *shown*. Nothing that changes
+what is *scored*. The design's status table says which decision is built and which is not.
+
+- **The claim "no score moved" and what it rests on.** `tests/score-scenarios.ts` builds 216 scenarios: the three
+  built-in profiles × six missing-data / aggregation / trust-weight policies × ten landmark situations (none, front,
+  side, three-quarter, combinations, half of the points placed, a side set without gonion, a side photograph nobody
+  marked, mixed confidences), plus rated features, overrides and custom metrics. Each was run through engine 0.5.1
+  in a clean checkout of `a820473` and recorded (`tests/golden/scores-0.5.1.json`). `tests/score-golden.test.ts`
+  compares 0.5.2 with that record **bit for bit**: the overall score with display value, label and tier, both layer
+  scores, every pillar and region score with its weight, the provenance mix, every input that has a score (weight,
+  score, reliability), every input of a region, and every absent pillar input 0.5.1 could penalise. That is evidence
+  for these scenarios, not a proof for every profile somebody could write. The record must never be regenerated from
+  a modified engine; `PROJECT_GUIDELINES.md` §11 says how scenarios are added.
+- **One state per input** (`InputState`): `measured`, `overridden`, `rated`, `missing-landmark`, `no-view`, `unrated`,
+  `not-scored`. Every contribution, every row of *Missing inputs*, the AI grounding, the Markdown report and the CSV
+  carry it. `estimated` and `out-of-range` exist in the design and are **not produced**: they belong to the
+  visibility work, which is not approved.
+- **One sentence per missing input**, saying what to do: "Needs a side photograph.", "Not placed on the side image:
+  Gonion.", "Not rated." A left/right pair on a side photograph is named once, and the half that cannot be seen is
+  not asked for when the other half is placed (all 13 paired side metrics are checked).
+- **A pillar lists every metric of its category** (D7). In 0.5.1 a metric whose photograph was never imported was not
+  part of its pillar at all, so "side harmony" simply was absent. Now it is listed and counted — and not aggregated,
+  which is why no pillar score moved.
+- **Two coverage figures**, computed per pillar and per region, weighted and blended the way scores are. *Model
+  coverage*: how much of the scoring model was evaluated at all. *Photo coverage*: how much of what the supplied
+  photographs allow (inputs waiting for a photograph are left out).
+- **"Partial model"** (D1-A): a score that exists with model coverage below 0.8 is labelled, with the percentage and
+  the actions that would supply the rest. A label only — the score is neither changed nor withheld. The threshold is
+  one constant (`PARTIAL_MODEL_THRESHOLD`) and is the owner's to set.
+- **Custom metrics say "not scored"** (D3-A) wherever they are listed, with the reason. They never had a way into a
+  score; the UI used to list them next to scored metrics without saying so.
+- **The photograph a value was measured on is kept** (D6): `MetricResult.sourceView`. A front metric read from a
+  three-quarter image says so in the metric table, the detail panel, the grounding and the CSV.
+- **`penalize` and a missing photograph (D2): built only as far as no score moves.** A pillar does not penalise the
+  inputs it now lists; a region penalises every absent input it names. Both are what 0.5.1 did. The rule itself is
+  undecided.
+
+Figures, PSL profile, default settings, unit fixtures (synthetic near-ideal geometry — they show how the engine
+behaves, not how a face scores):
+
+| Landmarks | Score (internal / shown) | Coverage 0.5.1 | Model coverage 0.5.2 | Photo coverage | Missing 0.5.1 → 0.5.2 |
+| --- | --- | --- | --- | --- | --- |
+| front | 92.73 / 9.35 | 61.0 % | 55.1 % | 71.2 % | 41 → 62 |
+| front + side | 78.54 / 8.07 | 74.0 % | 74.2 % | 74.2 % | 33 → 33 |
+| none | — | 0 | 0 | 0 | 73 → 123 |
+
+The first row is the reason for the work: fewer photographs, higher score. That is unchanged — and now labelled
+"Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated.", with "Add a
+side photograph: 30 inputs need one." and "Rate the features: 32 features are not rated." under it. Front + side, at
+74 %, is labelled partial as well, because no feature is rated.
+
+**What changed for somebody who reads the data, not the screen:**
+
+- `ScoreReport.coverage` **has a new definition and other values.** It is not comparable with the figure in a
+  snapshot made by an earlier engine. Such snapshots are recognised (`hasModelCoverage`), marked "older count" in
+  History and on the Scoring page, and left out of the dashboard mean. They are not recomputed.
+- `ScoreReport.missing` is longer and its reasons are sentences. Anything that parsed the old reasons will not match.
+- `ENGINE_VERSION` is `0.5.2`. New optional fields on the report (`photoCoverage`, `partial`, `gaps`, `notScored`,
+  per-layer coverage), on contributions (`state`) and on results (`sourceView`). No stored record needs migrating.
+- The CSV export gained two columns at the end, `measured_on` and `state`; the columns before them kept their
+  positions.
+
+**Found on the way.**
+
+- *Fixed:* the Scoring page was wider than a phone screen — 422 px at a 390 px viewport on `a820473`, and 631 px with
+  this step's longer sentences before the fix. Cause: rows in a grid without a column definition, and a header row
+  that could not wrap. Now 390 px, checked from 320 to 430 px, and no sentence is cut off.
+- *Fixed:* the overview said "0 side-view metrics cannot be evaluated" when no side photograph existed (also on
+  `a820473`). It says 30.
+- *Not changed:* a new analysis gets its first automatic snapshot 32–37 ms after it is created, before detection has
+  delivered a point; that snapshot records no score, and the next automatic one comes ten minutes later
+  (`considerAutoSnapshot`, earlier behaviour, untouched).
+- *Not changed:* three other pages are wider than a small phone — the report 353 px at 320 px, Compare 366 px at 320
+  and 360 px, Profiles 390 px at 320 and 360 px.
+
+**Verified.**
+
+- Unit: 537 tests in 27 files, type check clean. New: `tests/score-golden.test.ts` (20), `tests/input-states.test.ts`
+  (45), `tests/coverage-summary.test.tsx` (14); `tests/missing-inputs.test.ts` and `tests/scoring.test.ts` adjusted to
+  the longer list and the sentences.
+- Sixteen mutants of the engine, each failing at least one test: a pillar penalising the inputs it newly lists; the
+  reliability constant 0.35 → 0.36; a region not penalising a missing photograph; photo coverage keeping inputs that
+  wait for a photograph; layers blended without their weights; pillar weights ignored in coverage; an unmarked
+  photograph read as no photograph; the source view dropped; pillars listing only evaluated metrics; listed inputs
+  put first; a trust weight applied twice; "partial" without a score; the hidden half of a pair asked for; a pair
+  named as two landmarks; an older coverage figure passing as a current one; a pair merged on a front photograph.
+  One of them survived the first run (the trust weight) and the scenario set got a policy for it.
+- In Chromium on the production build: `e2e/synthetic/scoring.e2e.ts` (11), then the whole browser suite, **83 of 83**
+  in 9 files. On the front render — a rendered head scan on the CPU delegate, not a photograph — the Scoring page
+  shows 7.38 / 10, "partial · 55 % of the model", photo coverage 71 %, 62 missing inputs; pillars with inputs present
+  out of asked: front harmony 43 / 43, side harmony 0 / 19, symmetry 6 / 6, angularity 7 / 13, dimorphism 5 / 10,
+  features 0 / 32.
+
+**Limits.**
+
+- The score itself is as it was. A front-only analysis still scores higher than the same face with a side view; the
+  label says so, the number does not. Changing that is a scoring rule and undecided.
+- D5 — a point corrected by a person keeps the detector's confidence (0.92) while a point placed from scratch gets 1
+  — is **not built**. It moves scores; it needs a plan with numeric-impact tests first.
+- The occlusion flag, `estimated` and `out-of-range` are not built; they are part of the visibility design.
+- The 0.8 threshold is a judgement, not a measurement.
+- Layout was checked on the Scoring page only, in Chromium, by page width — not on a phone.
 
 ---
 

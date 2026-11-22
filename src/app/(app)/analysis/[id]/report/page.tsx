@@ -16,6 +16,8 @@ import type { MetricResult } from "@/domain/metrics/types";
 import { Button } from "@/components/ui/Button";
 import { Badge, EvidenceBadge } from "@/components/ui/Indicators";
 import { ScoreDial } from "@/components/ui/DataViz";
+import { CoverageNote } from "@/components/scoring/CoverageSummary";
+import { coverageLine } from "@/domain/scoring/describe";
 
 const Section = ({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) => (
   <section className="break-inside-avoid border-t border-line pt-3">
@@ -155,9 +157,13 @@ const ReportContent = ({ id }: { id: string }) => {
             label={scores.scale.label}
             tier={scores.tier}
             coverage={scores.coverage}
+            partial={scores.partial}
             size={116}
           />
         </header>
+
+        {/* A printed score must carry its own caveat: the page may be read without the app. */}
+        <CoverageNote report={scores} className="rounded border border-warn/30 bg-warn/[0.06] px-3 py-2 text-[10.5px] leading-relaxed text-ink" />
 
         <div className="rounded border border-warn/30 bg-warn/[0.06] px-3 py-2 text-[10px] leading-relaxed text-muted">
           <strong className="text-ink">This is an experimental aesthetic assessment, not a medical document.</strong> It
@@ -196,7 +202,7 @@ const ReportContent = ({ id }: { id: string }) => {
             ))}
           </div>
           <p className="mt-1.5 text-[9.5px] leading-relaxed text-faint">
-            Coverage {Math.round(scores.coverage * 100)}% · missing-data policy{" "}
+            Coverage: {coverageLine(scores)} · missing-data policy{" "}
             {analysis.profile.missingData === "penalize" ? `penalty ${analysis.profile.missingPenalty}` : "renormalise"} · aggregation{" "}
             {analysis.profile.aggregation}. {scores.explanation.at(-1)}
           </p>

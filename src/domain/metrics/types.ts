@@ -56,7 +56,17 @@ export interface MetricResult {
   label: string;
   category: MetricCategory;
   group: string;
+  /**
+   * The view the result is filed under. For the results scoring uses, that is the metric's
+   * canonical view even when the value was measured on another image — see `sourceView`.
+   */
   view: ViewType;
+  /**
+   * The photograph the value was actually measured on, when that is not `view`: a front metric read
+   * from a three-quarter image, for instance. Absent when both are the same, and in results stored
+   * before engine 0.5.2 — which could not tell.
+   */
+  sourceView?: ViewType;
   unit: MetricUnit;
   value: number | null;
   formatted: string;
@@ -73,6 +83,13 @@ export interface MetricResult {
   /** Set when a user overrode the computed value or score. */
   override?: { value?: number; score?: number; note?: string; at: number };
   error?: string;
+  /**
+   * When there is no value: the landmarks this metric reads that are not placed on the view. With
+   * all of them placed the metric has what it reads. On the side view either half of a left/right
+   * pair is enough: both ids are listed when neither is placed, and neither when one is. Name them
+   * with `missingLandmarkNames`. Since engine 0.5.2.
+   */
+  missingSources?: string[];
 }
 
 export interface MetricEvaluationOptions {

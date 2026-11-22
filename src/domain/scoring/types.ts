@@ -1,4 +1,5 @@
 /** Scoring engine contracts. A profile is data — the engine contains no profile-specific logic. */
+import type { ViewType } from "../landmarks/types";
 import type { MetricCategory, MetricProvenance, MetricResult } from "../metrics/types";
 import type { CurveKind } from "../metrics/reference";
 import type { FeatureRating } from "../features/catalog";
@@ -74,6 +75,46 @@ export interface ScoringProfile {
   isPslStyle: boolean;
 }
 
+/**
+ * The state of one input — a metric or a feature rating that a profile gives weight to.
+ *
+ * Every input is in exactly one state, and it is the same state in a pillar, in a region, in the
+ * coverage figures, in the list of missing inputs, in the AI grounding and in an export.
+ *
+ * The three absent states of a metric are three different things to do:
+ *  - `no-view`           add a photograph — no view this metric can be measured on has one;
+ *  - `missing-landmark`  place points — the view is there, the metric has no value yet;
+ *  - `not-scored`        nothing to place: there is a value, but no reference to score it against.
+ *
+ * Two more states are part of the design (`docs/design/scoring-semantics.md` §2) and are not
+ * produced yet: `estimated` and `out-of-range` need the landmark-visibility work.
+ */
+export type InputState =
+  /** Metric value computed from landmarks. */
+  | "measured"
+  /** Metric whose value or score was set by a person. */
+  | "overridden"
+  /** Feature with a rating. */
+  | "rated"
+  | "missing-landmark"
+  | "no-view"
+  /** Feature without a rating. */
+  | "unrated"
+  | "not-scored";
+
+export const INPUT_STATE_LABEL: Record<InputState, string> = {
+  measured: "Measured",
+  overridden: "Set by hand",
+  rated: "Rated",
+  "missing-landmark": "Landmarks missing",
+  "no-view": "No photograph",
+  unrated: "Not rated",
+  "not-scored": "Not scored",
+};
+
+/** True for the states in which an input has a score. */
+export const isPresentState = (state: InputState): boolean => state === "measured" || state === "overridden" || state === "rated";
+
 export interface Contribution {
   id: string;
   label: string;
@@ -84,6 +125,12 @@ export interface Contribution {
   reliability: number;
   formattedValue?: string;
   kind: "metric" | "feature" | "region";
+  /** Since engine 0.5.2. Reports stored by earlier versions do not have it. */
+  state?: InputState;
+  /** For an absent input: what is missing, in one sentence. Since 0.5.2. */
+  reason?: string;
+  /** For a metric: the views it can be measured on, canonical view first. Since 0.5.2. */
+  views?: ViewType[];
 }
 
 export interface PillarScore {
@@ -91,7 +138,15 @@ export interface PillarScore {
   label: string;
   weight: number;
   score: number | null;
+  /**
+   * Model coverage of this pillar, 0–1: weight of the inputs that have a score ÷ weight of every
+   * input the profile asks for here. Since engine 0.5.2 that includes the metrics of a view that
+   * has no photograph; before, those were not part of the pillar at all, which is how a pillar with
+   * nothing in it could be missing from the picture while the others read 100 %.
+   */
   coverage: number;
+  /** The same, leaving out inputs whose photograph was never added (`no-view`). Since 0.5.2. */
+  photoCoverage?: number;
   aggregation: AggregationMethod;
   contributions: Contribution[];
   manualOverride?: { score: number; note?: string; at: number };
@@ -104,6 +159,8 @@ export interface RegionScore {
   weight: number;
   score: number | null;
   coverage: number;
+  /** See `PillarScore.photoCoverage`. Since 0.5.2. */
+  photoCoverage?: number;
   contributions: Contribution[];
   provenanceMix: Partial<Record<MetricProvenance, number>>;
   manualOverride?: { score: number; note?: string; at: number };
@@ -133,7 +190,35 @@ export interface MissingInput {
   reason: string;
   kind?: "metric" | "feature";
   usedBy?: MissingUsage[];
+  /** Why it is absent, as a state (`no-view`, `missing-landmark`, `unrated`, `not-scored`). Since 0.5.2. */
+  state?: InputState;
+  /** For a metric: the views it can be measured on, canonical view first. Since 0.5.2. */
+  views?: ViewType[];
 }
+
+/** Absent inputs that share a state — and, for `no-view`, the photograph that would supply them. */
+export interface CoverageGap {
+  state: InputState;
+  count: number;
+  /** For `no-view` and `missing-landmark`: the views in question, e.g. `["side"]`. */
+  views?: ViewType[];
+  /** What to do about it, in one sentence: "Add a side photograph: 30 inputs need one." */
+  action: string;
+}
+
+/** A computed value that has no way into the score. Today: every custom metric. */
+export interface NotScoredValue {
+  id: string;
+  label: string;
+  formattedValue?: string;
+  reason: string;
+}
+
+/**
+ * Below this model coverage a score is shown as partial. Display only: nothing is withheld and no
+ * number depends on it (`docs/design/scoring-semantics.md`, decision D1, option A).
+ */
+export const PARTIAL_MODEL_THRESHOLD = 0.8;
 
 /**
  * Labels carried by more than one row of a list. Different inputs can share a display name — the same
@@ -158,7 +243,36 @@ export interface ScoreReport {
   display: number | null;
   displayLabel: string;
   tier: string;
+  /**
+   * **Model coverage**, 0–1: how much of the scoring model was evaluated at all.
+   *
+   * Since engine 0.5.2: the coverage of each pillar and each region, weighted and blended exactly
+   * as their scores are (pillar weights, region weights, `profile.layers`). An input therefore
+   * counts where it is used, with the weight it has there.
+   *
+   * Reports stored by 0.5.1 and earlier hold an older figure under this name: one weight per
+   * distinct input — whichever pillar or region used it last — and no trace of the metrics whose
+   * view had no photograph and that no region named. It read higher: 0.61 instead of 0.55 for the
+   * front-only test fixture under the PSL profile. A stored report is never rewritten; compare
+   * coverage only between snapshots of the same engine version.
+   */
   coverage: number;
+  /**
+   * **Photo coverage**, 0–1: how complete the work is on the photographs that were supplied — the
+   * same computation, leaving out inputs whose photograph was never added. Since 0.5.2.
+   */
+  photoCoverage?: number;
+  /** Coverage of each layer before blending. `null`: the layer has no inputs. Since 0.5.2. */
+  layerCoverage?: { pillars: number | null; regions: number | null };
+  /**
+   * True when there is a score and it rests on less than `PARTIAL_MODEL_THRESHOLD` of the model.
+   * A label for the headline; the score itself is what it would be without the label. Since 0.5.2.
+   */
+  partial?: boolean;
+  /** What stands between this report and the whole model, grouped by what to do about it. Since 0.5.2. */
+  gaps?: CoverageGap[];
+  /** Values that were computed and cannot affect the score: custom metrics. Since 0.5.2. */
+  notScored?: NotScoredValue[];
   provenanceMix: Partial<Record<MetricProvenance, number>>;
   pillars: PillarScore[];
   regions: RegionScore[];
@@ -184,6 +298,13 @@ export interface ScoreRequest {
   features: readonly FeatureRating[];
   regionOverrides?: Record<string, RegionOverride>;
   pillarOverrides?: Record<string, RegionOverride>;
+  /**
+   * Views that exist in the analysis: a photograph was added, or landmarks were placed. Tells a
+   * metric that has no result because nobody marked its photograph yet (`missing-landmark`) from one
+   * whose photograph was never added (`no-view`). Without it, a metric with no result is `no-view`.
+   * Affects wording and photo coverage only — never a score.
+   */
+  availableViews?: readonly ViewType[];
 }
 
 export const METRIC_CATEGORY_LABEL: Record<MetricCategory, string> = {

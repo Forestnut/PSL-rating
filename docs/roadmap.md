@@ -20,7 +20,8 @@ Status legend: ☑ done · ◐ in progress · ☐ planned · ◇ stretch / idea
 ☑ Server-side AI transport with a grounded context and consent gate
 ☑ Local-first storage, export/report, compare, history, profiles, settings
 ☑ Persistence boundary + schema v2 migrations + ownership fields + portable backup v2
-☑ 306 unit + SSR tests (incl. migration of a real v1 database), production build green
+☑ 537 unit + SSR tests in 27 files (incl. migration of a real v1 database, two tabs over one database, 216 scoring
+   scenarios compared with a record of the previous engine), production build green
 
 ---
 
@@ -110,10 +111,12 @@ steps change nothing a user sees. Every later step changes which inputs exist an
 ### Technical
 
 ☐ Editor state persistence (tool, layer toggles, zoom) per analysis, with an explicit reset.
-☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 48 tests): import, detection, drag → commit → undo →
-   redo, autosave across reload / navigation / tab close, Scoring, missing model, every route, third-party hosts.
+☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 83 tests): import, detection, placing / dragging /
+   deleting with undo and redo, *Detect* over a person's points, autosave across reload / navigation / tab close, two
+   tabs on one analysis, what the Scoring page says about a score, missing model, every route, third-party hosts.
    Synthetic images only; see `e2e/README.md`.
-☐ Extend it: measurement creation, guide toggles, loupe and snapping indicator, keyboard nudging, touch.
+☐ Extend it: measurement creation, guide toggles, loupe and snapping indicator, keyboard nudging, touch; layout at
+   phone widths on more than one page (only the Scoring page at 390 px is checked).
 ☐ Run it somewhere automatically (there is no CI) and in a second browser engine.
 ☐ Landmark-set fingerprint + incremental computation cache.
 
@@ -168,19 +171,31 @@ Goal: use the solid transport layer for more than single-shot chat.
    guard on delete, settings carried in backups
 ◐ Cloud-readiness (architecture only): repositories/contracts in place; auth, storage namespacing and
    multi-owner merge remain deliberately undecided
-☐ **MediaPipe usage metrics** — `@mediapipe/tasks-vision` 1.x reports to Google while a detector is alive. Decide:
-   pin 0.10.35 (tried in a scratch copy, works), block the request, or disclose and amend the privacy rule.
-◐ **Scoring semantics** — proposal written, nothing changed: [`docs/design/scoring-semantics.md`](./design/scoring-semantics.md).
-   One vocabulary for the state of an input (`no-view` / `missing-landmark` / `out-of-range` / `estimated` / …), two
-   coverage figures, custom metrics, confidence of adjusted landmarks; seven decisions (D1–D7) with a recommendation
-   and the numerical effect of each.
+☑ **MediaPipe usage metrics** — `@mediapipe/tasks-vision` 1.x reports to Google while a detector is alive. Pinned to
+   exactly 0.10.35, which does not (`tests/dependency-pin.test.ts`, `e2e/synthetic/third-party.e2e.ts`). An upgrade
+   needs the benchmark again.
+☑ **One answer per photograph** — the CPU delegate unless somebody chose the GPU; the delegate is recorded with every
+   landmark set and shown in the Quality tab.
+◐ **Scoring semantics** — [`docs/design/scoring-semantics.md`](./design/scoring-semantics.md).
+   ☑ Engine 0.5.2, no score moved: one state and one sentence per input (`no-view` / `missing-landmark` / `unrated` /
+   `not-scored` / …), pillars that list every input the profile asks for, model and photo coverage computed per
+   layer, a "partial model" label under 80 % model coverage, custom metrics labelled "not scored", the photograph a
+   value was measured on (decisions D1-A, D3-A, D6, D7).
+   ☐ Rules that move scores, each waiting for a decision: `penalize` and a missing photograph (D2), confidence of
+   adjusted landmarks (D5 — a plan with numeric-impact tests comes first), custom metrics in the score (D3-B),
+   `estimated` / `out-of-range` (D4, with the visibility work).
+   ☐ Honest headline beyond a label: a range (D1-B) or no headline below a minimum (D1-C).
 ☑ Durable autosave: one save queue, a write issued when the page is hidden, an unsaved-change journal replayed at
    start-up (`lib/autosave.ts`, `lib/persistence/journal.ts`).
 ☑ The same analysis open in two tabs: the second save is refused instead of overwriting, both versions are kept,
    and the tab asks which to keep — both, the other one, or this one (`store/analysis.ts`, `SaveConflictNotice`,
    conditional write in the adapter). A tab with nothing unsaved follows the other tab. Nothing is merged field by
    field, and the app never chooses.
-☐ Re-running detection discards hand-placed and hand-corrected points of that view (only custom landmarks are kept).
+☑ Re-running detection keeps what a person placed or corrected; a run replaces detector points only, and a result
+   that arrives too late is discarded (`mergeDetection`, `detectionStillApplies`).
+☐ A landmark a person deleted comes back with the next *Detect*: a deletion is not remembered.
+☐ The first automatic snapshot of a new analysis is taken before detection has delivered a point and records no score.
+☐ Snapshots made before engine 0.5.2 keep a coverage figure counted differently; they are marked, not recomputed.
 ☐ Performance budget: virtualised metric lists, memoised computation, overlay diffing.
 ☐ Visual refinement pass: typography scale for overlays, motion (reduced-motion aware), focus rings,
    print/PDF layout with annotated figures.

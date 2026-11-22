@@ -4,6 +4,7 @@ import * as React from "react";
 import { Info } from "lucide-react";
 import { METRIC_BY_ID } from "@/domain/metrics/registry";
 import type { MetricResult } from "@/domain/metrics/types";
+import { viewList } from "@/domain/scoring/engine";
 import { ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
 import { RangeBar } from "@/components/ui/DataViz";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,13 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
         <div className="truncate text-[10px] text-faint">
           {def?.abbreviation ? `${def.abbreviation} · ` : ""}
           {result.group}
+          {/* A front metric read from a three-quarter image is not a front-view value. */}
+          {result.sourceView && (
+            <span data-source-view={result.sourceView} title={`This ${viewList([result.view])}-view metric was measured on the ${viewList([result.sourceView])} image.`}>
+              {" "}
+              · measured on the {viewList([result.sourceView])} image
+            </span>
+          )}
         </div>
       </td>
       <td className="w-[92px] px-2 py-2">
@@ -36,6 +44,16 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
       </td>
       <td className="w-[64px] px-2 py-2 text-right">
         <ScorePill score={result.score} />
+        {/* A custom metric can have a reference band and therefore a score; no profile gives it weight. */}
+        {!def && result.category === "custom" && (
+          <div
+            className="mt-0.5 text-[9px] uppercase tracking-wider text-faint"
+            data-not-scored={result.metricId}
+            title="Custom metrics are shown for reference. No profile gives them weight, so they cannot change a score."
+          >
+            not scored
+          </div>
+        )}
       </td>
       <td className="hidden w-[104px] px-2 py-2 xl:table-cell">
         <div className="flex flex-col items-end gap-1">

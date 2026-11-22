@@ -12,6 +12,7 @@ import { Badge, Delta, ScorePill } from "@/components/ui/Indicators";
 import { EmptyState, Panel, PanelHeader, Skeleton, Stat } from "@/components/ui/Surfaces";
 import { TrendChart } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
+import { hasModelCoverage, LEGACY_COVERAGE_NOTE } from "@/domain/scoring/describe";
 
 interface Row {
   analysisId: string;
@@ -20,6 +21,8 @@ interface Row {
   createdAt: number;
   overall: number | null;
   coverage: number;
+  /** `false`: the figure was counted the way engines before 0.5.2 counted it. */
+  modelCoverage: boolean;
   profileName: string;
   profileVersion: number;
   engineVersion: string;
@@ -44,6 +47,7 @@ export default function HistoryPage() {
           createdAt: snapshot.createdAt,
           overall: snapshot.scores.raw,
           coverage: snapshot.summary.coverage,
+          modelCoverage: hasModelCoverage(snapshot.scores),
           profileName: snapshot.profile.name,
           profileVersion: snapshot.profile.version,
           engineVersion: snapshot.engineVersion,
@@ -169,6 +173,13 @@ export default function HistoryPage() {
 
           <Panel>
             <PanelHeader title="Timeline" subtitle="Newest first. Export any snapshot as JSON to keep an independent copy." dense />
+            {filtered.some((row) => !row.modelCoverage) && filtered.some((row) => row.modelCoverage) && (
+              <p className="border-b border-line/60 px-3 py-2 text-[10.5px] leading-snug text-warn" data-testid="coverage-versions-note">
+                Coverage is counted differently since engine 0.5.2: every input a profile asks for now counts, measurable or
+                not. Figures marked “older count” read higher and cannot be compared with the others. The scores are
+                unaffected.
+              </p>
+            )}
             <div className="divide-y divide-line/60">
               {filtered.map((row) => (
                 <div key={`${row.analysisId}-${row.snapshotId}`} className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -181,7 +192,10 @@ export default function HistoryPage() {
                       <span className="text-[9.5px] text-faint">engine {row.engineVersion}</span>
                     </div>
                     <div className="text-[10px] text-faint">
-                      {new Date(row.createdAt).toLocaleString()} · coverage {Math.round(row.coverage * 100)}%
+                      {new Date(row.createdAt).toLocaleString()} ·{" "}
+                      <span data-coverage-count={row.modelCoverage ? "model" : "legacy"} data-analysis={row.analysisId} title={row.modelCoverage ? undefined : LEGACY_COVERAGE_NOTE}>
+                        coverage {Math.round(row.coverage * 100)}%{row.modelCoverage ? "" : " (older count)"}
+                      </span>
                     </div>
                   </div>
                   {row.delta !== null && <Delta value={row.delta} suffix="" />}

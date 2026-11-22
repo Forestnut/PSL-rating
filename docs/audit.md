@@ -3,7 +3,8 @@
 Date: 2026-11-08 · Branch `arena/3fc77b43-psl-rating` · Engine 0.5.0 · 91 metrics · 51 landmarks · 123 tests
 
 Latest notes: **2026-11-11** (engine 0.5.1, 263 tests) at the end of this file — scoring gaps, the detection runtime,
-landmarks in non-frontal views, and a privacy finding that needs a decision.
+landmarks in non-frontal views, and a privacy finding that needs a decision — followed by what the second and the
+third pass (2026-11-12 … 22, engine 0.5.2, 537 tests) did about each.
 
 This audit judges **what a user can actually do**, not how many files or metrics exist. Every claim below
 was checked against the source in this repository. The reference product (FaceIQ Labs) was used only for
@@ -471,3 +472,34 @@ What happened to the open items after the owner answered. Items not listed are u
 7. **`^1.2.2` is a caret range** on a library that reports to a third party; 1.2.3 was published during this pass.
    Whatever release is chosen should be pinned exactly.
 
+---
+
+## Follow-up after the third pass (2026-11-12 … 22)
+
+What the owner decided after the second pass, and what was done. Details and limits: `docs/development-log.md`.
+
+| Item above | Status now |
+| --- | --- |
+| A. MediaPipe usage metrics; item 7, the caret range | **Fixed.** Pinned to exactly 0.10.35; a unit test holds the pin and the browser suite fails on any foreign request. |
+| Item 1 — *Detect* discards a person's points | **Fixed.** A run replaces the detector's own points only; a result that arrives after the view changed is discarded and says so. A landmark a person *deleted* still comes back. |
+| Item 2 — the delegate changes the result | **Reduced, not removed.** CPU unless somebody chose the GPU; the delegate is recorded with every landmark set. Two machines now agree by default; a person who chooses the GPU gets other positions, and the record says which. |
+| Item 3 — side metrics neither present nor missing; B.(1) | **Fixed in what is shown** (engine 0.5.2): a pillar lists every metric of its category, and each absent one says what it needs. What the score does about them is unchanged. |
+| B.(2) — coverage depends on iteration order | **Fixed** (0.5.2): coverage is computed per pillar and region and blended like scores. The figure changed (front-only fixture 61.0 % → 55.1 %) and is not comparable with older snapshots, which are marked. |
+| B.(3) — the headline does not fall as inputs go missing | **Labelled, not changed.** "Partial model" under 80 % model coverage. The number itself is a scoring rule and still the owner's decision. |
+| C — custom metrics are never scored | **Said** ("not scored", with the reason). Whether they should be scored: undecided. |
+| D — an adjusted landmark keeps the detector's confidence | **Open.** It moves scores; needs a plan with numeric-impact tests. |
+| Item 4 — two tabs overwrite each other | **Fixed** (see above). |
+| Item 5 — a drag shorter than one frame | Unchanged. |
+| Non-frontal landmarks | Unchanged in the product: hidden points are still written as detected, a true profile is not detected. Designed; an experiment in the test harness is the next step. |
+| Accuracy on photographs | Still unmeasured. Every browser test uses renders of one head scan. |
+
+New in this pass:
+
+1. **The photograph did not take pointer input** — the overlay had been `pointer-events: none` since the merge into
+   `main`, so placing with the add tool, guided placement and panning by the background were dead. Fixed; the browser
+   suite now places, drags and deletes on the photograph.
+2. **The Scoring page was wider than a phone screen** (422 px at a 390 px viewport). Fixed there. The report, Compare
+   and Profiles are still wider than a 320–360 px screen.
+3. **The first automatic snapshot of a new analysis is empty**: it is taken some 35 ms after creation, before
+   detection has delivered a point, and the next automatic one comes ten minutes later. Not changed.
+4. **The overview said "0 side-view metrics cannot be evaluated"** without a side photograph. Fixed (30).

@@ -15,7 +15,7 @@ Only `test:photos` measures accuracy, and only on the photographs you give it.
 ## Running
 
 ```bash
-npm run test:e2e          # next build, then the synthetic suite (about 5 minutes; 63 tests)
+npm run test:e2e          # next build, then the synthetic suite (5 to 6 minutes; 83 tests)
 npm run test:e2e:run      # the suite against the existing build in .next
 FACELAB_BASE_URL=http://localhost:3000 npm run test:e2e:run   # against an app that is already running
 ```
@@ -62,6 +62,8 @@ e2e/
                             inside the machine, records them
     app.ts                  page helpers: stage images, create, detect, drag, tools, place, add, remove, undo,
                             delegate, save state, two tabs (conflict notice, stored record, held notices), scoring
+                            (`missingInputs`, `scoringSummary`, `historyCoverage`, `pageWidth`,
+                            `storeSnapshotsAsOlderEngine`)
     context.ts              one browser per spec file; evidence (screenshot + console) on failure
     landmark-error.ts       comparison with reference landmarks (unit-tested in tests/landmark-error.test.ts)
   synthetic/                import-detect, editor, redetect, autosave, two-tabs, scoring, detection-failure, routes,
@@ -90,7 +92,21 @@ Through attributes the app publishes for this purpose, not through class names o
 | `data-testid="analysis-unavailable"` | any analysis route | shown instead of the analysis when it cannot be opened; its text says why |
 | `data-analysis-id` | each entry of the analysis switcher | the analysis it opens |
 | `data-testid="staged-image"` | import page | `data-file`, `data-role` |
-| `data-testid="missing-inputs"` | Scoring page | `data-count`; rows carry `data-input="kind:id"` |
+| `data-testid="missing-inputs"` | Scoring page | `data-count`; rows carry `data-input="kind:id"` and `data-state` (`no-view`, `missing-landmark`, `unrated`); inside a row, `data-reason` is the sentence that says what is missing |
+| `data-testid="missing-actions"` | Scoring page, above that list | one item per kind of gap: `data-gap` (the state), `data-count`, `data-action` (the sentence: "Add a side photograph: 30 inputs need one.") |
+| `data-testid="partial-model"` | Scoring page | present only when the score rests on less than 80 % of the model; `data-coverage`. Inside: `coverage-actions` |
+| `data-testid="model-coverage"`, `"photo-coverage"` | Scoring page | `data-value`, the figure with four decimals |
+| `data-testid="score-coverage"` | under a score dial that shows coverage | `data-partial` (`true`, `false`) |
+| `data-testid="coverage-note"` | overview, printed report | the sentence "Partial model: 55% of it was evaluated — …"; absent when the score is not partial |
+| `data-testid="coverage-actions"` | overview; inside `partial-model` | the list of what would complete the model |
+| `data-testid="side-view-waiting"` | overview, notice shown without a side photograph | `data-count`: metrics that wait for it |
+| `data-pillar` | each pillar row of the Scoring page | `data-present`, `data-asked` (inputs with a score / inputs the profile asks for), `data-coverage` |
+| `data-testid="not-scored"` | Scoring page | present only with custom metrics; `data-count`; rows carry `data-not-scored="<metric id>"` |
+| `data-input-state` | the label inside a state badge | the state it names |
+| `data-source-view` | metric table row, where a value was measured on another photograph than the metric's own | that photograph (`threeQuarter`); the metric detail has `data-testid="metric-source-view"` |
+| `data-testid="metric-missing-landmarks"` | metric detail | the landmarks a metric without a value still needs |
+| `data-coverage-count` | every snapshot row on the History page and in the Scoring page's snapshot list | `model` (counted as engine 0.5.2 counts) or `legacy`; on the History page also `data-analysis` |
+| `data-testid="coverage-versions-note"` | History page | present only when both kinds of coverage figure are listed |
 
 Controls are clicked by the name a person reads ("Detect", "Create analysis"). Renaming one breaks a spec, on purpose.
 
@@ -113,6 +129,12 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
   `controlTabNotices` + `holdTabNotices` make one tab hear late, `withoutTabNotices` removes `BroadcastChannel`
   altogether. Read what is stored with `storedAnalysis` — straight from IndexedDB, not through the app, whose copy in
   memory is the thing under test.
+- Read a value from the attribute that carries it, never from the text or the position of an element: a helper that
+  took "the last `span` of the row" returned the badge label instead of the sentence, and passed for the wrong reason
+  on another page.
+- Stored data of an older version cannot be produced by the app. `storeSnapshotsAsOlderEngine` rewrites the stored
+  snapshots of one analysis into the shape engine 0.5.1 wrote; it is a stand-in, and the shape it writes is the test's
+  claim about that version, not a recording of it.
 - When a test fails, `e2e/.artifacts/failures/` holds the screenshot, the console and the request list.
 - Say in the test what the input was. "Detects a three-quarter view" on a render is a statement about a render.
 
@@ -131,3 +153,8 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
   cause was not investigated beyond that; only the outcome of a run is asserted, never its duration.
 - A click that lands on an existing marker selects that marker also while the add tool or guided placement is active,
   so a landmark cannot be placed exactly on top of another one's marker. The specs place points clear of markers.
+- The scoring specs assert what the pages say about a score — states, counts, coverage, the partial label — and that
+  the two coverage figures agree with each other. They do not assert any score value: the subject is a render, and
+  the number it gets (7.38 from the frontal render) means nothing. That no score moved between engine versions is the
+  unit suite's claim (`tests/score-golden.test.ts`), on synthetic geometry.
+- Layout is checked for one page at one width: the Scoring page at 390 px. Nothing else is measured.

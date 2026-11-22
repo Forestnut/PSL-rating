@@ -24,6 +24,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
 import { Callout, Divider, EmptyState, Panel, PanelHeader, SectionHeader, Skeleton, Stat } from "@/components/ui/Surfaces";
 import { CompositionBar, MiniBars, RadarChart, ScoreDial, TrendChart } from "@/components/ui/DataViz";
+import { CoverageNote } from "@/components/scoring/CoverageSummary";
 import { MetricHighlights } from "@/components/metric/MetricTable";
 import { Modal } from "@/components/ui/Overlay";
 import { toast } from "@/store/ui";
@@ -132,7 +133,9 @@ const OverviewContent = ({ id }: { id: string }) => {
   const scoredCount = scoringResults.filter((r) => r.score !== null).length;
   const lowConfidence = scoringResults.filter((r) => r.value !== null && r.reliability < 0.55).length;
   const needsSide = !analysis.images.some((i) => i.role === "side");
-  const sideMetrics = scoringResults.filter((r) => r.view === "side" && r.value === null).length;
+  // The inputs that wait for a side photograph, as the score report counts them. (Counting results
+  // filed under the side view gave 0 here: without a side photograph there are no such results.)
+  const sideMetrics = (scores.gaps ?? []).find((gap) => gap.state === "no-view" && gap.views?.join() === "side")?.count ?? 0;
   const snapshot = analysis.snapshot;
   const stale =
     !!snapshot &&
@@ -225,8 +228,10 @@ const OverviewContent = ({ id }: { id: string }) => {
 
       {needsSide && analysis.images.length > 0 && (
         <Callout tone="accent" title="Profile metrics are waiting for a side view" icon={<Camera className="h-4 w-4" />}>
-          {sideMetrics} side-view metrics cannot be evaluated. Gonial angle, facial convexity, E-line and submental
-          analysis all require a true profile.
+          <span data-testid="side-view-waiting" data-count={sideMetrics}>
+            {sideMetrics > 0 ? `${sideMetrics} side-view metrics cannot be evaluated.` : "Side-view metrics cannot be evaluated."}
+          </span>{" "}
+          Gonial angle, facial convexity, E-line and submental analysis all require a true profile.
         </Callout>
       )}
 
@@ -256,13 +261,31 @@ const OverviewContent = ({ id }: { id: string }) => {
           <Panel>
             <PanelHeader title="Coverage & provenance" subtitle="How much of the model has data, and where it came from." />
             <div className="space-y-3 p-3">
-              <div className="flex items-center justify-between text-[11.5px]">
+              <div className="flex items-center justify-between text-[11.5px]" title="How much of the scoring model was evaluated at all.">
                 <span className="text-muted">Model coverage</span>
                 <span className="numeric text-ink">{Math.round(scores.coverage * 100)}%</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-line">
                 <div className="h-full rounded-full bg-measured" style={{ width: `${scores.coverage * 100}%` }} />
               </div>
+              {scores.photoCoverage !== undefined && (
+                <>
+                  <div className="flex items-center justify-between text-[11.5px]" title="How much of what the supplied photographs allow is done.">
+                    <span className="text-muted">Photo coverage</span>
+                    <span className="numeric text-ink">{Math.round(scores.photoCoverage * 100)}%</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-line">
+                    <div className="h-full rounded-full bg-measured/70" style={{ width: `${scores.photoCoverage * 100}%` }} />
+                  </div>
+                </>
+              )}
+              {(scores.gaps ?? []).length > 0 && (
+                <ul className="list-disc space-y-0.5 pl-4 text-[10.5px] leading-snug text-muted" data-testid="coverage-actions">
+                  {(scores.gaps ?? []).map((gap) => (
+                    <li key={`${gap.state}:${(gap.views ?? []).join("+")}`}>{gap.action}</li>
+                  ))}
+                </ul>
+              )}
               {provenanceParts.length > 0 ? (
                 <>
                   <CompositionBar parts={provenanceParts} height={6} />
@@ -299,7 +322,9 @@ const OverviewContent = ({ id }: { id: string }) => {
                           {item.label}
                           {ambiguousMissingLabels.has(item.label) && <span className="numeric"> {item.id}</span>}
                         </span>
-                        <span className="shrink-0">{item.reason}</span>
+                        <span className="max-w-[60%] shrink-0 truncate" title={item.reason}>
+                          {item.reason}
+                        </span>
                       </li>
                     ))}
                     {scores.missing.length > 10 && (
@@ -326,8 +351,10 @@ const OverviewContent = ({ id }: { id: string }) => {
                 label={analysis.profile.scale.label}
                 tier={scores.tier}
                 coverage={scores.coverage}
+                partial={scores.partial}
                 size={148}
               />
+              <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-[10.5px] leading-snug text-warn" />
               <div className="mt-2 flex items-center gap-1.5">
                 <Link href={`/analysis/${id}/scoring`} className="text-[11px] text-accent hover:underline">
                   {analysis.profile.name}

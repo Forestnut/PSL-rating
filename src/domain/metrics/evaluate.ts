@@ -5,6 +5,7 @@
  * metric that applies to the current view. This is the *only* place metric values are produced, so
  * the dashboard, the editor, scoring and FaceGPT all read identical numbers.
  */
+import { LANDMARK_BY_ID } from "../landmarks/catalog";
 import type { LandmarkResolver } from "../landmarks/resolver";
 import type { ViewType } from "../landmarks/types";
 import { METRIC_BY_ID } from "./registry";
@@ -36,6 +37,45 @@ export interface EvaluateOptions {
 }
 
 const VIEW_RELIABILITY: Record<ViewType, number> = { front: 1, threeQuarter: 0.9, side: 1 };
+
+/**
+ * The landmarks a metric reads that are not placed.
+ *
+ * On a profile only one side of the face is in view, and every side metric reads whichever of a
+ * left/right pair is placed (`tests/input-states.test.ts` holds that for the whole registry). So on
+ * the side view the absent half of a pair is not reported when the other half is there; when both
+ * are absent both ids are kept, and `missingLandmarkNames` names the pair once.
+ */
+const unplacedSources = (def: MetricDef, resolver: LandmarkResolver, view: ViewType): string[] => {
+  const unplaced = def.sources.filter((id) => !resolver.has(id));
+  if (view !== "side") return unplaced;
+  return unplaced.filter((id) => {
+    const mirror = LANDMARK_BY_ID[id]?.mirrorOf;
+    return !mirror || !resolver.has(mirror);
+  });
+};
+
+/**
+ * Names for `MetricResult.missingSources`, as a person should read them. On the side view a
+ * left/right pair is one landmark — "Gonion", not "Left gonion, Right gonion" — because either one
+ * will do.
+ */
+export const missingLandmarkNames = (missing: readonly string[], view: ViewType): string[] => {
+  const nameOf = (id: string): string => LANDMARK_BY_ID[id]?.name ?? id;
+  if (view !== "side") return missing.map(nameOf);
+  const absent = new Set(missing);
+  const names: string[] = [];
+  for (const id of missing) {
+    const mirror = LANDMARK_BY_ID[id]?.mirrorOf;
+    if (!mirror || !absent.has(mirror)) {
+      names.push(nameOf(id));
+    } else if (id < mirror) {
+      const name = nameOf(id).replace(/^(Left|Right)\s+/, "");
+      names.push(name.charAt(0).toUpperCase() + name.slice(1));
+    }
+  }
+  return names;
+};
 
 export const evaluateMetric = (
   def: MetricDef,
@@ -71,6 +111,8 @@ export const evaluateMetric = (
 
   const computedScore = value !== null && reference ? scoreValue(value, reference, options.curve) : null;
   const finalScore = override?.score !== undefined ? override.score : computedScore;
+  // Naming what is not placed turns "missing landmarks" into something a person can act on.
+  const missingSources = value === null ? unplacedSources(def, resolver, options.view) : [];
 
   return {
     metricId: def.id,
@@ -89,6 +131,7 @@ export const evaluateMetric = (
     provenance: override?.value !== undefined || override?.score !== undefined ? "manual" : "measured",
     override,
     error,
+    ...(missingSources.length > 0 ? { missingSources } : {}),
   };
 };
 

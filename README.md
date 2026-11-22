@@ -52,6 +52,10 @@ and — optionally — ask a language model to explain the numbers.
   where the number is shown.
 - Configurable scoring profiles: scale (0–10, 1–10, custom), curve kind and steepness, aggregation method, category
   and per-metric weights, trust weights per provenance, missing-data policy, region layer, pillar/region overrides.
+- A score says what it rests on. Every input a profile asks for is listed with its state — measured, rated, needs a
+  photograph, needs a landmark, not rated — and one sentence saying what to do. Two coverage figures: how much of the
+  scoring model was evaluated, and how much of what the supplied photographs allow. A score from less than 80 % of the
+  model is labelled *partial*; it is not altered and not withheld.
 - Snapshots freeze values, scores, feature ratings and the profile together — history, compare and progress charts
   operate on immutable states.
 - Feature analysis for what geometry cannot see (skin, under-eye area, eyes, brows, lips, teeth, hair) with explicit
@@ -82,7 +86,7 @@ and — optionally — ask a language model to explain the numbers.
 | Editor | landmarks, measurements, quality, detection |
 | Harmony / Angularity / Dimorphism | metric explorers, overlays, trait positions |
 | Features | rated features with anchors and provenance |
-| Scoring | explanation trail, overrides, snapshots |
+| Scoring | explanation trail, coverage and missing inputs, overrides, snapshots |
 | AI analysis | explanations, routing, storage |
 | Report | print-ready document + exports |
 | History / Compare / FaceGPT / Library / Profiles / Settings | progress, diffs, chat, custom metrics, models, configuration |
@@ -171,16 +175,22 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 458 unit tests passing (including migration of a real v1 database, a portable round-trip, import
+- Typecheck clean, 537 unit tests passing (including migration of a real v1 database, a portable round-trip, import
   conflict policies with rollback, mesh→landmark mapping, snapping, viewport centring, the missing-input list, the
-  detection runtime's log routing, the merge rule of *Detect*, the save queue, the unsaved-change journal and two tabs
-  on one analysis), production build succeeds.
-- A browser suite (`npm run test:e2e`, 75 tests) drives the production build in Chrome with the real MediaPipe model:
+  detection runtime's log routing, the merge rule of *Detect*, the save queue, the unsaved-change journal, two tabs
+  on one analysis, and 216 scoring scenarios compared with a record of the previous engine), production build succeeds.
+- A browser suite (`npm run test:e2e`, 83 tests) drives the production build in Chrome with the real MediaPipe model:
   import, detection, editing on the photograph with undo / redo, *Detect* over hand-placed points, autosave across
-  reload / navigation / tab close, two tabs on one analysis, Scoring, every page route, the missing-model path and the
-  hosts the app contacts. Its input is a set of **renders of one 3D head scan**: a pass shows that the pipeline runs,
-  not that landmarks are accurate on photographs. Accuracy is measured only by `npm run test:photos`, on photographs
-  you supply; none has been run yet.
+  reload / navigation / tab close, two tabs on one analysis, what the Scoring page says about a score, every page
+  route, the missing-model path and the hosts the app contacts. Its input is a set of **renders of one 3D head scan**:
+  a pass shows that the pipeline runs, not that landmarks are accurate on photographs. Accuracy is measured only by
+  `npm run test:photos`, on photographs you supply; none has been run yet.
+- Scoring engine 0.5.2 changed what a score *says*, not what it *is*: no score moved against the previous engine in
+  216 scenarios. What did change is the coverage figure — it now counts every input a profile asks for, so it reads
+  lower than before (55 % instead of 61 % for a front-only analysis in the test fixtures) and cannot be compared with
+  a figure in a snapshot made earlier; those are marked "older count". A high score can still come from a small part
+  of the model: read the *partial* label. Which rules should change the number itself is undecided
+  (`docs/design/scoring-semantics.md`).
 - The last edit survives an immediate reload, navigation or closed tab (it used to be lost every time).
 - The same analysis open in two tabs no longer loses work: a save that would overwrite a version its tab has not seen
   is refused, both versions are kept, and the tab asks which to keep — both, the other one, or this one. A tab with

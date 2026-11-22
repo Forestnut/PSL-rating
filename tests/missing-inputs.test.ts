@@ -25,9 +25,24 @@ const analysisWith = (sets: Analysis["landmarkSets"]): Analysis => {
 
 const keysOf = (report: ScoreReport) => report.missing.map((item) => `${item.kind}:${item.id}`);
 
-/** What the engine listed before 0.5.1: one row per absent contribution, however often the input is used. */
+/** One row per absent contribution, however often the input is used. */
 const absentRows = (report: ScoreReport) =>
   [...report.pillars, ...report.regions].flatMap((owner) => owner.contributions.filter((c) => !c.present));
+
+/**
+ * The rows the engine had before 0.5.2 — what it listed before 0.5.1, one per absent contribution.
+ * A pillar then held only metrics that had been evaluated; 0.5.2 also lists the ones that were not
+ * (no photograph, or a photograph without landmarks), and those are left out here.
+ */
+const legacyAbsentRows = (analysis: Analysis) => {
+  const computation = computeAnalysis(analysis);
+  const evaluated = new Set(computation.scoringResults.map((result) => result.metricId));
+  const report = computation.scores;
+  return [
+    ...report.pillars.flatMap((pillar) => pillar.contributions.filter((c) => !c.present && (c.kind !== "metric" || evaluated.has(c.id)))),
+    ...report.regions.flatMap((region) => region.contributions.filter((c) => !c.present)),
+  ];
+};
 
 const scenarios: [string, Analysis["landmarkSets"]][] = [
   ["front landmarks only", { front: frontSet() }],
@@ -54,7 +69,7 @@ describe("missing inputs are listed once per input", () => {
 
   it("reproduces the reported case: inputs used by a pillar and a region were listed twice", () => {
     const { scores } = computeAnalysis(analysisWith({ front: frontSet() }));
-    const rows = absentRows(scores);
+    const rows = legacyAbsentRows(analysisWith({ front: frontSet() }));
     // The old list was these rows, heaviest first, cut at 25.
     const legacy = [...rows].sort((a, b) => b.weight - a.weight).slice(0, 25);
     const legacyIds = legacy.map((c) => c.id);
@@ -92,24 +107,34 @@ describe("missing inputs are listed once per input", () => {
     for (let i = 1; i < first.length; i++) expect(first[i - 1].weight).toBeGreaterThanOrEqual(first[i].weight);
   });
 
-  it("does not change any score, coverage or contribution", () => {
-    // The fix is a reporting fix. These figures were recorded on the unmodified engine (0.5.0).
+  it("does not change any score — and says exactly what 0.5.2 changed about coverage and the list", () => {
+    // Scores and the rows that existed before are the figures recorded on the unmodified engine
+    // (0.5.0, unchanged in 0.5.1). Every score in full precision: `score-golden.test.ts`.
+    //
+    // What 0.5.2 changed, on purpose: a pillar now lists the metrics of a view that has no
+    // photograph, so more inputs are missing and coverage — now computed per layer — reads lower.
     const frontOnly = computeAnalysis(analysisWith({ front: frontSet() })).scores;
     expect(frontOnly.raw).toBeCloseTo(92.73, 2);
-    expect(frontOnly.coverage).toBeCloseTo(0.61, 3);
-    expect(absentRows(frontOnly)).toHaveLength(65);
-    expect(frontOnly.missing).toHaveLength(41);
+    expect(legacyAbsentRows(analysisWith({ front: frontSet() }))).toHaveLength(65); // as before
+    expect(absentRows(frontOnly)).toHaveLength(95); // + 30 side metrics, now listed in their pillars
+    expect(frontOnly.missing).toHaveLength(62); // was 41: 21 side metrics used to appear nowhere at all
+    expect(frontOnly.coverage).toBeCloseTo(0.5508, 4); // was 0.610
+    expect(frontOnly.photoCoverage).toBeCloseTo(0.712, 4);
 
     const both = computeAnalysis(analysisWith({ front: frontSet(), side: sideSet() })).scores;
     expect(both.raw).toBeCloseTo(78.54, 2);
-    expect(both.coverage).toBeCloseTo(0.74, 3);
-    expect(absentRows(both)).toHaveLength(57);
-    expect(both.missing).toHaveLength(33);
+    expect(legacyAbsentRows(analysisWith({ front: frontSet(), side: sideSet() }))).toHaveLength(57);
+    expect(absentRows(both)).toHaveLength(57); // every view has landmarks: nothing new to list
+    expect(both.missing).toHaveLength(33); // as before
+    expect(both.coverage).toBeCloseTo(0.7423, 4); // was 0.740
+    expect(both.photoCoverage).toBeCloseTo(0.7423, 4);
 
     const empty = computeAnalysis(analysisWith({})).scores;
     expect(empty.raw).toBeNull();
-    expect(absentRows(empty)).toHaveLength(97);
-    expect(empty.missing).toHaveLength(73);
+    expect(legacyAbsentRows(analysisWith({}))).toHaveLength(97);
+    expect(absentRows(empty)).toHaveLength(188); // + all 91 metrics in their pillars
+    expect(empty.missing).toHaveLength(123); // was 73: 91 metrics + 32 features
+    expect(empty.coverage).toBe(0);
   });
 });
 
@@ -237,8 +262,13 @@ describe("consumers of the missing list", () => {
     const listed = grounding
       .slice(start)
       .split("\n")
-      .slice(1, 21);
+      .slice(1)
+      .filter((line) => line.startsWith("- ") && !line.startsWith("- …"))
+      .slice(0, 20);
+    expect(listed).toHaveLength(20);
+    // Twenty distinct rows: two inputs can share a display name, so each row carries its id.
     expect(new Set(listed).size).toBe(20);
+    for (const line of listed) expect(line).toMatch(/^- .+ \[[a-zA-Z0-9.]+\]: .+\.$/);
   });
 
   it("lists a custom metric once per view", () => {

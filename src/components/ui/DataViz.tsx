@@ -132,6 +132,7 @@ export const ScoreDial = ({
   tier,
   size = 132,
   coverage,
+  partial,
   caption,
 }: {
   score: number | null;
@@ -139,7 +140,10 @@ export const ScoreDial = ({
   label?: string;
   tier?: string;
   size?: number;
+  /** Model coverage, 0–1. */
   coverage?: number;
+  /** The score rests on only part of the scoring model: said next to it, wherever the dial is shown. */
+  partial?: boolean;
   caption?: string;
 }) => {
   const stroke = size / 11;
@@ -152,7 +156,13 @@ export const ScoreDial = ({
 
   return (
     <div className="flex flex-col items-center" style={{ width: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${label ?? "Score"}: ${display ?? "no score"}`}>
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        role="img"
+        aria-label={`${label ?? "Score"}: ${display ?? "no score"}${partial && coverage !== undefined ? ` — partial, from ${Math.round(coverage * 100)}% of the model` : ""}`}
+      >
         <g transform={`rotate(135 ${size / 2} ${size / 2})`}>
           <circle
             cx={size / 2}
@@ -201,7 +211,17 @@ export const ScoreDial = ({
       {(tier || coverage !== undefined) && (
         <div className="mt-1 flex flex-col items-center gap-0.5">
           {tier && <span className="text-[11px] font-medium text-muted">{tier}</span>}
-          {coverage !== undefined && <span className="numeric text-[10px] text-faint">{Math.round(coverage * 100)}% coverage</span>}
+          {coverage !== undefined && (
+            <span
+              className={partial ? "numeric text-center text-[10px] font-medium text-warn" : "numeric text-center text-[10px] text-faint"}
+              data-testid="score-coverage"
+              data-partial={partial ? "true" : "false"}
+            >
+              {/* The figure stays in one piece: a narrow dial breaks the line after "partial ·", not inside it. */}
+              {partial ? "partial · " : ""}
+              <span className="whitespace-nowrap">{Math.round(coverage * 100)}% of the model</span>
+            </span>
+          )}
         </div>
       )}
       {caption && <span className="mt-1 text-center text-[10px] leading-tight text-faint">{caption}</span>}

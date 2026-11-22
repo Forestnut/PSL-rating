@@ -699,3 +699,121 @@ export const missingInputs = async (page: Page, baseUrl: string, id: string): Pr
     keys: [...panel.querySelectorAll<HTMLElement>("[data-input]")].map((row) => row.dataset.input ?? ""),
   }));
 };
+
+export interface ScoringSummary {
+  /** Model coverage and photo coverage, 0–1, as the page publishes them. */
+  model: number;
+  photo: number;
+  /** The headline as the dial shows it, and whether the dial marks it partial. */
+  headline: string;
+  dialPartial: boolean;
+  dialText: string;
+  /** Text of the "Partial model" notice; `null` when there is none. */
+  partialNotice: string | null;
+  /** What would supply the missing inputs, one sentence per kind of gap. */
+  actions: string[];
+  /** Missing inputs by state. */
+  missingByState: Record<string, number>;
+  /** Per pillar: how many of the inputs the profile asks for in it have a score. */
+  pillars: { id: string; present: number; asked: number; coverage: number }[];
+}
+
+/** What the Scoring page says about how complete the score is. */
+export const scoringSummary = async (page: Page, baseUrl: string, id: string): Promise<ScoringSummary> => {
+  await page.goto(`${baseUrl}/analysis/${id}/scoring`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector('[data-testid="model-coverage"]', { timeout: 60_000 });
+  return page.evaluate(() => {
+    const one = (selector: string) => document.querySelector<HTMLElement>(selector);
+    const dial = one('[data-testid="score-coverage"]');
+    const missingByState: Record<string, number> = {};
+    for (const row of document.querySelectorAll<HTMLElement>('[data-testid="missing-inputs"] [data-input]')) {
+      const state = row.dataset.state ?? "";
+      missingByState[state] = (missingByState[state] ?? 0) + 1;
+    }
+    const pillars = [...document.querySelectorAll<HTMLElement>("[data-pillar]")].map((row) => ({
+      id: row.dataset.pillar ?? "",
+      present: Number(row.dataset.present),
+      asked: Number(row.dataset.asked),
+      coverage: Number(row.dataset.coverage),
+    }));
+    return {
+      model: Number(one('[data-testid="model-coverage"]')?.dataset.value),
+      photo: Number(one('[data-testid="photo-coverage"]')?.dataset.value),
+      headline: one('svg[role="img"][aria-label]')?.getAttribute("aria-label") ?? "",
+      dialPartial: dial?.dataset.partial === "true",
+      dialText: dial?.textContent?.trim() ?? "",
+      partialNotice: one('[data-testid="partial-model"]')?.textContent?.replace(/\s+/g, " ").trim() ?? null,
+      actions: [...document.querySelectorAll<HTMLElement>('[data-testid="missing-actions"] [data-action]')].map((item) => item.dataset.action ?? ""),
+      missingByState,
+      pillars,
+    };
+  });
+};
+
+/**
+ * Rewrites the stored snapshots of an analysis the way an engine before 0.5.2 wrote them: one
+ * coverage figure, no photo coverage, no states. A stand-in for a library that was filled before the
+ * upgrade — the app has no other way to produce one. The record's write stamp is left alone, so the
+ * app sees no foreign write. Reload the page afterwards.
+ */
+export const storeSnapshotsAsOlderEngine = (page: Page, id: string, engineVersion = "0.5.1"): Promise<number> =>
+  page.evaluate(
+    async (analysisId, version) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("facelab");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        const tx = db.transaction(["analyses"], "readwrite");
+        const store = tx.objectStore("analyses");
+        type Snapshot = { engineVersion: string; scores: Record<string, unknown>; summary: Record<string, unknown> };
+        type Stored = { snapshots?: Snapshot[]; snapshot?: Snapshot };
+        const record = await new Promise<Stored | undefined>((resolve, reject) => {
+          const request = store.get(analysisId);
+          request.onsuccess = () => resolve(request.result as Stored | undefined);
+          request.onerror = () => reject(request.error);
+        });
+        if (!record) return 0;
+        const age = (snapshot: Snapshot) => {
+          snapshot.engineVersion = version;
+          for (const field of ["photoCoverage", "partial", "gaps", "notScored"]) delete snapshot.scores[field];
+          delete snapshot.summary.photoCoverage;
+        };
+        for (const snapshot of record.snapshots ?? []) age(snapshot);
+        if (record.snapshot) age(record.snapshot);
+        store.put(record);
+        await new Promise<void>((resolve, reject) => {
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+        return record.snapshots?.length ?? 0;
+      } finally {
+        db.close();
+      }
+    },
+    id,
+    engineVersion
+  );
+
+/** How each snapshot row on the History page says its coverage was counted, newest first. */
+export const historyCoverage = async (
+  page: Page,
+  baseUrl: string
+): Promise<{ rows: { analysis: string; count: string; text: string }[]; note: string | null }> => {
+  await page.goto(`${baseUrl}/history`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("[data-coverage-count]", { timeout: 60_000 });
+  return page.evaluate(() => ({
+    rows: [...document.querySelectorAll<HTMLElement>("[data-coverage-count]")].map((row) => ({
+      analysis: row.dataset.analysis ?? "",
+      count: row.dataset.coverageCount ?? "",
+      text: row.textContent?.trim() ?? "",
+    })),
+    note: document.querySelector('[data-testid="coverage-versions-note"]')?.textContent?.replace(/\s+/g, " ").trim() ?? null,
+  }));
+};
+
+/** Width of the page against the width of the screen: a page wider than the screen scrolls sideways. */
+export const pageWidth = (page: Page): Promise<{ page: number; screen: number }> =>
+  page.evaluate(() => ({ page: document.documentElement.scrollWidth, screen: document.documentElement.clientWidth }));

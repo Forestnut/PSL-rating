@@ -168,7 +168,13 @@ export interface AnalysisSnapshot {
     overall: number | null;
     pillars: Record<string, number | null>;
     regions: Record<string, number | null>;
+    /**
+     * Model coverage as the engine of `engineVersion` defined it. 0.5.2 changed the definition
+     * (`ScoreReport.coverage`), so figures of snapshots made before and after are not comparable.
+     */
     coverage: number;
+    /** Photo coverage; snapshots made by engine 0.5.2 or later. */
+    photoCoverage?: number;
   };
 }
 
@@ -224,8 +230,13 @@ export interface Analysis {
 /**
  * Version of the deterministic engine, recorded in snapshots and exports.
  * 0.5.1 — `ScoreReport.missing` lists each absent input once (see `MissingInput`); scores are unchanged.
+ * 0.5.2 — every input has a state and a reason (`InputState`); a pillar lists the metrics of a view
+ *         that has no photograph; coverage is computed per layer and comes as model coverage and photo
+ *         coverage; a result keeps the view it was measured on. **Scores are unchanged** — every one
+ *         of them, under `renormalize` and under `penalize` (`tests/score-golden.test.ts`). Coverage
+ *         figures are not comparable with those of 0.5.1 (`ScoreReport.coverage`).
  */
-export const ENGINE_VERSION = "0.5.1";
+export const ENGINE_VERSION = "0.5.2";
 
 export const emptyAnalysis = (
   id: string,

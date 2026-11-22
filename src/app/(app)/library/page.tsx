@@ -237,7 +237,11 @@ const CustomMetrics = () => {
         </Panel>
 
         <Panel>
-          <PanelHeader title="Your custom metrics" subtitle={analysis ? `Evaluated on ${analysis.name}` : "Open an analysis to preview values."} dense />
+          <PanelHeader
+            title="Your custom metrics"
+            subtitle={`${analysis ? `Evaluated on ${analysis.name}.` : "Open an analysis to preview values."} Shown for reference and not scored: no profile gives a custom metric weight, so it cannot change a score.`}
+            dense
+          />
           <div className="divide-y divide-line/60">
             {(analysis?.customMetrics ?? []).length === 0 && (
               <div className="px-3 py-4 text-[11px] text-faint">None yet. Custom metrics stay with the analysis they were created in.</div>
@@ -250,6 +254,9 @@ const CustomMetrics = () => {
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-[11.5px] text-ink">{metric.name}</span>
                       <Badge tone="manual">custom</Badge>
+                      <Badge tone="neutral" title="No profile gives a custom metric weight, so it cannot change a score.">
+                        not scored
+                      </Badge>
                       {metric.reference && <EvidenceBadge level={metric.reference.evidence} />}
                     </div>
                     <code className="mt-0.5 block truncate text-[9.5px] text-faint">{metric.formula}</code>

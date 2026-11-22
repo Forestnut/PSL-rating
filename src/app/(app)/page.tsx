@@ -11,6 +11,7 @@ import { Badge, ScorePill } from "@/components/ui/Indicators";
 import { EmptyState, Panel, PanelHeader, SectionHeader, Skeleton } from "@/components/ui/Surfaces";
 import { MiniBars, RadarChart, ScoreDial, Sparkline, TrendChart } from "@/components/ui/DataViz";
 import { METRIC_CATEGORY_LABEL } from "@/domain/scoring/types";
+import { describeCoverage, hasModelCoverage } from "@/domain/scoring/describe";
 import { formatRelative } from "@/lib/utils";
 import { useImageUrl } from "@/hooks/useAnalysisData";
 
@@ -65,6 +66,7 @@ const LatestAnalysisPanel = () => {
               label={latest.profile.scale.label}
               tier={snapshot?.scores.tier}
               coverage={snapshot?.summary.coverage}
+              partial={snapshot ? describeCoverage(snapshot.scores).partial : undefined}
               size={128}
             />
             <Link href={`/analysis/${latest.id}/scoring`} className="text-[10px] text-accent hover:underline">
@@ -115,11 +117,14 @@ export default function DashboardPage() {
   const stats = React.useMemo(() => {
     const images = library.reduce((acc, a) => acc + a.images.length, 0);
     const snapshots = library.reduce((acc, a) => acc + a.snapshots.length, 0);
-    const covered = library.filter((a) => a.snapshot?.summary.coverage);
+    // Only figures counted the same way are averaged: before engine 0.5.2 coverage left out the
+    // inputs a pillar could not evaluate, and read higher.
+    const withCoverage = library.filter((a) => a.snapshot?.summary.coverage);
+    const covered = withCoverage.filter((a) => hasModelCoverage(a.snapshot?.scores));
     const coverage = covered.length
       ? covered.reduce((acc, a) => acc + (a.snapshot?.summary.coverage ?? 0), 0) / covered.length
       : null;
-    return { analyses: library.length, images, snapshots, coverage };
+    return { analyses: library.length, images, snapshots, coverage, coverageLeftOut: withCoverage.length - covered.length };
   }, [library]);
 
   const trend = React.useMemo(() => {
@@ -185,7 +190,10 @@ export default function DashboardPage() {
             label: "Mean coverage",
             value: stats.coverage === null ? "—" : `${Math.round(stats.coverage * 100)}%`,
             icon: Radar,
-            hint: "Share of scoring model with data",
+            hint:
+              stats.coverageLeftOut > 0
+                ? `Share of the scoring model evaluated · ${stats.coverageLeftOut} older snapshot${stats.coverageLeftOut === 1 ? "" : "s"} left out (counted differently)`
+                : "Share of the scoring model evaluated",
           },
         ].map((stat) => (
           <Panel key={stat.label} className="flex items-start justify-between p-3.5">

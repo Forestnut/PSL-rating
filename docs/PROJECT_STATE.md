@@ -1,7 +1,8 @@
 # FaceLab — project state
 
 Handover document. A new session should be able to continue from this file plus the repository alone.
-Last updated: 2026-11-12 (second pass: durable autosave, browser harness in the repository, MediaPipe benchmark, two design proposals).
+Last updated: 2026-11-22 (third pass: MediaPipe pinned, CPU delegate recorded, Detect keeps a person's points, two
+tabs detected, engine 0.5.2 — input states and two coverage figures with no score moved).
 
 | Question | Read |
 |---|---|
@@ -16,9 +17,9 @@ Last updated: 2026-11-12 (second pass: durable autosave, browser harness in the 
 Rules that must survive any change: [`PROJECT_GUIDELINES.md`](../PROJECT_GUIDELINES.md).
 Module-level critique and improvement ideas: [`docs/audit.md`](./audit.md).
 Phased plan: [`docs/roadmap.md`](./roadmap.md). History of what was verified: [`docs/development-log.md`](./development-log.md).
-Waiting for the owner: [`docs/mediapipe-benchmark.md`](./mediapipe-benchmark.md) (which MediaPipe release),
-[`docs/design/landmark-visibility.md`](./design/landmark-visibility.md) and
-[`docs/design/scoring-semantics.md`](./design/scoring-semantics.md) (proposals, nothing built).
+Designs: [`docs/design/scoring-semantics.md`](./design/scoring-semantics.md) — the part that moves no score is built
+(engine 0.5.2); the rules that move scores wait for the owner. [`docs/design/landmark-visibility.md`](./design/landmark-visibility.md)
+— a proposal; nothing of it is built. Measurements behind the MediaPipe pin: [`docs/mediapipe-benchmark.md`](./mediapipe-benchmark.md).
 
 ---
 
@@ -76,26 +77,31 @@ e2e             browser harness (vitest + puppeteer-core): synthetic suite, real
 profiles, chats, prompts, scoped settings and base64 images. Import accepts v1 and v2, migrates per record, and returns
 a summary (counts, skipped records with reasons, foreign owners).
 
-**Detection.** `src/lib/detection.ts`: canvas input ≤1024 px, serialised calls, GPU→CPU retry at inference, model URL
-probing (`available | missing | blocked | unknown`), load timeout, typed `DetectionError`
+**Detection.** `src/lib/detection.ts`, on `@mediapipe/tasks-vision` pinned to exactly 0.10.35: canvas input ≤1024 px,
+serialised calls, model URL probing (`available | missing | blocked | unknown`), load timeout, typed `DetectionError`
 (`invalid-input | unsupported-environment | wasm-load | model-load | inference | no-face`), copyable diagnostics and a
 `runDetectionSelfTest()` that runs the real pipeline on a generated image. Model URLs are tried in order (the CDN
 only when the local model is missing or fails to load). The runtime's stderr is routed by its own severity prefix
-(`src/lib/detectionLog.ts`) and kept for the report. A GPU delegate that failed while the CPU answered is not retried
-until the detector is reset. **Open:** the mapping has no notion of a point hidden by the head's rotation, and the
-runtime sends usage metrics to Google (§7).
+(`src/lib/detectionLog.ts`) and kept for the report.
+
+- **Delegate.** The CPU is the default; the GPU is used only when somebody picked it in Settings → Detection
+  (`detection.delegateChosen`), and only then can a failing GPU fall back to the CPU. Every run records the delegate it
+  ran on and the one that was asked for (`LandmarkSet.detection.delegate`, `.requestedDelegate`).
+- **Detect merges.** A run replaces points whose `source` is `detected` and keeps everything a person placed or
+  corrected (`mergeDetection`); a result that arrives after the analysis or the image changed is discarded.
+- **Open:** the mapping has no notion of a point hidden by the head's rotation (§7).
 
 ## 3. Module status
 
 | Module | Status | Notes |
 |---|---|---|
 | Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database; durable autosave (one save queue, write on page hide, unsaved-change journal); two tabs on one analysis are detected — a write is conditional on the stored version, a refused change is kept and a person chooses |
-| Browser harness | New | `npm run test:e2e` (48 tests, synthetic renders), `npm run test:photos` (reference landmarks on your photographs; none supplied yet), `npm run bench:mediapipe`; Chromium only, no CI |
+| Browser harness | Solid for what it covers | `npm run test:e2e` (83 tests, synthetic renders), `npm run test:photos` (reference landmarks on your photographs; none supplied yet), `npm run bench:mediapipe`; Chromium only, no CI |
 | Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
 | Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), touch-safe surface, annotation toggle |
 | Measurement tools | Solid | 8 kinds incl. ratio/parallel/perpendicular/symmetry; one chip per measurement |
-| Detection (MediaPipe) | Runs end to end; unreliable off-frontal | observed in headless Chromium with the real model on rendered images: frontal works; from 10° of yaw hidden far-side points are still written as `detected`; a true profile is not detected; accuracy on real photographs unmeasured |
-| Scoring / PSL | Solid, open semantics | profiles, reliability, coverage, overrides, explanation trail, snapshots; missing inputs listed once with the places that use them (engine 0.5.1); what coverage counts is an open question (§7) |
+| Detection (MediaPipe) | Runs end to end; unreliable off-frontal | 0.10.35 pinned, CPU by default, delegate recorded, Detect keeps a person's points. Observed in headless Chromium with the real model on rendered images: frontal works; from 10° of yaw hidden far-side points are still written as `detected`; a true profile is not detected; accuracy on real photographs unmeasured |
+| Scoring / PSL | Solid; says what it rests on; rules that move scores are open | profiles, reliability, overrides, explanation trail, snapshots. Engine 0.5.2: every input has a state and a sentence, pillars list every input the profile asks for, model and photo coverage, "partial model" label, custom metrics labelled "not scored", source photograph kept. No score moved (216 scenarios against a 0.5.1 record). Open: §7, §8 |
 | Harmony / Angularity / Dimorphism | Basic–Solid | metric explorers; limited spatial explanation |
 | Features | Partial | manual + AI ratings with provenance; no crops/anchors |
 | AI integration | Solid technically, unverified live | server-side keys, 6 providers, consent gate, strict JSON |
@@ -129,6 +135,17 @@ runtime sends usage metrics to Google (§7).
 - **Errors are typed and visible.** No swallowed detector/clipboard failures; the UI always has a manual path.
 - **A missing input is one row.** `ScoreReport.missing` is keyed by `kind:id` and names the pillars and regions that
   wait for the input; the engine does not truncate, and a view that shows part of the list says how much it left out.
+- **An input has one state and one sentence, written by the engine.** `no-view` (add a photograph), `missing-landmark`
+  (place a point), `unrated`, `not-scored` are different things to do, and a screen never words them itself.
+- **Coverage is two figures and is computed the way the score is** — per layer, with that layer's weights, blended by
+  the profile: model coverage (of the whole model) and photo coverage (of what the supplied photographs allow).
+- **A partial score is labelled, never altered or withheld.** `partial` is display only.
+- **"No score moved" is a test, not a claim.** `tests/score-golden.test.ts` compares 216 scenarios with a record made
+  by the previous engine in a clean checkout. A rule that moves a number needs the owner's decision, a new engine
+  version and a record of its own.
+- **A measuring tool gives one answer per photograph.** CPU delegate unless somebody chose the GPU; the delegate is
+  recorded with the landmarks.
+- **Detection never overwrites a person.** A run replaces detector points only.
 - **The runtime's log level is the runtime's.** MediaPipe / TensorFlow Lite stderr lines are routed by their own
   severity prefix; a line that is not recognised stays an error.
 - **No measurement, no recommendation.** A view is suggested only from a measured yaw; at import, roles are handed out
@@ -155,8 +172,13 @@ branch `arena/3fc77b43-psl-rating` (PR #1), which is therefore fully contained i
 Nothing from this branch has been merged; no pull request is open.
 
 ```
-(newest)  docs: MediaPipe benchmark, landmark-visibility and scoring-semantics proposals, project state
-          test(e2e): browser harness in the repository — synthetic suite, real-photograph validation, benchmark
+(newest)  feat(scoring): engine 0.5.2 — input states, two coverage figures, partial label; no score moved
+a820473   fix(store): two tabs on one analysis — a save that would overwrite an unseen version is refused
+b1c4415   feat(detection): CPU delegate by default, delegate recorded; Detect keeps a person's points
+15e1422   fix(editor): the photograph takes pointer input — placing, adding and panning work
+ba676dc   build(deps): pin @mediapipe/tasks-vision to exactly 0.10.35
+eb728a7   docs: MediaPipe 1.2.2 vs 0.10.35 benchmark; landmark-visibility and scoring-semantics proposals
+bd18556   test(e2e): browser harness in the repository — synthetic suite, photograph validation, MediaPipe benchmark
 a4b4e33   fix(store): make the last change survive reload, tab close and navigation
 a3ccca9   docs: record the 2026-11-11 audit — open decisions, non-frontal evidence, verification
 bd8831d   fix(import): assign view roles from a measured pose; fit the editor to the window
@@ -165,7 +187,7 @@ f5802e4   fix(scoring): list each missing input once and stop truncating the lis
 9306ba8   Merge pull request #1 from Forestnut/arena/3fc77b43-psl-rating
 ```
 
-Run `git log --oneline -8` for the authoritative list.
+Run `git log --oneline -14` for the authoritative list.
 
 ## 6. Completed in the last iteration
 
@@ -220,7 +242,7 @@ three views, a landmark drag with undo / redo / reload, Scoring, 17 page routes 
 input images were renders of one 3D head scan: this shows that the pipeline runs, not that it is accurate on
 photographs (see `docs/development-log.md`).
 
-### Second pass (2026-11-11 / 12, this one)
+### Second pass (2026-11-11 / 12)
 
 13. **Autosave** — the last change now survives an immediate reload, navigation or closed tab (0 of 12 before, 24 of
     24 after, in Chromium). One save queue replaces the timer; deleting, wiping and importing can no longer be undone
@@ -239,36 +261,79 @@ tests / 7 files** against the production build, from an empty cache in a fresh s
 `@mediapipe/tasks-vision` 0.10.35 in a scratch copy: build and all 48 browser tests pass. All browser input is
 synthetic; no photograph has been run.
 
+### Third pass (2026-11-12 … 22, this one)
+
+Details, reproductions and limits of each item: `docs/development-log.md`, entry "third pass".
+
+17. **MediaPipe pinned to exactly 0.10.35** (`ba676dc`). No request to a foreign host on the paths the suite exercises;
+    that is evidence for those paths, not a proof about a closed binary.
+18. **The photograph takes pointer input** (`15e1422`) — found on the way: the overlay had been `pointer-events: none`
+    since `9306ba8`, so the add tool, guided placement and panning by the background were dead.
+19. **CPU delegate by default, recorded with every run; Detect keeps what a person placed** (`b1c4415`). Optional
+    fields `LandmarkSet.detection.delegate`, `.requestedDelegate`, `settings.detection.delegateChosen`; no schema
+    version changed. A `GPU` stored while it was the default reads as CPU.
+20. **Two tabs on one analysis are detected** (`a820473`). A write is conditional on the stored version; a refused
+    change is kept and a person chooses. `Analysis.revision` and `.writeId` are optional and additive;
+    `AnalysisRepository.save` returns an outcome and takes `{ expect, writeId }`; `recover` takes a guard.
+21. **Scoring: engine 0.5.2 — what a score rests on, with no score moved.** Every input has one state and one
+    sentence; a pillar lists every metric of its category; coverage is two figures computed per layer; a score below
+    80 % model coverage is labelled "partial"; custom metrics are labelled "not scored"; a value keeps the photograph
+    it was measured on. `ScoreReport.coverage` **changed meaning and value** (front-only fixture: 61.0 % → 55.1 %), the
+    missing list is longer (41 → 62 there), and the CSV export gained the columns `measured_on` and `state`.
+    Found on the way and fixed: the Scoring page was wider than a phone screen (422 px at 390 px before this work);
+    the overview said "0 side-view metrics cannot be evaluated".
+22. **Not built, on purpose:** D5 (a corrected landmark counts as placed) — it moves scores and needs a plan with
+    numeric-impact tests; whether `penalize` penalises a missing photograph (D2) — only what moves no score was built;
+    anything from the landmark-visibility design.
+
+Verification performed: `tsc --noEmit` clean; **537 unit tests / 27 files**; production build green; **83 browser
+tests / 9 files** against the production build. Scores: 216 scenarios equal, bit for bit, a record made by engine
+0.5.1 in a clean checkout of `a820473`. Mutation checks: 16 mutants of the two-tab code and 16 of the scoring code
+each fail at least one test. All browser input is synthetic; no photograph has been run.
+
 ## 7. Known limitations and open risks
 
-- **The MediaPipe runtime reports usage metrics to Google** (1.2.2: version, task type, counts and timings; no image,
-  no landmarks; the request exposes IP, browser and the app's origin). It contradicts the "no telemetry" rule and the
-  package's notice puts user consent on the app. Measured against 0.10.35, which reports nothing and computes the same
-  landmarks: `docs/mediapipe-benchmark.md` recommends pinning it. **Decision pending; dependency unchanged.**
-- **The delegate changes the landmarks.** The same image gives positions up to 5.6 px apart (frontal, 1024 px image)
-  on the CPU and the software-GPU delegate, up to 19 px at 60° — in both MediaPipe builds alike. FaceLab tries the GPU
-  first, so two machines can measure one photograph differently. Unexamined on real GPUs.
+- **MediaPipe is pinned to 0.10.35 because 1.x reports usage metrics to Google.** With the pin the suite sees no
+  request to a foreign host during import and detection, for 80 s with a detector loaded, or on leaving the page.
+  That covers the paths exercised, not every path of a closed binary; `third-party.e2e.ts` has to be run after every
+  dependency change. An upgrade past 0.10.35 needs the benchmark again (`docs/mediapipe-benchmark.md`).
+- **The delegate changes the landmarks.** The same image gives positions up to 8.9 px apart for yaw ≤ 45° (1024 px
+  renders) on the CPU and the software-GPU delegate, 19 px at 60°. FaceLab therefore uses the CPU unless somebody
+  chose the GPU, and records the delegate with the landmarks — but an analysis detected on a GPU and one detected on
+  the CPU are still not the same measurement, and nothing re-detects old sets. Unexamined on real GPUs.
 - **Detection is unreliable away from the frontal view.** Hidden far-side points are written as `detected` with normal
   confidence from about 10° of yaw; the measured yaw under-reads; a true profile is not detected, so the side view is
   manual. The symmetry read-out of a 40° render is 12.79 % for a head that reads 0.24 % frontally.
 - **Accuracy on real photographs is unmeasured.** Every browser observation so far used renders of one 3D head scan
   (bald, eyes closed). Irises, eye aperture and hairline have not been exercised at all.
 - **Browser checks are repeatable, not automatic.** `npm run test:e2e` exists; nothing runs it for you (no CI). It is
-  Chromium with software WebGL: no real GPU failure, no real-hardware timing, no touch, no other engine. It covers one
-  drag path — not the loupe, the snapping indicator, measurements, guides or keyboard nudging.
-- **Scoring semantics that need a decision:** metrics of a view that was never imported are not counted in their
-  pillar; overall coverage takes the last weight seen for an input; a front-only analysis can score 9.35 / 10 from 61 %
-  of the model under `renormalize`; custom metrics never enter a pillar; an adjusted landmark keeps the detector's
-  confidence.
+  Chromium with software WebGL: no real GPU failure, no real-hardware timing, no touch, no other engine. It covers
+  placing, dragging, deleting, undo and the guided queue — not the loupe, the snapping indicator, measurements,
+  guides or keyboard nudging.
+- **A score from part of the model is labelled, not corrected.** Under `renormalize` fewer inputs can mean a higher
+  score: the front-only fixture scores 9.35 / 10 from 55 % of the model, 8.07 with the profile added. Engine 0.5.2
+  says "partial" and what is missing; the number is what it was. The threshold (80 %) is a round figure, and with the
+  built-in profiles a score stays partial until most features are rated.
+- **Scoring rules that need a decision** (`docs/design/scoring-semantics.md`): whether `penalize` penalises a missing
+  photograph — today a region does and a pillar does not (D2); an adjusted landmark keeps the detector's confidence
+  (D5); custom metrics never enter the score (D3-B); nothing is `estimated` or `out-of-range` (D4, needs the
+  visibility work).
+- **Coverage is not comparable across engine versions.** A snapshot made before 0.5.2 keeps a figure counted
+  differently (it reads higher). Such figures are marked "older count" and left out of the dashboard's mean; nothing
+  recomputes them. Scores are comparable.
+- **The first automatic snapshot of a new analysis is empty.** It is taken at the first save once a landmark set
+  exists, which is before detection has delivered a point: no score, 0 % coverage, and the next automatic one is ten
+  minutes away. Seen in the browser on 2026-11-17 (32–37 ms after creation). Not changed.
+- **Narrow phones.** Below 390 px the printed report (at 320 px), the comparison and the profile editor are wider than
+  the screen. Only the Scoring page is checked, at 390 px.
 - **Two tabs on the same analysis are detected, not merged.** The second save is refused, both versions are kept and
   the tab asks which to keep. Limits: Chromium only; without `BroadcastChannel` a tab finds out at its next write or
   when it becomes visible again; a tab still running a build from before 2026-11-17 writes unconditionally; following
   another tab's version clears the editor's undo steps. A crash or killed tab (no page-hide event) can still lose up
   to the quiet period of the save queue — 450 ms, two seconds at most.
-- **Pressing Detect again discards hand-placed and hand-corrected points of that view** — only custom landmarks are
-  kept (`toLandmarkSet`). One undo step while the page is open; gone after a reload. Not fixed, not asked for yet.
-- With only a front photograph, 21 of the 30 side metrics appear nowhere — not even as missing — and the "Side
-  harmony" pillar is empty (`docs/design/scoring-semantics.md` §1).
+- **Detect keeps a person's points, with two limits:** a landmark cannot be placed exactly on top of another one's
+  marker (the click selects the marker), and a point a person *deleted* comes back with the next run — the app does
+  not remember a deletion.
 - The model file `public/models/face_landmarker.task` is not vendored (404 in a fresh checkout), so detection needs
   the download from the README or the CDN fallback — which could not be observed succeeding from the sandbox.
 - The role of an imported photograph is not inferred from the picture.
@@ -277,8 +342,9 @@ synthetic; no photograph has been run.
 - Pixel units only; no absolute calibration; overlay density is not tuned for small faces.
 - No mirror-pair editing and no pinch zoom; zoom is wheel/buttons, pan is pointer drag. Landmark search exists in the
   Landmarks panel; `F`/the crosshair button centre the selected point.
-- No DOM test environment: editor interaction is covered by pure-function tests (viewport, snapping, centring,
-  measurement invariance), never by simulated pointer events. Treat "feels right" as untested until a human says so.
+- No DOM test environment in the unit suite: components are rendered to a string, and editor maths is covered by
+  pure-function tests (viewport, snapping, centring, measurement invariance). Pointer input is exercised only by the
+  browser suite, with a mouse, in Chromium. Treat "feels right" as untested until a human says so.
 - Import defaults to *keep mine*; a user restoring their own backup must choose *Replace* explicitly.
 - Editor preferences (tool/layer/zoom) are not persisted between visits.
 - AI calls are unverified (no keys in this environment); streaming and citations are missing.
@@ -290,44 +356,44 @@ Finish the core product properly, one module at a time; UX is part of each task,
 list is still inside "the instrument" — no new modules.
 
 1. **Owner decisions** (nothing below proceeds without them):
-   - which MediaPipe release — recommendation: pin 0.10.35 (`docs/mediapipe-benchmark.md` §13);
+   - D5 of `docs/design/scoring-semantics.md` — a corrected landmark counts as placed. It moves scores; the next step
+     is a written plan with numeric-impact tests, not code;
+   - D2 — whether `penalize` penalises a missing photograph (today a region does, a pillar does not);
+   - the threshold of the "partial model" label (0.8 now) and whether B (a range) or C (no headline) should follow;
    - the five questions at the end of `docs/design/landmark-visibility.md`;
-   - decisions D1–D7 in `docs/design/scoring-semantics.md` §10;
-   - whether *Detect* should keep hand-placed points; what two tabs on one analysis should do; default delegate.
+   - whether the first automatic snapshot should wait for a score (§7).
 2. **Real photographs.** A handful, consented, with hand-placed reference points, run through `npm run test:photos`
    — and through the benchmark. Until then every statement about detection quality is about a rendered scan.
 3. **View-aware detection**, in the order of the design's plan: experiment in the harness → pure pose and visibility
    functions → states shown in the editor → near/far side → metric pose ranges (the step that moves scores).
-4. **Scoring semantics**, in the order of that design: states and reasons with two coverage figures (no score
-   changes) → "partial model" in the headline → the rules that move numbers.
+4. **Scoring semantics**, the rest of that design: step 1 and 2 of its plan are done (engine 0.5.2); what is left are
+   the rules that move numbers, each with its own decision.
 5. **Mirror-pair editing**, placement guidance, visual explanation of geometry — unchanged from before, after 1–4.
 6. **Only then** consider sharing/accounts boundaries (still not implementation without an explicit decision).
 
 ## 9. Exact next task
 
-**Collect the decisions listed in §8.1.** Then, depending on the answers:
+**Collect the decisions listed in §8.1.** What can be done without them:
 
-1. *If "pin 0.10.35":* `package.json` → `"@mediapipe/tasks-vision": "0.10.35"` (no caret); `npm install`, then
-   `npm ci` so that `postinstall` refills `public/mediapipe/wasm`; `npm run typecheck && npm test && npm run test:e2e`
-   (the third-party spec then asserts that no usage report is attempted); remove the exception from
-   `PROJECT_GUIDELINES.md` §8.2 and the caveat from `README.md`.
-2. *Safe to start on a go-ahead for the visibility design, changes nothing a user sees:* step 1 of its plan — in
-   `e2e/`, render the scan at 0…70° in 5° steps, fit the yaw calibration, and compare a mesh-based visibility test
-   with the known occlusion of the scan. The outcome decides whether §5.2 of the design holds.
-3. *Safe to start on a go-ahead for the scoring design, moves no score:* step 1 of its plan — input states and
-   reasons in `ScoreReport`, pillars that enumerate the profile's inputs, two coverage figures; a test that every
-   fixture's scores equal those of engine 0.5.1.
+1. *Changes nothing a user sees:* step 1 of the visibility design's plan — in `e2e/`, render the scan at known
+   angles, compare a mesh-based visibility test with the occlusion the renderer knows, and report false-visible and
+   false-occluded per angle. The outcome decides whether §5.2 of that design holds. Synthetic renders only; nothing
+   under `src/` changes.
+2. *A plan, not code:* the numeric-impact plan for D5 — which stored analyses would change and by how much, measured
+   over the scenarios of `tests/score-scenarios.ts` with adjusted points added; the engine version; what an older
+   snapshot shows.
 
-Do not change scoring maths, the dependency or the landmark model without the corresponding answer. Do not start
-sharing/auth/cloud work.
+Do not change scoring maths, the dependency or the landmark model without the corresponding answer. A change that
+makes `tests/score-golden.test.ts` fail is either a defect or a scoring rule; a rule is the owner's to decide. Do not
+start sharing/auth/cloud work.
 
 ## 10. Running and verifying
 
 ```bash
 npm install            # postinstall syncs MediaPipe WASM into public/mediapipe
 npm run typecheck      # must be clean
-npm test               # 306 tests / 19 files at the time of writing; needs no browser
-npm run test:e2e       # builds, then 48 browser tests on synthetic images (about 4 minutes); see e2e/README.md
+npm test               # 537 tests / 27 files at the time of writing; needs no browser
+npm run test:e2e       # builds, then 83 browser tests on synthetic images (5 to 6 minutes); see e2e/README.md
 npm run test:photos    # FACELAB_REAL_PHOTOS=/folder — reference landmarks on your photographs; skipped without it
 npm run bench:mediapipe  # compares MediaPipe builds (about 12 minutes); results: docs/mediapipe-benchmark.md
 npm run build          # stop `next dev` first — both use .next
@@ -346,8 +412,8 @@ npm run dev            # Next dev on 0.0.0.0:3000 (live preview)
 ### Manual checklist
 
 Still a human's job. The browser suite covers parts of items 1, 2 and the persistence in 7–9 — **Detect** (not the
-self-test), one drag with undo / redo, and survival of an edit across reload — on rendered images, never on a real
-photograph.
+self-test), placing and dragging with undo / redo, survival of an edit across reload, two tabs — on rendered images,
+with a mouse, never on a real photograph.
 
 1. Open an analysis with a real photograph; press **Detect**; then *Detector diagnostics → Test pipeline* and copy the
    report. Expected: either landmarks appear, or a typed message naming the stage.
