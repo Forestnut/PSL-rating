@@ -515,7 +515,7 @@ first automatic snapshot.
 
 | Item above | Status now |
 | --- | --- |
-| Accuracy on photographs | **Measured once, on one studio dataset** (MUCT, 3755 photographs, hand-placed landmarks, head turns up to about 21°). Frontal: median 3.6 % of the interpupillary distance, 90th percentile 9.6 %. Weak: inner brow ends, alar base, chin; the nose and the far side of the face under a turn; small faces. Unmeasured: larger turns, real occlusion, photographs outside a studio, age and skin tone, 11 of 45 detectable landmarks. |
+| Accuracy on photographs | **Measured once, on one studio dataset** (MUCT, 3755 photographs, hand-placed landmarks, head turns up to about 21°). Frontal: median 3.6 % of the interpupillary distance, 90th percentile 9.6 %. Weak: inner brow ends, alar base, chin; the nose and the far side of the face under a turn; small faces. Unmeasured: larger turns, real occlusion, photographs outside a studio, age and skin tone, 11 of 45 detectable landmarks. The figures describe that dataset, not detection in general. **The dataset's terms ("freely available for academic use") are unresolved for this project; it is not used further until they are settled** — next: COFW, CC-BY 4.0 (`real-photo-evaluation.md` §1, §6). |
 | Non-frontal landmarks | Unchanged in the product. New evidence from real faces: all 1420 points that annotators marked as hidden by the nose or the side of the face were returned as detected, at about 11° and 21° of yaw. |
 | Item 1, last sentence — "a landmark a person deleted still comes back" | **Fixed.** A removal is recorded in the landmark set; a run leaves the landmark out until a person places it, puts it back, or allows detection for it. |
 | E. Autosave | **Extended.** The journal copy is made when the change is made, not when the page is hidden, so a page that gets no event — a crashed renderer, a discarded tab — loses nothing the next start cannot restore. One journal slot per tab. Not covered, and not coverable from a page: the browser or the machine going down before `localStorage` reaches the disk. |
@@ -530,3 +530,58 @@ New in this pass:
 3. **`migrateAnalysis` does not look inside a landmark set.** A damaged `points` entry in a hand-edited backup is
    stored as it is. Only the new `removed` records are checked. Not changed beyond that.
 
+
+---
+
+## Follow-up after the fifth pass (2026-11-22)
+
+Details, figures and limits: `docs/development-log.md`. Items not listed are unchanged.
+
+| Item above | Status now |
+| --- | --- |
+| Pages wider than a phone screen | **Fixed, and it was more than width.** Five of 17 routes were wider than the screen somewhere between 320 and 390 px; the other twelve fitted and were not usable: tables that scrolled sideways and dropped columns, chart labels under 4 px, buttons 24 px high, the save status hidden, FaceGPT's saved conversations not reachable. Now every route at 320, 360, 375, 390 and 430 px is as wide as the screen, with 40 px controls, no cut text, and each view checked for what it is for. Held by `e2e/synthetic/responsive.e2e.ts` (99 tests). Emulated in Chromium; no real phone. |
+| Touch in the editor | **New.** Tap selects the nearest landmark within reach; drag moves the selected one and pans otherwise; two fingers zoom; a cancelled gesture commits nothing. Nine browser tests by emulated finger at each width. |
+| "A tab opened while another is about to save announces a restored change" (new item 2 of the fourth pass) | **Fixed.** Start-up tells a live tab from a dead one by a Web Lock and sorts each journal entry into restored / already stored / open elsewhere / conflict / failed; only the first is announced. Without Web Locks it waits up to 2.5 s for a sign of life and otherwise behaves as before. |
+| A removed landmark stays removed (fourth pass) | **Checked, no defect found.** Ten tests added on undo / redo and backup round trips, among them 300 random histories. |
+| The empty first automatic snapshot | **Reproduced and described; not changed.** Cause: the rule asks for a landmark set, not for a point. Besides the empty row in History it leaves a new analysis without a score on the dashboard for at least ten minutes and never records what the detector returned. Four variants and the tests for them: `docs/design/first-snapshot.md`. Waits for the owner. |
+| D — an adjusted landmark keeps the detector's confidence | **Analysed with numbers; not changed.** The value kept is a constant from a table, not a measurement. Five rules for a corrected point compared on four sets of photographs: the headline moves by at most 0.51 of 100, in either direction. "Confidence 1" is no longer the recommendation. `docs/design/scoring-decisions.md` §3. Waits for the owner. |
+| D2 — `penalize` and a missing photograph | **Analysed with numbers; not changed.** Today's rule is one consistent rule in the pillar layer and the opposite one in the region layer; a profile without regions is never penalised for a missing photograph. Same document, §2. Waits for the owner. |
+| B.(3) — the "partial" label at 80 % | **Shown to mislead; not changed.** A front-only analysis with every feature rated reads 80.5 % and loses the label with 30 inputs and a whole pillar missing; 96 and 97 of 123 inputs both print "80%", one labelled partial. A replacement without a threshold is proposed. Same document, §4. Waits for the owner. |
+| Accuracy on photographs | Unchanged in what was measured. **Whether the project may use MUCT at all is now recorded as unresolved**; it is not used further, and the run draws no picture of a photograph any more. Next: COFW, CC-BY 4.0. `docs/real-photo-evaluation.md` §1, §6. |
+| Non-frontal landmarks | Unchanged in the product; nothing built. Alternative sources of visibility information and a validation plan: `docs/design/landmark-visibility-sources.md`. |
+
+### "Task D"
+
+The brief of this pass asks whether the open item **D** above — "an adjusted landmark keeps the detector's
+confidence" — is a "Task D" that an earlier brief is said to have left out.
+
+What can be established from the repository: the letter D was given by this audit, on 2026-11-11, to the fourth of
+its own open items (A: MediaPipe's usage metrics; B: three scoring behaviours; C: custom metrics; D: this one; E:
+autosave). The same item is decision D5 of `docs/design/scoring-semantics.md`. Neither the repository, nor its
+history (`git log --all`, searched by message and by content), nor pull request #1 contains the words "Task D" or
+"Zadanie D", and no brief text is stored in the repository.
+
+So: **it cannot be confirmed that item D of this audit is the missing "Task D"** — the brief that would say so is
+not available here, and nothing is assumed about it. If "Task D" does mean the confidence of a corrected landmark,
+it is treated in full in `docs/design/scoring-decisions.md` §3. If it means something else, it has not been done,
+and the owner would have to say what it is.
+
+### New in this pass
+
+1. **A tap with "Add point" on a touch screen opened the name dialog and closed it again** — or pressed one of its
+   buttons — because the click the browser adds after a tap went to the dialog the tap had just opened. Found by the
+   phone tests. Fixed: a touch that begins on the photograph produces no click.
+2. **The phone work broke two wider widths before it was caught.** Telling the top bar's save status to keep its
+   width pushed "New analysis" past the edge between 768 and about 1100 px. Found by comparing screenshots of all 17
+   routes at four widths with the previous build (36 of 68 identical; the rest differ where something was unreadable
+   before). Fixed, and the suite now checks 600, 768, 1024 and 1280 px for fitting.
+3. **A three-quarter photograph beside a frontal one adds nothing to a score.** All 44 metrics it can supply are
+   front metrics, and the front result is preferred. No page says so. Not changed.
+4. **"Low confidence: 0 — all values well-supported" cannot say anything else.** The mark is reliability under 0.55;
+   the lowest the detector's table allows is 0.5875. Not changed.
+5. **`LandmarkDef.hiddenInProfile` is set on no landmark.** The detector reads it; the catalogue never sets it. The
+   profile discount applies to the eye and brow groups only. Not changed.
+6. **The Settings label "Freeze a snapshot each time you save"** describes a rule that takes at most one in ten
+   minutes. Not changed.
+7. **The MUCT run wrote pictures of eight people's photographs** to a git-ignored directory, on the strength of a
+   permission that covers academic papers. Removed.

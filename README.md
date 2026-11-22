@@ -127,7 +127,7 @@ curl -L -o public/models/face_landmarker.task \
 | `npm test` | Vitest unit suite (no browser needed) |
 | `npm run test:e2e` | Builds the app and drives it in Chrome on synthetic images — see `e2e/README.md` |
 | `npm run test:photos` | Detection against hand-placed reference landmarks on your own photographs (never committed) |
-| `npm run eval:muct` | Detection against the 3755 hand-annotated photographs of the MUCT database, which you download yourself — result in `docs/real-photo-evaluation.md` |
+| `npm run eval:muct` | Detection against the 3755 hand-annotated photographs of the MUCT database, which you download yourself — result in `docs/real-photo-evaluation.md`. **Not to be run until the dataset's terms for this project are settled** (same document, §1) |
 | `npm run bench:mediapipe` | Compares builds of `@mediapipe/tasks-vision`: timings, memory, output, network |
 | `npm run exp:visibility` | Experiment: can the detector's mesh tell which points the camera sees? Result in `docs/mesh-visibility-experiment.md` |
 | `npm run lint` | Next lint |
@@ -184,17 +184,19 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 673 unit tests passing (including migration of a real v1 database, a portable round-trip, import
+- Typecheck clean, 758 unit tests passing (including migration of a real v1 database, a portable round-trip, import
   conflict policies with rollback, mesh→landmark mapping, snapping, viewport centring, the missing-input list, the
   detection runtime's log routing, the merge rule of *Detect*, removed landmarks, the save queue, the unsaved-change
   journal, two tabs on one analysis, a page that dies without warning, and 216 scoring scenarios compared with a
   record of the previous engine), production build succeeds.
-- A browser suite (`npm run test:e2e`, 98 tests) drives the production build in Chrome with the real MediaPipe model:
+- A browser suite (`npm run test:e2e`, 200 tests) drives the production build in Chrome with the real MediaPipe model:
   import, detection, editing on the photograph with undo / redo, *Detect* over hand-placed and over removed points,
   autosave across reload / navigation / tab close / a crashed renderer / a store that rejects writes, two tabs on one
   analysis, what the Scoring page says about a score, every page
-  route, the missing-model path and the hosts the app contacts. Its input is a set of **renders of one 3D head scan**:
-  a pass shows that the pipeline runs, not that landmarks are accurate on photographs.
+  route, the missing-model path and the hosts the app contacts — and every view at five phone widths (320 to 430 px),
+  operated by emulated touch. Its input is a set of **renders of one 3D head scan**:
+  a pass shows that the pipeline runs, not that landmarks are accurate on photographs. Phones are emulated in
+  Chromium; no real device has been used.
 - **Accuracy on real photographs has been measured on one dataset** (MUCT: 3755 studio photographs of 276 people,
   landmarks placed by hand; `docs/real-photo-evaluation.md`). Frontal, the detected landmarks are 3.6 % of the
   interpupillary distance from the hand-placed ones in the median and 9.6 % at the 90th percentile; eyes and mouth
@@ -202,7 +204,10 @@ history and honest verification status live in `docs/development-log.md`.
   marked as hidden by the nose or the side of the face (1420, at head turns of only about 10° and 20°) was returned
   by the detector as an ordinary landmark. **Not measured:** head turns beyond about 20° and profiles, real occlusion,
   outdoor or phone photographs, differences by age or skin tone, and 11 of the 45 detectable landmarks. The document
-  names the datasets that would cover these and what their licences allow.
+  names the datasets that would cover these and what their licences allow. These figures describe one studio dataset;
+  they are not "the accuracy of FaceLab". **MUCT's terms are "freely available for academic use"; whether this
+  project's use is covered is unresolved, and the dataset is not used further until it is** — the next evaluation
+  is planned on COFW (CC-BY 4.0), which has real occlusion.
 - Scoring engine 0.5.2 changed what a score *says*, not what it *is*: no score moved against the previous engine in
   216 scenarios. What did change is the coverage figure — it now counts every input a profile asks for, so it reads
   lower than before (55 % instead of 61 % for a front-only analysis in the test fixtures) and cannot be compared with

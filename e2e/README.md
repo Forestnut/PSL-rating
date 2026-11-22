@@ -6,7 +6,7 @@ Five things live here. They share one set of helpers and none of them is part of
 | --- | --- | --- | --- |
 | `npm run test:e2e` | builds the app, starts it, drives it in Chrome | renders of one 3D head scan | the pipeline **runs**: import, detection, editing, saving, scoring, failure handling, routes |
 | `npm run test:photos` | detection against hand-placed reference points | **your** photographs, outside the repository | how far detected landmarks are from the reference, per landmark |
-| `npm run eval:muct` | the same comparison over a whole public dataset, by camera, landmark, lighting, and under made-up degradations | the MUCT face database (3755 photographs, 76 hand-placed landmarks), which **you** download; never in the repository | nothing passes or fails on the size of an error: it reports — results in `docs/real-photo-evaluation.md` |
+| `npm run eval:muct` | the same comparison over a whole public dataset, by camera, landmark, lighting, and under made-up degradations — **not to be run until the dataset's terms for this project are settled** | the MUCT face database (3755 photographs, 76 hand-placed landmarks), which **you** download; never in the repository | nothing passes or fails on the size of an error: it reports — results in `docs/real-photo-evaluation.md` |
 | `npm run bench:mediapipe` | compares builds of `@mediapipe/tasks-vision` | the same renders (plus your photographs, if given) | timings, memory, output agreement, network requests of each build — results in `docs/mediapipe-benchmark.md` |
 | `npm run exp:visibility` | compares a visibility test on the detector's own mesh with the occlusion the renderer knows | the same scan at 35 known rotations | nothing passes or fails on the outcome: it reports how many hidden points the test calls visible and how many visible ones it calls hidden — results in `docs/mesh-visibility-experiment.md` |
 
@@ -18,7 +18,7 @@ Accuracy is measured by `eval:muct` (one public dataset, which you download; `do
 ## Running
 
 ```bash
-npm run test:e2e          # next build, then the synthetic suite (about 7 minutes; 98 tests)
+npm run test:e2e          # next build, then the synthetic suite (about 13 minutes; 200 tests)
 npm run test:e2e:run      # the suite against the existing build in .next
 FACELAB_BASE_URL=http://localhost:3000 npm run test:e2e:run   # against an app that is already running
 npm run exp:visibility    # the mesh-visibility experiment (about 3½ minutes); does not need the app
@@ -80,7 +80,8 @@ e2e/
     app.ts                  page helpers: stage images, create, detect, drag, tools, place, add, remove, undo,
                             delegate, save state, two tabs (conflict notice, stored record, held notices), scoring
                             (`missingInputs`, `scoringSummary`, `historyCoverage`, `pageWidth`,
-                            `storeSnapshotsAsOlderEngine`)
+                            `storeSnapshotsAsOlderEngine`); phones (`asPhone`, `pageFit`, `reach`, `fingers`,
+                            `cutPlaceholders`, stored copies of an analysis and of chats — see "Phones" below)
     context.ts              one browser per spec file; evidence (screenshot + console) on failure
     landmark-error.ts       comparison with reference landmarks (unit-tested in tests/landmark-error.test.ts)
     mesh-visibility.ts      which mesh vertices face the camera unobstructed — pure functions, no browser
@@ -89,7 +90,8 @@ e2e/
                             the raw mesh; can alter the picture first (mirror, scale, blur, exposure, rotate, cover,
                             JPEG) and draw points over it. Used by visibility/ and datasets/
   synthetic/                import-detect, editor, redetect, removal, autosave, two-tabs, scoring, detection-failure,
-                            routes, third-party
+                            routes, third-party, responsive (every view at five phone widths, by finger, and at
+                            four wider ones — about half of the suite's tests and of its time)
   real/                     photographs.e2e.ts, README.md, manifest.example.json
   bench/                    mediapipe.bench.ts, page.html, protobuf.ts
   visibility/               mesh-visibility.exp.ts
@@ -101,10 +103,44 @@ e2e/
 ### A dataset of faces is never in the repository
 
 `npm run eval:muct` reads the MUCT photographs and landmarks from the directory in `FACELAB_MUCT_DIR` and writes its
-report, its raw results and a few overlay pictures to `e2e/.artifacts/dataset-eval/`, which git ignores. No
-photograph, coordinate, per-photograph figure or picture drawn from one goes into a commit, a fixture or a document —
-the dataset's terms forbid reproducing the images, and the people in them did not agree to more. Only aggregate
-figures are written down (`docs/real-photo-evaluation.md`). Without the variable the run reports itself as skipped.
+report and its raw results — two text files — to `e2e/.artifacts/dataset-eval/`, which git ignores. It draws no
+picture of a photograph (it used to, for eight people the dataset lets academic papers show; removed, and
+`tests/dataset-evaluation.test.ts` holds it to that). No photograph, coordinate or per-photograph figure goes into a
+commit, a fixture or a document — the dataset's terms forbid reproducing the images, and the people in them did not
+agree to more. Only aggregate figures are written down (`docs/real-photo-evaluation.md`). Without the variable the
+run reports itself as skipped.
+
+**Do not run it for now.** MUCT is "freely available for academic use"; whether this project's use is covered is
+unresolved (`docs/real-photo-evaluation.md` §1). The run is kept so the published figures can be traced, not to be
+repeated or extended.
+
+### Phones
+
+`responsive.e2e.ts` opens every view of the app — seventeen — at 320, 360, 375, 390 and 430 px, as a phone:
+`asPhone(page, width)` sets the viewport with `isMobile` and `hasTouch`, so the browser lays the page out the way a
+phone does (a page wider than the screen is **zoomed out** to fit, which `scrollWidth` alone would not show) and
+`(pointer: coarse)` matches. The height is that of a phone of that width (`PHONE_HEIGHTS`): the narrowest are also
+the shortest.
+
+What is asserted is not only the width:
+
+| Helper | Asks |
+| --- | --- |
+| `pageFit(page)` | is the page as wide as the screen, at zoom 1; does anything reach past the edge without being clipped or scrolled; which controls are under 40 px high |
+| `reach(page, selector)` | can each of these be hit: has a size, is on the screen, is drawn (`opacity`), its text is not cut, and the element at its centre is itself — nothing lies over it |
+| `cutPlaceholders(page)` | does the placeholder of every empty field fit the field |
+| `fingers(page)` | `tap`, `drag` (with `cancel`), `pinch` — touch events through the debugger, so the page gets `pointerdown` with `pointerType: "touch"`, `touchend`, and the click the browser adds after a tap |
+
+Each view also has a `purpose`: what it is for, checked by what is on the screen — the report's reference column, a
+block per metric with all six parts, the editor's canvas as wide as the screen with its controls under it. A view
+that fits because something was hidden fails there.
+
+Three things learnt the hard way, kept here so they are not learnt again: a toast lies over the lower edge for
+five seconds and covers what is under it (`dismissNotifications`); the canvas's position goes stale after any scroll
+(`canvasInView` before every gesture); and one analysis used at every width keeps what a failed test left behind
+(`keepStoredCopy` after set-up, `restoreStoredCopy` before each width).
+
+`npm run test:e2e:run -- e2e/synthetic/responsive.e2e.ts -t "375 px wide"` runs one width (about two minutes).
 
 ### Ending a page without telling it
 
@@ -201,7 +237,11 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
   the two coverage figures agree with each other. They do not assert any score value: the subject is a render, and
   the number it gets (7.38 from the frontal render) means nothing. That no score moved between engine versions is the
   unit suite's claim (`tests/score-golden.test.ts`), on synthetic geometry.
-- Layout is checked for one page at one width: the Scoring page at 390 px. Nothing else is measured.
+- Phones are emulated, not held: Chromium with a phone's viewport and touch events sent through the debugger. No
+  real device, no Safari, no on-screen keyboard, no landscape, no browser bars that come and go, no pinch by two real
+  fingers. The widths are 320, 360, 375, 390 and 430 px, each with the height of a phone that wide; wider screens are
+  only checked for fitting (600, 768, 1024, 1280 px). What a control *feels* like under a thumb is not measured — only
+  that it is 40 px high, on the screen, drawn, and not covered.
 - `exp:visibility` measures one scan. Its figures are rates on that scan, not thresholds, and nothing in the app
   reads them. Its ground truth starts from where the detector puts a point in the frontal render; a point the
   detector misplaces there is followed from the wrong spot.

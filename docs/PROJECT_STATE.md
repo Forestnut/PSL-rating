@@ -1,7 +1,11 @@
 # FaceLab — project state
 
 Handover document. A new session should be able to continue from this file plus the repository alone.
-Last updated: 2026-11-22 (fourth pass: detection measured against hand-placed landmarks on the MUCT photographs; a
+Last updated: 2026-11-22 (fifth pass: every view usable on a phone, with touch handling in the editor; the false
+"Unsaved change restored" notice fixed; the removal model checked; D2, D5 and the "partial" label worked through
+with numbers, the first automatic snapshot reproduced with variants, sources of visibility information analysed —
+**all four analysis only, nothing built, each waiting for a decision**; MUCT's terms recorded as unresolved, COFW
+planned. Fourth pass before it: detection measured against hand-placed landmarks on the MUCT photographs; a
 landmark a person removed stays removed through Detect; every change is journaled when it is made, one journal slot
 per tab, so a page that dies without warning loses nothing the next start cannot restore. Points 4 to 8 of that
 pass's brief were not started. Third pass before it: MediaPipe pinned, CPU delegate recorded, Detect keeps a
@@ -24,6 +28,12 @@ Designs: [`docs/design/scoring-semantics.md`](./design/scoring-semantics.md) —
 (engine 0.5.2); the rules that move scores wait for the owner. [`docs/design/landmark-visibility.md`](./design/landmark-visibility.md)
 — a proposal; nothing of it is built. Its first experiment has been run and went against it:
 [`docs/mesh-visibility-experiment.md`](./mesh-visibility-experiment.md). Measurements behind the MediaPipe pin: [`docs/mediapipe-benchmark.md`](./mediapipe-benchmark.md).
+**Decision papers of the fifth pass, each ending with what it asks of the owner:**
+[`docs/design/scoring-decisions.md`](./design/scoring-decisions.md) (D2, D5, the 80 % label — with numbers),
+[`docs/design/first-snapshot.md`](./design/first-snapshot.md) (the empty first automatic snapshot),
+[`docs/design/landmark-visibility-sources.md`](./design/landmark-visibility-sources.md) (where occlusion information
+could come from, and how it would be validated), and §1 and §6 of
+[`docs/real-photo-evaluation.md`](./real-photo-evaluation.md) (MUCT's terms; COFW).
 
 ---
 
@@ -106,9 +116,9 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 | Module | Status | Notes |
 |---|---|---|
 | Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database; durable autosave (one save queue; every change journaled when it is made, one slot per tab; write brought forward on page hide); a page that dies without any event is covered — a browser or machine that dies before `localStorage` reaches the disk is not; two tabs on one analysis are detected — a write is conditional on the stored version, a refused change is kept and a person chooses |
-| Browser harness | Solid for what it covers | `npm run test:e2e` (98 tests, synthetic renders), `npm run eval:muct` (3755 hand-annotated photographs you download; measured once), `npm run test:photos` (reference landmarks on your photographs), `npm run bench:mediapipe`, `npm run exp:visibility` (experiments, not tests); Chromium only, no CI |
+| Browser harness | Solid for what it covers | `npm run test:e2e` (200 tests, synthetic renders; 99 of them every view at phone widths by emulated touch), `npm run eval:muct` (3755 hand-annotated photographs you download; measured once), `npm run test:photos` (reference landmarks on your photographs), `npm run bench:mediapipe`, `npm run exp:visibility` (experiments, not tests); Chromium only, no CI |
 | Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
-| Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), touch-safe surface, annotation toggle |
+| Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), annotation toggle; touch: tap selects within reach, drag moves the selected landmark or pans, pinch zooms, cancel commits nothing (emulated touch only) |
 | Measurement tools | Solid | 8 kinds incl. ratio/parallel/perpendicular/symmetry; one chip per measurement |
 | Detection (MediaPipe) | Runs end to end; unreliable off-frontal | 0.10.35 pinned, CPU by default, delegate recorded, Detect keeps a person's points. Observed in headless Chromium with the real model on rendered images: frontal works; from 10° of yaw hidden far-side points are still written as `detected`; a true profile is not detected. On real photographs (MUCT, studio, yaw up to about 21°; `docs/real-photo-evaluation.md`): a face found in 3755 of 3755; frontal median error 3.6 % of the interpupillary distance, 90th percentile 9.6 %; eyes and mouth 2–3 %, inner brow ends, alar base and chin 5–10 %; every one of 1420 points annotators marked hidden was returned as detected. Unmeasured: larger turns, real occlusion, photographs outside a studio, differences by age or skin tone, 11 of the 45 detectable landmarks. A landmark a person removed stays removed through Detect |
 | Scoring / PSL | Solid; says what it rests on; rules that move scores are open | profiles, reliability, overrides, explanation trail, snapshots. Engine 0.5.2: every input has a state and a sentence, pillars list every input the profile asks for, model and photo coverage, "partial model" label, custom metrics labelled "not scored", source photograph kept. No score moved (216 scenarios against a 0.5.1 record). Open: §7, §8 |
@@ -119,6 +129,7 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 | Compare / History | Basic–Solid | delta tables, snapshot timeline; no visual diff |
 | Library / Profiles / Settings | Solid | formulas, prompt library, provider config, data round-trip |
 | Editor UX | Improving | toolbar decluttered (measurement tools moved to their panel), diagnostics behind a disclosure |
+| Small screens | Solid in emulation | 17 routes at 320–430 px fit and work by touch; tables as blocks; 99 browser tests. No real device used |
 
 ## 4. Key decisions
 
@@ -184,7 +195,14 @@ branch `arena/3fc77b43-psl-rating` (PR #1), which is therefore fully contained i
 Nothing from this branch has been merged; no pull request is open.
 
 ```
-(fourth pass, newest first — hashes: `git log --oneline -5`)
+(fifth pass, newest first; the commit that carries this file follows them)
+95c0330   datasets: MUCT's terms are unresolved for this project — no pictures, no further use; COFW planned; sources of visibility analysed
+3d9df7a   snapshots: the empty first automatic snapshot — reproduced, variants proposed, nothing changed
+827097c   scoring: D2, D5 and the "partial" label worked through with numbers — nothing built
+7522edf   phones: every view fits and works at 320–430 px; touch handling in the editor
+4469e17   tests: control of the landmark-removal model — undo, redo, backup round trips
+fac1ca7   autosave: a change another tab is about to save is not announced as "restored"
+(fourth pass — hashes: `git log --oneline`)
           fix(store): journal every change when it is made, one slot per tab — a page that dies unannounced loses nothing
           fix(editor): a landmark a person removed stays removed through Detect
           test(e2e): detection against hand-placed landmarks on the MUCT photographs
@@ -319,7 +337,7 @@ tests / 9 files** against the production build. Scores: 216 scenarios equal, bit
 0.5.1 in a clean checkout of `a820473`. Mutation checks: 16 mutants of the two-tab code, 16 of the scoring code and
 16 of the mesh test each fail at least one test. All browser input is synthetic; no photograph has been run.
 
-### Fourth pass (2026-11-22, this one)
+### Fourth pass (2026-11-22)
 
 Three of the eight points of the brief; **points 4 to 8 were not started.**
 
@@ -341,6 +359,35 @@ tests / 10 files** against the production build; `npm run eval:muct` over all 37
 `npm run exp:visibility` again after the detector page moved — the same headline figures. Mutation checks: four
 mutants of the journal code each fail at least one test, one of them also the two new browser tests.
 
+### Fifth pass (2026-11-22, this one)
+
+Seven points. **Two changed the product; one checked earlier work; four are analysis with nothing built.**
+
+20. **Every view usable on a phone** (implemented). 17 routes at 320 / 360 / 375 / 390 / 430 px: as wide as the
+    screen, not zoomed out, controls 40 px, no cut text. Metric tables and Compare as one block per metric below
+    `md`, with everything the wide table shows. Editor: canvas as tall as the photograph, controls under it, touch
+    handling (`src/domain/geometry/touch.ts`: tap selects within reach, drag moves the selected landmark or pans,
+    pinch zooms, cancel commits nothing). FaceGPT's saved conversations reachable. `e2e/synthetic/responsive.e2e.ts`
+    (99 tests) and the phone helpers of `e2e/support/app.ts`. Desktop compared with the previous build by
+    screenshot at four widths.
+21. **The false "Unsaved change restored" notice** (implemented). `src/lib/persistence/presence.ts`: a Web Lock
+    held while a session has a journal entry tells a live tab from a dead one; start-up sorts journal entries into
+    restored / already stored / open elsewhere / conflict / failed and announces only the first.
+22. **The removal model, checked** (tests only; no defect found). Ten tests on undo / redo and backup round trips.
+23. **Scoring decisions D2, D5 and the "partial" label** (analysis). Variants with numbers, pinned by
+    `tests/scoring-decisions.test.ts`; nothing in the engine changed. `docs/design/scoring-decisions.md`.
+24. **The first automatic snapshot** (analysis). Root cause reproduced by `tests/first-snapshot.test.ts`; four
+    variants; `docs/design/first-snapshot.md`.
+25. **Where visibility information could come from** (analysis). `docs/design/landmark-visibility-sources.md`.
+26. **MUCT's terms; COFW** (documentation, and one removal). The terms are recorded as unresolved for this project;
+    the run no longer draws pictures of photographs; the next evaluation is planned on COFW (CC-BY 4.0).
+    "Task D": cannot be confirmed to be the audit's item D — `docs/audit.md`, fifth follow-up.
+
+Verification performed: `tsc --noEmit` clean; **758 unit tests / 34 files**; production build green; **200 browser
+tests / 11 files** against that build (691 s), 99 of them the phone spec; the phone spec's checks were each seen to
+fail on the defect they are for (the top-bar overflow on the build that had it; a squeezed placeholder; the mutants
+of the presence code listed in the development log). Not done: nothing was tried on a real phone.
+
 ## 7. Known limitations and open risks
 
 - **Accuracy is measured on one dataset, and it is a studio dataset.** Everything in `docs/real-photo-evaluation.md`
@@ -348,14 +395,21 @@ mutants of the journal code each fail at least one test, one of them also the tw
   taken with a phone or outdoors, differences by age or skin tone, 11 of the 45 detectable landmarks, and the share
   of the error that is disagreement between annotators. The plan for each is §6 of that document; none of the
   datasets it names could be reached from the development sandbox.
+- **Whether the project may use that dataset is unresolved.** MUCT is "freely available for academic use"; FaceLab
+  is not an academic work. Until the authors or the owner settle it, `npm run eval:muct` is not run, nothing is
+  tuned against its figures, and they are not quoted to users (`docs/real-photo-evaluation.md` §1).
+- **Phones are emulated.** The phone suite is Chromium with a phone's viewport and touch events through the
+  debugger: no real device, no Safari, no on-screen keyboard, no landscape, no browser bars that come and go. Widths
+  320 to 430 px; wider screens only checked for fitting.
 - **A point hidden by the head is still reported as detected** — now measured on real faces: 1420 of 1420 at about
   11° and 21° of yaw. Nothing in the app marks such a point.
 - **The journal's limit is the browser's.** A change is in `localStorage` before the edit handler returns; whether
   it is on disk is the browser's business. A browser crash or power loss in that moment can lose it. A snapshot
   taken in the last moments before a page died is not restored (the state it was taken of is), and a photograph
   whose import was in progress is not either.
-- **A tab opened while another is about to save says "Unsaved change restored"** although nothing was at risk. The
-  data is right (tested); the notice is a false alarm. Telling a live tab from a dead one needs the Web Locks API.
+- **Telling a live tab from a dead one rests on Web Locks.** Where the API is missing, start-up waits up to 2.5 s
+  for a sign of life from the other tab; a living tab whose store keeps failing is then still announced as
+  "restored". Chromium only, like everything else about two tabs.
 
 - **MediaPipe is pinned to 0.10.35 because 1.x reports usage metrics to Google.** With the pin the suite sees no
   request to a foreign host during import and detection, for 80 s with a detector loaded, or on leaving the page.
@@ -377,25 +431,31 @@ mutants of the journal code each fail at least one test, one of them also the tw
 - **Accuracy on real photographs is unmeasured.** Every browser observation so far used renders of one 3D head scan
   (bald, eyes closed). Irises, eye aperture and hairline have not been exercised at all.
 - **Browser checks are repeatable, not automatic.** `npm run test:e2e` exists; nothing runs it for you (no CI). It is
-  Chromium with software WebGL: no real GPU failure, no real-hardware timing, no touch, no other engine. It covers
-  placing, dragging, deleting, undo and the guided queue — not the loupe, the snapping indicator, measurements,
-  guides or keyboard nudging.
+  Chromium with software WebGL: no real GPU failure, no real-hardware timing, emulated touch only, no other engine.
+  It covers placing, dragging, deleting, undo, the guided queue and — at phone widths — a two-point measurement;
+  not the loupe, the snapping indicator, guides or keyboard nudging.
 - **A score from part of the model is labelled, not corrected.** Under `renormalize` fewer inputs can mean a higher
   score: the front-only fixture scores 9.35 / 10 from 55 % of the model, 8.07 with the profile added. Engine 0.5.2
   says "partial" and what is missing; the number is what it was. The threshold (80 %) is a round figure, and with the
-  built-in profiles a score stays partial until most features are rated.
-- **Scoring rules that need a decision** (`docs/design/scoring-semantics.md`): whether `penalize` penalises a missing
-  photograph — today a region does and a pillar does not (D2); an adjusted landmark keeps the detector's confidence
-  (D5); custom metrics never enter the score (D3-B); nothing is `estimated` or `out-of-range` (D4, needs the
-  visibility work).
+  built-in profiles a score stays partial until most features are rated. **It also misleads**: a front-only analysis
+  with every feature rated reads 80.5 % and loses the label with no side photograph at all; 96 and 97 of 123 inputs
+  both print "80%", one of them "partial" (`docs/design/scoring-decisions.md` §4, with a replacement proposed).
+- **"Low confidence: 0 — all values well-supported" is always shown.** The mark is reliability under 0.55; the
+  lowest value the detector's confidence table allows is 0.5875. And **a three-quarter photograph beside a frontal
+  one adds nothing to a score** — no page says so. Both found in the fifth pass; neither changed.
+- **Scoring rules that need a decision**: whether `penalize` penalises a missing photograph — today a region does
+  and a pillar does not, and a profile without regions never does (D2); an adjusted landmark keeps the detector's
+  confidence, which is a constant from a table (D5) — both with variants and numbers in
+  `docs/design/scoring-decisions.md`; custom metrics never enter the score (D3-B); nothing is `estimated` or
+  `out-of-range` (D4, needs the visibility work) — `docs/design/scoring-semantics.md`.
 - **Coverage is not comparable across engine versions.** A snapshot made before 0.5.2 keeps a figure counted
   differently (it reads higher). Such figures are marked "older count" and left out of the dashboard's mean; nothing
   recomputes them. Scores are comparable.
 - **The first automatic snapshot of a new analysis is empty.** It is taken at the first save once a landmark set
   exists, which is before detection has delivered a point: no score, 0 % coverage, and the next automatic one is ten
-  minutes away. Seen in the browser on 2026-11-17 (32–37 ms after creation). Not changed.
-- **Narrow phones.** Below 390 px the printed report (at 320 px), the comparison and the profile editor are wider than
-  the screen. Only the Scoring page is checked, at 390 px.
+  minutes away. Consequences beyond the empty row in History: a new analysis has no score on the dashboard for at
+  least ten minutes (the cards read the newest stored snapshot), and what the detector returned is never recorded.
+  Reproduced by `tests/first-snapshot.test.ts`; variants in `docs/design/first-snapshot.md`. Not changed.
 - **Two tabs on the same analysis are detected, not merged.** The second save is refused, both versions are kept and
   the tab asks which to keep. Limits: Chromium only; without `BroadcastChannel` a tab finds out at its next write or
   when it becomes visible again; a tab still running a build from before 2026-11-17 writes unconditionally; following
@@ -410,8 +470,8 @@ mutants of the journal code each fail at least one test, one of them also the tw
 - **Single-owner only.** `ownerId`/`visibility` are written but nothing enforces access; no share file, no merge,
   no conflict handling, no image namespace. Those are decisions still to be made with the product owner.
 - Pixel units only; no absolute calibration; overlay density is not tuned for small faces.
-- No mirror-pair editing and no pinch zoom; zoom is wheel/buttons, pan is pointer drag. Landmark search exists in the
-  Landmarks panel; `F`/the crosshair button centre the selected point.
+- No mirror-pair editing. Zoom is wheel, buttons, or two fingers on a touch screen; pan is pointer drag. Landmark
+  search exists in the Landmarks panel; `F`/the crosshair button centre the selected point.
 - No DOM test environment in the unit suite: components are rendered to a string, and editor maths is covered by
   pure-function tests (viewport, snapping, centring, measurement invariance). Pointer input is exercised only by the
   browser suite, with a mouse, in Chromium. Treat "feels right" as untested until a human says so.
@@ -425,20 +485,27 @@ mutants of the journal code each fail at least one test, one of them also the tw
 Finish the core product properly, one module at a time; UX is part of each task, not a later phase. Everything in this
 list is still inside "the instrument" — no new modules.
 
-1. **Owner decisions** (nothing below proceeds without them):
-   - D5 of `docs/design/scoring-semantics.md` — a corrected landmark counts as placed. It moves scores; the next step
-     is a written plan with numeric-impact tests, not code;
-   - D2 — whether `penalize` penalises a missing photograph (today a region does, a pillar does not);
-   - the threshold of the "partial model" label (0.8 now) and whether B (a range) or C (no headline) should follow;
-   - the six questions at the end of `docs/design/landmark-visibility.md` — the sixth is new: the mesh test misses
-     its acceptance check, so either the check changes, or `visible` claims less, or the test goes;
-   - whether the first automatic snapshot should wait for a score (§7).
+1. **Owner decisions** (nothing below proceeds without them). Each has a paper with variants, numbers where they
+   apply, a recommendation and its reason:
+   - **D2** — what `penalize` does about a missing photograph: exempt everywhere, penalise everywhere, or per
+     profile (`docs/design/scoring-decisions.md` §2);
+   - **D5** — the confidence of a corrected landmark: keep, 1, at least 0.92, the person says, or trust separated
+     from confidence (same document, §3). "1" is no longer recommended;
+   - **the "partial" label** — replace the 80 % threshold by counted inputs and what is missing, optionally with
+     the two ends the score could reach (same document, §4); and what to do with the "low confidence" line;
+   - **the first automatic snapshot** — four variants (`docs/design/first-snapshot.md`);
+   - **visibility** — whether the direction "the person decides, the app only suggests where to look" replaces the
+     automatic states of the earlier design (`docs/design/landmark-visibility-sources.md` §4); the six questions at
+     the end of `docs/design/landmark-visibility.md` stand behind it;
+   - **MUCT** — ask the authors, or decide with legal advice, whether this project's use is covered; and whether
+     COFW may be obtained given what CC-BY 4.0 does and does not cover (`docs/real-photo-evaluation.md` §1, §6).
 2. **Real photographs — what one studio dataset could not say.** In the order of
-   `docs/real-photo-evaluation.md` §6: COFW for real occlusion (CC-BY 4.0; needs a machine that reaches
-   CaltechDATA), Menpo 2D / MERL-RAV for large turns and visibility (research-only terms; the owner has to request
-   them), WFLW or 300-W for in-the-wild quality (terms to be clarified), and an annotation of FaceLab's own for the
-   landmarks no dataset has. Also open from the MUCT run: whether the constant offset of the inner brow ends, alare
-   and subalare is a difference of definition or a wrong mesh vertex.
+   `docs/real-photo-evaluation.md` §6: COFW for real occlusion (CC-BY 4.0; needs the owner's agreement and a
+   machine that reaches CaltechDATA), Menpo 2D / MERL-RAV for large turns and visibility (research-only terms; the
+   owner has to request them), WFLW or 300-W for in-the-wild quality (terms to be clarified), and an annotation of
+   FaceLab's own for the landmarks no dataset has — the only route that depends on nobody else's terms. Also open
+   from the MUCT run: whether the constant offset of the inner brow ends, alare and subalare is a difference of
+   definition or a wrong mesh vertex (to be looked at on the project's own photographs, not on MUCT).
 3. **View-aware detection**, in the order of the design's plan: experiment in the harness (the mesh half is done,
    with a negative answer; the pose calibration is not fitted) → pure pose and visibility functions (wait for
    question 6) → states shown in the editor → near/far side → metric pose ranges (the step that moves scores).
@@ -449,16 +516,22 @@ list is still inside "the instrument" — no new modules.
 
 ## 9. Exact next task
 
-**Collect the decisions listed in §8.1.** What can be done without them:
+**Collect the decisions listed in §8.1.** The papers are written; what each decision unlocks:
 
-1. *Changes nothing a user sees:* the other half of step 1 of the visibility design's plan — the pose calibration.
-   `npm run exp:visibility` already lists, per pose, what the matrix and the outer canthi read for a known turn
-   (`results.json`); fit the map, report its error per pose, keep it in `e2e/`. Do **not** go on to
-   `src/domain/landmarks/pose.ts` or `visibility.ts`: after the experiment's result that step waits for question 6
-   of the design.
-2. *A plan, not code:* the numeric-impact plan for D5 — which stored analyses would change and by how much, measured
-   over the scenarios of `tests/score-scenarios.ts` with adjusted points added; the engine version; what an older
-   snapshot shows.
+| Decision | Then |
+| --- | --- |
+| D2, D5 | engine 0.6.0 with a golden record of its own beside `tests/golden/scores-0.5.1.json`; the figures of `tests/scoring-decisions.test.ts` become the expected values of the new engine for the variant chosen |
+| the "partial" label | a display change in `describeCoverage` and the pages that read it; `ScoreReport.partial` stays in the type for stored reports |
+| the first snapshot | the rule in `considerAutoSnapshot` and the tests listed in `docs/design/first-snapshot.md` §6, which name the "today" tests they replace |
+| COFW | `e2e/datasets/cofw.ts` beside `muct.ts`, on a machine that reaches CaltechDATA; steps in `docs/design/landmark-visibility-sources.md` §3.4 |
+
+What can be done without any of them:
+
+1. *Changes nothing a user sees:* the pose calibration in the harness — `npm run exp:visibility` already lists, per
+   pose, what the matrix and the outer canthi read for a known turn (`results.json`); fit the map, report its error
+   per pose, keep it in `e2e/`. Do **not** go on to `src/domain/landmarks/pose.ts` or `visibility.ts`.
+2. *A real phone.* Everything about phones was verified in an emulator. Ten minutes with one — the editor first:
+   select, drag, pinch, add a point, measure — would say more than another emulated test.
 
 Do not change scoring maths, the dependency or the landmark model without the corresponding answer. A change that
 makes `tests/score-golden.test.ts` fail is either a defect or a scoring rule; a rule is the owner's to decide. Do not
@@ -469,9 +542,9 @@ start sharing/auth/cloud work.
 ```bash
 npm install            # postinstall syncs MediaPipe WASM into public/mediapipe
 npm run typecheck      # must be clean
-npm test               # 673 tests / 30 files at the time of writing; needs no browser
-npm run test:e2e       # builds, then 98 browser tests on synthetic images (about 7 minutes); see e2e/README.md
-npm run eval:muct      # FACELAB_MUCT_DIR=/folder — the MUCT photographs you downloaded (about 15 minutes); results: docs/real-photo-evaluation.md
+npm test               # 758 tests / 34 files at the time of writing; needs no browser
+npm run test:e2e       # builds, then 200 browser tests on synthetic images (about 13 minutes); see e2e/README.md
+npm run eval:muct      # NOT FOR NOW — the dataset's terms for this project are unresolved (docs/real-photo-evaluation.md §1)
 npm run test:photos    # FACELAB_REAL_PHOTOS=/folder — reference landmarks on your photographs; skipped without it
 npm run bench:mediapipe  # compares MediaPipe builds (about 12 minutes); results: docs/mediapipe-benchmark.md
 npm run exp:visibility   # mesh visibility against the scan (about 3½ minutes); results: docs/mesh-visibility-experiment.md
@@ -503,7 +576,9 @@ with a mouse, never on a real photograph.
 4. Hold a drag near the symmetry axis: a dashed line plus "snapped · symmetry axis" appears; hold Alt and confirm it
    disappears and the point moves freely.
 5. Select a landmark and press **F** (or the crosshair in the landmark card): the view should centre on it.
-6. Pan by dragging the background; try to lose the image (it should be bounded). Try on a touch device if available.
+6. Pan by dragging the background; try to lose the image (it should be bounded). **On a real phone** (never done —
+   the suite emulates one): tap a landmark, drag it, pinch, add a point with "Add point", measure a distance; the page
+   must not scroll under the canvas, and the name dialog must stay open after the tap that opens it.
 7. Duplicate an analysis, then delete the original: the copy's photograph must still render.
 8. Export a backup, delete all local data, import it with *Replace*: settings, analyses and images should return.
 9. Import a second backup containing a colliding id with *Keep mine*: nothing existing may change.

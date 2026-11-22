@@ -4,6 +4,131 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-22 (fifth pass) — phones, a false "restored" notice, and four decisions prepared
+
+Seven points of the brief. **Implemented:** every view on a phone with touch in the editor; the recovery notice.
+**Checked:** the removal model. **Analysed, nothing built:** scoring decisions D2 / D5 / the "partial" label; the
+first automatic snapshot; sources of visibility information; MUCT's terms and the COFW plan. No scoring formula,
+weight or aggregation changed; no visibility system was started; no dataset was downloaded.
+
+### Every view on a phone
+
+- **Before** (build of `346fcad`; 17 routes × 320 / 360 / 375 / 390 / 430 px, measured as a phone — `isMobile`, so
+  a page too wide is zoomed out, which `scrollWidth` alone does not show):
+
+  | Route | 320 | 360 | 375 | 390 | 430 |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | report | 353 | fits | fits | fits | fits |
+  | dimorphism | 337 | fits | fits | fits | fits |
+  | AI analysis | 394 | 394 | 394 | 394 | fits |
+  | compare | 367 | 366 | fits | fits | fits |
+  | profiles | 403 | 402 | 391 | 401 | fits |
+
+  The other twelve fitted and were not usable: metric tables scrolled sideways and dropped reference, reliability
+  and source; the report printed `0.33999999999999997–0.88`; the analysis name sat in a field 10 px wide; panel
+  titles in a column of single words; chart labels under 4 px or cut; the save status hidden below `md`; buttons
+  24 px high, selects 28, switches 20, sliders 4; FaceGPT's saved conversations not in the page at all.
+- **After:** all 17 routes at all five widths exactly as wide as the screen, zoom 1, coarse pointer matched.
+- **How, without hiding anything:** a metric table and Compare are one block per metric below `md`, carrying
+  everything the wide table shows; grids get explicit single columns; names wrap instead of being cut; a `coarse:`
+  Tailwind variant and `@media (pointer: coarse)` rules give every control 40 px and draw what used to appear on
+  hover; charts keep readable text instead of scaling it with the SVG.
+- **Editor:** below `lg` the canvas is as tall as the photograph, with its controls and read-out in a bar under it
+  and the hint above it. Touch rules in `src/domain/geometry/touch.ts` (pure, 15 unit tests): a tap selects the
+  nearest landmark within 22 px; a drag moves the selected landmark, and pans otherwise; a finger drag never snaps;
+  two fingers zoom about their midpoint; `pointercancel` commits nothing. The page does not scroll under the canvas.
+- **Two defects the tests found.** (1) With "Add point" on a touch screen the click the browser adds after a tap
+  went to the name dialog the tap had opened — it closed, or one of its buttons was pressed, depending on where the
+  photograph was tapped. Fixed by cancelling `touchend` for touches that begin on the photograph. (2) `shrink-0` on
+  the top bar's save status, right for a phone, pushed "New analysis" past the edge between 768 and about 1100 px on
+  every analysis page. Not caught by any phone test; caught by the comparison below. Fixed (`md:shrink`).
+- **Desktop not redesigned — checked, not assumed.** The build of `346fcad` and the new one were run side by side
+  and all 17 routes shot at 768, 1024, 1280 and 1440 px. 36 of 68 screenshots are identical pixel for pixel. The
+  others differ where something was unreadable: trend charts and radar labels, the dial's label cut on both sides,
+  the reference numbers, the profile description in a one-line field; and below `lg` the editor's photograph takes
+  the width (it sat small in a fixed box), Compare's pillar rows have room for their track, FaceGPT shows the
+  conversations it used to drop there too.
+- **Tests:** `e2e/synthetic/responsive.e2e.ts`, 99 tests — 19 at each phone width (five on what was recorded for the
+  17 routes: emulation, fit, controls, text, purpose; five flows and nine editor gestures by finger) and one at each
+  of 600, 768, 1024, 1280 px. Checks seen to fail on what they are for: the wider-width test on the build with the
+  top-bar defect (768 and 1024 fail, 600 and 1280 pass); `cutPlaceholders` on a squeezed textarea and input.
+- **Not verified:** nothing was tried on a real phone. Chromium emulation; no Safari, no on-screen keyboard, no
+  landscape.
+
+### A change another tab is about to save
+
+- **Defect:** a tab started while another tab was waiting to save took that tab's journal entry, stored it and
+  showed "Unsaved change restored". The data was right; the notice was false.
+- **Fix:** `src/lib/persistence/presence.ts` — a Web Lock `facelab.unsaved-session:<session>` held only while a
+  session has a journal entry; a pending request counts as alive. `replayJournalAtStartup` sorts entries into
+  `restored` (toast), `alreadyStored` (nothing), `openElsewhere` (nothing, left to the living tab), `conflicts` (the
+  existing notice), `failed` (kept). It looks twice, 300 ms apart, before taking an entry; without Web Locks it
+  waits up to 2.5 s for the slot to be rewritten.
+- **The journal does not grow:** 30 page sessions dying in a row leave at most one slot, none after the next start.
+- **Verified:** `tests/presence.test.ts` (7), `tests/two-tabs.test.ts` (80), three new browser tests in
+  `autosave.e2e.ts` (11). Mutants, counted over the 155 tests of two-tabs and autosave: every entry taken for
+  abandoned — 10 fail; no second look — 2; lock never asked for — 6; never released — 2; no waiting without Web
+  Locks — 4; conflict judged from the newest entry — 1; a rewritten slot not counted as a sign of life — 1; the
+  watch never gives up — 1; a pending request not counted — 1 of the 7 presence tests.
+- **Not promised:** a system crash or a power cut. A journal entry is a `localStorage` write the browser may not
+  have flushed.
+
+### The removal model, checked
+
+- Ten tests added to `tests/landmark-removal.test.ts` (71): no redo after a new edit; undo across put-back and move;
+  300 random histories of 30 steps (undo and redo exact, no earlier state altered, no landmark both placed and
+  removed); export / import of every state of a removal, twice round; a backup without `removed`. A mutant `restore`
+  that changes its input fails five. **No defect found; no source changed.** The browser side is the committed
+  `removal.e2e.ts` (12), green in the full run.
+
+### Scoring decisions — analysis
+
+- `docs/design/scoring-decisions.md`, figures asserted by `tests/scoring-decisions.test.ts` (26) through
+  `tests/scoring-variants.ts`: a second aggregation of the inputs the engine reports, shown to reproduce the engine
+  in 180 cases before any variant is computed. **The engine is untouched.**
+- D2 (PSL, `penalize` 40, fixture): front only 7.66 today, 7.92 if a missing photograph is exempt everywhere, 7.14
+  if penalised everywhere; with a side photograph all three are 7.07. A profile without regions is never penalised
+  today: Proportion 91.7 under every policy, 72.0 / 56.4 if penalised at 40 / 0.
+- D5: the detector's confidence is a table by group and view; a confidence scales weight, never score; equal
+  confidence cancels exactly. Five rules for a corrected point; the headline moves by at most 0.51 of 100 across 216
+  comparisons, both ways.
+- The label: 80.5 % without a side photograph is not "partial"; 96 and 97 of 123 inputs both print "80%"; 122 of 123
+  prints "100%". Proposed: counted inputs and what is missing, always; and the two ends of the score.
+- By-products: a three-quarter photograph beside a frontal one changes nothing; the "low confidence" mark cannot
+  appear; `hiddenInProfile` is set nowhere.
+
+### The first automatic snapshot — analysis
+
+- Root cause in `considerAutoSnapshot`: "has a landmark set", and the "New analysis" page stores an empty one before
+  its first save. `tests/first-snapshot.test.ts` (5) reproduces it with the real store and a controlled clock: one
+  snapshot without a score at creation, none for the detected state, the first scored one at the first save after
+  ten minutes. `docs/design/first-snapshot.md`: four variants, compatibility, sixteen tests.
+
+### Visibility — analysis
+
+- `docs/design/landmark-visibility-sources.md`. Checked for it on 2026-11-22: MediaPipe's selfie multiclass
+  segmenter (six classes, Apache-2.0 per its model card, 16.4 MB) is the one extra model with terms as clear as the
+  landmarker's; LUVLi and MERL-RAV state no licence on GitHub and sit on AFLW images; the face-parsing models found
+  were trained on CelebAMask-HQ (non-commercial). Nothing downloaded, nothing run.
+
+### MUCT and COFW
+
+- The MUCT paragraph of `docs/real-photo-evaluation.md` assumed a "personal, non-commercial" tool. Rewritten as
+  unresolved, with what follows from that. The run's overlay pictures of eight people are removed (`muct.exp.ts`),
+  held by two tests in `tests/dataset-evaluation.test.ts` (22).
+- COFW's record on CaltechDATA (DOI 10.22002/D1.20099) names CC-BY 4.0. §6 of the same document says what that
+  covers and what it does not, and what would be measured. Not obtained.
+
+### Verification
+
+- `tsc --noEmit` clean. Unit: **758 tests in 34 files**. Production build green. Browser: **200 tests in 11 files**
+  against that build, 691 s — responsive 99, routes 20, redetect 12, removal 12, two-tabs 12, autosave 11, scoring
+  11, editor 8, import-detect 7, detection-failure 5, third-party 3.
+- The first commit of the pass (the recovery notice) was also checked alone in a clean worktree: type check clean,
+  its unit tests green.
+
+---
+
 ## 2026-11-22 (fourth pass) — detection measured on real photographs, a removed landmark stays removed, a change survives a page that dies without warning
 
 Three topics, in the order of the brief. **The remaining points of the brief (4 to 8) were not started in this

@@ -117,13 +117,20 @@ steps change nothing a user sees. Every later step changes which inputs exist an
 ### Technical
 
 ☐ Editor state persistence (tool, layer toggles, zoom) per analysis, with an explicit reset.
-☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 98 tests): import, detection, placing / dragging /
+☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 200 tests): import, detection, placing / dragging /
    deleting with undo and redo, *Detect* over a person's points and over removed ones, autosave across reload /
    navigation / tab close / a crashed renderer / a store that rejects writes, two tabs on one analysis, what the
    Scoring page says about a score, missing model, every route, third-party hosts. Synthetic images only; see
    `e2e/README.md`.
+☑ Every view usable on a phone: 17 routes at 320 / 360 / 375 / 390 / 430 px, touch handling in the editor, held by
+   99 browser tests (emulated in Chromium; no real device). Wider screens checked for fitting at four widths.
 ☑ Detection measured against hand-placed landmarks on real photographs — one studio dataset (MUCT;
-   `npm run eval:muct`, `docs/real-photo-evaluation.md`).
+   `npm run eval:muct`, `docs/real-photo-evaluation.md`). **Whether the project may use MUCT is unresolved; no
+   further use until it is settled.**
+☐ Owner decisions, each with variants and numbers ready: `penalize` and a missing photograph (D2), the confidence
+   of a corrected landmark (D5), what replaces the 80 % "partial" label (`docs/design/scoring-decisions.md`); the
+   first automatic snapshot (`docs/design/first-snapshot.md`); the direction of the visibility work and whether COFW
+   may be obtained (`docs/design/landmark-visibility-sources.md`); MUCT's terms.
 ☐ The same for what that dataset lacks, in the order of §6 of that document: real occlusion (COFW), large turns and
    visibility (Menpo 2D, MERL-RAV), in-the-wild quality (WFLW / 300-W), and an annotation of FaceLab's own for the
    landmarks no dataset has. Each needs the dataset obtained under its terms, on a machine that can reach it.
