@@ -35,7 +35,8 @@ import {
   migrateAnalysis,
   putImage,
   recoverAnalysis,
-  replayUnsavedJournal,
+  createSessionPresence,
+  replayJournalAtStartup,
   saveAnalysis,
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
@@ -102,8 +103,22 @@ interface AnalysisState {
   dirty: boolean;
   /** Message of the last failed save; cleared by the next successful one. */
   saveError: string | null;
-  /** Analyses whose last change was recovered from the unsaved-change journal at start-up. */
+  /**
+   * Analyses whose last change this start-up stored from the unsaved-change journal, after the page
+   * that made it had gone. Announced to the user. A change that belongs to a tab that is still open
+   * is not in here — see `recovery`.
+   */
   recovered: string[];
+  /**
+   * What start-up found in the unsaved-change journal, by what it means for the user:
+   *  - `restored`: a change no living page was going to store; stored now (the same list as `recovered`);
+   *  - `alreadyStored`: the store had the change already — nothing was at risk and nothing was done;
+   *  - `openElsewhere`: the change belongs to a tab that is open; it is that tab's to store;
+   *  - `conflicts`: another tab stored something else meanwhile; a person has to choose (`conflicts`);
+   *  - `failed`: the store could not be written; the entry is kept for the next start.
+   * `null` until start-up has read the journal.
+   */
+  recovery: { restored: string[]; alreadyStored: string[]; openElsewhere: string[]; conflicts: string[]; failed: string[] } | null;
   /** Changes of this tab that are not stored because another tab changed the same analysis. */
   conflicts: SaveConflict[];
   /**
@@ -193,6 +208,26 @@ const journal = createUnsavedJournal(undefined, writeIds.session);
  * conflict with what is stored (`hydrate`). Each is this tab's unsaved change now and is removed
  * when this tab's own slot replaces it, or when the conflict is settled.
  */
+/**
+ * Says to other tabs that this page is alive while it has an entry in the journal, and tells which
+ * of the entries found at start-up belong to pages that are (`lib/persistence/presence.ts`).
+ */
+const presence = createSessionPresence(writeIds.session);
+/** Analyses with an entry in this session's journal slots: the lock is held while there is one. */
+const journaledHere = new Set<string>();
+
+/** The page session of this tab: the suffix of its journal slots and of its lock. */
+export const pageSession = writeIds.session;
+
+/**
+ * Time, for the moments start-up has to wait before it decides whose a journal entry is. Replaceable
+ * so that tests decide when time passes.
+ */
+export const startupClock = {
+  now: (): number => Date.now(),
+  wait: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
 const adopted = new Map<string, UnsavedEntry>();
 const dropAdopted = (id: string): void => {
   const entry = adopted.get(id);
@@ -416,6 +451,10 @@ const saveQueue = createSaveQueue<Analysis>({
       // otherwise its next write would report a conflict with its own earlier change.
       if (copied) {
         issued(analysis.id, stamp.token);
+        // From here on a tab that starts up can find the entry; the lock tells it that this page is
+        // alive and will store the change itself.
+        journaledHere.add(analysis.id);
+        presence.hold();
         // This slot now holds a later state of the change that was taken over; one copy is enough.
         dropAdopted(analysis.id);
       }
@@ -423,6 +462,8 @@ const saveQueue = createSaveQueue<Analysis>({
     },
     clear: (id) => {
       journal.clear(id);
+      journaledHere.delete(id);
+      if (journaledHere.size === 0) presence.release();
       dropAdopted(id);
     },
     // Every change is in the journal before `patch` returns: a page that is killed without an event
@@ -524,6 +565,7 @@ export const useAnalysisStore = create<AnalysisState>()(
     dirty: false,
     saveError: null,
     recovered: [],
+    recovery: null,
     conflicts: [],
     replacedFromStorage: 0,
     error: null,
@@ -532,9 +574,23 @@ export const useAnalysisStore = create<AnalysisState>()(
       if (get().hydrated) return;
       set({ loading: true });
       try {
-        // A change that was journaled when the page was hidden and never confirmed by the store is
-        // applied first, so everything read below already contains it.
-        const replay = await replayUnsavedJournal(journal, recoverAnalysis);
+        // A change that was journaled and never confirmed by the store is applied first, so
+        // everything read below already contains it — unless the page that made it is still open:
+        // that page stores its own change, and this one neither stores it nor announces it.
+        const replay = await replayJournalAtStartup(journal, recoverAnalysis, {
+          alive: (sessions) => presence.alive(sessions),
+          wait: (ms) => startupClock.wait(ms),
+          now: () => startupClock.now(),
+        });
+        set({
+          recovery: {
+            restored: replay.recovered,
+            alreadyStored: replay.stale,
+            openElsewhere: replay.live,
+            conflicts: replay.conflict,
+            failed: replay.failed,
+          },
+        });
         if (replay.recovered.length > 0) set({ recovered: replay.recovered });
         const [storedAnalyses, customProfiles] = await Promise.all([listAnalyses(), listCustomProfiles()]);
         // A recovered change is a stored write like any other: tabs that hold the analysis and have
@@ -563,7 +619,9 @@ export const useAnalysisStore = create<AnalysisState>()(
         // Two sessions can each have left such a change of one analysis. The newest is offered; the
         // others stay in the journal untouched and come up at a later start, one decision at a time.
         for (const id of replay.conflict) {
-          const entry = journal.entry(id);
+          // The newest entry that was refused — not the newest entry of the analysis, which can be a
+          // living tab's and is not this page's to take over.
+          const entry = replay.conflictEntries.find((candidate) => candidate.id === id);
           const stored = analyses.find((analysis) => analysis.id === id);
           if (!entry || !stored) continue;
           try {
@@ -845,10 +903,12 @@ export const useAnalysisStore = create<AnalysisState>()(
       set({ active: null });
       await clearAllData();
       journal.clearAll();
+      journaledHere.clear();
+      presence.release();
       adopted.clear();
       knownWrites.clear();
       deletedElsewhere.clear();
-      set({ library: [], recovered: [], conflicts: [], saveError: null });
+      set({ library: [], recovered: [], recovery: null, conflicts: [], saveError: null });
       announce({ kind: "changed" });
       await get().refreshProfiles();
     },

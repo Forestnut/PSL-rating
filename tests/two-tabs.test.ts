@@ -101,6 +101,44 @@ class TestChannel {
   }
 }
 
+/**
+ * The browser's lock manager, as far as the store uses it: a lock is granted a turn after it was
+ * asked for, held until its callback's promise settles, and gone when its page is (`drop`).
+ * One instance for every "tab" of a test — locks are per origin.
+ */
+const fakeLocks = () => {
+  const held = new Set<string>();
+  const pending = new Set<string>();
+  return {
+    held,
+    pending,
+    request: (name: string, callback: (lock: unknown) => unknown) =>
+      new Promise((resolve, reject) => {
+        pending.add(name);
+        queueMicrotask(() => {
+          if (!pending.delete(name)) return; // the page went away before the lock was granted
+          held.add(name);
+          Promise.resolve(callback({ name })).then(
+            (value) => {
+              held.delete(name);
+              resolve(value);
+            },
+            (error) => {
+              held.delete(name);
+              reject(error);
+            }
+          );
+        });
+      }),
+    query: async () => ({ held: [...held].map((name) => ({ name })), pending: [...pending].map((name) => ({ name })) }),
+    /** The page that held (or was asking for) this lock is gone: the browser lets it go. */
+    drop: (name: string) => {
+      held.delete(name);
+      pending.delete(name);
+    },
+  };
+};
+
 const memoryStorage = () => {
   const data = new Map<string, string>();
   return {
@@ -161,20 +199,52 @@ describe("two tabs on one analysis", () => {
       .map(([key, raw]) => ({ key, raw, entry: JSON.parse(raw) as { updatedAt: number; session?: string; analysis: { name: string } } }));
   const journaledNames = (id: string) => journalSlots(id).map((slot) => slot.entry.analysis.name).sort();
   const openTabs: { close: () => void }[] = [];
+  /** Set by `withLocks()`: the tests before it run in a browser that has no Web Locks. */
+  let locks: ReturnType<typeof fakeLocks> | null = null;
+  const withLocks = () => {
+    locks = fakeLocks();
+    vi.stubGlobal("navigator", { locks });
+    return locks;
+  };
 
-  /** `fail` opens the tab while storage rejects writes — its start-up included. */
-  const openTab = async ({ fail = null }: { fail?: string | null } = {}) => {
+  /**
+   * `fail` opens the tab while storage rejects writes — its start-up included. `during` runs once,
+   * inside the first wait of the tab's start-up: room for another tab to act while this one is
+   * finding out whose the journal entries are.
+   */
+  const openTab = async ({
+    fail = null,
+    during = null,
+    later = 0,
+  }: { fail?: string | null; during?: (() => Promise<void>) | null; /** The tab starts this many ms after "now". */ later?: number } = {}) => {
     const control: WriteControl = { issued: [], hang: false, fail, before: null };
-    const { useAnalysisStore, installAutosaveGuards, persistence } = await loadPage(control);
+    const { useAnalysisStore, installAutosaveGuards, persistence, startupClock, pageSession } = await loadPage(control);
+    // Start-up waits before it decides whose a journal entry is. Timers are faked and would never
+    // end the wait, so time passes here exactly when the page asks for it.
+    let waited = 0;
+    let hook = during;
+    startupClock.now = () => Date.now() + later + waited;
+    startupClock.wait = async (ms: number) => {
+      waited += ms;
+      const run = hook;
+      hook = null;
+      if (run) await run();
+    };
     const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
     const window = new EventTarget();
     const uninstall = installAutosaveGuards({ document, window });
     const store = () => useAnalysisStore.getState();
     await store().hydrate();
+    const lockName = persistence.sessionLockName(pageSession);
     const tab = {
       store,
       control,
       persistence,
+      session: pageSession,
+      /** How long this tab's start-up waited before it read the store. */
+      startupWait: () => waited,
+      /** Whether the browser shows this tab as alive: it holds, or is asking for, its session lock. */
+      holdsLock: () => !!locks && (locks.held.has(lockName) || locks.pending.has(lockName)),
       stored: (id: string) => persistence.repositories.analyses.load(id),
       hide: () => {
         document.visibilityState = "hidden";
@@ -195,6 +265,7 @@ describe("two tabs on one analysis", () => {
       die: () => {
         control.hang = true;
         uninstall();
+        locks?.drop(lockName);
       },
       /** The conflict this tab reports for `id`, without the time it was noticed. */
       conflict: (id: string) => {
@@ -240,6 +311,7 @@ describe("two tabs on one analysis", () => {
 
   afterEach(() => {
     for (const tab of openTabs.splice(0)) tab.close();
+    locks = null;
     vi.doUnmock("../src/lib/persistence");
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -1399,6 +1471,405 @@ describe("two tabs on one analysis", () => {
       await editAndSave(a, "edited in tab A");
       await deliver();
       expect(b.store().active?.name).toBe("base"); // not listening any more
+    });
+  });
+
+  // ------------------------------------------------------------ whose a journal entry is
+
+  /**
+   * A tab that starts up reads every journal entry of the origin. One of them can belong to a tab
+   * that is open and about to store that change itself. Until 2026-11-22 the starting tab stored it
+   * and announced "Unsaved change restored" — the data was right, the announcement was not: nothing
+   * had been lost and nothing was restored.
+   *
+   * `recovered` is what the announcement is made from; `recovery` says what start-up found, by kind.
+   */
+  describe("a tab that starts beside one that is open (the browser has Web Locks)", () => {
+    const GRACE = 300; // LOCK_GRACE_MS
+    const NOTHING = { restored: [], alreadyStored: [], openElsewhere: [], conflicts: [], failed: [] };
+
+    it("leaves a change that is on its way to storage to the tab that made it: stores nothing, announces nothing", async () => {
+      withLocks();
+      const { a, b, id } = await bothOpen();
+      b.close();
+      edit(a, "edited in tab A"); // waiting for the quiet period
+      await settle();
+      expect(a.holdsLock()).toBe(true);
+
+      const next = await openTab();
+      expect(next.store().recovered).toEqual([]); // no "Unsaved change restored"
+      expect(next.store().recovery).toEqual({ ...NOTHING, openElsewhere: [id] });
+      expect(next.store().conflicts).toEqual([]);
+      expect((await next.stored(id))?.name).toBe("base"); // not stored on tab A's behalf
+      expect(journaledNames(id)).toEqual(["edited in tab A"]); // and tab A's copy is where it was
+      expect(next.startupWait()).toBe(0); // nothing to wait for: the lock says whose it is
+
+      // Tab A stores its own change in its own time, and the new tab follows it.
+      await a.store().save();
+      await deliver();
+      expect((await a.stored(id))?.name).toBe("edited in tab A");
+      expect(a.store().conflicts).toEqual([]);
+      expect(a.control.issued).toEqual(["edited in tab A"]);
+      expect(next.store().library.find((entry) => entry.id === id)?.name).toBe("edited in tab A");
+      expect(journalSlots(id)).toEqual([]);
+      expect(a.holdsLock()).toBe(false); // held only while something is unsaved
+    });
+
+    it("looks a second time when the entry is younger than its lock: the lock is asked for after the entry is written", async () => {
+      const locks = withLocks();
+      const { a, b, id } = await bothOpen();
+      b.close();
+      // The entry is in storage; the request for the lock has not reached the browser yet.
+      const request = locks.request;
+      const late: (() => void)[] = [];
+      locks.request = (name, callback) => new Promise((resolve, reject) => void late.push(() => void request(name, callback).then(resolve, reject)));
+      edit(a, "edited in tab A");
+      await settle();
+      expect(a.holdsLock()).toBe(false);
+      expect(journaledNames(id)).toEqual(["edited in tab A"]);
+
+      const next = await openTab({
+        during: async () => {
+          for (const arrive of late.splice(0)) arrive();
+          await settle();
+        },
+      });
+      expect(next.startupWait()).toBeGreaterThan(0);
+      expect(next.startupWait()).toBeLessThanOrEqual(GRACE);
+      expect(next.store().recovered).toEqual([]);
+      expect(next.store().recovery).toEqual({ ...NOTHING, openElsewhere: [id] });
+      expect((await next.stored(id))?.name).toBe("base");
+      expect(journaledNames(id)).toEqual(["edited in tab A"]);
+    });
+
+    it("restores and announces the change of a tab that died: its lock went with it", async () => {
+      withLocks();
+      const { a, b, id } = await bothOpen();
+      b.close();
+      edit(a, "edited in tab A");
+      await settle();
+      a.die();
+
+      const next = await openTab();
+      expect(next.store().recovered).toEqual([id]);
+      expect(next.store().recovery).toEqual({ ...NOTHING, restored: [id] });
+      expect((await next.stored(id))?.name).toBe("edited in tab A");
+      expect(journalSlots(id)).toEqual([]);
+      // The entry was a few milliseconds old: start-up made sure no lock was on its way.
+      expect(next.startupWait()).toBeGreaterThan(0);
+      expect(next.startupWait()).toBeLessThanOrEqual(GRACE);
+    });
+
+    it("…and does not wait at all for an entry that is older than a lock can be late", async () => {
+      withLocks();
+      const { a, b, id } = await bothOpen();
+      b.close();
+      edit(a, "edited in tab A");
+      await settle();
+      a.die();
+
+      const next = await openTab({ later: 5_000 });
+      expect(next.startupWait()).toBe(0);
+      expect(next.store().recovered).toEqual([id]);
+      expect((await next.stored(id))?.name).toBe("edited in tab A");
+    });
+
+    it("says nothing about a change the store already has: the page died after its write landed", async () => {
+      withLocks();
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      edit(a, "edited in tab A");
+      const [slot] = journalSlots(id);
+      await a.store().save();
+      expect((await a.stored(id))?.name).toBe("edited in tab A");
+      expect(journalSlots(id)).toEqual([]);
+      a.die();
+      storage.setItem(slot.key, slot.raw); // the entry it did not get to remove
+
+      const next = await openTab({ later: 5_000 });
+      expect(next.store().recovered).toEqual([]);
+      expect(next.store().recovery).toEqual({ ...NOTHING, alreadyStored: [id] });
+      expect(next.store().conflicts).toEqual([]);
+      expect((await next.stored(id))?.revision).toBe(2); // not written a second time
+      expect(journalSlots(id)).toEqual([]);
+    });
+
+    it("asks instead of announcing when the change of a dead tab no longer fits what is stored", async () => {
+      withLocks();
+      const { a, b, id } = await bothOpen();
+      edit(b, "edited in tab B");
+      await settle();
+      await editAndSave(a, "edited in tab A");
+      b.die();
+
+      const next = await openTab({ later: 5_000 });
+      expect(next.store().recovered).toEqual([]);
+      expect(next.store().recovery).toEqual({ ...NOTHING, conflicts: [id] });
+      expect(next.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "recovery" });
+      expect((await next.stored(id))?.name).toBe("edited in tab A");
+      expect(journaledNames(id)).toEqual(["edited in tab B"]);
+    });
+
+    it("does not take over the conflict of a tab that is open: that tab is asking about it already", async () => {
+      withLocks();
+      const { a, b, id } = await bothOpen();
+      edit(b, "edited in tab B");
+      await editAndSave(a, "edited in tab A");
+      await b.store().save(); // refused: tab A's version is stored
+      await settle();
+      expect(b.conflict(id)?.source).toBe("write");
+      expect(b.holdsLock()).toBe(true);
+      expect(journaledNames(id)).toEqual(["edited in tab B"]);
+
+      const next = await openTab({ later: 60_000 }); // however old the entry is
+      expect(next.conflict(id)).toBeUndefined();
+      expect(next.store().dirty).toBe(false);
+      expect(next.store().recovered).toEqual([]);
+      expect(next.store().recovery).toEqual({ ...NOTHING, openElsewhere: [id] });
+      expect(journaledNames(id)).toEqual(["edited in tab B"]);
+
+      // Once that tab is gone the change is nobody's, and the next start offers it.
+      b.die();
+      const after = await openTab({ later: 60_000 });
+      expect(after.conflict(id)).toEqual({ name: "edited in tab B", stored: "edited in tab A", source: "recovery" });
+    });
+
+    it("takes over the conflicting change of the dead tab, not the newer change of a tab that is open", async () => {
+      withLocks();
+      const { a, b, id } = await bothOpen();
+      const d = await openTab();
+      await d.store().openAnalysis(id);
+      await deliver();
+      edit(d, "edited in tab D");
+      await settle();
+      await editAndSave(a, "edited in tab A"); // tab D's change no longer fits what is stored
+      await deliver();
+      d.die();
+      nextMillisecond();
+      edit(b, "edited in tab B"); // newer than tab D's, and tab B is alive
+      await settle();
+      expect(journaledNames(id)).toEqual(["edited in tab B", "edited in tab D"]);
+
+      const next = await openTab({ later: 60_000 });
+      expect(next.store().recovery).toEqual({ ...NOTHING, openElsewhere: [id], conflicts: [id] });
+      expect(next.conflict(id)).toEqual({ name: "edited in tab D", stored: "edited in tab A", source: "recovery" });
+      expect(journaledNames(id)).toEqual(["edited in tab B", "edited in tab D"]);
+      expect((await next.stored(id))?.name).toBe("edited in tab A");
+    });
+
+    it("leaves the change of an open tab whose storage is failing, and restores it once that tab is gone", async () => {
+      withLocks();
+      const { a, b, id } = await bothOpen();
+      b.close();
+      a.control.fail = "storage is down";
+      edit(a, "edited in tab A");
+      await a.store().save().catch(() => undefined);
+      await settle();
+      expect(a.store().saveError).toBeTruthy();
+      expect(a.holdsLock()).toBe(true);
+
+      const beside = await openTab({ later: 60_000 });
+      expect(beside.store().recovery).toEqual({ ...NOTHING, openElsewhere: [id] });
+      expect((await beside.stored(id))?.name).toBe("base");
+      beside.close();
+
+      a.die();
+      const next = await openTab({ later: 60_000 });
+      expect(next.store().recovered).toEqual([id]);
+      expect((await next.stored(id))?.name).toBe("edited in tab A");
+      expect(journalSlots(id)).toEqual([]);
+    });
+
+    it("holds its lock exactly while it has an entry in the journal", async () => {
+      withLocks();
+      const a = await openTab();
+      const first = await a.store().createAnalysis({ name: "first" });
+      await settle();
+      expect(a.holdsLock()).toBe(false);
+
+      edit(a, "first, edited");
+      await settle();
+      expect(a.holdsLock()).toBe(true);
+      const second = await a.store().createAnalysis({ name: "second" }); // the first is still unsaved
+      await settle();
+      edit(a, "second, edited");
+      await settle();
+      expect(journaledNames(first)).toEqual(["first, edited"]);
+      expect(a.holdsLock()).toBe(true);
+
+      await a.store().save(); // everything pending
+      await settle();
+      expect(journalSlots(first).concat(journalSlots(second))).toEqual([]);
+      expect(a.holdsLock()).toBe(false);
+
+      edit(a, "second, edited again");
+      await settle();
+      expect(a.holdsLock()).toBe(true);
+      await a.store().wipeLocalData();
+      await settle();
+      expect(a.holdsLock()).toBe(false);
+    });
+  });
+
+  describe("a tab that starts beside one that is open (no Web Locks: plain HTTP from another machine, an old browser)", () => {
+    const SETTLE = 2500; // OWNER_SETTLE_MS
+    const NOTHING = { restored: [], alreadyStored: [], openElsewhere: [], conflicts: [], failed: [] };
+
+    it("waits for the open tab to store its change, and then has nothing to restore or announce", async () => {
+      const { a, b, id } = await bothOpen();
+      b.close();
+      edit(a, "edited in tab A"); // inside its quiet period
+
+      const next = await openTab({ during: () => a.store().save() });
+      expect(next.store().recovered).toEqual([]);
+      expect(next.store().recovery).toEqual(NOTHING);
+      expect((await next.stored(id))?.name).toBe("edited in tab A"); // stored by tab A…
+      expect(a.control.issued).toEqual(["edited in tab A"]);
+      expect(next.control.issued).toEqual([]); // …and by nobody else
+      expect(a.store().conflicts).toEqual([]);
+      expect(journalSlots(id)).toEqual([]);
+      expect(next.startupWait()).toBe(100); // one look was enough
+      expect(next.store().library.find((entry) => entry.id === id)?.name).toBe("edited in tab A");
+    });
+
+    it("leaves a tab alone that journals a newer state while it is being watched", async () => {
+      const { a, b, id } = await bothOpen();
+      b.close();
+      edit(a, "edited in tab A");
+
+      const next = await openTab({
+        during: async () => {
+          nextMillisecond();
+          edit(a, "edited again in tab A");
+        },
+      });
+      expect(next.store().recovered).toEqual([]);
+      expect(next.store().recovery).toEqual({ ...NOTHING, openElsewhere: [id] });
+      expect((await next.stored(id))?.name).toBe("base");
+      expect(journaledNames(id)).toEqual(["edited again in tab A"]);
+      expect(next.startupWait()).toBe(100);
+    });
+
+    it("restores an entry nobody came for — after the longest time a living tab takes to save, not before", async () => {
+      const { a, b, id } = await bothOpen();
+      b.close();
+      edit(a, "edited in tab A");
+      a.die();
+
+      const next = await openTab();
+      expect(next.startupWait()).toBe(SETTLE);
+      expect(next.store().recovered).toEqual([id]);
+      expect(next.store().recovery).toEqual({ ...NOTHING, restored: [id] });
+      expect((await next.stored(id))?.name).toBe("edited in tab A");
+    });
+
+    it("restores at once an entry that is older than that", async () => {
+      const { a, b, id } = await bothOpen();
+      b.close();
+      edit(a, "edited in tab A");
+      a.die();
+
+      const next = await openTab({ later: SETTLE });
+      expect(next.startupWait()).toBe(0);
+      expect(next.store().recovered).toEqual([id]);
+    });
+
+    it("does not wait for ever when the clock of the entry is ahead of this tab's", async () => {
+      const { a, b, id } = await bothOpen();
+      b.close();
+      edit(a, "edited in tab A");
+      a.die();
+
+      const next = await openTab({ later: -3_600_000 }); // the entry looks an hour ahead
+      expect(next.startupWait()).toBe(SETTLE);
+      expect(next.store().recovered).toEqual([id]);
+    });
+  });
+
+  describe("what the journal leaves behind", () => {
+    const allSlots = () => [...storage.data.keys()].filter((key) => key.startsWith(JOURNAL) || key.startsWith(LEGACY_JOURNAL));
+
+    it("is empty after the next start, however many pages died one after another", async () => {
+      const first = await openTab();
+      const id = await first.store().createAnalysis({ name: "edit 0" });
+      first.close();
+      let most = 0;
+      for (let round = 1; round <= 30; round += 1) {
+        const tab = await openTab({ later: 5_000 });
+        await tab.store().openAnalysis(id);
+        expect(tab.store().active?.name).toBe(`edit ${round - 1}`); // the previous page's last change
+        nextMillisecond();
+        edit(tab, `edit ${round}`);
+        most = Math.max(most, allSlots().length);
+        tab.die();
+      }
+      expect(most).toBe(1); // one slot of one dead page at a time: each start clears the one before
+      const last = await openTab({ later: 5_000 });
+      expect(allSlots()).toEqual([]);
+      expect((await last.stored(id))?.name).toBe("edit 30");
+    });
+
+    it("is emptied by one start when many pages died with a change each", async () => {
+      const setup = await openTab();
+      const ids: string[] = [];
+      for (let index = 0; index < 8; index += 1) ids.push(await setup.store().createAnalysis({ name: `analysis ${index}` }));
+      await setup.store().save();
+      setup.close();
+      for (const id of ids) {
+        const tab = await openTab({ later: 5_000 });
+        await tab.store().openAnalysis(id);
+        nextMillisecond();
+        edit(tab, `changed ${id}`);
+        tab.die();
+      }
+      // Every start in the loop restored the changes of the pages before it; the last page's is left.
+      expect(allSlots()).toHaveLength(1);
+
+      const next = await openTab({ later: 5_000 });
+      expect(allSlots()).toEqual([]);
+      for (const id of ids) expect((await next.stored(id))?.name).toBe(`changed ${id}`);
+    });
+
+    it("keeps one entry per dead page for a change that conflicts, and lets go of it when somebody decides", async () => {
+      const { a, b, id } = await bothOpen();
+      edit(b, "edited in tab B");
+      await editAndSave(a, "edited in tab A");
+      b.die();
+      a.close();
+
+      // Ignored at three starts: it is offered each time and never multiplies.
+      for (let start = 0; start < 3; start += 1) {
+        const tab = await openTab({ later: 5_000 });
+        expect(tab.conflict(id)?.name).toBe("edited in tab B");
+        expect(allSlots()).toHaveLength(1);
+        tab.hide(); // a page that is hidden journals what it holds: it must not add a second copy
+        await settle();
+        expect(allSlots()).toHaveLength(1);
+        tab.die();
+      }
+      const decider = await openTab({ later: 5_000 });
+      await decider.store().resolveConflict(id, "take-theirs");
+      await settle();
+      expect(allSlots()).toEqual([]);
+    });
+
+    it("removes an entry nobody can read, and keeps a readable one that cannot be offered", async () => {
+      const a = await openTab();
+      const id = await a.store().createAnalysis({ name: "base" });
+      a.close();
+      storage.setItem(`${JOURNAL}${id}~dead1`, "{ not json");
+      storage.setItem(`${JOURNAL}${id}~dead2`, JSON.stringify({ version: 2, id, session: "someone-else", updatedAt: 1, analysis: { id } })); // filed under the wrong key
+      // Readable as an entry, not as an analysis: it conflicts with what is stored and cannot be shown.
+      storage.setItem(
+        `${JOURNAL}${id}~dead3`,
+        JSON.stringify({ version: 2, id, session: "dead3", updatedAt: Date.now() + 1, writtenAt: 1, analysis: { id, schemaVersion: 9_999 }, expect: ["not-what-is-stored"], writeId: "dead3.1" })
+      );
+
+      const next = await openTab({ later: 5_000 });
+      expect(allSlots()).toEqual([`${JOURNAL}${id}~dead3`]);
+      expect(next.store().conflicts).toEqual([]); // nothing a person could be asked about
+      expect(next.store().recovered).toEqual([]);
+      expect((await next.stored(id))?.name).toBe("base");
     });
   });
 });

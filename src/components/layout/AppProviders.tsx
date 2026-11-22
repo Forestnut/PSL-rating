@@ -25,9 +25,11 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
     void hydrateAnalysis();
   }, [hydrateSettings, hydrateAnalysis]);
 
-  // Say so when a change that had not reached the store was found in the journal and stored now. That
-  // is usually a session that ended abruptly; it can also be another tab that is still open and was
-  // about to save — which is why the message does not claim that a page closed.
+  // Say so when a change that had not reached the store was found in the journal and stored now: the
+  // page that made it is gone (closed, crashed, discarded) before it could save. A change that belongs
+  // to a tab that is still open is not in this list — start-up leaves it to that tab — and neither is
+  // one the store already had: in both cases nothing was restored, so nothing is announced. A change
+  // that conflicts with what is stored is not announced here either; `SaveConflictNotice` asks about it.
   React.useEffect(() => {
     if (recovered.length === 0) return;
     toast.info(

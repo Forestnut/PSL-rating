@@ -18,14 +18,20 @@ export { migrateAnalysis, migratePortableExport, MigrationError } from "./migrat
 export { createWriteIds, isLaterWriteOfSameSession, revisionOf, standaloneWriteId, writeToken, type WriteIdSource } from "./write-stamp";
 export {
   LEGACY_JOURNAL_PREFIX,
+  LOCK_GRACE_MS,
+  OWNER_SETTLE_MS,
   UNSAVED_JOURNAL_PREFIX,
   createUnsavedJournal,
   guardOf,
+  replayJournalAtStartup,
   replayUnsavedJournal,
   type JournalReplay,
+  type OwnerCheck,
+  type StartupReplay,
   type UnsavedEntry,
   type UnsavedJournal,
 } from "./journal";
+export { SESSION_LOCK_PREFIX, createSessionPresence, sessionLockName, type SessionPresence } from "./presence";
 
 export const repositories = indexedDbRepositories;
 

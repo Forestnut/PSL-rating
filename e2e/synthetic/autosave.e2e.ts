@@ -7,10 +7,16 @@
  * Since 2026-11-22 the change does not depend on the page being told that it is going away either:
  * it is copied to the journal when it is made. The second half of this spec ends a page without any
  * event — the renderer process is crashed — and makes the store reject writes.
+ *
+ * The last part is about whose change a starting tab may take. A journal entry can belong to a tab
+ * that is open and is about to store it — or cannot, for the moment. A tab that started beside it
+ * used to store the entry itself and announce "Unsaved change restored", about a change nobody had
+ * lost. It now leaves the entry to its tab for as long as that tab is there.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keepEvidenceOnFailure, openSession, type Session, type Tab } from "../support/context";
 import {
+  clickButton,
   createAnalysis,
   dragLandmark,
   journalEntries,
@@ -18,6 +24,7 @@ import {
   landmark,
   landmarks,
   openEditor,
+  saveConflicts,
   saveState,
   sleep,
   stageImages,
@@ -101,6 +108,28 @@ describe("autosave (synthetic render)", () => {
 
   // ------------------------------------------------------------- a page that is not told anything
 
+  /** From here on every write of an analysis fails in this page, as a full or broken store does — until `acceptWrites`. */
+  const rejectWrites = (target: Tab) =>
+    target.page.evaluate(() => {
+      const held = window as unknown as { __put?: IDBObjectStore["put"] };
+      held.__put ??= IDBObjectStore.prototype.put;
+      const put = held.__put;
+      IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+        if (this.name === "analyses") throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+        return put.apply(this, args);
+      };
+    });
+  const acceptWrites = (target: Tab) =>
+    target.page.evaluate(() => {
+      const held = window as unknown as { __put?: IDBObjectStore["put"] };
+      if (held.__put) IDBObjectStore.prototype.put = held.__put;
+    });
+  const notSaved = (target: Tab) =>
+    target.page.waitForFunction(() => document.querySelector<HTMLElement>('[data-testid="save-status"]')?.dataset.state === "error", { timeout: 30_000 });
+  const announcesRestore = (target: Tab) => target.page.evaluate(() => document.body.innerText.includes("Unsaved change restored"));
+  /** The locks the browser holds for this origin, by name: a page session holds one while it has a journal entry. */
+  const heldLocks = (target: Tab) => target.page.evaluate(async () => ((await navigator.locks.query()).held ?? []).map((lock) => lock.name ?? "").sort());
+
   /** A page of the same origin that does not run the app: storage can be read without anything acting on it. */
   const bystander = async (): Promise<Tab> => {
     const witness = await session.newTab();
@@ -176,16 +205,9 @@ describe("autosave (synthetic render)", () => {
   it("holds a change in the journal while the store rejects writes — with the page alive and in front — and stores it at the next start", async () => {
     await waitForSaved(tab.page);
     const storedBefore = (await storedAnalysis(tab.page, id))!;
-    // From here on every write of an analysis fails in this page, as a full or broken store does.
-    await tab.page.evaluate(() => {
-      const put = IDBObjectStore.prototype.put;
-      IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
-        if (this.name === "analyses") throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
-        return put.apply(this, args);
-      };
-    });
+    await rejectWrites(tab);
     const { after } = await dragLandmark(tab.page, "stomion", 12, 7);
-    await tab.page.waitForFunction(() => document.querySelector<HTMLElement>('[data-testid="save-status"]')?.dataset.state === "error", { timeout: 30_000 });
+    await notSaved(tab);
     expect(await saveState(tab.page)).toBe("error");
 
     // Never hidden, never asked to unload — and the copy is there.
@@ -217,5 +239,109 @@ describe("autosave (synthetic render)", () => {
     await waitForSaved(tab.page);
     expect((await storedAnalysis(tab.page, id))!.landmarks.front.stomion).toMatchObject({ x: after.x, y: after.y });
     expect(await journalKeys(tab.page)).toEqual([]);
+  });
+
+  // ------------------------------------------------------------- whose change a starting tab takes
+
+  describe("a tab that starts beside a tab holding an unsaved change", () => {
+    let second: Tab;
+    let moved: { x: number; y: number };
+
+    afterAll(() => second?.page.close().catch(() => undefined));
+
+    it("neither stores that change nor says it restored anything: the change is not lost, its tab is there", async () => {
+      await reopen(tab);
+      await waitForSaved(tab.page);
+      expect(await journalKeys(tab.page)).toEqual([]);
+      expect(await heldLocks(tab)).toEqual([]); // nothing unsaved, nothing held
+      const storedBefore = (await storedAnalysis(tab.page, id))!;
+
+      await rejectWrites(tab);
+      moved = (await dragLandmark(tab.page, "pronasale", 9, -6)).after;
+      await notSaved(tab);
+      const entries = await journalEntries(tab.page);
+      expect(entries.map((entry) => entry.id)).toEqual([id]);
+      expect(entries[0].landmarks.front.pronasale).toMatchObject({ x: moved.x, y: moved.y });
+      expect(entries[0].session).toBeTruthy();
+      // How the browser can tell that this page is there: it holds a lock named after its session.
+      const lock = `facelab.unsaved-session:${entries[0].session}`;
+      expect(await heldLocks(tab)).toEqual([lock]);
+
+      second = await session.newTab();
+      await reopen(second);
+      // Longer than any wait a start-up makes before it decides whose an entry is (2.5 s without Web Locks).
+      await sleep(3_200);
+      expect(await announcesRestore(second)).toBe(false);
+      expect(await saveConflicts(second.page)).toEqual([]);
+      expect(await saveState(second.page)).toBe("saved");
+      // It shows what is stored — the other tab's change is not stored — and has written nothing.
+      const shown = await landmark(second.page, "pronasale");
+      expect({ x: shown.x, y: shown.y }).toEqual({ x: storedBefore.landmarks.front.pronasale.x, y: storedBefore.landmarks.front.pronasale.y });
+      const stored = (await storedAnalysis(second.page, id))!;
+      expect(stored.revision).toBe(storedBefore.revision);
+      expect(stored.landmarks.front.pronasale).toEqual(storedBefore.landmarks.front.pronasale);
+      // The entry is where its tab put it, untouched, and the lock is still that tab's alone.
+      expect(await journalEntries(second.page)).toEqual(entries);
+      expect(await heldLocks(second)).toEqual([lock]);
+    });
+
+    it("…the tab that made the change stores it once it can; the other tab follows it like any stored change", async () => {
+      const storedBefore = (await storedAnalysis(tab.page, id))!;
+      await acceptWrites(tab);
+      await clickButton(tab.page, "Save"); // "It is retried with the next change, or press Save."
+      await waitForSaved(tab.page);
+      const stored = (await storedAnalysis(tab.page, id))!;
+      expect(stored.landmarks.front.pronasale).toMatchObject({ x: moved.x, y: moved.y, source: "adjusted" });
+      expect(stored.revision).toBe(storedBefore.revision! + 1); // stored once, by its own tab
+      expect(await journalKeys(tab.page)).toEqual([]);
+      expect(await heldLocks(tab)).toEqual([]); // let go with the entry
+
+      await second.page.waitForFunction(
+        (x) => Math.abs(Number(document.querySelector<SVGGElement>('[data-point-id="pronasale"]')?.dataset.x) - x) < 0.01,
+        { timeout: 15_000 },
+        moved.x
+      );
+      expect(await announcesRestore(second)).toBe(false);
+      expect(await saveConflicts(second.page)).toEqual([]);
+      expect(await announcesRestore(tab)).toBe(false);
+    });
+
+    it("…and when the tab is gone with a change it could not store, the next start stores it and says so", async () => {
+      const storedBefore = (await storedAnalysis(tab.page, id))!;
+      await rejectWrites(tab);
+      const { after } = await dragLandmark(tab.page, "pronasale", -7, 11);
+      await notSaved(tab);
+      const entries = await journalEntries(tab.page);
+      expect(entries.map((entry) => entry.id)).toEqual([id]);
+      const lock = `facelab.unsaved-session:${entries[0].session}`;
+
+      // The other tab is reloaded while the first is open: a start beside it. Nothing is taken.
+      await second.page.reload({ waitUntil: "domcontentloaded" });
+      await waitForLandmarks(second.page, 30);
+      await sleep(3_200);
+      expect(await announcesRestore(second)).toBe(false);
+      expect((await storedAnalysis(second.page, id))!.revision).toBe(storedBefore.revision);
+      expect(await heldLocks(second)).toEqual([lock]);
+
+      // The first tab is closed: no event reaches the page, and the browser lets go of its lock.
+      await tab.page.close();
+      tab = second;
+      const released = Date.now();
+      await tab.page.waitForFunction(async () => ((await navigator.locks.query()).held ?? []).length === 0, { timeout: 10_000, polling: 50 });
+      console.log(`[autosave] lock of a closed tab released within ${Date.now() - released} ms`);
+      expect(await journalEntries(tab.page)).toEqual(entries); // still there: nothing has started since
+
+      await tab.page.reload({ waitUntil: "domcontentloaded" });
+      await tab.page.waitForFunction(() => document.body.innerText.includes("Unsaved change restored"), { timeout: 30_000 });
+      await waitForLandmarks(tab.page, 30);
+      const shown = await landmark(tab.page, "pronasale");
+      expect({ x: shown.x, y: shown.y }).toEqual({ x: after.x, y: after.y });
+      await waitForSaved(tab.page);
+      const stored = (await storedAnalysis(tab.page, id))!;
+      expect(stored.landmarks.front.pronasale).toMatchObject({ x: after.x, y: after.y, source: "adjusted" });
+      expect(stored.revision).toBe(storedBefore.revision! + 1);
+      expect(await journalKeys(tab.page)).toEqual([]);
+      expect(await saveConflicts(tab.page)).toEqual([]);
+    });
   });
 });

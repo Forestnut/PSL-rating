@@ -22,9 +22,11 @@
  * first's, and the first would believe its change was safe. So a session writes and clears only its
  * own slot, and a start-up reads every slot.
  *
- * A start-up can meet the slot of a tab that is still alive. That is harmless: the state is stored
- * under the write id its tab gave it, and the tab's own write of the same state then finds a record
- * it recognises (the store registers the id when it journals the state).
+ * A start-up can meet the slot of a tab that is still alive. It leaves that slot alone when it can
+ * tell (`presence.ts`: a session holds a Web Lock while it has an entry; `replayJournalAtStartup`).
+ * Where it cannot tell and stores the state after all, that is harmless for the data: the state is
+ * stored under the write id its tab gave it, and the tab's own write of the same state then finds a
+ * record it recognises (the store registers the id when it journals the state).
  *
  * What an entry holds: the analysis without its snapshot history. A snapshot is about 100 kB and up
  * to 40 are kept, which would not fit a `localStorage` quota; the history is append-only and is kept
@@ -257,27 +259,137 @@ export const guardOf = (entry: UnsavedEntry): RecoveryGuard | undefined =>
     ? { expect: entry.expect, writeId: entry.writeId }
     : undefined;
 
-/**
- * Applies every journal entry once, at start-up, before anything is read from the store.
- * An entry is removed after the store has answered, and kept in two cases: the store itself failed,
- * or the change conflicts with what another tab stored.
- */
-export const replayUnsavedJournal = async (
+/** One pass over the journal: every entry whose slot is not in `live` is offered to the store. */
+const applyEntries = async (
   journal: UnsavedJournal,
-  recover: (candidate: JournaledAnalysis, guard?: RecoveryGuard) => Promise<RecoveryOutcome>
-): Promise<JournalReplay> => {
-  const replay: JournalReplay = { recovered: [], stale: [], missing: [], conflict: [], failed: [] };
+  recover: (candidate: JournaledAnalysis, guard?: RecoveryGuard) => Promise<RecoveryOutcome>,
+  live: ReadonlySet<string>
+): Promise<StartupReplay> => {
+  const replay: StartupReplay = { recovered: [], stale: [], missing: [], conflict: [], failed: [], live: [], conflictEntries: [] };
   // Newest change first. Two sessions can each have left a change of the same analysis; the newer
   // one is applied, and the older one then no longer fits what is stored — it is kept and reported
   // as a conflict instead of being lost, which is what one shared slot did to it.
   for (const entry of journal.entries()) {
+    if (live.has(keyOfEntry(entry))) {
+      if (!replay.live.includes(entry.id)) replay.live.push(entry.id);
+      continue;
+    }
     try {
       const outcome = await recover(entry.analysis, guardOf(entry));
       if (!replay[outcome].includes(entry.id)) replay[outcome].push(entry.id);
-      if (outcome !== "conflict") journal.remove(entry);
+      if (outcome === "conflict") replay.conflictEntries.push(entry);
+      else journal.remove(entry);
     } catch {
       if (!replay.failed.includes(entry.id)) replay.failed.push(entry.id);
     }
   }
   return replay;
 };
+
+/**
+ * Applies every journal entry once, whoever wrote it. An entry is removed after the store has
+ * answered, and kept in two cases: the store itself failed, or the change conflicts with what
+ * another tab stored.
+ *
+ * This is the pass without a question about who is alive — every entry is taken for one that its
+ * page left behind. `replayJournalAtStartup` is what a starting page uses.
+ */
+export const replayUnsavedJournal = async (
+  journal: UnsavedJournal,
+  recover: (candidate: JournaledAnalysis, guard?: RecoveryGuard) => Promise<RecoveryOutcome>
+): Promise<JournalReplay> => {
+  const { recovered, stale, missing, conflict, failed } = await applyEntries(journal, recover, new Set());
+  return { recovered, stale, missing, conflict, failed };
+};
+
+/**
+ * How long after an entry was written its session's lock can still be on its way (`presence.ts`):
+ * the entry is written inside the edit, the lock is asked for in the same breath and granted by the
+ * browser a moment later. An entry younger than this without a lock is looked at a second time.
+ */
+export const LOCK_GRACE_MS = 300;
+/**
+ * Where nobody can be asked who is alive: the longest a living page takes to store a change or to
+ * journal the next one — the save queue's longest wait (two seconds) and a margin. An entry that
+ * sits unchanged for this long was not going to be stored by its page.
+ */
+export const OWNER_SETTLE_MS = 2500;
+const OWNER_POLL_MS = 100;
+
+/** What a starting page needs to tell an abandoned entry from one whose page is open. */
+export interface OwnerCheck {
+  /** Of the given page sessions, those that are alive; `null` when that cannot be known. */
+  alive: (sessions: readonly string[]) => Promise<Set<string> | null>;
+  wait: (ms: number) => Promise<void>;
+  now: () => number;
+}
+
+export interface StartupReplay extends JournalReplay {
+  /**
+   * Analyses with an entry whose page is open. Nothing was done with it: that page stores its own
+   * change in its own time, and it is not this page's to announce as "restored".
+   */
+  live: string[];
+  /** The entries behind `conflict`, newest first, for the caller to take over. */
+  conflictEntries: UnsavedEntry[];
+}
+
+const ageOf = (entry: UnsavedEntry, now: number): number => (typeof entry.writtenAt === "number" ? now - entry.writtenAt : Number.POSITIVE_INFINITY);
+const sameState = (a: UnsavedEntry, b: UnsavedEntry): boolean => a.updatedAt === b.updatedAt && a.writeId === b.writeId && a.writtenAt === b.writtenAt;
+
+/** The slots whose page is open, as far as that can be established. */
+const liveSlots = async (journal: UnsavedJournal, check: OwnerCheck): Promise<Set<string>> => {
+  const live = new Set<string>();
+  // An entry of an earlier build names no session; nothing can be asked about it, and such a build
+  // wrote only when its page was hidden.
+  const foreign = () => journal.entries().filter((entry) => entry.version === 2 && !!entry.session && entry.session !== journal.session);
+  const sessionsOf = (entries: UnsavedEntry[]) => [...new Set(entries.map((entry) => entry.session as string))];
+
+  let entries = foreign();
+  if (entries.length === 0) return live;
+  let alive = await check.alive(sessionsOf(entries));
+
+  if (alive) {
+    const known = alive;
+    const youngest = Math.min(...entries.filter((entry) => !known.has(entry.session as string)).map((entry) => ageOf(entry, check.now())));
+    if (youngest < LOCK_GRACE_MS) {
+      await check.wait(Math.min(LOCK_GRACE_MS, LOCK_GRACE_MS - youngest));
+      entries = foreign();
+      alive = (await check.alive(sessionsOf(entries))) ?? known;
+    }
+    for (const entry of entries) if (alive.has(entry.session as string)) live.add(keyOfEntry(entry));
+    return live;
+  }
+
+  // Nobody to ask. A living page clears its slot or rewrites it within its longest save delay; an
+  // entry that does neither has been left behind (or its page cannot reach the store, which leaves
+  // the change just as unsaved).
+  const watched = new Map(entries.filter((entry) => ageOf(entry, check.now()) < OWNER_SETTLE_MS).map((entry) => [keyOfEntry(entry), entry]));
+  for (let waited = 0; watched.size > 0 && waited < OWNER_SETTLE_MS; waited += OWNER_POLL_MS) {
+    await check.wait(OWNER_POLL_MS);
+    const now = check.now();
+    const current = new Map(journal.entries().map((entry) => [keyOfEntry(entry), entry]));
+    for (const [slot, seen] of [...watched]) {
+      const here = current.get(slot);
+      if (!here) watched.delete(slot); // its page stored the change and cleared the slot
+      else if (!sameState(here, seen)) {
+        live.add(slot); // its page journaled a newer state: it is there
+        watched.delete(slot);
+      } else if (ageOf(here, now) >= OWNER_SETTLE_MS) watched.delete(slot); // nobody came for it
+    }
+  }
+  return live;
+};
+
+/**
+ * What a starting page does with the journal, before anything is read from the store: entries of
+ * pages that are open are left alone, every other entry is applied as `replayUnsavedJournal` does.
+ *
+ * It can take a moment — at most `LOCK_GRACE_MS` where the browser can say who is alive, at most
+ * `OWNER_SETTLE_MS` where it cannot — and only when there is an entry young enough to be in doubt.
+ */
+export const replayJournalAtStartup = async (
+  journal: UnsavedJournal,
+  recover: (candidate: JournaledAnalysis, guard?: RecoveryGuard) => Promise<RecoveryOutcome>,
+  check: OwnerCheck
+): Promise<StartupReplay> => applyEntries(journal, recover, await liveSlots(journal, check));
