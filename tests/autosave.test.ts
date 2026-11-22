@@ -16,6 +16,7 @@ import { createSaveQueue, onPageHide, onPageLeaving, onPageShow, type SaveStatus
 import { emptyAnalysis, type Analysis, type AnalysisSnapshot } from "../src/domain/analysis/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "../src/domain/scoring/profiles";
 import {
+  LEGACY_JOURNAL_PREFIX,
   UNSAVED_JOURNAL_PREFIX,
   createUnsavedJournal,
   getDatabase,
@@ -48,6 +49,16 @@ const memoryStorage = (quota = Number.POSITIVE_INFINITY) => {
     clear: () => data.clear(),
   };
 };
+
+/**
+ * The journal entries of one analysis that are in storage — from any page session, and from a build
+ * that kept one slot per analysis. An assertion that there is none has to look under every key an
+ * entry can be under.
+ */
+const journalSlots = (storage: ReturnType<typeof memoryStorage>, id: string) =>
+  [...storage.data.entries()]
+    .filter(([key]) => key === `${LEGACY_JOURNAL_PREFIX}${id}` || key.startsWith(`${UNSAVED_JOURNAL_PREFIX}${id}~`))
+    .map(([key, raw]) => ({ key, raw, entry: JSON.parse(raw) as { updatedAt: number; session?: string; analysis: { name: string } } }));
 
 const freshDatabase = () => {
   (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB = new IDBFactory();
@@ -305,6 +316,230 @@ describe("save queue: hiding the page", () => {
     void queue.flushNow();
     expect(writer.calls).toHaveLength(0);
     expect(journal).toHaveLength(0);
+  });
+});
+
+describe("save queue: a change is journaled when it is made", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** A journal that counts what it was asked to do. `refuse` makes it answer like a full or blocked store. */
+  const countingJournal = () => {
+    const held = new Map<string, Item>();
+    const log: string[] = [];
+    const control = { refuse: false };
+    return {
+      held,
+      log,
+      control,
+      options: {
+        write: (record: Item) => {
+          if (control.refuse) {
+            log.push(`refused ${record.id}=${record.value}`);
+            return false;
+          }
+          log.push(`write ${record.id}=${record.value}`);
+          held.set(record.id, record);
+          return true;
+        },
+        clear: (id: string) => {
+          log.push(`clear ${id}`);
+          held.delete(id);
+        },
+        onChange: true,
+      },
+    };
+  };
+
+  it("copies the state before `track` returns, while the store write still waits for the quiet period", async () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    const queue = createSaveQueue<Item>({ write: writer.write, delayMs: 450, journal: journal.options });
+
+    queue.track({ id: "a", value: 1 });
+    // No await, no timer: this is the state of the world if the page were killed on the next line.
+    expect(journal.held.get("a")).toEqual({ id: "a", value: 1 });
+    expect(writer.calls).toHaveLength(0);
+
+    vi.advanceTimersByTime(449);
+    expect(writer.calls).toHaveLength(0); // the store write is not earlier than before
+    vi.advanceTimersByTime(1);
+    expect(writer.calls.map((call) => call.record.value)).toEqual([1]);
+    expect(journal.held.get("a")?.value).toBe(1); // issued is not confirmed
+    writer.calls[0].resolve();
+    await settle();
+    expect(journal.held.size).toBe(0);
+    expect(journal.log).toEqual(["write a=1", "clear a"]);
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
+  });
+
+  it("holds the newest state at every moment of an edit that overlaps a write", async () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    const queue = createSaveQueue<Item>({ write: writer.write, journal: journal.options });
+
+    queue.track({ id: "a", value: 1 });
+    const first = queue.flush(); // in flight
+    queue.track({ id: "a", value: 2 }); // edited during the write
+    expect(journal.held.get("a")?.value).toBe(2);
+    queue.track({ id: "a", value: 3 });
+    expect(journal.held.get("a")?.value).toBe(3);
+
+    writer.calls[0].resolve(); // the first write is confirmed: it says nothing about states 2 and 3
+    await settle();
+    expect(journal.held.get("a")?.value).toBe(3);
+    expect(writer.calls.map((call) => call.record.value)).toEqual([1, 3]); // one write at a time, newest state next
+    writer.calls[1].resolve();
+    await first;
+    expect(journal.held.size).toBe(0);
+    expect(journal.log).toEqual(["write a=1", "write a=2", "write a=3", "clear a"]);
+  });
+
+  it("keeps records apart: switching between two analyses leaves a copy of each until each is stored", async () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    const queue = createSaveQueue<Item>({ write: writer.write, journal: journal.options });
+
+    queue.track({ id: "a", value: 1 });
+    queue.track({ id: "b", value: 1 });
+    queue.track({ id: "a", value: 2 });
+    expect([...journal.held.values()]).toEqual([
+      { id: "a", value: 2 },
+      { id: "b", value: 1 },
+    ]);
+
+    const flushed = queue.flush();
+    writer.calls[0].resolve(); // "a"
+    await settle();
+    expect([...journal.held.keys()]).toEqual(["b"]);
+    writer.calls[1].resolve();
+    await flushed;
+    expect(journal.held.size).toBe(0);
+  });
+
+  it("does not copy the same state again when the page is hidden afterwards", () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    const queue = createSaveQueue<Item>({ write: writer.write, journal: journal.options });
+    queue.track({ id: "a", value: 1 });
+    void queue.flushNow();
+    void queue.flushNow();
+    expect(journal.log).toEqual(["write a=1"]);
+    expect(writer.calls).toHaveLength(1);
+  });
+
+  it("keeps the copy when the store write fails, and removes it once a retry is stored", async () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    const queue = createSaveQueue<Item>({ write: writer.write, journal: journal.options });
+    queue.track({ id: "a", value: 1 });
+    const failed = queue.flush();
+    writer.calls[0].reject(new Error("database unavailable"));
+    await failed;
+    expect(queue.status()).toEqual({ unsaved: true, saving: false, error: "database unavailable", held: [] });
+    expect(journal.held.get("a")?.value).toBe(1);
+
+    const retried = queue.flush();
+    writer.calls[1].resolve();
+    await retried;
+    expect(journal.held.size).toBe(0);
+    expect(journal.log).toEqual(["write a=1", "clear a"]); // the retry did not need a second copy
+  });
+
+  it("copies a held record too: the journal may be the only place its newest state is kept", async () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    const queue = createSaveQueue<Item>({ write: writer.write, journal: journal.options });
+    queue.track({ id: "a", value: 1 });
+    const refused = queue.flush();
+    writer.calls[0].resolve("held");
+    await refused;
+    expect(journal.held.get("a")?.value).toBe(1); // a refused write does not remove the copy
+
+    queue.track({ id: "a", value: 2 }); // editing goes on while a person has not decided
+    expect(journal.held.get("a")?.value).toBe(2);
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    expect(writer.calls).toHaveLength(1); // and still no second write
+  });
+
+  it("issues the store write at once when the journal cannot take the copy", async () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    journal.control.refuse = true; // storage blocked or full
+    const queue = createSaveQueue<Item>({ write: writer.write, delayMs: 450, journal: journal.options });
+
+    queue.track({ id: "a", value: 1 });
+    // Nothing durable holds the change, so it does not wait 450 ms for a quiet period.
+    expect(writer.calls.map((call) => call.record.value)).toEqual([1]);
+
+    // Still one write at a time: changes made meanwhile wait for it, and the newest goes next.
+    queue.track({ id: "a", value: 2 });
+    queue.track({ id: "a", value: 3 });
+    expect(writer.calls).toHaveLength(1);
+    writer.calls[0].resolve();
+    await settle();
+    expect(writer.calls.map((call) => call.record.value)).toEqual([1, 3]);
+    writer.calls[1].resolve();
+    await settle();
+    expect(queue.status().unsaved).toBe(false);
+    expect(journal.log).toEqual(["refused a=1", "refused a=2", "refused a=3"]);
+
+    // The journal works again: back to the quiet period.
+    journal.control.refuse = false;
+    queue.track({ id: "a", value: 4 });
+    expect(writer.calls).toHaveLength(2);
+    expect(journal.held.get("a")?.value).toBe(4);
+    vi.advanceTimersByTime(450);
+    expect(writer.calls.map((call) => call.record.value)).toEqual([1, 3, 4]);
+  });
+
+  it("does not write a held record because the journal failed, nor a record tracked without scheduling", async () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    const queue = createSaveQueue<Item>({ write: writer.write, journal: journal.options });
+    queue.track({ id: "a", value: 1 });
+    const refused = queue.flush();
+    writer.calls[0].resolve("held");
+    await refused;
+
+    journal.control.refuse = true;
+    queue.track({ id: "a", value: 2 });
+    queue.track({ id: "b", value: 1 }, { schedule: false });
+    await settle();
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    expect(writer.calls).toHaveLength(1);
+    expect(queue.unsavedIds().sort()).toEqual(["a", "b"]);
+  });
+
+  it("removes the copy when the record is discarded, also while its write is in flight", async () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    const queue = createSaveQueue<Item>({ write: writer.write, journal: journal.options });
+    queue.track({ id: "a", value: 1 });
+    void queue.flush(); // in flight
+    queue.track({ id: "a", value: 2 }); // journaled, waiting
+    const discarded = queue.discard("a");
+    expect(journal.held.size).toBe(0); // gone before the write in flight has answered
+    writer.calls[0].resolve();
+    await discarded;
+    await settle();
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    expect(journal.held.size).toBe(0);
+    expect(writer.calls).toHaveLength(1); // state 2 is never written
+    expect(queue.status().unsaved).toBe(false);
+  });
+
+  it("journals only when the page is hidden unless asked to journal on change", () => {
+    const writer = manualWriter<Item>();
+    const journal = countingJournal();
+    const queue = createSaveQueue<Item>({ write: writer.write, journal: { ...journal.options, onChange: false } });
+    queue.track({ id: "a", value: 1 });
+    expect(journal.log).toEqual([]);
+    void queue.flushNow();
+    expect(journal.log).toEqual(["write a=1"]);
   });
 });
 
@@ -584,20 +819,26 @@ describe("page lifecycle", () => {
 
 describe("unsaved-change journal", () => {
   const snapshot = (id: string): AnalysisSnapshot => ({ id, createdAt: 1 } as AnalysisSnapshot);
+  const slot = (id: string, session: string) => `${UNSAVED_JOURNAL_PREFIX}${id}~${session}`;
+  /** An entry as a build before per-session slots wrote it: one key per analysis, no session. */
+  const legacyEntry = (id: string, updatedAt: number, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ version: 1, id, updatedAt, writtenAt: updatedAt, analysis: analysis(id, updatedAt), ...extra });
 
-  it("stores the analysis without its snapshot history", () => {
+  it("stores the analysis without its snapshot history, in the slot of its page session", () => {
     const storage = memoryStorage();
-    const journal = createUnsavedJournal(() => storage);
+    const journal = createUnsavedJournal(() => storage, "s1");
     const record = { ...analysis("a", 10), snapshots: [snapshot("s1")], snapshot: snapshot("s1") };
     expect(journal.write(record)).toBe(true);
 
     const [entry] = journal.entries();
     expect(entry.id).toBe("a");
+    expect(entry.version).toBe(2);
+    expect(entry.session).toBe("s1");
     expect(entry.updatedAt).toBe(10);
     expect(entry.analysis.name).toBe("state@10");
     expect("snapshots" in entry.analysis).toBe(false);
     expect("snapshot" in entry.analysis).toBe(false);
-    expect([...storage.data.keys()]).toEqual([`${UNSAVED_JOURNAL_PREFIX}a`]);
+    expect([...storage.data.keys()]).toEqual([slot("a", "s1")]);
   });
 
   it("stays small enough for localStorage whatever the snapshot history holds", () => {
@@ -612,7 +853,10 @@ describe("unsaved-change journal", () => {
     const blocked = createUnsavedJournal(() => null);
     expect(blocked.write(analysis("a", 1))).toBe(false);
     expect(blocked.entries()).toEqual([]);
+    expect(blocked.entry("a")).toBeNull();
+    expect(blocked.entriesOf("a")).toEqual([]);
     expect(() => blocked.clear("a")).not.toThrow();
+    expect(() => blocked.clearAll()).not.toThrow();
 
     const tiny = memoryStorage(10);
     const full = createUnsavedJournal(() => tiny);
@@ -622,26 +866,99 @@ describe("unsaved-change journal", () => {
 
   it("removes entries it cannot read and ignores foreign keys", () => {
     const storage = memoryStorage();
-    storage.setItem(`${UNSAVED_JOURNAL_PREFIX}broken`, "{not json");
-    storage.setItem(`${UNSAVED_JOURNAL_PREFIX}mismatch`, JSON.stringify({ version: 1, id: "other", updatedAt: 1, analysis: { id: "other" } }));
+    storage.setItem(slot("broken", "s9"), "{not json");
+    storage.setItem(`${LEGACY_JOURNAL_PREFIX}broken`, "{not json");
+    // The body names another analysis than the key, …
+    storage.setItem(`${LEGACY_JOURNAL_PREFIX}mismatch`, JSON.stringify({ version: 1, id: "other", updatedAt: 1, analysis: { id: "other" } }));
+    // … another session than the key, …
+    storage.setItem(slot("a", "s9"), JSON.stringify({ version: 2, id: "a", session: "s8", updatedAt: 1, analysis: { id: "a" } }));
+    // … or is a per-session entry filed under the shared key of an earlier build.
+    storage.setItem(`${LEGACY_JOURNAL_PREFIX}a`, JSON.stringify({ version: 2, id: "a", session: "s8", updatedAt: 1, analysis: { id: "a" } }));
     storage.setItem("facelab.settings.v2", "{}");
-    const journal = createUnsavedJournal(() => storage);
+    const journal = createUnsavedJournal(() => storage, "s1");
     journal.write(analysis("good", 5));
     expect(journal.entries().map((entry) => entry.id)).toEqual(["good"]);
-    expect([...storage.data.keys()].sort()).toEqual(["facelab.settings.v2", `${UNSAVED_JOURNAL_PREFIX}good`]);
+    expect([...storage.data.keys()].sort()).toEqual(["facelab.settings.v2", slot("good", "s1")]);
     journal.clearAll();
     expect([...storage.data.keys()]).toEqual(["facelab.settings.v2"]);
   });
 
-  it("clears an entry only while it is the one the caller saw", () => {
+  it("gives each page session its own slot: two tabs with unsaved changes of one analysis do not replace each other's copy", () => {
     const storage = memoryStorage();
-    const journal = createUnsavedJournal(() => storage);
-    journal.write(analysis("a", 10));
-    journal.write(analysis("a", 20)); // another tab journals a newer state meanwhile
-    journal.clear("a", { ifUpdatedAt: 10 });
-    expect(journal.entries().map((entry) => entry.updatedAt)).toEqual([20]);
-    journal.clear("a", { ifUpdatedAt: 20 });
-    expect(journal.entries()).toEqual([]);
+    const first = createUnsavedJournal(() => storage, "s1");
+    const second = createUnsavedJournal(() => storage, "s2");
+    first.write(analysis("a", 10, "first tab"));
+    second.write(analysis("a", 20, "second tab"));
+    expect([...storage.data.keys()].sort()).toEqual([slot("a", "s1"), slot("a", "s2")]);
+
+    // Each journal reads every slot, newest change first.
+    expect(first.entries().map((entry) => [entry.session, entry.analysis.name])).toEqual([
+      ["s2", "second tab"],
+      ["s1", "first tab"],
+    ]);
+    expect(first.entry("a")?.analysis.name).toBe("second tab");
+    expect(second.entriesOf("a").map((entry) => entry.session)).toEqual(["s2", "s1"]);
+    expect(first.entriesOf("b")).toEqual([]);
+
+    // A newer state of the same session replaces that session's slot and nothing else.
+    first.write(analysis("a", 30, "first tab, later"));
+    expect(second.entries().map((entry) => entry.analysis.name)).toEqual(["first tab, later", "second tab"]);
+
+    // Clearing — a confirmed write, a discarded change — is about the caller's own slot.
+    second.clear("a");
+    expect([...storage.data.keys()]).toEqual([slot("a", "s1")]);
+    second.clear("a");
+    expect(first.entry("a")?.analysis.name).toBe("first tab, later");
+    first.clear("a");
+    expect(storage.data.size).toBe(0);
+  });
+
+  it("still reads and removes the shared slot of an earlier build, and never writes one", () => {
+    const storage = memoryStorage();
+    storage.setItem(`${LEGACY_JOURNAL_PREFIX}a`, legacyEntry("a", 10, { expect: ["tab.1@5"], writeId: "tab.2" }));
+    storage.setItem(`${LEGACY_JOURNAL_PREFIX}b`, legacyEntry("b", 12)); // from before write ids: no guard either
+    const journal = createUnsavedJournal(() => storage, "s1");
+
+    const entries = journal.entries();
+    expect(entries.map((entry) => [entry.id, entry.version, entry.session])).toEqual([
+      ["b", 1, undefined],
+      ["a", 1, undefined],
+    ]);
+    expect(guardOf(journal.entry("a")!)).toEqual({ expect: ["tab.1@5"], writeId: "tab.2" });
+    expect(guardOf(journal.entry("b")!)).toBeUndefined();
+
+    // This session's change of the same analysis goes to its own slot; the old one is left alone …
+    journal.write(analysis("a", 20, "this session"));
+    expect([...storage.data.keys()].sort()).toEqual([`${LEGACY_JOURNAL_PREFIX}a`, `${LEGACY_JOURNAL_PREFIX}b`, slot("a", "s1")].sort());
+    journal.clear("a");
+    expect([...storage.data.keys()].sort()).toEqual([`${LEGACY_JOURNAL_PREFIX}a`, `${LEGACY_JOURNAL_PREFIX}b`]);
+
+    // … until it is removed as the entry it is.
+    journal.remove(entries[1]);
+    expect([...storage.data.keys()]).toEqual([`${LEGACY_JOURNAL_PREFIX}b`]);
+    journal.clearAll();
+    expect(storage.data.size).toBe(0);
+  });
+
+  it("removes another session's entry only while it is the one the caller saw", () => {
+    const storage = memoryStorage();
+    const owner = createUnsavedJournal(() => storage, "s1");
+    const starting = createUnsavedJournal(() => storage, "s2");
+    owner.write(analysis("a", 10), { expect: ["x@1"], writeId: "s1.1" });
+    const [seen] = starting.entries();
+
+    owner.write(analysis("a", 20), { expect: ["x@1"], writeId: "s1.2" }); // its tab is alive and journals a newer state meanwhile
+    starting.remove(seen);
+    expect(starting.entries().map((entry) => entry.updatedAt)).toEqual([20]);
+
+    // Same edit time, another state: the write id tells them apart.
+    const [current] = starting.entries();
+    starting.remove({ ...current, writeId: "s1.1" });
+    expect(starting.entries().map((entry) => entry.writeId)).toEqual(["s1.2"]);
+
+    starting.remove(current);
+    expect(starting.entries()).toEqual([]);
+    expect(() => starting.remove(current)).not.toThrow(); // already gone
   });
 });
 
@@ -993,7 +1310,7 @@ describe("store: the last change survives", () => {
     await tick();
     expect((await page.load(id))?.name).toBe("renamed");
     expect(page.store().dirty).toBe(false);
-    expect(storage.data.has(`${UNSAVED_JOURNAL_PREFIX}${id}`)).toBe(false); // confirmed, so the journal entry is gone
+    expect(journalSlots(storage, id)).toEqual([]); // confirmed, so the journal entry is gone
   });
 
   it("restores the edit at the next start when the page died before the write was confirmed", async () => {
@@ -1003,7 +1320,7 @@ describe("store: the last change survives", () => {
     first.store().rename("typed just before closing the tab");
     first.hide();
     await tick();
-    expect(storage.data.has(`${UNSAVED_JOURNAL_PREFIX}${id}`)).toBe(true);
+    expect(journalSlots(storage, id)).toHaveLength(1);
     expect((await first.load(id))?.name).toBe("created");
 
     saves.hang = false;
@@ -1011,7 +1328,7 @@ describe("store: the last change survives", () => {
     expect(next.store().recovered).toEqual([id]);
     expect(next.store().library.find((item) => item.id === id)?.name).toBe("typed just before closing the tab");
     expect((await next.load(id))?.name).toBe("typed just before closing the tab");
-    expect(storage.data.has(`${UNSAVED_JOURNAL_PREFIX}${id}`)).toBe(false);
+    expect(journalSlots(storage, id)).toEqual([]);
 
     const later = await session(); // nothing left to recover
     expect(later.store().recovered).toEqual([]);
@@ -1046,7 +1363,7 @@ describe("store: the last change survives", () => {
       vi.advanceTimersByTime(5000); // the pending save used to fire here and write the record back
       await tick();
       expect(await page.load(id)).toBeUndefined();
-      expect(storage.data.has(`${UNSAVED_JOURNAL_PREFIX}${id}`)).toBe(false);
+      expect(journalSlots(storage, id)).toEqual([]);
       page.hide();
       await tick();
       expect(await page.load(id)).toBeUndefined();

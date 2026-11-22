@@ -537,6 +537,41 @@ export const waitForOpenAnalysis = (page: Page, id: string, timeoutMs = 60_000) 
 export const journalKeys = (page: Page): Promise<string[]> =>
   page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("facelab.unsaved.")));
 
+export interface JournalEntryOnDisk {
+  key: string;
+  /** The analysis the entry belongs to. */
+  id: string;
+  /** The page session that wrote it; absent in the one-slot-per-analysis entries of earlier builds. */
+  session: string | null;
+  updatedAt: number;
+  /** Landmarks of the journaled state, per view: id → position and source. */
+  landmarks: Record<string, Record<string, { x: number; y: number; source: string }>>;
+}
+
+/**
+ * What the unsaved-change journal holds, read straight from `localStorage`: one entry per analysis
+ * and page session. Works on any page of the origin, also one that does not run the app.
+ */
+export const journalEntries = (page: Page): Promise<JournalEntryOnDisk[]> =>
+  page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith("facelab.unsaved."))
+      .sort()
+      .map((key) => {
+        const entry = JSON.parse(localStorage.getItem(key) ?? "{}") as {
+          id?: string;
+          session?: string;
+          updatedAt?: number;
+          analysis?: { landmarkSets?: Record<string, { points?: Record<string, { x: number; y: number; source: string }> } | undefined> };
+        };
+        const landmarks: Record<string, Record<string, { x: number; y: number; source: string }>> = {};
+        for (const [view, set] of Object.entries(entry.analysis?.landmarkSets ?? {})) {
+          landmarks[view] = Object.fromEntries(Object.entries(set?.points ?? {}).map(([id, point]) => [id, { x: point.x, y: point.y, source: point.source }]));
+        }
+        return { key, id: entry.id ?? "", session: entry.session ?? null, updatedAt: entry.updatedAt ?? 0, landmarks };
+      })
+  );
+
 // ----------------------------------------------------------------------------------- two tabs
 
 /**

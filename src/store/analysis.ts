@@ -8,9 +8,11 @@
  * the new state is handed to the save queue (`lib/autosave.ts`) — there is one write path, so no
  * screen can drift from persistence.
  *
- * The queue writes after a short quiet period, at the latest after two seconds of continuous
- * editing, and immediately when the page is hidden (`installAutosaveGuards`). It keeps unsaved state
- * per analysis, so opening another analysis cannot drop the last change of the previous one.
+ * The queue copies every change to the unsaved-change journal the moment it is made — so a page
+ * that dies without warning has lost nothing the next start cannot restore — and writes to the store
+ * after a short quiet period, at the latest after two seconds of continuous editing, and immediately
+ * when the page is hidden (`installAutosaveGuards`). It keeps unsaved state per analysis, so opening
+ * another analysis cannot drop the last change of the previous one.
  *
  * Two tabs can hold the same analysis. A write goes through only while the stored record is still a
  * state this tab's copy was made from (`knownWrites`); otherwise nothing is written, the change stays
@@ -38,6 +40,7 @@ import {
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
   writeToken,
+  type UnsavedEntry,
 } from "../lib/persistence";
 import { createSaveQueue, onPageHide, onPageLeaving, onPageShow, type LeaveGuard, type PageLifecycle } from "../lib/autosave";
 import { openTabNotices, type TabNotices } from "../lib/tab-notices";
@@ -168,8 +171,6 @@ interface AnalysisState {
   refreshProfiles: () => Promise<void>;
 }
 
-const journal = createUnsavedJournal();
-
 // ----------------------------------------------------------------------------------- two tabs
 //
 // Every stored write carries an id (`Analysis.writeId`); id and edit time together name one stored
@@ -180,6 +181,25 @@ const journal = createUnsavedJournal();
 
 /** Write ids of this page session, in the order its states were made. */
 const writeIds = createWriteIds();
+
+/**
+ * The unsaved-change journal. It keeps one slot per analysis for this page session, so another tab
+ * that edits the same analysis cannot replace this tab's copy with its own.
+ */
+const journal = createUnsavedJournal(undefined, writeIds.session);
+
+/**
+ * Journal entries of sessions that are gone, which this tab took over at start-up because they
+ * conflict with what is stored (`hydrate`). Each is this tab's unsaved change now and is removed
+ * when this tab's own slot replaces it, or when the conflict is settled.
+ */
+const adopted = new Map<string, UnsavedEntry>();
+const dropAdopted = (id: string): void => {
+  const entry = adopted.get(id);
+  if (!entry) return;
+  adopted.delete(id);
+  journal.remove(entry);
+};
 
 /** Per analysis: tokens of the stored states the copy in this tab was made from. */
 const knownWrites = new Map<string, string[]>();
@@ -205,16 +225,22 @@ const stampOf = (state: Analysis): { writeId: string; token: string } => {
   return stamp;
 };
 
-/** How many states are remembered per analysis; see `issued`. */
-const KNOWN_WRITES_LIMIT = 64;
+/**
+ * How many states are remembered per analysis; see `issued`. Every change is journaled, so the list
+ * grows by one per edit until storage confirms a write — at most two seconds of editing (the queue's
+ * longest wait). 512 leaves room for an edit on every frame of those two seconds, four times over.
+ */
+const KNOWN_WRITES_LIMIT = 512;
 
 /**
- * A write of this tab is about to be issued. From now on the stored record may be this state: for a
- * later write that overlaps this one, and for this write itself when it is tried again.
+ * A state of this tab may become the stored one: its write is about to be issued, or it was copied
+ * to the journal, from where another tab's start-up can store it. Needed for a later write that
+ * overlaps this one, for this write itself when it is tried again, and for the next write after
+ * somebody stored the journaled copy.
  *
- * The list is cut back to the newest state whenever storage confirms a write (`confirmed`). It only
- * grows while writes keep failing; then the oldest entries after the base are dropped — tokens of
- * writes that failed long ago and can no longer be what is stored.
+ * The list is cut back to the newest state whenever storage confirms a write (`confirmed`). Beyond
+ * the limit the oldest entries after the base are dropped — states that were replaced in the journal
+ * long ago, or whose write failed long ago, and that can no longer be what is stored.
  */
 const issued = (id: string, token: string): string[] => {
   const known = knownWrites.get(id) ?? [];
@@ -381,8 +407,28 @@ const saveQueue = createSaveQueue<Analysis>({
     }
   },
   journal: {
-    write: (analysis) => journal.write(analysis, { expect: knownWrites.get(analysis.id) ?? [], writeId: stampOf(analysis).writeId }),
-    clear: (id) => journal.clear(id),
+    write: (analysis) => {
+      const stamp = stampOf(analysis);
+      const copied = journal.write(analysis, { expect: [...(knownWrites.get(analysis.id) ?? [])], writeId: stamp.writeId });
+      // The journal is shared by every tab of the origin, and a tab that starts up applies what it
+      // finds there — under the write id given here. From now on the stored record may therefore be
+      // this state without this tab having written it, and this tab has to recognise it as its own:
+      // otherwise its next write would report a conflict with its own earlier change.
+      if (copied) {
+        issued(analysis.id, stamp.token);
+        // This slot now holds a later state of the change that was taken over; one copy is enough.
+        dropAdopted(analysis.id);
+      }
+      return copied;
+    },
+    clear: (id) => {
+      journal.clear(id);
+      dropAdopted(id);
+    },
+    // Every change is in the journal before `patch` returns: a page that is killed without an event
+    // has not lost it. The store write still waits for the quiet period — a record with its snapshot
+    // history can be megabytes, the journal entry (no history) is small.
+    onChange: true,
   },
   onChange: (status) => {
     leaveGuard?.arm(status.unsaved);
@@ -413,7 +459,10 @@ const considerAutoSnapshot = (savedId: string) => {
 /**
  * Connects the store to the page it runs in. Install once, from the client root:
  *  - pending changes are written the moment the page is hidden or about to go away — and already
- *    when it is asked to unload, while something is unsaved (`onPageLeaving`);
+ *    when it is asked to unload, while something is unsaved (`onPageLeaving`). None of this is what
+ *    keeps a change safe: the journal copy made when the change was (`saveQueue`) does that, because
+ *    a page is not always told that it is going away. These handlers only bring the store write
+ *    forward;
  *  - when the page comes back into view, what it holds is compared with what is stored meanwhile;
  *  - other tabs are told about stored changes, and their notices are followed.
  * Returns the function that undoes all of it.
@@ -510,6 +559,9 @@ export const useAnalysisStore = create<AnalysisState>()(
         // A journaled change that another tab has written over since. It was not applied and its
         // entry is kept. Take it into the queue, held: it is this tab's unsaved change now, shown as
         // a conflict until somebody decides, and journaled again whenever the page is hidden.
+        //
+        // Two sessions can each have left such a change of one analysis. The newest is offered; the
+        // others stay in the journal untouched and come up at a later start, one decision at a time.
         for (const id of replay.conflict) {
           const entry = journal.entry(id);
           const stored = analyses.find((analysis) => analysis.id === id);
@@ -517,10 +569,12 @@ export const useAnalysisStore = create<AnalysisState>()(
           try {
             const mine = migrateAnalysis({ ...entry.analysis, snapshots: stored.snapshots, snapshot: stored.snapshot });
             knownWrites.set(id, [...(guardOf(entry)?.expect ?? [])]);
+            adopted.set(id, entry);
             saveQueue.track(mine, { schedule: false, journaled: true });
             raiseConflict(id, stored, "recovery");
           } catch {
             // An entry that cannot be read as an analysis cannot be offered either; it stays in the journal.
+            adopted.delete(id);
           }
         }
         set({
@@ -791,6 +845,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       set({ active: null });
       await clearAllData();
       journal.clearAll();
+      adopted.clear();
       knownWrites.clear();
       deletedElsewhere.clear();
       set({ library: [], recovered: [], conflicts: [], saveError: null });

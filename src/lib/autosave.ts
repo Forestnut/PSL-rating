@@ -24,6 +24,17 @@
  *  9. A refused write is held, not retried. When `write` answers `"held"` — the store found a
  *     newer record from another tab — the state stays queued and unsaved, is still journaled when the
  *     page is hidden, and is not written again until `release(id)`. Other records are unaffected.
+ * 10. A change does not wait for the page to leave. With `journal.onChange`, every tracked state is
+ *     copied to the synchronous journal before `track` returns, so a page that dies without telling
+ *     anybody — a killed process, a crashed renderer, a discarded tab; no `visibilitychange`, no
+ *     `pagehide`, no `beforeunload` — has already left its last change where the next start finds
+ *     it. The quiet period then only delays the store write, not the safety of the change. When the
+ *     journal cannot take the copy (storage blocked or full), the store write is issued at once
+ *     instead of after the quiet period: nothing durable holds the change, so it must not wait.
+ *
+ * What none of this can promise: a browser process that crashes, or a machine that loses power,
+ * within the moment before the browser has put what it accepted on disk. No web API closes that
+ * window; what is described above is what the page itself can do.
  */
 
 export interface SaveStatus {
@@ -47,8 +58,12 @@ export interface SaveQueueOptions<T extends { id: string }> {
   delayMs?: number;
   /** Longest time continuous edits can postpone a write. */
   maxWaitMs?: number;
-  /** Synchronous copy used when the page is hidden. `write` returns whether the copy was stored. */
-  journal?: { write: (record: T) => boolean; clear: (id: string) => void };
+  /**
+   * Synchronous copy of a state the store has not confirmed. `write` returns whether the copy was
+   * stored. It is made when the page is hidden; with `onChange` also the moment a change is tracked
+   * (guarantee 10).
+   */
+  journal?: { write: (record: T) => boolean; clear: (id: string) => void; onChange?: boolean };
   onChange?: (status: SaveStatus) => void;
 }
 
@@ -138,10 +153,13 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
     waitingSince = null;
   };
 
-  const journal = (job: Job<T>) => {
-    if (!options.journal) return;
-    if ((journaled.get(job.record.id) ?? -1) >= job.revision) return;
-    if (options.journal.write(job.record)) journaled.set(job.record.id, job.revision);
+  /** Copies a state to the journal unless it holds that state already. Returns whether it holds it now. */
+  const journal = (job: Job<T>): boolean => {
+    if (!options.journal) return false;
+    if ((journaled.get(job.record.id) ?? -1) >= job.revision) return true;
+    if (!options.journal.write(job.record)) return false;
+    journaled.set(job.record.id, job.revision);
+    return true;
   };
 
   /**
@@ -247,9 +265,18 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
 
   const track = (record: T, { schedule = true, journaled: inJournal = false }: { schedule?: boolean; journaled?: boolean } = {}) => {
     revision += 1;
-    pending.set(record.id, { record, revision });
+    const job: Job<T> = { record, revision };
+    pending.set(record.id, job);
     if (inJournal) journaled.set(record.id, revision);
-    if (schedule) arm();
+    // Guarantee 10: the copy exists before this function returns. A held record is copied as well —
+    // the journal may be the only place its newest state is kept.
+    const copied = options.journal?.onChange ? journal(job) : null;
+    if (schedule) {
+      // Nothing durable took the change: the store has to, now. (`flush` joins a pass that is
+      // already running, so this cannot start a second write next to one in flight.)
+      if (copied === false) void flush();
+      else arm();
+    }
     notify();
   };
 
@@ -398,7 +425,7 @@ export interface LeaveGuard {
  * landed; the journal restored all 24). `beforeunload` fires earlier, while the page still runs —
  * for a reload or a navigation until the next document arrives — so the write issued here usually
  * completes. It is a head start, not a guarantee: the event is not delivered on mobile or to a tab
- * that is killed, and then hide + journal carry the change as before.
+ * that is killed, and then the journal copy made when the change was (guarantee 10) carries it.
  *
  * The listener exists only while armed. A `beforeunload` listener can keep a page out of the
  * back/forward cache, so it is there only while something is unsaved.

@@ -24,6 +24,7 @@ import {
   dragLandmark,
   history,
   holdTabNotices,
+  journalEntries,
   journalKeys,
   landmark,
   openEditor,
@@ -248,7 +249,11 @@ describe("two tabs on one analysis (synthetic render)", () => {
     // The editor shows the change that is waiting, not the stored version it stands against.
     await waitForLandmarkAt(b.page, "subnasale", mine.subnasale);
     await waitForLandmarkAt(b.page, "menton", mine.menton);
-    expect(await journalKeys(b.page)).toEqual([`facelab.unsaved.v1:${id}`]); // the only copy that outlives the page
+    // The only copy that outlives the page: one entry, of this analysis, in the slot of the page that was reloaded.
+    const kept = await journalEntries(b.page);
+    expect(kept.map((entry) => entry.id)).toEqual([id]);
+    expect(kept[0].key).toBe(`facelab.unsaved.v2:${id}~${kept[0].session}`);
+    expect(kept[0].landmarks.front.subnasale).toMatchObject(mine.subnasale);
     expect(await revision()).toBe(conflictAt.revision);
     expect(await stored("subnasale")).toEqual(conflictAt.own.before);
   });

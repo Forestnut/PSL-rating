@@ -17,6 +17,7 @@ export { getDatabase, resetDatabaseConnection, userSettingKey } from "./indexedd
 export { migrateAnalysis, migratePortableExport, MigrationError } from "./migrations";
 export { createWriteIds, isLaterWriteOfSameSession, revisionOf, standaloneWriteId, writeToken, type WriteIdSource } from "./write-stamp";
 export {
+  LEGACY_JOURNAL_PREFIX,
   UNSAVED_JOURNAL_PREFIX,
   createUnsavedJournal,
   guardOf,
