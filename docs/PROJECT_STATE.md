@@ -476,7 +476,7 @@ untouched (`git diff 68906bd..HEAD -- src` is `store/analysis.ts`, `lib/autosave
     in one task with no `await` between the queue removal and the reset (`dropCurrent`, new in `lib/autosave.ts`;
     `dropCurrent` answers `false` and drops nothing when a newer state was tracked or a write is in flight).
     A failed write of the copy leaves the question open and takes back the blobs it wrote; a copy that could not
-    be finished keeps its id, so deciding again rewrites it. Tests: `tests/keep-both.test.ts` (19), six queue
+    be finished keeps its id, so deciding again rewrites it. Tests: `tests/keep-both.test.ts` (20), six queue
     tests in `tests/autosave.test.ts`, one browser case in `e2e/synthetic/two-tabs.e2e.ts` (**not run here**).
 34. **An export could leave out the newest changes without a word** (**High**). "Export everything" reads
     storage; a change waiting for its quiet period, or held after a failed write, was not in the file. Fixed:
@@ -495,7 +495,7 @@ untouched (`git diff 68906bd..HEAD -- src` is `store/analysis.ts`, `lib/autosave
     decisions in `docs/decisions-before-release.md` all still wait.
 
 Verification performed by the pass, on the sources exactly as committed: `npx tsc --noEmit` clean;
-**916 unit tests / 37 files**; `npm run build` compiled. **Not run:** `npm run test:e2e` — this sandbox has no
+**917 unit tests / 37 files**; `npm run build` compiled. **Not run:** `npm run test:e2e` — this sandbox has no
 Chrome/Chromium/Edge and cannot reach the host the harness downloads `face_landmarker.task` from; the new
 browser case compiles and is listed by `vitest list`. **Not done:** any manual browser check, a real phone,
 `npm run exp:visibility`, `npm run eval:muct` (still not permitted — the dataset's terms remain unresolved).
@@ -705,7 +705,7 @@ start sharing/auth/cloud work.
 ```bash
 npm install            # postinstall syncs MediaPipe WASM into public/mediapipe
 npm run typecheck      # must be clean
-npm test               # 916 tests / 37 files at the time of writing; needs no browser
+npm test               # 917 tests / 37 files at the time of writing; needs no browser
 npm run test:e2e       # builds, then 203 browser tests on synthetic images (about 13 minutes); see e2e/README.md
 npm run eval:muct      # NOT FOR NOW — the dataset's terms for this project are unresolved (docs/real-photo-evaluation.md §1)
 npm run test:photos    # FACELAB_REAL_PHOTOS=/folder — reference landmarks on your photographs; skipped without it

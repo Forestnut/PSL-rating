@@ -43,7 +43,7 @@ silently losing those newer edits."*
     `pendingCopies`, so deciding again rewrites that record instead of leaving a second copy.
   - "Use the other version", "Overwrite with mine" and the second half of "Keep both" are unchanged:
     they still drop this tab's change, which is what those words mean and what the confirmation says.
-- **Tests** — `tests/keep-both.test.ts` (19 cases; below), six queue tests in `tests/autosave.test.ts`
+- **Tests** — `tests/keep-both.test.ts` (20 cases; below), six queue tests in `tests/autosave.test.ts`
   for `dropCurrent`, and one browser case in `e2e/synthetic/two-tabs.e2e.ts` (written, **not run** here).
 
 ### Integrity audit — what else was found
@@ -94,7 +94,7 @@ unchanged (`tests/detection-merge.test.ts`, `tests/landmark-removal.test.ts`, `t
 | Check | Result |
 | --- | --- |
 | `npx tsc --noEmit` | clean |
-| `npx vitest run` | **916 tests / 37 files passed** (891 / 36 at the start of the pass) |
+| `npx vitest run` | **917 tests / 37 files passed** (891 / 36 at the start of the pass) |
 | `npm run build` | compiled successfully |
 | `npm run test:e2e` | **not run.** This sandbox has no Chrome/Chromium/Edge, and the harness also needs `face_landmarker.task`, which it downloads from `storage.googleapis.com` — unreachable here. The new browser case compiles and is listed by `vitest list`. |
 | Manual browser check | **not done** (no browser in the sandbox) |

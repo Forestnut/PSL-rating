@@ -987,6 +987,10 @@ export const useAnalysisStore = create<AnalysisState>()(
 
       // `take-theirs`, the second half of `keep-both`, and `keep-mine` with nothing left to keep:
       // drop what is unsaved here (and its journal entry) and show what is stored.
+      //
+      // A copy left half-finished by an earlier "keep both" is not this decision's copy any more: the
+      // next "keep both" starts a new record instead of rewriting that one.
+      pendingCopies.delete(id);
       await saveQueue.discard(id);
       clearConflict(id);
       const settled = get();
@@ -1022,6 +1026,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       await saveQueue.discard(id);
       await deleteAnalysis(id);
       knownWrites.delete(id);
+      pendingCopies.delete(id);
       clearConflict(id);
       announce({ kind: "deleted", id });
       set((state) => {

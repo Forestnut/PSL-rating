@@ -609,4 +609,34 @@ describe("Keep both while the analysis is being edited", () => {
     expect((await b.stored(copies[0].id))?.name).toBe("edited after the copy's first write (my version)");
     expect(b.store().active?.name).toBe("edited in tab A");
   });
+
+  it("a half-finished copy is dealt with by the next decision, which never rewrites it", async () => {
+    const { b, id } = await inConflict();
+    // A first attempt stores the copy, then fails to rewrite it with an edit made meanwhile.
+    let writes = 0;
+    b.control.before = async () => {
+      writes += 1;
+      if (writes === 1) b.control.fail = "QuotaExceededError";
+    };
+    const started = b.store().resolveConflict(id, "keep-both");
+    edit(b, "edited between the two writes");
+    await expect(started).rejects.toThrow(/without the newest change/);
+    const first = b.store().library.find((entry) => entry.name.endsWith("(my version)"))!;
+    expect((await b.stored(first.id))?.name).toBe("edited in tab B (my version)");
+
+    // The person settles it another way: the change is dropped, the half-finished copy is left as it is.
+    b.control.before = null;
+    b.control.fail = null;
+    await b.store().resolveConflict(id, "take-theirs");
+    expect(b.store().active?.name).toBe("edited in tab A");
+    expect(b.store().conflicts).toEqual([]);
+    expect(b.store().library.filter((entry) => entry.name.endsWith("(my version)"))).toHaveLength(1);
+
+    // A later "keep both" — of another conflict — makes a new analysis, and the old copy is untouched.
+    await editAndSave(b, "edited again, without hearing of tab A");
+    expect(b.store().conflicts).toEqual([]); // the tab had followed the stored version, so this is a plain save
+    await editAndSave(b, "and once more");
+    expect(b.store().library.filter((entry) => entry.name.endsWith("(my version)"))).toHaveLength(1);
+    expect((await b.stored(first.id))?.name).toBe("edited in tab B (my version)");
+  });
 });
