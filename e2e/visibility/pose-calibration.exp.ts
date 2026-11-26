@@ -3,7 +3,8 @@
  * harness applied to the head?
  *
  *   npm run exp:visibility                                             # together with the mesh visibility experiment
- *   npm run exp:visibility -- e2e/visibility/pose-calibration.exp.ts   # this one alone, about four minutes the first time
+ *   npm run exp:visibility -- e2e/visibility/pose-calibration.exp.ts   # this one alone: about two minutes the first
+ *                                                                      # time, one minute once the pictures are cached
  *
  * Not a test suite and not part of the product: nothing under `src/` is changed or decided by it.
  * No pose logic is added to the app and no threshold is moved.
@@ -32,7 +33,9 @@
  * Output: e2e/.artifacts/pose-calibration/<delegate>/{report.md,results.json}. Numbers only.
  *
  * Switches: FACELAB_VIS_DELEGATE (CPU, the app's default and the run of record, or GPU);
- * FACELAB_POSE_RECORD=write replaces the record with this run — review the diff before committing.
+ * FACELAB_POSE_RECORD=write replaces the record (e2e/visibility/pose-calibration.record.json) with
+ * this run and refreshes the tables that docs/pose-calibration.md quotes from it — review the diff
+ * before committing, and re-read the prose: the unit tests name the figures it states.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -51,6 +54,7 @@ import {
   READINGS,
   analyse,
   driftFrom,
+  fillTables,
   fixed,
   followedAngles,
   formatTables,
@@ -78,6 +82,8 @@ const settings = {
 
 const OUT = path.join(ARTIFACTS_DIR, "pose-calibration", settings.delegate.toLowerCase());
 const RECORD_FILE = path.join(E2E_ROOT, "visibility", "pose-calibration.record.json");
+/** The documentation quotes the tables of the record; writing the record refreshes them there. */
+const DOCUMENT_FILE = path.join(REPO_ROOT, "docs", "pose-calibration.md");
 const FRONT: Angles = { yaw: 0, pitch: 0, roll: 0 };
 /** Mesh vertices of the two outer canthi, as in the mesh visibility experiment. */
 const CANTHI = [33, 263] as const;
@@ -287,15 +293,19 @@ describe("pose readings against the rotation the harness applied", () => {
     const tables = formatTables(rows, analysis);
 
     // ---- 6. the record -------------------------------------------------------------------------
-    const fresh: RecordFile = { libraryVersion, delegate: settings.delegate, renderRevision: RENDER_REVISION, basePitch: RENDER.pitch, recordedAt: new Date().toISOString(), rows };
+    const fresh: RecordFile = { libraryVersion, model: MODEL.sha256, delegate: settings.delegate, renderRevision: RENDER_REVISION, basePitch: RENDER.pitch, recordedAt: new Date().toISOString(), rows };
     if (settings.writeRecord) {
       const { rows: recordRows, ...head } = fresh;
       // One picture per line: a change in a later run is then a line in the diff.
       writeFileSync(RECORD_FILE, `{\n${Object.entries(head).map(([key, value]) => ` ${JSON.stringify(key)}: ${JSON.stringify(value)},`).join("\n")}\n "rows": [\n${recordRows.map((row) => `  ${JSON.stringify(row)}`).join(",\n")}\n ]\n}\n`);
+      // The tables the documentation quotes are the tables of the record. Its prose is not touched:
+      // `tests/pose-calibration.test.ts` names the figures the prose states and fails where they moved.
+      if (existsSync(DOCUMENT_FILE)) writeFileSync(DOCUMENT_FILE, fillTables(readFileSync(DOCUMENT_FILE, "utf8"), tables));
     }
     const record = existsSync(RECORD_FILE) ? (JSON.parse(readFileSync(RECORD_FILE, "utf8")) as RecordFile) : null;
     const drift = record ? driftFrom(record.rows, rows) : null;
-    const sameSetting = record !== null && record.libraryVersion === libraryVersion && record.delegate === settings.delegate && record.renderRevision === RENDER_REVISION;
+    // P11 names the library version, the delegate and the render revision. The model file belongs to the same list: it is what the library runs.
+    const sameSetting = record !== null && record.libraryVersion === libraryVersion && record.model === MODEL.sha256 && record.delegate === settings.delegate && record.renderRevision === RENDER_REVISION;
 
     // ---- report --------------------------------------------------------------------------------
     const lines: string[] = [];
@@ -339,11 +349,12 @@ describe("pose readings against the rotation the harness applied", () => {
       )
     );
     section("What each reading says on the frontal picture", tables.frontal, "", "Signs — what each reading says for +10° and −10° of its own angle:", "", tables.signs);
+    section("Every reading on its own sweep, both sides together", tables.summary);
     section("Yaw: the curve every 5°", tables.curve);
     for (const reading of ["yaw.matrix", "yaw.canthal", "yaw.fissure"]) section(`Yaw sweep: \`${reading}\` against the yaw applied`, tables[reading]);
     section("Yaw sweep: `yaw.matrix` against the same rotation in the app's angle order", tables["yaw.matrix, app order"]);
     section("Both directions", tables.sides);
-    section("Extremes: where the face is lost", tables.limits, "", "The three outermost poses with a face on each side:", "", tables.outermost);
+    section("Extremes: where the face is lost", tables.limits, "", tables["without a face elsewhere"], "", "The three outermost poses with a face on each side:", "", tables.outermost);
     section("Extremes: does a yaw reading rise with the turn?", tables.steps);
     section("Extremes: the five largest errors of every reading", tables.largest);
     section("Extremes: readings on a clamp of `poseFromMatrix`", tables.clamped);
@@ -351,6 +362,7 @@ describe("pose readings against the rotation the harness applied", () => {
     section("Pitch sweep: `pitch.matrix`", tables.pitch, "", "The other readings over the pitch sweep:", "", tables["other readings, sweep B"]);
     section("Roll sweep: `roll.eyeLine`", tables["roll.eyeLine"]);
     section("Roll sweep: `roll.matrix`", tables["roll.matrix"], "", "The other readings over the roll sweep:", "", tables["other readings, sweep C"]);
+    section("Extremes: the ends of the pitch and of the roll sweep", "Each cell: the reading, and in brackets what it is held against.", "", tables.ends);
     section("Roll, extreme", tables["roll, extreme"]);
     section("Combined poses", tables.combined);
     section(
@@ -375,15 +387,29 @@ describe("pose readings against the rotation the harness applied", () => {
       "",
       tables["half-width"]
     );
+    section(
+      "Not in the protocol: the app's limits against the sweeps",
+      "Added after the first run had been seen (`docs/pose-calibration.md`, \"After the first run\"). No limit is changed or proposed: the table only reads the limits the app has today against the readings of this one head.",
+      "",
+      tables["app limits"]
+    );
     if (drift && record) {
       section(
         "Against the record",
-        `Record: library ${record.libraryVersion}, ${record.delegate}, render revision ${record.renderRevision}, written ${record.recordedAt}. ${sameSetting ? `Same setting: every reading at |yaw| ≤ ${DRIFT_STRICT_UP_TO}° is held to ${DRIFT_TOLERANCE}°.` : "Another setting: reported, not enforced."}`,
+        `Record: library ${record.libraryVersion}, model ${String(record.model).slice(0, 12)}…, ${record.delegate}, render revision ${record.renderRevision}, written ${record.recordedAt}. ${sameSetting ? `Same setting: every reading at a pose whose yaw is within ±${DRIFT_STRICT_UP_TO}° is held to ${DRIFT_TOLERANCE}°.` : "Another setting: reported, not enforced."}`,
         "",
-        markdownTable(["Reading", `Largest difference, |yaw| ≤ ${DRIFT_STRICT_UP_TO}°`, "Largest difference, every pose"], READINGS.map((reading) => [`\`${reading}\``, drift.strict[reading] === null ? "—" : `${fixed(drift.strict[reading], 4)}°`, drift.all[reading] === null ? "—" : `${fixed(drift.all[reading], 4)}°`])),
+        markdownTable(["Reading", `Largest difference where the yaw applied is within ±${DRIFT_STRICT_UP_TO}°`, "Largest difference, every pose"], READINGS.map((reading) => [`\`${reading}\``, drift.strict[reading] === null ? "—" : `${fixed(drift.strict[reading], 4)}°`, drift.all[reading] === null ? "—" : `${fixed(drift.all[reading], 4)}°`])),
         "",
         `Pictures at which one run found a face and the other did not: ${drift.faceDiffers.length ? drift.faceDiffers.map((entry) => `${entry.pose}${entry.strict ? " (held)" : ""}`).join("; ") : "none"}.`,
-        `Readings beyond the tolerance among the poses that are held: ${drift.beyond.length ? drift.beyond.map((entry) => `${entry.pose} \`${entry.reading}\` ${fixed(entry.recorded, 2)}° → ${fixed(entry.fresh, 2)}°`).join("; ") : "none"}.`
+        `Readings beyond the tolerance among the poses that are held: ${
+          drift.beyond.length
+            ? `${drift.beyond.length}. The ten largest: ${[...drift.beyond]
+                .sort((a, b) => Math.abs(b.fresh - b.recorded) - Math.abs(a.fresh - a.recorded))
+                .slice(0, 10)
+                .map((entry) => `${entry.pose} \`${entry.reading}\` ${fixed(entry.recorded, 2)}° → ${fixed(entry.fresh, 2)}°`)
+                .join("; ")}`
+            : "none"
+        }.`
       );
     } else {
       section("Against the record", "No record exists yet. `FACELAB_POSE_RECORD=write` writes one.");

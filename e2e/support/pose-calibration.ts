@@ -512,8 +512,12 @@ export interface DetectionLimit {
   foundAgain: number[];
 }
 
-/** P9: where the yaw sweep loses the face on one side. */
-export const detectionLimit = (rows: readonly PoseRow[], side: "negative" | "positive"): DetectionLimit => {
+/**
+ * P9: where the yaw sweep loses the face on one side. With `flipped` the same question is put to
+ * the pictures of that side after they were flipped left to right (the side is still the side the
+ * head was turned to, not the side the flipped picture appears to show).
+ */
+export const detectionLimit = (rows: readonly PoseRow[], side: "negative" | "positive", flipped = false): DetectionLimit => {
   const direction = side === "positive" ? 1 : -1;
   const sweep = inSweep(rows, "A")
     .filter((row) => row.yaw * direction > 0)
@@ -522,11 +526,82 @@ export const detectionLimit = (rows: readonly PoseRow[], side: "negative" | "pos
   let lost = false;
   const foundAgain: number[] = [];
   for (const row of sweep) {
-    if (!lost && row.face) lastWithFace = row.yaw;
-    else if (!row.face) lost = true;
+    const face = flipped ? row.flipped?.face === true : row.face;
+    if (!lost && face) lastWithFace = row.yaw;
+    else if (!face) lost = true;
     else foundAgain.push(row.yaw);
   }
   return { lastWithFace, foundAgain };
+};
+
+/** The limits `composeQuality` applies to a pose today. Restated here; `tests/pose-calibration.test.ts` holds them to the app. */
+export const APP_LIMITS = { yaw: { warning: 12, error: 25 }, roll: { warning: 4, error: 8 }, pitch: { warning: 10 } } as const;
+
+export interface Reached {
+  /** Walking outwards from the frontal picture on this side: the first applied angle at which the magnitude of the reading is above the limit. */
+  first: number | null;
+  /** Angles further out, with a face, at which it is not above it. */
+  notAbove: number[];
+  /** Poses of this side with a face. */
+  n: number;
+}
+
+/**
+ * Not part of the protocol — added after the first run, see `docs/pose-calibration.md`. Where along
+ * a sweep a reading passes a limit the app applies to it. `angle` is the angle the sweep varies.
+ * The app compares with `>`, and so does this.
+ */
+export const reachedAlong = (rows: readonly PoseRow[], angle: (row: PoseRow) => number, reading: ReadingId, limit: number, side: "negative" | "positive"): Reached => {
+  const direction = side === "positive" ? 1 : -1;
+  const ordered = rows.filter((row) => angle(row) * direction > 0 && row.face && row.readings[reading] !== null).sort((a, b) => (angle(a) - angle(b)) * direction);
+  const reached: Reached = { first: null, notAbove: [], n: ordered.length };
+  for (const row of ordered) {
+    const above = Math.abs(row.readings[reading] as number) > limit;
+    if (reached.first === null) {
+      if (above) reached.first = angle(row);
+    } else if (!above) reached.notAbove.push(angle(row));
+  }
+  return reached;
+};
+
+export interface LimitRow {
+  reading: ReadingId;
+  /** The sweep walked, and the angle it varies. */
+  sweep: "A" | "B" | "C";
+  along: "yaw" | "pitch" | "roll";
+  limit: number;
+  severity: "warning" | "error";
+  /** What the reading says on the frontal picture. */
+  frontal: number | null;
+  negative: Reached;
+  positive: Reached;
+}
+
+/** Not part of the protocol — added after the first run. The limits of the app against the readings of the sweeps. */
+export const limitsReached = (rows: readonly PoseRow[]): LimitRow[] => {
+  const front = rows.find((row) => row.yaw === 0 && row.pitch === 0 && row.roll === 0);
+  const sweeps = { A: { rows: inSweep(rows, "A"), along: "yaw", angle: (row: PoseRow) => row.yaw }, B: { rows: inSweep(rows, "B"), along: "pitch", angle: (row: PoseRow) => row.pitch }, C: { rows: inSweep(rows, "C"), along: "roll", angle: (row: PoseRow) => row.roll } } as const;
+  const one = (reading: ReadingId, sweep: "A" | "B" | "C", limit: number, severity: "warning" | "error"): LimitRow => ({
+    reading,
+    sweep,
+    along: sweeps[sweep].along,
+    limit,
+    severity,
+    frontal: front?.face ? front.readings[reading] : null,
+    negative: reachedAlong(sweeps[sweep].rows, sweeps[sweep].angle, reading, limit, "negative"),
+    positive: reachedAlong(sweeps[sweep].rows, sweeps[sweep].angle, reading, limit, "positive"),
+  });
+  return [
+    one("yaw.matrix", "A", APP_LIMITS.yaw.warning, "warning"),
+    one("yaw.matrix", "A", APP_LIMITS.yaw.error, "error"),
+    one("yaw.fissure", "A", APP_LIMITS.yaw.warning, "warning"),
+    one("yaw.fissure", "A", APP_LIMITS.yaw.error, "error"),
+    one("roll.eyeLine", "C", APP_LIMITS.roll.warning, "warning"),
+    one("roll.eyeLine", "C", APP_LIMITS.roll.error, "error"),
+    one("roll.eyeLine", "A", APP_LIMITS.roll.warning, "warning"),
+    one("roll.eyeLine", "A", APP_LIMITS.roll.error, "error"),
+    one("pitch.matrix", "B", APP_LIMITS.pitch.warning, "warning"),
+  ];
 };
 
 export interface LargeError {
@@ -685,6 +760,12 @@ export interface Analysis {
   combined: CombinedRow[];
   sides: SidesRow[];
   limits: { negative: DetectionLimit; positive: DetectionLimit };
+  /** The same for the pictures of each side flipped left to right. Added after the first run. */
+  limitsFlipped: { negative: DetectionLimit; positive: DetectionLimit };
+  /** Pictures outside the yaw sweep in which no face was found. */
+  withoutFaceElsewhere: string[];
+  /** The app's limits against the sweeps. Added after the first run. */
+  appLimits: LimitRow[];
   steps: { reading: ReadingId; from: number; to: number; result: StepsBack; at: string | null }[];
   largest: LargeError[];
   clamped: { reading: ReadingId; pose: string; value: number }[];
@@ -771,6 +852,9 @@ export const analyse = (rows: readonly PoseRow[]): Analysis => {
     combined: [...READINGS.flatMap((reading) => summarizeCombined(rows, reading, TRUTH_OF[reading])), ...summarizeCombined(rows, "yaw.matrix", "yaw.followed")],
     sides: READINGS.flatMap((reading) => summarizeSides(rows, reading)),
     limits: { negative: detectionLimit(rows, "negative"), positive: detectionLimit(rows, "positive") },
+    limitsFlipped: { negative: detectionLimit(rows, "negative", true), positive: detectionLimit(rows, "positive", true) },
+    withoutFaceElsewhere: rows.filter((row) => !row.face && !row.sweeps.includes("A")).map(poseLabel),
+    appLimits: limitsReached(rows),
     steps,
     largest: READINGS.flatMap((reading) => largestErrors(rows, reading)),
     clamped: onClamp(rows),
@@ -783,6 +867,8 @@ export const analyse = (rows: readonly PoseRow[]): Analysis => {
 export interface RecordFile {
   /** What the readings were made with. A fresh run is held to the record only when these match (P11). */
   libraryVersion: string;
+  /** SHA-256 of the model file. */
+  model: string;
   delegate: string;
   renderRevision: string;
   basePitch: number;
@@ -855,21 +941,15 @@ const sideLabel = (side: Side): string => (side === "negative" ? MINUS : side ==
 export const markdownTable = (header: readonly string[], body: readonly (string | number)[][]): string =>
   [`| ${header.join(" | ")} |`, `| ${header.map(() => "---").join(" | ")} |`, ...body.map((row) => `| ${row.join(" | ")} |`)].join("\n");
 
-const RANGE_HEADER = ["Range", "Side", "Poses with a face", "Without", "Median error", "Median \\|error\\|", "p90 \\|error\\|", "Max \\|error\\|", "Worst at", "Reading ÷ truth"];
-const rangeCells = (row: ErrorSummary): (string | number)[] => [
-  row.n,
-  row.withoutFace,
-  degrees(row.medianSigned),
-  degrees(row.medianAbsolute),
-  degrees(row.p90Absolute),
-  degrees(row.maxAbsolute),
-  row.worst ?? "—",
-  row.medianRatio === null ? "—" : fixed(row.medianRatio, 2),
-];
-const rangeTable = (rows: readonly RangeRow[], sides: readonly Side[] = SIDES): string =>
+const RANGE_HEADER = ["Range", "Side", "Poses with a face", "Without", "Median error", "Median \\|error\\|", "p90 \\|error\\|", "Max \\|error\\|", "Worst at"];
+const RATIO_HEADER = "Reading ÷ truth";
+const rangeCells = (row: ErrorSummary): (string | number)[] => [row.n, row.withoutFace, degrees(row.medianSigned), degrees(row.medianAbsolute), degrees(row.p90Absolute), degrees(row.maxAbsolute), row.worst ?? "—"];
+const ratioCell = (row: ErrorSummary): string => (row.medianRatio === null ? "—" : fixed(row.medianRatio, 2));
+/** One reading over the ranges of a sweep. The ratio is a column for a yaw held against a yaw, and for nothing else (P6). */
+const rangeTable = (rows: readonly RangeRow[], withRatio: boolean, sides: readonly Side[] = SIDES): string =>
   markdownTable(
-    RANGE_HEADER,
-    rows.filter((row) => sides.includes(row.side)).map((row) => [row.range, sideLabel(row.side), ...rangeCells(row)])
+    withRatio ? [...RANGE_HEADER, RATIO_HEADER] : RANGE_HEADER,
+    rows.filter((row) => sides.includes(row.side)).map((row) => [row.range, sideLabel(row.side), ...rangeCells(row), ...(withRatio ? [ratioCell(row)] : [])])
   );
 const readingRangeTable = (rows: readonly RangeRow[], sides: readonly Side[] = SIDES): string =>
   markdownTable(
@@ -901,14 +981,27 @@ export const formatTables = (rows: readonly PoseRow[], analysis: Analysis = anal
     READINGS.map((reading) => [`\`${reading}\``, value(find(own(reading, 10)), reading), value(find(own(reading, -10)), reading)])
   );
 
-  for (const reading of YAW_READINGS) tables[reading] = rangeTable(analysis.yaw.filter((row) => row.reading === reading));
-  tables["yaw.matrix, app order"] = rangeTable(analysis.yawFollowed);
+  // Every reading on its own sweep, both sides together: the digest of the tables that follow.
+  const digest: { sweep: string; rows: RangeRow[] }[] = [
+    { sweep: "A — yaw", rows: analysis.yaw },
+    { sweep: "B — pitch", rows: analysis.pitch },
+    { sweep: "C — roll", rows: analysis.roll },
+  ];
+  tables.summary = markdownTable(
+    ["Reading", "Held against", "Sweep", ...RANGE_HEADER.filter((title) => title !== "Side"), RATIO_HEADER],
+    digest.flatMap(({ sweep, rows: list }) =>
+      list.filter((row) => row.side === "both" && row.range !== "all").map((row) => [`\`${row.reading}\``, `\`${row.truth}\``, sweep, row.range, ...rangeCells(row), row.truth === "yaw.applied" ? ratioCell(row) : ""])
+    )
+  );
+
+  for (const reading of YAW_READINGS) tables[reading] = rangeTable(analysis.yaw.filter((row) => row.reading === reading), true);
+  tables["yaw.matrix, app order"] = rangeTable(analysis.yawFollowed, true);
 
   // The curve every 5°, as far as either side still has a face.
   const outer = Math.max(Math.abs(analysis.limits.negative.lastWithFace ?? 0), Math.abs(analysis.limits.positive.lastWithFace ?? 0));
   const curveTurns = range(0, 90, 5).filter((turn) => turn <= outer + 5);
   tables.curve = markdownTable(
-    ["Turn applied", "The same in the app's angle order", "`yaw.matrix` (+ / −)", "`yaw.canthal` (+ / −)", "`yaw.fissure` (+ / −)"],
+    ["Turn applied", "In the app's angle order, frontal reading taken off", "`yaw.matrix` (+ / −)", "`yaw.canthal` (+ / −)", "`yaw.fissure` (+ / −)"],
     curveTurns.map((turn) => {
       const plus = byYaw.get(turn);
       const minus = byYaw.get(-turn);
@@ -925,21 +1018,28 @@ export const formatTables = (rows: readonly PoseRow[], analysis: Analysis = anal
 
   const limitText = (limit: DetectionLimit): string => `${limit.lastWithFace === null ? "none" : `${fixed(limit.lastWithFace, 0)}°`}${limit.foundAgain.length ? `; found again at ${limit.foundAgain.map((turn) => `${fixed(turn, 0)}°`).join(", ")}` : "; not found again up to 90°"}`;
   tables.limits = markdownTable(
-    ["Side", "Last turn with a face, walking outwards"],
+    ["Side the head is turned to", "Last turn with a face, walking outwards", "The same pictures flipped left to right"],
     [
-      [MINUS, limitText(analysis.limits.negative)],
-      ["+", limitText(analysis.limits.positive)],
+      [MINUS, limitText(analysis.limits.negative), limitText(analysis.limitsFlipped.negative)],
+      ["+", limitText(analysis.limits.positive), limitText(analysis.limitsFlipped.positive)],
     ]
   );
+  tables["without a face elsewhere"] = analysis.withoutFaceElsewhere.length ? `Outside the yaw sweep no face was found at: ${analysis.withoutFaceElsewhere.join("; ")}.` : "Outside the yaw sweep a face was found in every picture.";
+
+  // Added after the first run: the app's limits against the sweeps.
+  const reachedText = (reached: Reached): string => (reached.first === null ? `never (${reached.n} poses with a face)` : `${fixed(reached.first, 0)}°${reached.notAbove.length ? `; not above it again at ${reached.notAbove.map((angle) => `${fixed(angle, 0)}°`).join(", ")}` : ""}`);
+  tables["app limits"] = markdownTable(
+    ["Reading", "Limit of the app", "Sweep", "On the frontal picture", "First above the limit, − side", "+ side"],
+    analysis.appLimits.map((row) => [`\`${row.reading}\``, `${row.limit}° (${row.severity})`, `${row.sweep} — ${row.along}`, degrees(row.frontal), reachedText(row.negative), reachedText(row.positive)])
+  );
+  // P9: the three outermost poses with a face on each side — which, where the face comes back after a gap, are not three neighbours.
   const outermost = (side: "negative" | "positive"): PoseRow[] => {
-    const last = analysis.limits[side].lastWithFace;
-    if (last === null) return [];
-    const direction = side === "positive" ? 1 : -1;
-    return [0, 1, 2].map((step) => byYaw.get(last - direction * step)).filter((row): row is PoseRow => row !== undefined && row.face);
+    const withFace = sweepA.filter((row) => row.face && onSide(row.yaw, side));
+    return side === "negative" ? withFace.slice(0, 3) : withFace.slice(-3);
   };
   tables.outermost = markdownTable(
     ["Turn applied", ...READINGS.map((reading) => `\`${reading}\``)],
-    [...outermost("negative"), ...outermost("positive").reverse()].map((row) => [`${fixed(row.yaw, 0)}°`, ...READINGS.map((reading) => value(row, reading))])
+    [...outermost("negative"), ...outermost("positive")].map((row) => [`${fixed(row.yaw, 0)}°`, ...READINGS.map((reading) => value(row, reading))])
   );
 
   tables.steps = markdownTable(
@@ -955,9 +1055,24 @@ export const formatTables = (rows: readonly PoseRow[], analysis: Analysis = anal
   tables.clamped = analysis.clamped.length ? markdownTable(["Reading", "Pose", "Read"], analysis.clamped.map((entry) => [`\`${entry.reading}\``, entry.pose, degrees(entry.value)])) : "No reading sits on a clamp.";
 
   tables["tilt over yaw"] = readingRangeTable(analysis.tiltOverYaw, ["both"]);
-  tables.pitch = rangeTable(analysis.pitch);
-  tables["roll.eyeLine"] = rangeTable(analysis.roll.filter((row) => row.reading === "roll.eyeLine"));
-  tables["roll.matrix"] = rangeTable(analysis.roll.filter((row) => row.reading === "roll.matrix"));
+  tables.pitch = rangeTable(analysis.pitch, false);
+  tables["roll.eyeLine"] = rangeTable(analysis.roll.filter((row) => row.reading === "roll.eyeLine"), false);
+  tables["roll.matrix"] = rangeTable(analysis.roll.filter((row) => row.reading === "roll.matrix"), false);
+
+  // P9: the ends of the pitch and of the roll sweep, every reading with what it is held against.
+  const held = (row: PoseRow | undefined, reading: ReadingId): string => (row?.face ? `${degrees(row.readings[reading])} (${degrees(row.truth[TRUTH_OF[reading]])})` : "—");
+  tables.ends = markdownTable(
+    ["Pose", "Face", ...READINGS.map((reading) => `\`${reading}\``)],
+    [
+      { yaw: 0, pitch: -30, roll: 0 },
+      { yaw: 0, pitch: 30, roll: 0 },
+      { yaw: 0, pitch: 0, roll: -30 },
+      { yaw: 0, pitch: 0, roll: 30 },
+    ].map((pose) => {
+      const row = find(pose);
+      return [poseLabel(pose), row?.face ? "yes" : "**no**", ...READINGS.map((reading) => held(row, reading))];
+    })
+  );
 
   tables["roll, extreme"] = markdownTable(
     ["Roll applied", "Face", "`roll.eyeLine`", "held against", "`roll.matrix`", "held against", "`yaw.matrix`", "`pitch.matrix`"],
@@ -1003,3 +1118,33 @@ export const formatTables = (rows: readonly PoseRow[], analysis: Analysis = anal
 
   return tables;
 };
+
+// ------------------------------------------------------------------- the tables in the documentation
+//
+// `docs/pose-calibration.md` quotes tables between two comment lines:
+//
+//     <!-- table: yaw.matrix -->
+//     | Range | Side | …
+//     <!-- /table -->
+//
+// The experiment fills those blocks when it writes the record, and `tests/pose-calibration.test.ts`
+// checks that each block is the table computed from the committed record.
+
+const TABLE_BLOCK = /<!-- table: ([^>]+?) -->\n([\s\S]*?)\n?<!-- \/table -->/g;
+
+/** The table blocks of a document, by name, in the order they appear. A name may appear once. */
+export const tablesIn = (document: string): Record<string, string> => {
+  const found: Record<string, string> = {};
+  for (const match of document.matchAll(TABLE_BLOCK)) {
+    if (match[1] in found) throw new Error(`The table "${match[1]}" is quoted twice.`);
+    found[match[1]] = match[2];
+  }
+  return found;
+};
+
+/** The document with every table block replaced by the table of that name. A block that names no table is an error. */
+export const fillTables = (document: string, tables: Record<string, string>): string =>
+  document.replace(TABLE_BLOCK, (_whole, name: string) => {
+    if (!(name in tables)) throw new Error(`The document quotes a table "${name}" that the analysis does not produce.`);
+    return `<!-- table: ${name} -->\n${tables[name]}\n<!-- /table -->`;
+  });
