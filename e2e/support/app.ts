@@ -682,6 +682,8 @@ export interface StoredAnalysis {
   landmarks: Record<string, Record<string, { x: number; y: number; source: string }>>;
   /** Per view: the landmarks a person removed, with the source of the point that was removed. */
   removed: Record<string, Record<string, string>>;
+  /** Per view: the head pose stored with the landmark set, or null where the set carries none. */
+  pose: Record<string, { yaw: number; pitch: number; roll: number } | null>;
 }
 
 /**
@@ -712,7 +714,7 @@ export const storedAnalyses = (page: Page): Promise<StoredAnalysis[]> =>
         revision?: number;
         writeId?: string;
         images?: { role: string; blobId: string }[];
-        landmarkSets?: Record<string, { points?: Record<string, Point>; removed?: Record<string, { point?: Point }> } | undefined>;
+        landmarkSets?: Record<string, { points?: Record<string, Point>; removed?: Record<string, { point?: Point }>; pose?: { yaw: number; pitch: number; roll: number } } | undefined>;
       };
       const [analyses, images] = await Promise.all([all<Raw>("analyses"), all<{ id: string }>("images")]);
       const blobs = new Set(images.map((image) => image.id));
@@ -732,6 +734,7 @@ export const storedAnalyses = (page: Page): Promise<StoredAnalysis[]> =>
         removed: Object.fromEntries(
           Object.entries(analysis.landmarkSets ?? {}).map(([view, set]) => [view, Object.fromEntries(Object.entries(set?.removed ?? {}).map(([id, record]) => [id, record.point?.source ?? ""]))])
         ),
+        pose: Object.fromEntries(Object.entries(analysis.landmarkSets ?? {}).map(([view, set]) => [view, set?.pose ? { yaw: set.pose.yaw, pitch: set.pose.pitch, roll: set.pose.roll } : null])),
       }));
     } finally {
       db.close();
