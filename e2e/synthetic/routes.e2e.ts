@@ -72,9 +72,8 @@ describe("routes (synthetic render)", () => {
 
     expect(await tab.page.$$eval(control, (buttons) => buttons.length), "one switch carries the label").toBe(1);
     expect(await tab.page.evaluate(() => document.body.innerText)).not.toContain("each time you save");
-    // The page renders the default first and the stored value after it has read storage.
-    await sleep(500);
-    expect(await shown()).toBe("true"); // on by default, as before
+    // A fresh browser has nothing stored: what is shown is the default, on, as before.
+    expect(await shown()).toBe("true");
 
     await tab.page.click(control);
     await tab.page.waitForFunction((selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "false", { timeout: 10_000 }, control);
