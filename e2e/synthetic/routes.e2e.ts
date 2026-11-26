@@ -53,6 +53,38 @@ describe("routes (synthetic render)", () => {
     await tab.page.waitForFunction(() => document.body.innerText.includes("Analysis not found"), { timeout: 60_000 });
   });
 
+  it("Settings says what the automatic snapshot rule does, and the switch still sets the same setting", async () => {
+    // The label used to read "Freeze a snapshot each time you save"; the rule takes at most one in
+    // ten minutes (`tests/first-snapshot.test.ts`). Only the words changed: this holds the words,
+    // and that the control under them is the one it was.
+    const LABEL = "Freeze a snapshot when changes are saved — at most one every 10 minutes";
+    const control = `button[role="switch"][aria-label="${LABEL}"]`;
+    await tab.page.goto(`${session.baseUrl}/settings`, { waitUntil: "domcontentloaded" });
+    await tab.page.waitForSelector('[data-settings-tab="defaults"]', { timeout: 60_000 });
+    // The tab buttons are in the server-rendered markup before React listens to them.
+    for (let attempt = 0; attempt < 40 && !(await tab.page.$(control)); attempt += 1) {
+      await tab.page.$eval('[data-settings-tab="defaults"]', (button) => (button as HTMLElement).click());
+      await sleep(250);
+    }
+    const stored = () =>
+      tab.page.evaluate(() => (JSON.parse(localStorage.getItem("facelab.settings.v2") ?? "{}") as { analysis?: { autoSnapshotOnSave?: boolean } }).analysis?.autoSnapshotOnSave);
+    const shown = () => tab.page.$eval(control, (button) => button.getAttribute("aria-checked"));
+
+    expect(await tab.page.$$eval(control, (buttons) => buttons.length), "one switch carries the label").toBe(1);
+    expect(await tab.page.evaluate(() => document.body.innerText)).not.toContain("each time you save");
+    // The page renders the default first and the stored value after it has read storage.
+    await sleep(500);
+    expect(await shown()).toBe("true"); // on by default, as before
+
+    await tab.page.click(control);
+    await tab.page.waitForFunction((selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "false", { timeout: 10_000 }, control);
+    expect(await stored()).toBe(false);
+
+    await tab.page.click(control);
+    await tab.page.waitForFunction((selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "true", { timeout: 10_000 }, control);
+    expect(await stored()).toBe(true);
+  });
+
   it("serves the provider list of the AI API", async () => {
     const response = await fetch(`${session.baseUrl}/api/ai/providers`);
     expect(response.status).toBe(200);

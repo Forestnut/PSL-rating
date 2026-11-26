@@ -427,7 +427,7 @@ export default function SettingsPage() {
                 <Switch checked={settings.analysis.autoDetectOnUpload} onChange={(checked) => update((draft) => void (draft.analysis.autoDetectOnUpload = checked))} label="Run landmark detection automatically after import" />
               </Field>
               <Field label="Auto-snapshot on save">
-                <Switch checked={settings.analysis.autoSnapshotOnSave} onChange={(checked) => update((draft) => void (draft.analysis.autoSnapshotOnSave = checked))} label="Freeze a snapshot each time you save" />
+                <Switch checked={settings.analysis.autoSnapshotOnSave} onChange={(checked) => update((draft) => void (draft.analysis.autoSnapshotOnSave = checked))} label="Freeze a snapshot when changes are saved — at most one every 10 minutes" />
               </Field>
               <Field label="Default profile">
                 <Select value={settings.analysis.defaultProfileId} onChange={(event) => update((draft) => void (draft.analysis.defaultProfileId = event.target.value))}>

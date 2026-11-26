@@ -10,11 +10,15 @@
  * tests listed in that document replace the ones marked "today".
  */
 import "fake-indexeddb/auto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Analysis } from "../src/domain/analysis/types";
 import type { ViewType } from "../src/domain/landmarks/types";
 import { frontSet } from "./fixtures";
+
+const ROOT = path.resolve(__dirname, "..");
 
 const memoryStorage = () => {
   const data = new Map<string, string>();
@@ -153,6 +157,17 @@ describe("the first automatic snapshot, as it is today", () => {
     store().setLandmarkSet("front", frontSet());
     await store().save();
     expect((await stored(id)).snapshots).toEqual([]);
+  });
+
+  it("the Settings label says what the rule does — at most one every ten minutes — and no longer 'each time you save'", () => {
+    // The tests above hold the rule with a clock: nothing at minute 9, one after minute 10. The
+    // label is text in a page; this ties the two together, so that neither moves alone.
+    const settingsPage = readFileSync(path.join(ROOT, "src/app/(app)/settings/page.tsx"), "utf8");
+    const label = /autoSnapshotOnSave = checked\)\)\} label="([^"]+)"/.exec(settingsPage)?.[1];
+    expect(label).toBe("Freeze a snapshot when changes are saved — at most one every 10 minutes");
+    expect(settingsPage).not.toContain("each time you save");
+    const store = readFileSync(path.join(ROOT, "src/store/analysis.ts"), "utf8");
+    expect(/const AUTO_SNAPSHOT_INTERVAL_MS = ([^;]+);/.exec(store)?.[1]).toBe("10 * 60 * 1000");
   });
 
   it("a snapshot taken by hand is not held back by the empty one", async () => {

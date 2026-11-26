@@ -2,10 +2,11 @@
 
 **Status (2026-11-22): a defect, described and reproduced; nothing changed.** Every way out changes what History and
 the dashboard show, so the variants below wait for the owner's decision. No stored snapshot is touched by any of
-them.
+them. *2026-11-26: still waiting. Only the wording of the Settings label was corrected (§2, item 4).*
 
-Evidence: `tests/first-snapshot.test.ts` (5 tests) runs the real store over IndexedDB through the steps the
-"New analysis" page takes and holds what happens today, defect included.
+Evidence: `tests/first-snapshot.test.ts` runs the real store over IndexedDB through the steps the "New analysis"
+page takes and holds what happens today, defect included (5 tests; a sixth, added on 2026-11-26, holds the wording
+of the Settings label against the rule's interval).
 
 ## 1. What happens
 
@@ -14,7 +15,7 @@ is made by hand ("Snapshot", "Take snapshot") or automatically. The automatic ru
 `src/store/analysis.ts`) runs after every stored write of the open analysis:
 
 ```
-if   Settings → "Freeze a snapshot each time you save" is on            (the default)
+if   Settings → "Auto-snapshot on save" is on                           (the default)
 and  the analysis has at least one landmark set                         ← asks for a set, not for a point
 and  the newest snapshot is more than ten minutes old, or there is none
 then take a snapshot
@@ -46,7 +47,9 @@ The test asserts each row with a controlled clock.
    after ten minutes, of the landmarks as they are then — after the person's corrections. There is no record of the
    detected state to compare the corrected one with, although "before and after my corrections" is the comparison
    Compare and History exist for.
-4. The Settings label says "Freeze a snapshot each time you save". It is at most one in ten minutes.
+4. The Settings label said "Freeze a snapshot each time you save". It is at most one in ten minutes.
+   *Corrected on 2026-11-26, text only:* "Freeze a snapshot when changes are saved — at most one every 10 minutes".
+   The rule is unchanged, and so is everything else in this document.
 
 Not affected: a snapshot taken by hand (not held back by the empty one — tested); analyses created without a
 photograph (no landmark set, no snapshot — tested); the switch in Settings (off means none — tested).
@@ -132,6 +135,7 @@ things in it are for the owner, not for me:
    analyses that already exist, without changing what is stored.
 
 The Settings label ("each time you save") should say what the rule does in any case: "at most every ten minutes".
+*Done on 2026-11-26* — the one part of this document that needed no decision, because it changes no behaviour.
 
 ## 5. Compatibility
 
