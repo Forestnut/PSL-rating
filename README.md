@@ -124,13 +124,13 @@ curl -L -o public/models/face_landmarker.task \
 | `npm run dev` | Development server on `0.0.0.0:3000` |
 | `npm run build` / `npm start` | Production build and server |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Vitest unit suite (no browser needed) |
+| `npm test` | Vitest unit suite (no browser needed); `npm run test:watch` keeps it running and repeats it on every change |
 | `npm run test:e2e` | Builds the app and drives it in Chrome on synthetic images — see `e2e/README.md` |
 | `npm run test:photos` | Detection against hand-placed reference landmarks on your own photographs (never committed) |
 | `npm run eval:muct` | Detection against the 3755 hand-annotated photographs of the MUCT database, which you download yourself — result in `docs/real-photo-evaluation.md`. **Not to be run until the dataset's terms for this project are settled** (same document, §1) |
 | `npm run bench:mediapipe` | Compares builds of `@mediapipe/tasks-vision`: timings, memory, output, network |
 | `npm run exp:visibility` | Two experiments on renders of one head scan. Can the detector's mesh tell which points the camera sees? — `docs/mesh-visibility-experiment.md`. How far are the head angles the app reads from the rotation that was applied? — `docs/pose-calibration.md`. One alone: append `-- e2e/visibility/<name>.exp.ts` |
-| `npm run lint` | Next lint |
+| `npm run lint` | **Does not run.** The script is `next lint`, and the repository has neither an ESLint configuration nor ESLint among its dependencies: the command stops and asks how to set one up. The build skips linting too (`next.config.mjs`). The static check that exists is `npm run typecheck` |
 
 ---
 
@@ -184,19 +184,21 @@ history and honest verification status live in `docs/development-log.md`.
 
 ## Status
 
-- Typecheck clean, 758 unit tests passing (including migration of a real v1 database, a portable round-trip, import
+- Typecheck clean, 891 unit tests passing (including migration of a real v1 database, a portable round-trip, import
   conflict policies with rollback, mesh→landmark mapping, snapping, viewport centring, the missing-input list, the
   detection runtime's log routing, the merge rule of *Detect*, removed landmarks, the save queue, the unsaved-change
-  journal, two tabs on one analysis, a page that dies without warning, and 216 scoring scenarios compared with a
-  record of the previous engine), production build succeeds.
-- A browser suite (`npm run test:e2e`, 200 tests) drives the production build in Chrome with the real MediaPipe model:
+  journal, two tabs on one analysis, a page that dies without warning, 216 scoring scenarios compared with a
+  record of the previous engine, and the pose calibration's published figures recomputed from its record),
+  production build succeeds.
+- A browser suite (`npm run test:e2e`, 202 tests) drives the production build in Chrome with the real MediaPipe model:
   import, detection, editing on the photograph with undo / redo, *Detect* over hand-placed and over removed points,
   autosave across reload / navigation / tab close / a crashed renderer / a store that rejects writes, two tabs on one
   analysis, what the Scoring page says about a score, every page
   route, the missing-model path and the hosts the app contacts — and every view at five phone widths (320 to 430 px),
   operated by emulated touch. Its input is a set of **renders of one 3D head scan**:
   a pass shows that the pipeline runs, not that landmarks are accurate on photographs. Phones are emulated in
-  Chromium; no real device has been used.
+  Chromium, upright; no real device has been used. A checklist for one is in `docs/phone-test-checklist.md` — it has
+  not been run.
 - **Accuracy on real photographs has been measured on one dataset** (MUCT: 3755 studio photographs of 276 people,
   landmarks placed by hand; `docs/real-photo-evaluation.md`). Frontal, the detected landmarks are 3.6 % of the
   interpupillary distance from the hand-placed ones in the median and 9.6 % at the 90th percentile; eyes and mouth
@@ -214,10 +216,13 @@ history and honest verification status live in `docs/development-log.md`.
   a figure in a snapshot made earlier; those are marked "older count". A high score can still come from a small part
   of the model: read the *partial* label. Which rules should change the number itself is undecided
   (`docs/design/scoring-semantics.md`).
-- The last edit survives an immediate reload, navigation or closed tab (it used to be lost every time).
+- The last edit survives an immediate reload, navigation or closed tab (it used to be lost every time), and a page
+  that dies without warning: the change is copied aside when it is made and put back at the next start.
 - The same analysis open in two tabs no longer loses work: a save that would overwrite a version its tab has not seen
   is refused, both versions are kept, and the tab asks which to keep — both, the other one, or this one. A tab with
-  nothing unsaved simply follows the other. Nothing is merged field by field.
+  nothing unsaved simply follows the other. Nothing is merged field by field. This protects analyses; settings,
+  scoring profiles and FaceGPT conversations are written as they come. Everything saving does *not* promise is listed
+  in `docs/saving-limits.md`.
 - *Detect* keeps points a person placed or corrected; it replaces only the detector's own. Detection runs on the CPU
   unless the GPU is chosen in Settings → Detection, and each run records which delegate produced it.
 - On the frontal render, detection placed every core landmark. Away from the frontal view it is **not reliable yet**: points hidden by
@@ -225,6 +230,14 @@ history and honest verification status live in `docs/development-log.md`.
   landmarks manually. Details in `docs/audit.md` (notes of 2026-11-11). A way to recognise hidden points from the
   detector's own mesh was measured on the rendered scan and falls short of what its design asks for: it would stop
   most of them and still let some through (`docs/mesh-visibility-experiment.md`). Nothing of it is in the app.
+- The head angles the app reads from a photograph were measured against known rotations of the same rendered scan
+  (`docs/pose-calibration.md`): the stored yaw is about 0.83 of the true turn up to 35° and 0.74 beyond 55°, the
+  stored roll is right on a head that is not turned and follows the tilt of the eye line on one that is, and the
+  face is lost at about 60° of turn. One scan, no photograph; nothing in the app was changed because of it, and a
+  good pose reading would not show which landmarks the camera sees.
+- **What waits for a decision before any more is built** — two scoring rules, what the headline says about a partial
+  score, the first automatic snapshot, how hidden landmarks are to be handled, and the terms of two datasets — is on
+  one page: `docs/decisions-before-release.md`.
 - The MediaPipe runtime is pinned to `@mediapipe/tasks-vision` **0.10.35** — exactly, no version range. The 1.x
   releases report usage metrics to Google while a detector is loaded; 0.10.35 is the last one that does not, and it
   returned identical landmarks in the comparison (`docs/mediapipe-benchmark.md`, which also says how to repeat the

@@ -462,13 +462,15 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   prove persistence.
 - **The browser suite lives in `e2e/` and is separate from `npm test`.** `npm run test:e2e` builds the app, starts it
   and drives it in Chrome with the real `face_landmarker.task`: import, detection in three views, a landmark drag with
-  undo / redo, autosave across reload / navigation / tab close, the Scoring page, the missing-model path, every route,
-  and the hosts the app contacts. Run it for any change to the editor, the store, detection or routing.
+  undo / redo, autosave across reload / navigation / tab close, two tabs on one analysis, the Scoring page, the
+  missing-model path, every route, the hosts the app contacts, and every view at phone widths under emulated touch.
+  Run it for any change to the editor, the store, detection, routing or layout.
   `e2e/README.md` describes what it needs (a browser; the model; nothing else is committed).
 - **Synthetic is not validation.** The suite's images are renders of one 3D head scan. A pass means the pipeline
   *runs*. Accuracy is said only from hand-placed reference landmarks on real photographs kept outside the
-  repository: `npm run eval:muct` (the MUCT database, measured once — `docs/real-photo-evaluation.md`) and
-  `npm run test:photos` (photographs you supply). Each says something about its photographs and nothing beyond them.
+  repository: `npm run eval:muct` (the MUCT database, measured once — `docs/real-photo-evaluation.md`; **not to be
+  run again while its terms for this project are unresolved**) and `npm run test:photos` (photographs you supply).
+  Each says something about its photographs and nothing beyond them.
   Every claim states what it rests on, and names what was not measured: at the time of writing, head turns beyond
   about 20°, real occlusion, photographs taken outside a studio, differences by age or skin tone, and every landmark
   the dataset has no reference for.
@@ -479,12 +481,21 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   recorded as its authors state them (`docs/real-photo-evaluation.md` §1) before it is used, and "found on a mirror"
   is not a licence.
 - **An experiment reports; it does not gate.** `npm run exp:visibility` and `npm run bench:mediapipe` measure
-  something on the synthetic subject and write a report. Nothing passes or fails on the outcome, and nothing under
-  `src/` reads their figures. What is to be compared is written down before the first run; anything added after
-  results were seen is named as such in the write-up, and a threshold picked from the results is called what it is:
-  fitted to one head.
+  something on the synthetic subject and write a report. Nothing passes or fails on the outcome — on how large an
+  error or a rate turned out — and nothing under `src/` reads their figures. What is to be compared is written down
+  before the first run, and committed before it where the order matters (the protocol of
+  `docs/pose-calibration.md`); anything added after results were seen is named as such in the write-up, and a
+  threshold picked from the results is called what it is: fitted to one head.
+  *One thing an experiment may fail on:* not reproducing its own committed record. The pose calibration compares a
+  fresh run with `e2e/visibility/pose-calibration.record.json` and fails when, with the same library version, model
+  file, delegate and render revision, a reading moved by more than a tolerance fixed in advance. That says the
+  readings changed — which someone has to notice — and nothing about whether they are good. The record is replaced
+  on purpose only (`FACELAB_POSE_RECORD=write`), and the published tables are recomputed from it by a unit test.
 - **Nothing private or large is committed:** no photograph, no model file, no head scan, no render, no report.
   Fixtures are fetched on demand into `e2e/.cache`, checked against a pinned SHA-256, and ignored by git.
+  *The one result file that is committed* is that record: 211 kB of numbers — per rendered pose the angles applied,
+  whether a face was found, the detector's transformation matrix and six angles read from it. No picture, no
+  landmark position, nothing from a photograph.
 - **The `data-*` attributes the specs use are a contract** (`data-testid`, `data-point-id`, `data-detection`,
   `data-state`, `data-role`, `data-input`; listed in `e2e/README.md`). Renaming or removing one is a breaking change
   for the suite; change both in the same commit. Specs never select by class name or DOM position.
@@ -557,14 +568,28 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 
 - The browser suite (`npm run test:e2e`) is repeatable but not automatic: there is no CI, it covers Chromium only,
   and visual QA is otherwise manual.
-- MediaPipe detection has been exercised only on renders of one 3D head scan. Its accuracy on real photographs is
-  unmeasured. The manual path is first-class.
+- **There is no linter.** `npm run lint` is `next lint` with no ESLint configuration and no ESLint installed — it
+  stops at a set-up question — and the build is told to skip linting. The only static check is the type check.
+  Setting one up adds dependencies and a rule set: a decision, not a fix.
+- Every browser test of MediaPipe detection uses renders of one 3D head scan. On real photographs its accuracy was
+  measured once, on one studio dataset (MUCT, head turns up to about 21°; `docs/real-photo-evaluation.md`) whose
+  terms for this project are unresolved — and on nothing else: no large turn, no real occlusion, no photograph from
+  outside a studio. The manual path is first-class.
 - **Detection is not trustworthy away from the frontal view.** The mesh carries no visibility information, so points
   hidden by the head's own rotation are emitted as `detected` with normal confidence; the yaw read from the
-  transformation matrix under-reads (a 40° turn reads about 32°); a true profile (about ±80–90°) is not detected at
-  all. Nothing in the code handles this yet — see `docs/audit.md`, notes of 2026-11-11. Asking the detector's own
-  mesh which points are hidden was measured on the scan and is not enough: it stops most hidden points and lets some
-  through (`docs/mesh-visibility-experiment.md`).
+  transformation matrix under-reads (on the scan it is 0.83 of the turn up to 35° and 0.74 beyond 55° — a 40° turn
+  reads about 32°; `docs/pose-calibration.md`); at about 60° of turn the face is lost (the edge is ragged and moves
+  with the delegate), so a true profile is never detected and is placed by hand. Nothing in the code handles this
+  yet — see `docs/audit.md`, notes of 2026-11-11. Asking the detector's own mesh which points are hidden was
+  measured on the scan and is not enough: it stops most hidden points and lets some through
+  (`docs/mesh-visibility-experiment.md`). A corrected pose would not be enough either: a fitted correction holds for
+  a pure turn and not once the head is also pitched or rolled, and where the head points does not say what the
+  camera sees.
+- **The head angles shown with a photograph are rough** (same document): the roll is the tilt of the line through
+  the pupils, which on a turned head is not the head's roll; the yaw used for a landmark set without a stored pose
+  (`yawFromLandmarks`) was off by a median of 12° to 17° on the scan; pitch has no reference to be checked against.
+  The limits `composeQuality` applies to them (12° / 25°, 4° / 8°, 10°) have no recorded derivation, and the
+  measurement did not change them.
 - MediaPipe is pinned to 0.10.35 because the 1.x releases send usage metrics to Google (§8.2). The pin is the whole
   answer: an upgrade brings the question back.
 - The role of an imported photograph (front / side / three-quarter) is not inferred from the picture; roles are
@@ -578,36 +603,41 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   score higher than the same face with more (9.35 from a front photograph, 8.07 with the profile added, on the unit
   fixtures). Engine 0.5.2 says "partial" and what is missing; it does not change the number. The threshold (0.8) is a
   round figure, not a measured one, and with the built-in profiles a score stays partial until most features are rated.
-- **Scoring rules that are still open** (`docs/design/scoring-semantics.md`): whether `penalize` penalises a missing
-  photograph (today a region does and a pillar does not), whether a corrected landmark counts as placed (D5), custom
-  metrics in the score (D3-B), everything about estimated or out-of-range inputs (D4).
+- **Scoring rules that are still open** (`docs/design/scoring-semantics.md`; the ones with variants and numbers
+  ready are gathered in `docs/decisions-before-release.md`): whether `penalize` penalises a missing photograph (today
+  a region does and a pillar does not), whether a corrected landmark counts as placed (D5), custom metrics in the
+  score (D3-B), everything about estimated or out-of-range inputs (D4).
 - **Coverage figures of snapshots made before engine 0.5.2 are counted differently.** They are marked "older count"
   and left out of the dashboard mean; nothing recomputes them.
 - **The first automatic snapshot of a new analysis is empty.** The automatic snapshot is taken at the first save once
   a landmark set exists — which is before detection has delivered a point — so it records no score and 0 % coverage,
   and the next automatic one is ten minutes away. Found 2026-11-17; not changed (it decides what gets recorded).
-- **Phone widths below 390 px are not laid out.** At 320 and 360 px the printed report (320 only), the comparison and
-  the profile editor are wider than the screen. The Scoring page had the same defect up to 390 px and was fixed with
-  0.5.2.
+- **Phones: laid out and operated in emulation only, upright only.** Every view fits and works by touch at 320 to
+  430 px in Chromium with emulated touch (`e2e/synthetic/responsive.e2e.ts`). No real device has been used — the
+  checklist for one is `docs/phone-test-checklist.md` — and a phone lying on its side has never been tested: one
+  emulated look found the width fitting and the photograph in the editor smaller than on the same phone upright.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
 - Two tabs editing the same analysis are detected, not merged: the second save is refused and a person picks a
   version (or keeps both as two analyses). Limits: exercised in Chromium only; a browser without `BroadcastChannel`
   finds out at its next write or when the tab becomes visible again, not at once; a tab running a build from before
   2026-11-17 writes unconditionally and can still overwrite (a newer tab then notices and asks); following another
-  tab's version clears the editor's undo steps.
-- A crash or a killed tab — no `visibilitychange`, no `pagehide` — can still lose up to the quiet period of the
-  save queue (450 ms, at most two seconds under continuous editing).
-- Mirror-pair editing and pinch zoom are not implemented; zoom is wheel/buttons only (pointer drag pans, `F` centres
-  the selection, Alt disables snapping).
+  tab's version clears the editor's undo steps. **This protection is for analyses only**: settings, scoring profiles
+  and FaceGPT conversations are written as they come, and the tab that writes last wins.
+- A page that dies without any event — a crashed or killed tab — loses nothing the next page start cannot restore:
+  the change was copied to the journal when it was made. What can still be lost is a change made in the moment
+  before the browser itself, or the machine, goes down; and with `localStorage` blocked or full there is no journal.
+- **Every known limit of autosave, recovery and saving from several tabs is listed in `docs/saving-limits.md`.** That
+  list is the complete one; the two entries above are its headlines.
+- Mirror-pair editing is not implemented. Zoom is the wheel, the buttons, or two fingers on a touch screen (pointer
+  drag pans, `F` centres the selection, Alt disables snapping; a finger never snaps).
 - Persistence is single-owner: `ownerId`/`visibility` exist and are written, but nothing enforces access, there is no
   share file, no multi-workspace merge, and no image lifecycle abstraction beyond the local blob store.
 - The in-app "Test pipeline" self-test runs the real detector on a generated image, so a real session can prove the
   pipeline in one click and copy a report.
 - The MediaPipe model asset is not vendored; detection needs `public/models/face_landmarker.task` or CDN access.
   The in-app "Detector diagnostics" panel reports which assets and capabilities are available in a real session.
-- No multi-user, sync or cloud storage: by design, local-first.
-- Persistence schema versioning exists but no migration runner yet; bump `version` and migrate in `getDB` when the
-  shape changes.
+- No multi-user, sync or cloud storage: by design, local-first. What the browser stores can be evicted by the
+  browser — the app does not ask for persistent storage — so the only copy outside it is an export a person makes.
 
 ## 16. Maintaining this document
 

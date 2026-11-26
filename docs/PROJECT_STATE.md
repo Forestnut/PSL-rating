@@ -1,7 +1,11 @@
 # FaceLab — project state
 
 Handover document. A new session should be able to continue from this file plus the repository alone.
-Last updated: 2026-11-22 (fifth pass: every view usable on a phone, with touch handling in the editor; the false
+Last updated: 2026-11-26 (sixth pass — validation before review, **nothing a user sees changed except one line of
+text in Settings**: the pose calibration measured in the harness, a checklist for a real phone written and not run,
+`hiddenInProfile` examined, every limit of saving listed in one place, the six open decisions gathered with what each
+answer does. No pose logic in the app, no change to scoring, detection, stored data or dependencies. §6, "Sixth
+pass". Fifth pass before it, 2026-11-22: every view usable on a phone, with touch handling in the editor; the false
 "Unsaved change restored" notice fixed; the removal model checked; D2, D5 and the "partial" label worked through
 with numbers, the first automatic snapshot reproduced with variants, sources of visibility information analysed —
 **all four analysis only, nothing built, each waiting for a decision**; MUCT's terms recorded as unresolved, COFW
@@ -28,6 +32,11 @@ Designs: [`docs/design/scoring-semantics.md`](./design/scoring-semantics.md) —
 (engine 0.5.2); the rules that move scores wait for the owner. [`docs/design/landmark-visibility.md`](./design/landmark-visibility.md)
 — a proposal; nothing of it is built. Its first experiment has been run and went against it:
 [`docs/mesh-visibility-experiment.md`](./mesh-visibility-experiment.md). Measurements behind the MediaPipe pin: [`docs/mediapipe-benchmark.md`](./mediapipe-benchmark.md).
+**The decisions that wait for the owner, on one page:** [`docs/decisions-before-release.md`](./decisions-before-release.md).
+**Written in the sixth pass:** [`docs/pose-calibration.md`](./pose-calibration.md) (every head angle the app reads,
+against the rotation applied — measured on one scan), [`docs/phone-test-checklist.md`](./phone-test-checklist.md)
+(for a real device; not run), [`docs/saving-limits.md`](./saving-limits.md) (every known limit of autosave, recovery
+and two tabs).
 **Decision papers of the fifth pass, each ending with what it asks of the owner:**
 [`docs/design/scoring-decisions.md`](./design/scoring-decisions.md) (D2, D5, the 80 % label — with numbers),
 [`docs/design/first-snapshot.md`](./design/first-snapshot.md) (the empty first automatic snapshot),
@@ -116,7 +125,7 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 | Module | Status | Notes |
 |---|---|---|
 | Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database; durable autosave (one save queue; every change journaled when it is made, one slot per tab; write brought forward on page hide); a page that dies without any event is covered — a browser or machine that dies before `localStorage` reaches the disk is not; two tabs on one analysis are detected — a write is conditional on the stored version, a refused change is kept and a person chooses |
-| Browser harness | Solid for what it covers | `npm run test:e2e` (200 tests, synthetic renders; 99 of them every view at phone widths by emulated touch), `npm run eval:muct` (3755 hand-annotated photographs you download; measured once), `npm run test:photos` (reference landmarks on your photographs), `npm run bench:mediapipe`, `npm run exp:visibility` (experiments, not tests); Chromium only, no CI |
+| Browser harness | Solid for what it covers | `npm run test:e2e` (202 tests, synthetic renders; 99 of them every view at phone widths by emulated touch), `npm run eval:muct` (3755 hand-annotated photographs you download; measured once; not to be run while the dataset's terms are unresolved), `npm run test:photos` (reference landmarks on your photographs), `npm run bench:mediapipe`, `npm run exp:visibility` (two experiments, not tests: mesh visibility and the pose calibration, which is held to its committed record); Chromium only, no CI |
 | Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
 | Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), annotation toggle; touch: tap selects within reach, drag moves the selected landmark or pans, pinch zooms, cancel commits nothing (emulated touch only) |
 | Measurement tools | Solid | 8 kinds incl. ratio/parallel/perpendicular/symmetry; one chip per measurement |
@@ -129,7 +138,7 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 | Compare / History | Basic–Solid | delta tables, snapshot timeline; no visual diff |
 | Library / Profiles / Settings | Solid | formulas, prompt library, provider config, data round-trip |
 | Editor UX | Improving | toolbar decluttered (measurement tools moved to their panel), diagnostics behind a disclosure |
-| Small screens | Solid in emulation | 17 routes at 320–430 px fit and work by touch; tables as blocks; 99 browser tests. No real device used |
+| Small screens | Solid in emulation, upright | 17 routes at 320–430 px fit and work by touch; tables as blocks; 99 browser tests. No real device used — a checklist for one is written (`docs/phone-test-checklist.md`). Landscape is untested; one emulated look found the width fitting and the photograph small (§7) |
 
 ## 4. Key decisions
 
@@ -195,7 +204,20 @@ branch `arena/3fc77b43-psl-rating` (PR #1), which is therefore fully contained i
 Nothing from this branch has been merged; no pull request is open.
 
 ```
-(fifth pass, newest first; the commit that carries this file follows them)
+(sixth pass, newest first; the commit that carries this file follows them)
+181000c   browser suite: the Settings test reads the default without a fixed pause
+9ff0aed   docs: the six decisions that wait for the owner, with what each answer does
+01bbbc3   phones: a checklist for a real device — written, not run
+d148c2f   saving: every known limit of autosave and of saving from several tabs, in one list
+74dfe57   landmarks: hiddenInProfile examined — an unfinished marker; left unset, comment corrected
+f9eb717   settings: the automatic-snapshot label says what the rule does (text only)
+7d0f050   docs: mark what the pose calibration measured, and how to run each experiment alone
+6674f63   browser suite: the pose the app stores is the pose of the calibration record
+1625634   pose calibration: run, record, results, and what was corrected after the first run
+095d405   pose calibration: the arithmetic, its unit tests and the experiment — before the first run
+17a5804   pose calibration: the protocol, written down before the run
+(fifth pass)
+741bdc7   docs: state after the fifth pass — what was built, what was only analysed, what waits for a decision
 95c0330   datasets: MUCT's terms are unresolved for this project — no pictures, no further use; COFW planned; sources of visibility analysed
 3d9df7a   snapshots: the empty first automatic snapshot — reproduced, variants proposed, nothing changed
 827097c   scoring: D2, D5 and the "partial" label worked through with numbers — nothing built
@@ -296,7 +318,7 @@ tests / 7 files** against the production build, from an empty cache in a fresh s
 `@mediapipe/tasks-vision` 0.10.35 in a scratch copy: build and all 48 browser tests pass. All browser input is
 synthetic; no photograph has been run.
 
-### Third pass (2026-11-12 … 22, this one)
+### Third pass (2026-11-12 … 22)
 
 Details, reproductions and limits of each item: `docs/development-log.md`, entry "third pass".
 
@@ -359,7 +381,7 @@ tests / 10 files** against the production build; `npm run eval:muct` over all 37
 `npm run exp:visibility` again after the detector page moved — the same headline figures. Mutation checks: four
 mutants of the journal code each fail at least one test, one of them also the two new browser tests.
 
-### Fifth pass (2026-11-22, this one)
+### Fifth pass (2026-11-22)
 
 Seven points. **Two changed the product; one checked earlier work; four are analysis with nothing built.**
 
@@ -388,7 +410,86 @@ tests / 11 files** against that build (691 s), 99 of them the phone spec; the ph
 fail on the defect they are for (the top-bar overflow on the build that had it; a squeezed placeholder; the mutants
 of the presence code listed in the development log). Not done: nothing was tried on a real phone.
 
+### Sixth pass (2026-11-26, this one)
+
+Validation before review. **One line of text in Settings is the only thing a user sees differently.** Nothing was
+added to the app's logic; scoring, detection, the landmark model, stored data, migrations, export and dependencies
+are untouched (`git diff 741bdc7..HEAD -- src` is that label and a comment).
+
+27. **Pose calibration** (experiment in the harness; nothing in the app). `npm run exp:visibility` now runs a second
+    experiment: 372 renders of the one scan — yaw −90° to +90° in steps of 1°, pitch and roll ±30° in steps of 1°,
+    extreme rolls, 64 combined poses, and the yaw sweep mirrored — each read the way the app reads a head angle, and
+    held against the rotation the harness applied. The protocol (poses, truths, ranges, measures, tolerance) was
+    committed before the first run; what was corrected after seeing results is listed in the document. Results:
+    `docs/pose-calibration.md`. In short: the yaw the app stores is 0.83 of the turn up to 35° and 0.74 beyond 55°
+    (median error 1.1° / 4.8° / 9.5° / 15.1° by range; one side reads a median of 1.3° less than the other); the
+    fallback `yawFromLandmarks` has a median error of 12° to 17°; a face is lost after −58° and +63°; roll is within
+    1.3° on a head that is not turned
+    and follows the tilted eye line on one that is; for pitch only the change can be checked; a fitted table holds
+    for pure turns (4.0°) and not with pitch or roll added (up to 18.1°). **No threshold was moved, no table adopted,
+    and a pose reading is not evidence that a landmark is visible.**
+    Regression: `e2e/visibility/pose-calibration.record.json` is the committed record; a fresh run has to reproduce
+    it within 0.5° inside ±55° of yaw; `tests/pose-calibration.test.ts` (125) recomputes every table and every figure
+    of the findings from the record and fails when the document says otherwise; the browser suite holds the pose the
+    app stores for two pictures to the record.
+28. **A checklist for a real phone** (document; not run). `docs/phone-test-checklist.md`: getting in, selecting and
+    moving, two-finger zoom, adding and removing, measurements, scrolling, saving / reload / recovery, upright and
+    on its side — each step with what the emulated suite does and does not say about it.
+29. **`hiddenInProfile`** (examined; the comment corrected, nothing else). An unfinished marker of the first commit,
+    never set; setting it would not withhold a point, would reach a score almost nowhere, and where it does it is
+    a scoring change. `docs/audit.md`, sixth follow-up; the counts that conclusion rests on are held by
+    `tests/scoring-decisions.test.ts`, the rest of it is read from the code.
+30. **The Settings label** (text only). "Freeze a snapshot when changes are saved — at most one every 10 minutes".
+31. **The limits of saving, in one list** (document, and six tests of what happens today).
+    `docs/saving-limits.md`, 24 limits; four written down for the first time.
+32. **The six open decisions on one page** (document). `docs/decisions-before-release.md`. Nothing implemented; no
+    dataset downloaded; `npm run eval:muct` not run.
+
+Verification performed, the last time on the sources exactly as committed (`src/`, `e2e/`, `tests/`): `tsc --noEmit`
+clean; **891 unit tests / 36 files**; production build green; **202 browser tests / 11 files** against that build
+(737 s; 746 s in the run before a pause was taken out of one new test); `npm run exp:visibility` — both
+experiments, 267 s, the mesh figures identical to the published ones and the pose readings identical to the record
+(six CPU runs in all, each identical to the last digit; one GPU run, which differs and is not held). Seen to fail on a deliberate defect: eleven mutants
+of the calibration's arithmetic, seven of the record and the document, one of the browser check of the stored pose,
+and one each for the settings test of `save-scope`, the `hiddenInProfile` facts, the label test and the browser test
+of the Settings switch. Not checked that way: the test of `saving-limits.md` L16. Every script of `package.json`
+was held against its instructions; `npm run lint` does not run (§7). Not done: nothing on a real phone; landscape
+only looked at once in the emulation.
+
 ## 7. Known limitations and open risks
+
+**One list for everything about saving** — autosave, recovery, two tabs, what is and is not protected:
+[`saving-limits.md`](./saving-limits.md). The entries on those subjects further down are kept, and that list is the
+complete one.
+
+- **The head angles the app shows are rough, and now measured — on one rendered head.** The stored yaw reads 17 %
+  to 26 % too little; the warning for a turned head therefore starts at a true turn of 14° to 16°, not 12°. The
+  stored roll is the tilt of the line through the pupils: right within 1.3° on a head that is not turned; on a head
+  turned by 40° that also carries 10° of pitch that line is tilted by 8° to 10° in the picture and the app stores 9°
+  to 12° as roll, though no roll was applied. The yaw used when
+  a landmark set has no stored pose (one placed by hand) reads −11.7° on the frontal render and is off by a median
+  of 12° to 17°; the scan's eyes are closed, and how that formula does on open eyes is not measured. Pitch has no
+  absolute reference in the harness. `docs/pose-calibration.md`. Nothing in the app was changed for it.
+- **Settings, scoring profiles and FaceGPT conversations are not protected against a second tab.** The tab that
+  writes last wins and nobody is told; settings are written whole, so a tab that changes one setting puts the others
+  back to what it remembered. `saving-limits.md`, L10; held as it is by `tests/save-scope.test.ts`.
+- **What is stored can be evicted by the browser.** The app does not ask for persistent storage; the only copy
+  outside the browser is an export a person makes. `saving-limits.md`, L6. Which browsers evict when: not examined.
+- **A phone lying on its side has not been tested.** One emulated look (2026-11-26, Chromium, four landscape sizes
+  from 568 × 320 to 932 × 430): every view fits the width; in the editor the face is smaller than on the same phone
+  upright (71 to 90 px from the bridge of the nose to the chin, against 91 to 113 px), so nothing can be done before
+  zooming in; the hint line, the photograph and the bar with the zoom buttons do not fit on the screen together; to
+  scroll the page the finger has to start on the top bar or on a strip of 24 to 73 px. With the on-screen keyboard
+  up nothing was looked at. `phone-test-checklist.md`, section H.
+- **A landmark's name can only be confirmed with the button.** In the dialog of "Add point" the Enter key does
+  nothing — on a phone the button may be under the keyboard. Not verified on a device; not changed.
+- **`LandmarkDef.hiddenInProfile` is declared and set nowhere**, on purpose until visibility is decided
+  (`audit.md`, sixth follow-up).
+- **There is no linter, and `npm run lint` does not run.** The script is `next lint`; the repository has no ESLint
+  configuration and ESLint is not installed, so the command stops at a set-up question (exit 1), and the build skips
+  linting (`eslint.ignoreDuringBuilds` in `next.config.mjs`). It has been so since before this branch. The static
+  check that exists is `tsc --noEmit`. Noticed 2026-11-26 while checking that every script has instructions; not
+  changed — a linter means new dependencies and a rule set to agree on.
 
 - **Accuracy is measured on one dataset, and it is a studio dataset.** Everything in `docs/real-photo-evaluation.md`
   §4 under "not measured" is still unknown: head turns beyond about 21° and profiles, real occlusion, photographs
@@ -400,7 +501,8 @@ of the presence code listed in the development log). Not done: nothing was tried
   tuned against its figures, and they are not quoted to users (`docs/real-photo-evaluation.md` §1).
 - **Phones are emulated.** The phone suite is Chromium with a phone's viewport and touch events through the
   debugger: no real device, no Safari, no on-screen keyboard, no landscape, no browser bars that come and go. Widths
-  320 to 430 px; wider screens only checked for fitting.
+  320 to 430 px; wider screens only checked for fitting. The checklist for a real device is written and has not been
+  run (`phone-test-checklist.md`).
 - **A point hidden by the head is still reported as detected** — now measured on real faces: 1420 of 1420 at about
   11° and 21° of yaw. Nothing in the app marks such a point.
 - **The journal's limit is the browser's.** A change is in `localStorage` before the edit handler returns; whether
@@ -420,7 +522,8 @@ of the presence code listed in the development log). Not done: nothing was tried
   chose the GPU, and records the delegate with the landmarks — but an analysis detected on a GPU and one detected on
   the CPU are still not the same measurement, and nothing re-detects old sets. Unexamined on real GPUs.
 - **Detection is unreliable away from the frontal view.** Hidden far-side points are written as `detected` with normal
-  confidence from about 10° of yaw; the measured yaw under-reads; a true profile is not detected, so the side view is
+  confidence from about 10° of yaw; the measured yaw under-reads (by 17 % to 26 % on the scan, first entry of this
+  section); a true profile is not detected — on the scan the face is lost after −58° and +63° — so the side view is
   manual. The symmetry read-out of a 40° render is 12.79 % for a head that reads 0.24 % frontally.
 - **There is no reliable way yet to tell a hidden landmark from a seen one.** MediaPipe gives no visibility. The
   proposed test on its mesh was measured on the scan (2026-11-22): it would stop most hidden points — today all of
@@ -428,8 +531,9 @@ of the presence code listed in the development log). Not done: nothing was tried
   the visible ones; with the pose table next to it, 3 to 12 hidden readings still pass. Around the far eye the
   detector draws the face as if it were seen. Nothing of this is built; what to do with the result is undecided
   (`docs/design/landmark-visibility.md`, question 6). One scan, no photograph.
-- **Accuracy on real photographs is unmeasured.** Every browser observation so far used renders of one 3D head scan
-  (bald, eyes closed). Irises, eye aperture and hairline have not been exercised at all.
+- **Every browser test uses renders of one 3D head scan** (bald, eyes closed): irises, eye aperture and hairline are
+  not exercised by the suite at all. What is known about photographs is the one MUCT run (first entry of this
+  section) and nothing else.
 - **Browser checks are repeatable, not automatic.** `npm run test:e2e` exists; nothing runs it for you (no CI). It is
   Chromium with software WebGL: no real GPU failure, no real-hardware timing, emulated touch only, no other engine.
   It covers placing, dragging, deleting, undo, the guided queue and — at phone widths — a two-point measurement;
@@ -459,11 +563,12 @@ of the presence code listed in the development log). Not done: nothing was tried
 - **Two tabs on the same analysis are detected, not merged.** The second save is refused, both versions are kept and
   the tab asks which to keep. Limits: Chromium only; without `BroadcastChannel` a tab finds out at its next write or
   when it becomes visible again; a tab still running a build from before 2026-11-17 writes unconditionally; following
-  another tab's version clears the editor's undo steps. A crash or killed tab (no page-hide event) can still lose up
-  to the quiet period of the save queue — 450 ms, two seconds at most.
-- **Detect keeps a person's points, with two limits:** a landmark cannot be placed exactly on top of another one's
-  marker (the click selects the marker), and a point a person *deleted* comes back with the next run — the app does
-  not remember a deletion.
+  another tab's version clears the editor's undo steps. (A crashed or killed tab no longer loses the quiet period of
+  the save queue: since 2026-11-22 the change is journaled when it is made. What can still be lost is in
+  `saving-limits.md`, group A.)
+- **Detect keeps a person's points, with one limit:** a landmark cannot be placed exactly on top of another one's
+  marker (the click selects the marker). A landmark a person removed stays removed through Detect (since the fourth
+  pass) until it is placed, put back, or allowed to be detected again.
 - The model file `public/models/face_landmarker.task` is not vendored (404 in a fresh checkout), so detection needs
   the download from the README or the CDN fallback — which could not be observed succeeding from the sandbox.
 - The role of an imported photograph is not inferred from the picture.
@@ -474,7 +579,8 @@ of the presence code listed in the development log). Not done: nothing was tried
   search exists in the Landmarks panel; `F`/the crosshair button centre the selected point.
 - No DOM test environment in the unit suite: components are rendered to a string, and editor maths is covered by
   pure-function tests (viewport, snapping, centring, measurement invariance). Pointer input is exercised only by the
-  browser suite, with a mouse, in Chromium. Treat "feels right" as untested until a human says so.
+  browser suite, with a mouse and with an emulated finger, in Chromium. Treat "feels right" as untested until a
+  human says so.
 - Import defaults to *keep mine*; a user restoring their own backup must choose *Replace* explicitly.
 - Editor preferences (tool/layer/zoom) are not persisted between visits.
 - AI calls are unverified (no keys in this environment); streaming and citations are missing.
@@ -485,8 +591,9 @@ of the presence code listed in the development log). Not done: nothing was tried
 Finish the core product properly, one module at a time; UX is part of each task, not a later phase. Everything in this
 list is still inside "the instrument" — no new modules.
 
-1. **Owner decisions** (nothing below proceeds without them). Each has a paper with variants, numbers where they
-   apply, a recommendation and its reason:
+1. **Owner decisions** (nothing below proceeds without them). All six on one page, with what each answer does and
+   what stays while there is none: `docs/decisions-before-release.md`. Each has a paper with variants, numbers where
+   they apply, a recommendation and its reason:
    - **D2** — what `penalize` does about a missing photograph: exempt everywhere, penalise everywhere, or per
      profile (`docs/design/scoring-decisions.md` §2);
    - **D5** — the confidence of a corrected landmark: keep, 1, at least 0.92, the person says, or trust separated
@@ -506,9 +613,11 @@ list is still inside "the instrument" — no new modules.
    FaceLab's own for the landmarks no dataset has — the only route that depends on nobody else's terms. Also open
    from the MUCT run: whether the constant offset of the inner brow ends, alare and subalare is a difference of
    definition or a wrong mesh vertex (to be looked at on the project's own photographs, not on MUCT).
-3. **View-aware detection**, in the order of the design's plan: experiment in the harness (the mesh half is done,
-   with a negative answer; the pose calibration is not fitted) → pure pose and visibility functions (wait for
-   question 6) → states shown in the editor → near/far side → metric pose ranges (the step that moves scores).
+3. **View-aware detection**, in the order of the design's plan: experiment in the harness — **both halves are done**:
+   the mesh test, with a negative answer (2026-11-22), and the pose calibration (2026-11-26: the readings measured, a
+   table fitted and tested, none adopted — it does not carry to a turn with pitch or roll) → pure pose and
+   visibility functions (wait for the decision on the direction; question 6 of the design) → states shown in the
+   editor → near/far side → metric pose ranges (the step that moves scores).
 4. **Scoring semantics**, the rest of that design: step 1 and 2 of its plan are done (engine 0.5.2); what is left are
    the rules that move numbers, each with its own decision.
 5. **Mirror-pair editing**, placement guidance, visual explanation of geometry — unchanged from before, after 1–4.
@@ -527,11 +636,17 @@ list is still inside "the instrument" — no new modules.
 
 What can be done without any of them:
 
-1. *Changes nothing a user sees:* the pose calibration in the harness — `npm run exp:visibility` already lists, per
-   pose, what the matrix and the outer canthi read for a known turn (`results.json`); fit the map, report its error
-   per pose, keep it in `e2e/`. Do **not** go on to `src/domain/landmarks/pose.ts` or `visibility.ts`.
-2. *A real phone.* Everything about phones was verified in an emulator. Ten minutes with one — the editor first:
-   select, drag, pinch, add a point, measure — would say more than another emulated test.
+1. *A real phone* — the owner's, with `docs/phone-test-checklist.md`. Everything about phones was verified in an
+   emulator, upright. The steps nobody has any evidence about are named at the end of the checklist; the whole of
+   its section H (the phone on its side) is among them.
+2. *Nothing else that is known.* The pose calibration, which stood here, is done (`docs/pose-calibration.md`). Do
+   **not** go on from it to `src/domain/landmarks/pose.ts` or `visibility.ts`: that is decision 5.
+
+Smaller things found on 2026-11-26 that are not decisions about scoring and still change what a user sees or how
+data is written, so they wait as well: settings, profiles and conversations under two tabs
+(`saving-limits.md`, L10 — sized there), asking the browser for persistent storage (L6), Enter in the landmark-name
+dialog, the editor's layout on a phone lying on its side. And one that a user never sees: there is no linter
+(`npm run lint` stops at a set-up question); adding one means dependencies and a rule set.
 
 Do not change scoring maths, the dependency or the landmark model without the corresponding answer. A change that
 makes `tests/score-golden.test.ts` fail is either a defect or a scoring rule; a rule is the owner's to decide. Do not
@@ -542,12 +657,13 @@ start sharing/auth/cloud work.
 ```bash
 npm install            # postinstall syncs MediaPipe WASM into public/mediapipe
 npm run typecheck      # must be clean
-npm test               # 758 tests / 34 files at the time of writing; needs no browser
-npm run test:e2e       # builds, then 200 browser tests on synthetic images (about 13 minutes); see e2e/README.md
+npm test               # 891 tests / 36 files at the time of writing; needs no browser
+npm run test:e2e       # builds, then 202 browser tests on synthetic images (about 13 minutes); see e2e/README.md
 npm run eval:muct      # NOT FOR NOW — the dataset's terms for this project are unresolved (docs/real-photo-evaluation.md §1)
 npm run test:photos    # FACELAB_REAL_PHOTOS=/folder — reference landmarks on your photographs; skipped without it
 npm run bench:mediapipe  # compares MediaPipe builds (about 12 minutes); results: docs/mediapipe-benchmark.md
-npm run exp:visibility   # mesh visibility against the scan (about 3½ minutes); results: docs/mesh-visibility-experiment.md
+npm run exp:visibility   # two experiments on the scan (about 4½ minutes): mesh visibility — docs/mesh-visibility-experiment.md;
+                         # pose calibration — docs/pose-calibration.md. One alone: append `-- e2e/visibility/<name>.exp.ts`
 npm run build          # stop `next dev` first — both use .next
 npm run dev            # Next dev on 0.0.0.0:3000 (live preview)
 ```
@@ -577,8 +693,7 @@ with a mouse, never on a real photograph.
    disappears and the point moves freely.
 5. Select a landmark and press **F** (or the crosshair in the landmark card): the view should centre on it.
 6. Pan by dragging the background; try to lose the image (it should be bounded). **On a real phone** (never done —
-   the suite emulates one): tap a landmark, drag it, pinch, add a point with "Add point", measure a distance; the page
-   must not scroll under the canvas, and the name dialog must stay open after the tap that opens it.
+   the suite emulates one): the whole of `docs/phone-test-checklist.md`.
 7. Duplicate an analysis, then delete the original: the copy's photograph must still render.
 8. Export a backup, delete all local data, import it with *Replace*: settings, analyses and images should return.
 9. Import a second backup containing a colliding id with *Keep mine*: nothing existing may change.

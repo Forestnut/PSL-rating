@@ -4,6 +4,182 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-26 (sixth pass) — validation before review: pose calibration, a phone checklist, three small questions, the decisions on one page
+
+A pass that measures and writes down. **What a user sees differently: one label in Settings.** Nothing was added to
+the app's logic — no pose code, no visibility code — and scoring, detection, the landmark model, stored data,
+migrations, export, dependencies and configuration are untouched. `git diff 741bdc7..HEAD -- src` is that label and
+one comment. No pull request was opened and nothing was merged.
+
+### Pose calibration (`npm run exp:visibility`, second experiment)
+
+- **What was asked:** the yaw the app estimates against the real turn of the head in the harness; pitch and roll
+  where the data allow an honest comparison; median, p90 and maximum per range; both directions and the extremes;
+  regression tests and a document. Not to tune thresholds after seeing results without saying so; not to take a
+  good pose for evidence of visibility; nothing in the app.
+- **Order of work, because the order is the point.** `17a5804` — the protocol alone: 372 poses (yaw −90° … +90° in
+  steps of 1°; pitch and roll ±30° in steps of 1°; roll ±45°, ±60°, ±90°, 180°; 64 combinations of a turn with pitch
+  or roll; the yaw sweep flipped left to right), the six readings, five truths, the ranges (0–15 / 16–35 / 36–55 /
+  56°+), the measures, the mirror check, the fitted table and its held-out test, the tolerance for a later run
+  (0.5° inside ±55°). `095d405` — the arithmetic, 84 unit tests of it on a made-up detector, and the experiment.
+  Only then the first run. The protocol block of the document is byte-identical to `17a5804` and a test holds its
+  hash.
+- **What the truth is.** The harness knows the rotation it applied. For the yaw readings the truth is the turn
+  applied (beside it, the same pose read in the app's angle order). For the angles taken from the matrix it is what
+  the detector would report if it followed the applied rotation exactly from its own reading of the frontal
+  picture — so for pitch only the *change* is checked: the frontal render carries 10° of pitch and nothing says
+  where "pitch 0" of the scan is. For the roll from the eye line it is the line through the two spots of the scan
+  that lie under the frontal pupils, followed into every pose. Before anything is measured the run checks that the truth
+  describes the picture, and fails if it does not: the rotation of the head in the scene and of the scan as it is
+  drawn against the arithmetic (they agree to 10⁻¹⁵; `sceneRotations`, a read-only addition to `render.html` — the
+  standard renders are byte-identical after it), no rotation of the camera, the traced pupil spots on the pupils,
+  the detector's matrix a rotation. No sign of the truth had to be corrected after the run.
+- **Results** — `docs/pose-calibration.md`; one rendered scan, 372 pictures, 553 detections, a face in 314; CPU
+  delegate, library 0.10.35. Median / p90 / largest absolute error by range:
+
+  | Reading | 0–15° | 16–35° | 36–55° | 56° and more | Reading ÷ turn |
+  | --- | --- | --- | --- | --- | --- |
+  | yaw from the matrix — what the app stores | 1.1 / 2.9 / 3.3 | 4.8 / 6.0 / 6.8 | 9.5 / 13.3 / 14.8 | 15.1 / 16.8 / 17.9 | 0.83 / 0.83 / 0.79 / 0.74 |
+  | yaw from the outer canthi — the design's candidate | 1.2 / 1.9 / 2.3 | 1.5 / 3.4 / 3.5 | 3.2 / 6.1 / 6.6 | 3.7 / 5.6 / 5.9 | 0.94 / 0.93 / 0.93 / 0.94 |
+  | `yawFromLandmarks` — the fallback without a stored pose | 16.2 / 18.4 / 19.5 | 17.3 / 18.3 / 19.0 | 16.6 / 19.4 / 21.2 | 11.8 / 14.9 / 16.3 | 2.31 / 1.68 / 1.38 / 1.20 |
+
+  Both directions: the positive side of the matrix yaw reads a median of 1.3° less (largest 5.1°); the mirror check
+  puts 0.1° of that on the detector and 1.2° on the head and the light. Extremes: the face is lost after −58°
+  (found again at −60°, −61°) and after +63°; flipped, after −65° and +64°. Pitch (change only), by 1–10° / 11–20° /
+  21–30° of added pitch: median 1.3° / 3.4° / 4.3°, p90 2.8° / 4.4° / 8.1°, largest 8.4°. Roll on a head that is not
+  turned: the eye line (stored by the app) median 0.5°, largest 1.3°; the matrix 0.2° and 0.6°; both within 1° at
+  ±45°, ±60°, ±90°; the two count in opposite directions. On a turned head the eye line is tilted without any roll
+  (by −9.9° / +7.7° at ±40°, −20.2° / +16.9° at ±60°, with the harness's 10° of pitch) and the reading follows it.
+  Roll 180°: a face is found and reads upright. Combined poses: ±20° of pitch or roll move the yaw readings by up to
+  7.3° to 11.1°; the largest error of the matrix yaw in the whole protocol is −20.9°.
+- **A fitted table** (13 knots, tested on the 107 other turns inside ±60°): residual median 0.4°, p90 1.8°, largest
+  4.0° for the matrix; 0.4° / 1.4° / 2.4° for the canthi. With pitch or roll added it is off by up to 18.1° (matrix,
+  per side), 10.4° (matrix, symmetric), 9.3° and 9.6° (canthi). **No table and no width was adopted**; the knots are
+  data of the experiment and nothing under `src/` reads them.
+- **After the first run** — all eleven items are listed in the document under that heading. The first report
+  departed from the protocol in three places (reading ÷ truth printed for pitch and roll; the wrong three outermost
+  poses; no table for the ends of the pitch and roll sweeps) and was corrected to it. Added, and marked as not in
+  the protocol: the edge of detection for the flipped pictures, the names of the pictures without a face, and a
+  reading of the app's own limits against the sweeps (the yaw warning appears at a true turn of 14° to 16°, the
+  error at 30° to 32°). One thing is done differently from the protocol as written and is said so (the side
+  difference as a sum). **No pose, truth, range, measure or tolerance was changed, and no threshold was set from a
+  result.**
+- **Regression.** `e2e/visibility/pose-calibration.record.json` — the readings of record, with the library version,
+  the model's SHA-256, the delegate and the render revision. The experiment fails when a fresh run in that setting
+  differs by more than 0.5° inside ±55° of yaw, or finds a face in other pictures there. `tests/pose-calibration.test.ts`
+  (125): the arithmetic; the record against the pinned version, model and render revision; `poseFromMatrix` on every
+  recorded matrix; every table of the document and every figure of the findings recomputed from the record; the
+  protocol's hash. `e2e/synthetic/import-detect.e2e.ts` (+1): the pose the *app* stores for the frontal and the 40°
+  picture is the record's, within 0.5° — on the day, to the fourth decimal (yaw −0.8365 / 32.4236, pitch 6.8718 /
+  6.3148, roll −0.8267 / −9.3704).
+- **Runs.** Five on the CPU (a sixth at the end of the pass, under Verification), identical to the last recorded
+  digit: 117.9 s the first time (341 pictures to render),
+  63 to 66 s afterwards. One on the GPU delegate (software WebGL): 209 s; differs from the record by up to 1.9° in
+  the matrix yaw inside ±55° and loses the face after −60° / +64° — reported, never enforced. Both experiments
+  together: 271.9 s; the mesh experiment alone: 208.2 s, its figures identical to the published ones before and
+  after.
+- **Mutation checks.** Eleven deliberate defects in `e2e/support/pose-calibration.ts`, one at a time: each fails at
+  least one unit test. Seven in the committed record and in the document: each fails at least one. (Both were made
+  before the record carried the model's checksum; that field has its own assertion and was not mutated.) One in the
+  browser check — the canthal yaw compared in place of the matrix yaw: fails, 0.53° against a tolerance of 0.5°.
+  Every file was restored afterwards.
+- **What it does not show:** anything about visibility; anything about faces in general (one scan — 372 pictures
+  along three curves, not 372 faces); the absolute pitch. The design's own text is unchanged; what was measured is
+  marked *Measured, 2026-11-26* in `docs/design/landmark-visibility.md` (§4.1–4.3, §12, §13) and in
+  `docs/mesh-visibility-experiment.md`.
+
+### A phone checklist — written, not run
+
+- `docs/phone-test-checklist.md`, for the owner: A getting in, B selecting and moving, C two-finger zoom, D adding
+  and removing, E measurements, F scrolling, G saving / reload / recovery, H upright and on its side; how to serve
+  the app to a phone (and what plain HTTP from another machine changes); what to send back. Each step carries what
+  the emulated suite asserts about it: ✓, part, or nothing.
+- **No step is marked as passed. There is no phone here.**
+- While writing it, one look at landscape in the emulation (Chromium, 568 × 320, 667 × 375, 844 × 390, 932 × 430,
+  touch; a scratch script, not kept): all 17 views as wide as the screen, nothing beyond the edge, no control under
+  finger size. In the editor the photograph's box is 240 to 301 px high and the face 71 to 90 px from the bridge of
+  the nose to the chin (91 px at 320 × 568 and 113 px at 390 × 844 upright); with the hint line under the top bar
+  the box ends at 324 to 385 px and the bar with the zoom buttons at 373 to 434 px on screens 320 to 430 px high;
+  9 px beside the photograph. The landmark-name dialog is 291 px high and fitted; it has no Enter-to-confirm.
+  Nothing was changed; the findings are in the checklist and in `PROJECT_STATE.md` §7.
+
+### Three small questions
+
+- **`hiddenInProfile`.** Read at each of the 13 commits of pull request #1 (through the GitHub API; the clone is
+  shallow) and searched over this branch: declared in the first commit, read by `mapMeshToLandmarks` since the same
+  day, set by no catalogue entry ever. Conclusion in `docs/audit.md`: an unfinished marker; leave it unset; remove
+  it with its reader when visibility is decided. The counts behind the conclusion are a test
+  (`tests/scoring-decisions.test.ts`): the 30 side metrics read ten midline mesh points, the ear pair and the gonion
+  pair; no side metric reads an eye or brow landmark, so the discount the flag sits beside moves no score; 14 paired
+  landmarks keep 0.92 under the side role. The rest of the conclusion is read from the code, not tested. The flag
+  was set on each gonion in turn and taken off again: six tests of that file fail either way, and with `gonion.l`
+  the score of the front-and-profile fixture moves from 8.07 to 8.09 — it is a scoring change, which is why it was
+  not made. Changed: the comment on the field.
+- **The Settings label.** "Freeze a snapshot each time you save" → "Freeze a snapshot when changes are saved — at
+  most one every 10 minutes". Text only; the switch's accessible name is its label and changed with it. A unit test
+  ties the words to the interval of the rule; a browser test holds that the switch is on by default and sets and
+  clears `analysis.autoSnapshotOnSave` as before. With the switch wired to the setting next to it, that test fails
+  and the other 20 of its file pass; with the old words the unit test fails. Looked at once at 320 px and 1280 px:
+  three lines and two, nothing cut.
+- **Autosave and two tabs.** `docs/saving-limits.md`: 24 limits in four groups (a change can still be lost; two tabs
+  on one analysis; recovery after a page died; what the tests can and cannot say), each checked against the code
+  and named with its test. Four for the first time — L6 no persistent storage is requested; L10 only analyses are
+  protected, and settings are written whole; L14 a tab remembers 512 of its own unconfirmed states; L16 recovery
+  runs at page start only. Tests of what happens today: `tests/save-scope.test.ts` (5) and one in
+  `tests/two-tabs.test.ts`. A mutant that makes the settings store read storage before writing fails the first of
+  them. The test of L16 was not checked that way: its first half says that something does not happen, and the
+  defect that would make it fail is a feature nobody has written. Nothing in the app was changed.
+
+### The decisions, on one page
+
+- `docs/decisions-before-release.md`: D2, D5, the "partial" label with the "Low confidence" mark, the first
+  snapshot, the direction of visibility handling, MUCT and COFW — options, what each does to a score, to stored
+  data and to the screen, and what stays while there is no answer. The figures are those of the fifth pass's
+  analyses. The calibration bears on one of them: an angle known to about ±10° in an ordinary photograph can
+  suggest where to look and cannot decide what is hidden.
+- Not implemented, any of it. COFW was not downloaded. `npm run eval:muct` was not run.
+
+### Verification
+
+- `tsc --noEmit` clean. Unit: **891 tests in 36 files** (758 / 34 before: +125 pose calibration, +5 save scope, +1
+  each in two-tabs, first-snapshot and scoring-decisions). Production build green. Browser: **202 tests in 11
+  files**, 746 s, against that build (200 before: +1 import-detect, +1 routes). After that run one of the two new
+  browser tests lost a fixed half-second pause it did not need (the Settings test); its file was run three more
+  times against a fresh build of the same sources: 21 of 21 each time. **Then everything once more on the sources
+  as they are committed** — every file under `src/`, `e2e/` and `tests/` as in the commit that carries this entry:
+  type check clean, 891 unit tests, a fresh production build, **202 of 202 browser tests in 11 files, 737 s**.
+- `npm run exp:visibility`: exit 0, 272 s, both experiments; `npm run exp:visibility --
+  e2e/visibility/mesh-visibility.exp.ts`: exit 0, 208 s — the two commands the documents give. Both experiments
+  again on the final sources: exit 0, 267 s; the pose readings differ from the record by 0.0000° inside ±55°, and
+  the mesh experiment prints the same four rates as before the pass (114 / 1881 and 402 / 10848 vertices, 3 / 187
+  and 46 / 1010 landmark readings).
+- **Every script of `package.json` against its instructions** — fourteen. Thirteen were described somewhere
+  (README's table, `e2e/README.md`, `PROJECT_STATE.md` §10); `test:watch` was not and is in the README's table now.
+  No script was added in this pass: the calibration runs under the existing `exp:visibility`, and how to run it
+  alone is in three places (`e2e/README.md`, `docs/pose-calibration.md` "Reproducing", `PROJECT_STATE.md` §10).
+  Run in this pass: `typecheck`, `test`, `exp:visibility` and `postinstall` (through `npm ci`) as scripts; `build`,
+  `start` and `test:e2e:run` by the script's own command. Not run in this pass: `dev`, `test:watch`, `test:photos`
+  (there are no photographs), `bench:mediapipe` (nothing it compares changed), `eval:muct` (not to be run).
+  **One does not run at all, and never has on this branch: `npm run lint`.** It is `next lint`; there is no ESLint
+  configuration and ESLint is not installed, so it stops at a set-up question with exit 1; the build skips linting
+  (`eslint.ignoreDuringBuilds`). `main` has the same script and the same absence. Not changed — a linter is new
+  dependencies and a rule set — and now said in the README's table, `PROJECT_GUIDELINES.md` §15 and
+  `PROJECT_STATE.md` §7.
+- **Documents.** Brought in line with the code: the counts (README, `e2e/README.md`, roadmap); the roadmap's items
+  on pinch zoom, the journal slot of a dead tab and the pose calibration, which were done and still listed as open,
+  and on a deleted landmark coming back with *Detect*, which stopped being true in the fourth pass; "a true profile
+  is not detected at about ±80–90°" (the face is lost at about 60°); `PROJECT_GUIDELINES.md` §15, which still said
+  that phone widths under 390 px are not laid out, that there is no pinch zoom, that a killed tab loses up to the
+  quiet period and that accuracy on photographs is unmeasured; and its §11, which now names the one thing an
+  experiment may fail on (not reproducing its own record) and the one result file that is committed.
+- `git diff 741bdc7..HEAD` on `package.json`, `package-lock.json` and every configuration file: nothing but the
+  comment at the top of `e2e/vitest.visibility.config.ts`. On `src/`: the label and one comment. No fixture and no
+  golden record changed; the one data file added is the calibration record (211 kB of numbers, no picture).
+- **Not verified:** anything on a real phone; landscape beyond the one look above; the GPU delegate on a real GPU;
+  the calibration on any head but the one scan, and on no photograph.
+
+---
+
 ## 2026-11-22 (fifth pass) — phones, a false "restored" notice, and four decisions prepared
 
 Seven points of the brief. **Implemented:** every view on a phone with touch in the editor; the recovery notice.

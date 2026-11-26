@@ -72,12 +72,13 @@ Goal: landmark accuracy becomes measurable and improvable, not a matter of luck.
 ☑ **Snapping** — to the symmetry axis and to a neighbour's vertical/horizontal, screen-space tolerance, dashed
    indicator plus HUD label, Alt disables it; enabled only for the select tool.
 ☑ **Centre on landmark** — `F` or the crosshair in the landmark card pans/zooms exactly onto the point.
-☐ **Mirror editing** — moving a landmark optionally moves its homologous partner about the estimated axis
-   (next task; see `docs/PROJECT_STATE.md` §9).
+☐ **Mirror editing** — moving a landmark optionally moves its homologous partner about the estimated axis.
 ☑ **Wheel zoom (cursor-anchored), drag-to-pan from empty canvas, double-click reset** — delivered with the
    clipboard/detection stabilisation pass, now backed by pure viewport maths (`domain/geometry/viewport.ts`)
    with bounded pan and constant-size markers at any zoom.
-☐ **Pinch zoom**, fit-to-face shortcut and a keyboard shortcut overlay (`?`).
+☑ **Pinch zoom** — two fingers zoom around the point between them and move the view (`domain/geometry/touch.ts`;
+   exercised by emulated touch only, never by two real fingers — `docs/phone-test-checklist.md`, section C).
+☐ Fit-to-face shortcut and a keyboard shortcut overlay (`?`).
 ☑ **Landmark search & jump** — catalogue search with status filter; jump/centre is one action away.
 ☐ **Placement guidance** — the full catalogue description, region crop and "what it is used for" list while
    placing; confidence override per point.
@@ -97,8 +98,13 @@ steps change nothing a user sees. Every later step changes which inputs exist an
      [`docs/mesh-visibility-experiment.md`](./mesh-visibility-experiment.md)). **Answer: §5.2 does not hold as
      written.** The test stops most hidden points and not all — 2 % to 11 % of the hidden landmark readings pass as
      visible, 4 % to 7 % of the visible ones are withheld, and the pose table next to it does not close the gap.
-   ☐ Pose calibration: the readings are collected per pose; no map has been fitted.
-☐ Step 2 (pure pose and visibility functions) — waits for the answer to question 6 of the design.
+   ☑ Pose calibration (2026-11-26, the second experiment of `npm run exp:visibility`,
+     [`docs/pose-calibration.md`](./pose-calibration.md)): every head angle the app reads against the rotation
+     applied, on 372 renders. **Answer: the stored yaw is 0.83 of the turn up to 35° and 0.74 beyond 55°; a fitted
+     table corrects a pure turn to within 4° and is off by up to 18° once pitch or roll is added.** No table was
+     adopted, no limit moved; a pose reading is not evidence of visibility.
+☐ Step 2 (pure pose and visibility functions) — waits for the decision on the direction (question 6 of the design;
+   decision 5 of [`docs/decisions-before-release.md`](./decisions-before-release.md)).
 
 ☐ **Yaw from the canthal 3D vector** instead of the transformation-matrix decomposition; view suitability from it.
 ☐ **Pose-derived landmark state** — `visible`, `estimated`, `hidden`, with per-landmark thresholds. Hidden points are
@@ -106,18 +112,20 @@ steps change nothing a user sees. Every later step changes which inputs exist an
 ☐ **Near-side selection** for paired landmarks in three-quarter and side metrics (today: always the left one).
 ☐ **Which metrics a three-quarter view may feed** — the symmetry read-out is 0.24 % on a frontal render and 12.79 %
    on a 40° render of the same head.
-☐ **Profile views** — MediaPipe finds no face at about ±80–90°. Keep manual placement first-class there, or evaluate
-   another detector.
+☐ **Profile views** — the pinned MediaPipe loses the face at about 60° of turn (on the scan, in steps of 1°: after
+   −58° and +63° on the CPU; the edge is ragged, and the GPU delegate found one as far out as +74°). A true profile
+   is never detected. Keep manual placement first-class there, or evaluate another detector.
 ☐ **Role from the picture** — after detection, compare the measured yaw with the role chosen at import and say so
    when they disagree (import itself cannot infer the role).
 ◐ **Real-photograph validation** — the tooling exists (`npm run test:photos`, `e2e/real/README.md`): per-landmark
-   error against hand-placed reference points, photographs never committed. What is missing is the photographs:
-   accuracy on real images is still unmeasured.
+   error against hand-placed reference points, photographs never committed. Measured once on one public studio
+   dataset (MUCT, 2026-11-22, `docs/real-photo-evaluation.md`) whose terms for this project are unresolved; on
+   photographs of the project's own, with consent, nothing has been measured — that set does not exist yet.
 
 ### Technical
 
 ☐ Editor state persistence (tool, layer toggles, zoom) per analysis, with an explicit reset.
-☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 200 tests): import, detection, placing / dragging /
+☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 202 tests): import, detection, placing / dragging /
    deleting with undo and redo, *Detect* over a person's points and over removed ones, autosave across reload /
    navigation / tab close / a crashed renderer / a store that rejects writes, two tabs on one analysis, what the
    Scoring page says about a score, missing model, every route, third-party hosts. Synthetic images only; see
@@ -127,15 +135,17 @@ steps change nothing a user sees. Every later step changes which inputs exist an
 ☑ Detection measured against hand-placed landmarks on real photographs — one studio dataset (MUCT;
    `npm run eval:muct`, `docs/real-photo-evaluation.md`). **Whether the project may use MUCT is unresolved; no
    further use until it is settled.**
-☐ Owner decisions, each with variants and numbers ready: `penalize` and a missing photograph (D2), the confidence
+☐ Owner decisions — all six on one page, [`docs/decisions-before-release.md`](./decisions-before-release.md) —
+   each with variants and numbers ready: `penalize` and a missing photograph (D2), the confidence
    of a corrected landmark (D5), what replaces the 80 % "partial" label (`docs/design/scoring-decisions.md`); the
    first automatic snapshot (`docs/design/first-snapshot.md`); the direction of the visibility work and whether COFW
    may be obtained (`docs/design/landmark-visibility-sources.md`); MUCT's terms.
 ☐ The same for what that dataset lacks, in the order of §6 of that document: real occlusion (COFW), large turns and
    visibility (Menpo 2D, MERL-RAV), in-the-wild quality (WFLW / 300-W), and an annotation of FaceLab's own for the
    landmarks no dataset has. Each needs the dataset obtained under its terms, on a machine that can reach it.
-☐ Extend it: measurement creation, guide toggles, loupe and snapping indicator, keyboard nudging, touch; layout at
-   phone widths on more than one page (only the Scoring page at 390 px is checked).
+☐ Extend it: guide toggles, the loupe and the snapping indicator, keyboard nudging, measurements of more than two
+   points; a phone lying on its side (never tested — one emulated look, `docs/phone-test-checklist.md` section H).
+☐ A real phone: the checklist of `docs/phone-test-checklist.md` is written and has not been run.
 ☐ Run it somewhere automatically (there is no CI) and in a second browser engine.
 ☐ Landmark-set fingerprint + incremental computation cache.
 
@@ -207,8 +217,11 @@ Goal: use the solid transport layer for more than single-shot chat.
 ☑ Durable autosave: one save queue, a write issued when the page is hidden, an unsaved-change journal replayed at
    start-up (`lib/autosave.ts`, `lib/persistence/journal.ts`).
 ☑ The journal copy is made when the change is made, one slot per tab: a page that dies without any event is covered.
-☐ Tell a live tab's journal slot from a dead tab's at start-up (Web Locks, held only while something is unsaved), so
-   that a second tab does not announce a restored change that was never at risk.
+☑ A live tab's journal slot is told from a dead tab's at start-up (a Web Lock held only while something is unsaved,
+   `lib/persistence/presence.ts`), so a second tab does not announce a restored change that was never at risk.
+   Without Web Locks: a wait of up to 2.5 s instead.
+☐ Settings, scoring profiles and FaceGPT conversations under two tabs: written as they come, the last tab wins
+   (`docs/saving-limits.md`, L10 — the complete list of what saving does and does not promise is that document).
 ☑ A landmark a person removed stays removed through *Detect* (`domain/landmarks/removal.ts`); *Put back*, *Place by
    hand*, *Allow detection*.
 ☑ The same analysis open in two tabs: the second save is refused instead of overwriting, both versions are kept,
@@ -217,7 +230,6 @@ Goal: use the solid transport layer for more than single-shot chat.
    field, and the app never chooses.
 ☑ Re-running detection keeps what a person placed or corrected; a run replaces detector points only, and a result
    that arrives too late is discarded (`mergeDetection`, `detectionStillApplies`).
-☐ A landmark a person deleted comes back with the next *Detect*: a deletion is not remembered.
 ☐ The first automatic snapshot of a new analysis is taken before detection has delivered a point and records no score.
 ☐ Snapshots made before engine 0.5.2 keep a coverage figure counted differently; they are marked, not recomputed.
 ☐ Performance budget: virtualised metric lists, memoised computation, overlay diffing.

@@ -3,8 +3,9 @@
 Date: 2026-11-08 · Branch `arena/3fc77b43-psl-rating` · Engine 0.5.0 · 91 metrics · 51 landmarks · 123 tests
 
 Latest notes: **2026-11-11** (engine 0.5.1, 263 tests) at the end of this file — scoring gaps, the detection runtime,
-landmarks in non-frontal views, and a privacy finding that needs a decision — followed by what the second and the
-third pass (2026-11-12 … 22, engine 0.5.2, 563 tests) did about each.
+landmarks in non-frontal views, and a privacy finding that needs a decision — followed by what each later pass did
+about them, one section per pass, the newest last: the second and third (2026-11-11 … 22, engine 0.5.2), the fourth
+and fifth (2026-11-22) and the sixth (**2026-11-26**, 891 unit and 202 browser tests; engine still 0.5.2).
 
 This audit judges **what a user can actually do**, not how many files or metrics exist. Every claim below
 was checked against the source in this repository. The reference product (FaceIQ Labs) was used only for
@@ -622,7 +623,13 @@ the local clone starts at the merge — and `git log -S hiddenInProfile` over th
   can be said is that the job was given to a rule by group (eye, brow → 0.45; ear → 0.60) and the flag was left
   beside it.
 
-What it would do if it were set — `tests/scoring-decisions.test.ts` holds each of these:
+What it would do if it were set. A unit test (`tests/scoring-decisions.test.ts`, "`hiddenInProfile`: what setting it
+would and would not reach") holds the counts of point 2 and of the paragraph after the list — which landmarks the
+side metrics read, which keep 0.92 under the side role, that every mesh landmark is written onto a side picture as
+`detected`, the six placed by hand — and that no catalogue entry sets the flag. Points 1 and 4 are read from the
+code and reasoned, not tested. Point 3 was tried once and put back: with the flag on `gonion.l`, six tests of that
+file fail, and the score of the front-and-profile fixture moves from 8.07 to 8.09. Point 5 rests on the pose
+calibration.
 
 1. **Not what its comment says.** The reader lowers a confidence; the point is still written as `detected`. Nothing
    is withheld.

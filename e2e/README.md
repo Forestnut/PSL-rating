@@ -18,7 +18,7 @@ Accuracy is measured by `eval:muct` (one public dataset, which you download; `do
 ## Running
 
 ```bash
-npm run test:e2e          # next build, then the synthetic suite (about 13 minutes; 200 tests)
+npm run test:e2e          # next build, then the synthetic suite (about 13 minutes; 202 tests)
 npm run test:e2e:run      # the suite against the existing build in .next
 FACELAB_BASE_URL=http://localhost:3000 npm run test:e2e:run   # against an app that is already running
 npm run exp:visibility    # both experiments (about 4½ minutes); does not need the app
@@ -256,7 +256,8 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
   real device, no Safari, no on-screen keyboard, no landscape, no browser bars that come and go, no pinch by two real
   fingers. The widths are 320, 360, 375, 390 and 430 px, each with the height of a phone that wide; wider screens are
   only checked for fitting (600, 768, 1024, 1280 px). What a control *feels* like under a thumb is not measured — only
-  that it is 40 px high, on the screen, drawn, and not covered.
+  that it is 40 px high, on the screen, drawn, and not covered. What a person with a phone would have to try, step by
+  step, with what this suite does and does not say about each step: `docs/phone-test-checklist.md` (not run).
 - `exp:visibility` measures one scan. Its figures are rates on that scan, not thresholds, and nothing in the app
   reads them. The ground truth of the mesh experiment starts from where the detector puts a point in the frontal
   render; a point the detector misplaces there is followed from the wrong spot.
