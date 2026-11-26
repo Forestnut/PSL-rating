@@ -9,8 +9,13 @@ Everything below was measured on **renders of one 3D head scan** — bald, eyes 
 measured here is a rate on this scan. No photograph was used.
 
 ```bash
-npm run exp:visibility      # about 3½ minutes; report in e2e/.artifacts/mesh-visibility/cpu/report.md
+npm run exp:visibility -- e2e/visibility/mesh-visibility.exp.ts   # about 3½ minutes; report in e2e/.artifacts/mesh-visibility/cpu/report.md
 ```
+
+Since 2026-11-26 `npm run exp:visibility` without a path also runs the other half of step 1, the pose calibration
+([`pose-calibration.md`](./pose-calibration.md)) — about a minute more. What that calibration measured is marked
+*Measured, 2026-11-26* in §3 and §7 below; no figure of this experiment changed, and it gave the same figures when
+it was run again on that day.
 
 ---
 
@@ -131,6 +136,12 @@ of the two explains the difference was not looked into.
 
 The two yaw readings are the raw material for the calibration the design describes in its §4.3. They are listed
 here and nothing is fitted to them: the calibration is the other half of step 1 and was not part of this experiment.
+
+*Measured, 2026-11-26* — the calibration has been run: [`pose-calibration.md`](./pose-calibration.md). It renders the
+same scan in steps of 1° and reads the same pictures at the turns above exactly as the table shows them. In steps of
+1° the face is lost after −58° and after +63° and is found again at −60° and −61°: "up to ±60°" is what steps of 5°
+show of a ragged edge. Over the sweep the yaw from the matrix is 0.83 of the turn up to 35°, 0.79 at 36–55° and 0.74
+beyond; the yaw from the outer canthi 0.93 to 0.94.
 
 ---
 
@@ -306,7 +317,8 @@ hidden points through (§4.3).
   in-sample.
 - **The pose table was given the true turn.** With an estimated turn it can only do worse.
 - Chromium only; the GPU figures come from software WebGL, not from a graphics card.
-- Pitch was sampled at ±15° in six poses; roll not at all.
+- Pitch was sampled at ±15° in six poses; roll not at all. (The pose calibration of 2026-11-26 samples both, for
+  the pose readings only — it says nothing about which points are hidden.)
 
 ---
 
@@ -324,6 +336,8 @@ Nothing below is built, and none of it should be without a decision. `src/domain
 3. **The pose table needs new starting values and a near-side limit** (§4.5). The harness can now produce them for
    this scan; whether they hold for a face is a question only photographs answer.
 4. **The detection range is ±60° on the pinned library,** not +70° as the design records.
+   *Measured, 2026-11-26, in steps of 1°:* lost after −58° and after +63°, found again at −60° and −61°; with the
+   picture flipped left to right, after −65° and after +64° (`pose-calibration.md`, R6).
 5. **Photographs.** Still the open item: `npm run test:photos` with a handful of photographs at a known or
    bracketed turn.
 
@@ -332,10 +346,11 @@ Nothing below is built, and none of it should be without a decision. `src/domain
 ## 8. Reproducing
 
 ```bash
-npm run exp:visibility                              # CPU delegate, circle of 2 %
-FACELAB_VIS_DELEGATE=GPU npm run exp:visibility     # the other delegate
-FACELAB_VIS_RADIUS_PERCENT=4 npm run exp:visibility # a wider band of doubtful points
-npx vitest run tests/mesh-visibility.test.ts        # the test itself, on meshes with a known answer
+# this experiment alone (the path can be left out: both experiments of e2e/visibility/ then run)
+npm run exp:visibility -- e2e/visibility/mesh-visibility.exp.ts                              # CPU delegate, circle of 2 %
+FACELAB_VIS_DELEGATE=GPU npm run exp:visibility -- e2e/visibility/mesh-visibility.exp.ts     # the other delegate
+FACELAB_VIS_RADIUS_PERCENT=4 npm run exp:visibility -- e2e/visibility/mesh-visibility.exp.ts # a wider band of doubtful points
+npx vitest run tests/mesh-visibility.test.ts                                                 # the test itself, on meshes with a known answer
 ```
 
 It needs what the browser suite needs (a browser, the model file; see `e2e/README.md`). Output goes to
@@ -350,3 +365,4 @@ real person and stay out of the repository, like every render.
 | `e2e/visibility/mesh-visibility.exp.ts` | the experiment and the report |
 | `e2e/support/detector/detect.html` | runs the detector on a picture and returns the raw mesh (was `e2e/visibility/detect.html` until 2026-11-22; moved so that `e2e/datasets/` can use the same page — the experiment was run again afterwards and reports the same figures) |
 | `e2e/support/render/render.html` | the renderer; it now also answers where a spot of the scan is and whether the camera sees it |
+| `e2e/visibility/pose-calibration.exp.ts` | the other experiment of the same command, added 2026-11-26: the pose readings against the rotation applied — `docs/pose-calibration.md` |

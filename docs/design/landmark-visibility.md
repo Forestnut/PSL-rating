@@ -8,6 +8,13 @@ The mesh test of §5.2 does not meet the acceptance check of §12, alone or toge
 measured is marked *Measured* in §1, §5.1, §5.2, §12 and §13, and question 6 was added to §14. The proposal itself is
 as it was written: no threshold and no rule below has been changed on the strength of one scan.
 
+**The other half of step 1, the pose calibration, has been run as well — 2026-11-26,
+[`../pose-calibration.md`](../pose-calibration.md).** 372 pictures of the same scan; every head angle the app reads,
+and the canthal angle proposed in §4, against the rotation the harness applied. What was measured is marked
+*Measured, 2026-11-26* in §4.1, §4.2, §4.3, §12 and §13. Again nothing below was changed because of it. It says how
+far a pose reading is from the turn of one rendered head. It does not say whether a landmark is visible: given the
+*true* turn, the pose table of §5.1 still called hidden points visible (§12, third row).
+
 **The mesh route failed acceptance, on the scan and on real faces** (MUCT: all 1420 points marked hidden were
 returned as detected). It is not being built. What other sources of occlusion information exist, what each can and
 cannot tell, under which terms, and how any of them would be validated before use:
@@ -93,6 +100,28 @@ is listed as "placed on a hidden surface": allowed, visible, and excluded from m
 | Nose-bridge to face-centre offset (2D, pronasale relative to the canthal midpoint, scaled by face width) | same | sensitive to nose shape; useful as an independent check |
 | No face found | — | on the scan this meant \|yaw\| ≳ 70°; it is also what a non-face image returns |
 
+*Measured, 2026-11-26* — [`../pose-calibration.md`](../pose-calibration.md): one scan, library 0.10.35, CPU delegate,
+turns in steps of 1°. Figures per range of the turn, 0–15° / 16–35° / 36–55° / 56° and more. The table above is the
+proposal as written; where a row and a measurement disagree, the measurement is this:
+
+- **Matrix.** The reading is 0.83 / 0.83 / 0.79 / 0.74 of the turn: it reads 17 % too little from the first range on,
+  not only beyond 20°, and 21 % and 26 % too little in the last two. Median absolute error 1.1° / 4.8° / 9.5° / 15.1°,
+  largest 17.9°. Both sides behave alike.
+- **Outer canthi.** 0.94 / 0.93 / 0.93 / 0.94 of the turn with both sides together, median absolute error
+  1.2° / 1.5° / 3.2° / 3.7°, largest 6.6°. It is one-sided on this scan — 1.04 … 0.96 of the turn on one side,
+  0.85 … 0.93 on the other — and it is an angle in the axes of the picture: on a head rolled by 90° and not turned it
+  reads −36.5° or −120.5°.
+- **Nose-bridge offset.** Not measured. The calibration compares what the app computes and the canthal angle; no
+  further estimator was added.
+- **No face found.** Walking outwards in steps of 1° the face is lost after −58° and after +63°, and found again at
+  −60° and −61°. The edge is ragged; it moves when the picture is flipped (−65° / +64°) and with the delegate (GPU:
+  −60° / +64°). The "≳ 70°" of the table is from the sweep of 2026-11-11, made before the library was pinned; it
+  found a face at +70°. Since then the CPU delegate has found none beyond 66°; the GPU delegate found one at 67° to
+  70° and at 74°, in pictures flipped left to right.
+- **The fallback the app uses when a landmark set carries no pose** (`yawFromLandmarks`, the ratio of the two eye
+  openings) is not a source proposed here. On this scan it reads −11.7° on the frontal picture and 2.31 … 1.20 times
+  the turn.
+
 ### 4.2 Proposal
 
 - `estimatePose(mesh, matrix)` — a pure function returning `{ yaw, pitch, roll, yawRange: [low, high], side, basis }`.
@@ -109,6 +138,32 @@ is listed as "placed on a hidden surface": allowed, visible, and excluded from m
 - **No face found:** the pose is `unknown`. The view the user declared stands, every mesh landmark is `unavailable`
   and the editor goes to manual placement — which is the correct flow for a true profile today.
 
+*Measured, 2026-11-26* — what the calibration found about the points above. None of them is changed here; each is a
+question for whoever decides on step 2.
+
+- **A calibration of the yaw alone fits pure turns and does not carry to other poses.** A piecewise-linear table per
+  side, fitted on 13 turns and tested on the 107 other turns inside ±60°, leaves a median residual of 0.4°, a p90 of
+  1.8° and a largest of 4.0° for the matrix, and 0.4° / 1.4° / 2.4° for the canthi. With 10° or 20° of pitch or roll
+  added to the turn the same tables are off by up to 18.1° (matrix, one table per side), 10.4° (matrix, one symmetric
+  table), 9.3° and 9.6° (canthi). So the half-width a `yawRange` would have needed to hold the true turn at every
+  tested pose is 2.4° to 4.0° for pure turns and 9.3° to 18.1° once pitch or roll is added — a measurement on one
+  head, not a proposed width.
+- **The readings are not monotone.** 7 of 122 neighbouring 1° steps of the matrix yaw go back, by up to 0.55°. A
+  monotone map can be fitted to them; it cannot reproduce them.
+- **Roll is accurate only while the head is not turned.** Over ±30° of roll the eye line — the roll the app stores —
+  has a median error of 0.5° and a largest of 1.3°, and it stays within 1° at ±45°, ±60° and ±90°. On a turned head
+  that also carries pitch, the line through the pupils is tilted in the picture without any roll: with the harness's
+  10° of pitch, by −9.9° and +7.7° at a turn of ±40° and by −20.2° and +16.9° at ±60°. The reading follows that line.
+  "Taken as is" therefore holds for a frontal picture, not for a three-quarter one.
+- **The two rolls have opposite signs.** +10° applied reads −10.4° from the eye line and +10.1° from the matrix. An
+  `estimatePose` that returns one of them has to say which.
+- **Pitch: the change can be checked, the absolute value cannot.** ±10° of pitch move the reading by +7.3° and −6.8°,
+  ±30° by +21.8° and −26.8°; median error 1.3° / 3.4° / 4.3° for a change of 1–10° / 11–20° / 21–30°, largest 8.4°. The
+  harness has no reference for where "pitch 0" of the scan is — the frontal picture reads 6.87° — so "its range is
+  wide" stands.
+- **A picture turned upside down reads as a frontal, level face** (yaw 3.8°, pitch −7.3°, roll about 1°). The pose
+  alone does not notice it.
+
 ### 4.3 Calibration
 
 1. *Synthetic, repeatable:* the harness renders the scan at known yaw (0…70° in 5° steps, both directions, a few
@@ -119,6 +174,13 @@ is listed as "placed on a hidden surface": allowed, visible, and excluded from m
    bins — frontal, slight, oblique, steep — which is all the decisions below need.
 3. The calibration table is data with a version, stored next to the code and stamped into the analysis, so a later
    re-calibration does not silently change old results.
+
+*Measured, 2026-11-26* — item 1 has been done, more finely than written: yaw from −90° to +90° in steps of 1°, pitch
+and roll each over ±30° in steps of 1°, and 64 poses that combine a turn with pitch or roll. A map was fitted and
+tested on poses it was not fitted to (§4.2 above). **No table was adopted and none is a fixture.** What is kept as a
+fixture is the record of the readings, `e2e/visibility/pose-calibration.record.json`: a test recomputes every
+published figure from it, and a fresh run of the experiment has to reproduce it within 0.5°. Item 2 is as open as it
+was: no photograph has been used, and the map of one scan is not a map for faces.
 
 ## 5. Visibility
 
@@ -308,7 +370,7 @@ verified before any of them is adopted**. None is a paid service, all run locall
 
 | Check | Where | Passes when | Measured, 2026-11-22 |
 | --- | --- | --- | --- |
-| Calibration table reproduces the known angles | synthetic sweep in the harness | error within the stated `yawRange` at every pose | not run: no table was fitted; the raw readings are in the experiment's report |
+| Calibration table reproduces the known angles | synthetic sweep in the harness | error within the stated `yawRange` at every pose | *2026-11-22:* not run. *2026-11-26:* **nothing to pass or fail — the design states no width for `yawRange`.** Measured instead, the half-width that would have been needed on this scan: 2.4° to 4.0° on pure turns the table was not fitted to, 9.3° to 18.1° with pitch or roll added (per reading and kind of table: `../pose-calibration.md`, R10). No table and no width was adopted |
 | Mesh test agrees with the true occlusion of the scan | synthetic sweep | no hidden point reported `visible`; false "hidden" rate reported | **not met:** 114 of 1881 hidden vertices and 3 of 187 hidden landmark readings reported visible in the clear cases, more when every case is counted; false "hidden" 3.7 % of vertices, 4.6 % of landmarks |
 | No point the scan hides is ever `detected` | synthetic sweep | zero, at every pose | **not met** by pose table and mesh test together, the table given the true turn: 3 of 187 (clear cases), 12 of 218 (majority) |
 | A frontal image is untouched | unit test on a frontal mesh | every landmark and metric identical to today | the mesh test alone: no landmark hidden at 0° (6 of 466 vertices are); 4 visible landmarks hidden at −5° |
@@ -319,8 +381,9 @@ verified before any of them is adopted**. None is a paid service, all run locall
 
 1. **Experiment, no product change:** mesh test and pose calibration against the rendered scan, in the harness.
    Decides whether §5.2 holds. *Changes nothing for users.*
-   — *Mesh test: run on 2026-11-22; §5.2 does not hold as written. Pose calibration: the readings are collected, no
-   map was fitted.*
+   — *Mesh test: run on 2026-11-22; §5.2 does not hold as written. Pose calibration: run on 2026-11-26
+   (`../pose-calibration.md`); a map was fitted and tested, and none was adopted — it holds for pure turns and not
+   for a turn with pitch or roll.*
 2. `domain/landmarks/pose.ts` and `visibility.ts`: pure functions, tables, tests. *Changes nothing for users.*
 3. Store `visibility` and `side`; show the three states in the editor; metrics unchanged. *Display only.*
 4. `.near` / `.far` in the resolver; side metrics use them. *Changes right-facing profiles.*

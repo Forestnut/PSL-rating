@@ -129,7 +129,7 @@ curl -L -o public/models/face_landmarker.task \
 | `npm run test:photos` | Detection against hand-placed reference landmarks on your own photographs (never committed) |
 | `npm run eval:muct` | Detection against the 3755 hand-annotated photographs of the MUCT database, which you download yourself — result in `docs/real-photo-evaluation.md`. **Not to be run until the dataset's terms for this project are settled** (same document, §1) |
 | `npm run bench:mediapipe` | Compares builds of `@mediapipe/tasks-vision`: timings, memory, output, network |
-| `npm run exp:visibility` | Experiment: can the detector's mesh tell which points the camera sees? Result in `docs/mesh-visibility-experiment.md` |
+| `npm run exp:visibility` | Two experiments on renders of one head scan. Can the detector's mesh tell which points the camera sees? — `docs/mesh-visibility-experiment.md`. How far are the head angles the app reads from the rotation that was applied? — `docs/pose-calibration.md`. One alone: append `-- e2e/visibility/<name>.exp.ts` |
 | `npm run lint` | Next lint |
 
 ---

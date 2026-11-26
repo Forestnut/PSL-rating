@@ -2,7 +2,8 @@
  * Experiment: does the "mesh test" of `docs/design/landmark-visibility.md` §5.2 agree with the
  * occlusion the renderer knows?
  *
- *   npm run exp:visibility
+ *   npm run exp:visibility -- e2e/visibility/mesh-visibility.exp.ts   # this one alone
+ *   npm run exp:visibility                                            # together with the pose calibration
  *
  * Not a test suite and not part of the product: nothing under `src/` is changed or decided by it.
  *
@@ -23,7 +24,8 @@
  *      hidden is *false-occluded*.
  *   6. For context, the pose table of the design (§5.1) is given the true turn and put next to the
  *      mesh test, alone and combined the way the design combines them; and the detector's two yaw
- *      readings are listed against the true turn. Nothing is fitted or calibrated here.
+ *      readings are listed against the true turn. Nothing is fitted or calibrated here: that is
+ *      the other experiment of this folder, `pose-calibration.exp.ts`.
  *
  * What it cannot show: one head, bald, eyes closed, rendered, no hair, no glasses, one lens, one
  * light. A rate measured here is a rate on this scan.

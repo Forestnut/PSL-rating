@@ -1,4 +1,7 @@
-/** `npm run exp:visibility`: the mesh visibility experiment on synthetic renders. Not a test suite. */
+/**
+ * `npm run exp:visibility`: the experiments of `e2e/visibility/` on synthetic renders — the mesh
+ * visibility test and the pose calibration. Not a test suite. One of them alone: append its path.
+ */
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({

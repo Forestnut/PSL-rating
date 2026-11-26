@@ -1,6 +1,6 @@
 # Browser harness
 
-Five things live here. They share one set of helpers and none of them is part of `npm test`.
+Five commands live here. They share one set of helpers and none of them is part of `npm test`.
 
 | Command | What it does | Input | What a pass means |
 | --- | --- | --- | --- |
@@ -8,7 +8,7 @@ Five things live here. They share one set of helpers and none of them is part of
 | `npm run test:photos` | detection against hand-placed reference points | **your** photographs, outside the repository | how far detected landmarks are from the reference, per landmark |
 | `npm run eval:muct` | the same comparison over a whole public dataset, by camera, landmark, lighting, and under made-up degradations — **not to be run until the dataset's terms for this project are settled** | the MUCT face database (3755 photographs, 76 hand-placed landmarks), which **you** download; never in the repository | nothing passes or fails on the size of an error: it reports — results in `docs/real-photo-evaluation.md` |
 | `npm run bench:mediapipe` | compares builds of `@mediapipe/tasks-vision` | the same renders (plus your photographs, if given) | timings, memory, output agreement, network requests of each build — results in `docs/mediapipe-benchmark.md` |
-| `npm run exp:visibility` | compares a visibility test on the detector's own mesh with the occlusion the renderer knows | the same scan at 35 known rotations | nothing passes or fails on the outcome: it reports how many hidden points the test calls visible and how many visible ones it calls hidden — results in `docs/mesh-visibility-experiment.md` |
+| `npm run exp:visibility` | two experiments. *Mesh visibility:* compares a visibility test on the detector's own mesh with the occlusion the renderer knows. *Pose calibration:* compares the head angles the app reads with the rotation the renderer applied | the same scan at 35 known rotations, and at 372 | nothing passes or fails on the outcome. The first reports how many hidden points the test calls visible and how many visible ones it calls hidden — `docs/mesh-visibility-experiment.md`. The second reports the error of every pose reading per range of the turn — `docs/pose-calibration.md` — and fails only when it no longer reproduces its own committed record |
 
 **A pass of the synthetic suite says nothing about accuracy on photographs.** The subject is a single scan — bald,
 eyes closed — rendered at known angles. Irises, eye aperture, hair, skin tone, lighting and lenses are not exercised.
@@ -21,7 +21,9 @@ Accuracy is measured by `eval:muct` (one public dataset, which you download; `do
 npm run test:e2e          # next build, then the synthetic suite (about 13 minutes; 200 tests)
 npm run test:e2e:run      # the suite against the existing build in .next
 FACELAB_BASE_URL=http://localhost:3000 npm run test:e2e:run   # against an app that is already running
-npm run exp:visibility    # the mesh-visibility experiment (about 3½ minutes); does not need the app
+npm run exp:visibility    # both experiments (about 4½ minutes); does not need the app
+npm run exp:visibility -- e2e/visibility/mesh-visibility.exp.ts    # the mesh-visibility experiment alone (about 3½ minutes)
+npm run exp:visibility -- e2e/visibility/pose-calibration.exp.ts   # the pose calibration alone (about 2 minutes the first time, 1 afterwards)
 FACELAB_MUCT_DIR=/folder npm run eval:muct   # detection against the MUCT photographs (about 15 minutes); does not need the app
 ```
 
@@ -42,10 +44,15 @@ Every downloaded file is checked against a SHA-256 pinned in `support/env.ts`; a
 Other switches: `FACELAB_E2E_GPU=hardware` (use the real GPU instead of software rendering),
 `FACELAB_E2E_HEADFUL=1` (show the browser), `FACELAB_E2E_PORT`, `FACELAB_E2E_CACHE`, `FACELAB_E2E_ARTIFACTS`.
 
-The experiment has its own switches: `FACELAB_VIS_DELEGATE` (`CPU`, the default, or `GPU`), `FACELAB_VIS_YAW_MAX`
-(70), `FACELAB_VIS_YAW_STEP` (5) and `FACELAB_VIS_RADIUS_PERCENT` (2 — how far around a point it is traced a second
-time, in percent of the interpupillary distance). It writes `report.md`, `results.json` and fourteen pictures to
-`e2e/.artifacts/mesh-visibility/<delegate>/`.
+The mesh-visibility experiment has its own switches: `FACELAB_VIS_DELEGATE` (`CPU`, the default, or `GPU`),
+`FACELAB_VIS_YAW_MAX` (70), `FACELAB_VIS_YAW_STEP` (5) and `FACELAB_VIS_RADIUS_PERCENT` (2 — how far around a point
+it is traced a second time, in percent of the interpupillary distance). It writes `report.md`, `results.json` and
+fourteen pictures to `e2e/.artifacts/mesh-visibility/<delegate>/`.
+
+The pose calibration reads `FACELAB_VIS_DELEGATE` too, and `FACELAB_POSE_RECORD=write`, which replaces its committed
+record (`visibility/pose-calibration.record.json`) and the tables `docs/pose-calibration.md` quotes from it — on
+purpose only, and the diff is to be read. Its poses are fixed by the protocol in that document and have no switch.
+It writes `report.md` and `results.json`, no picture, to `e2e/.artifacts/pose-calibration/<delegate>/`.
 
 Behind a proxy that re-signs TLS, Node's `fetch` rejects the certificate; the downloader then falls back to `curl`,
 which uses the system's certificates. In a sandbox that cannot reach `storage.googleapis.com`, obtain the model from
@@ -59,8 +66,11 @@ neither are its renders. `support/render/render.html` turns it by a known angle;
 
 The renderer also answers two questions about the scan itself, without drawing anything: which spot of the surface a
 pixel shows (`scanPointsAt`), and where that spot lies in another pose and whether the camera sees it there
-(`scanVisibilityAt`). The visibility experiment takes its ground truth from these two. The pictures are what they
-were before the functions were added: the five standard renders are byte-identical.
+(`scanVisibilityAt`). The visibility experiment takes its ground truth from these two. A third, `sceneRotations`,
+returns the rotation of the head, of the scan and of the camera in the scene for a pose; the pose calibration checks
+with it that the rotation its arithmetic assumes is the one that was drawn. The pictures are what they were before
+the functions were added: the standard renders are byte-identical — compared by SHA-256 when the first two were
+added (all five) and when the third was (those at 0°, 25°, 40° and 60°).
 
 ## Layout
 
@@ -68,7 +78,7 @@ were before the functions were added: the five standard renders are byte-identic
 e2e/
   vitest.config.ts          synthetic suite          global-setup.ts   browser, fixtures, app server
   vitest.real.config.ts     photographs              vitest.bench.config.ts   benchmark
-  vitest.visibility.config.ts   mesh-visibility experiment
+  vitest.visibility.config.ts   the two experiments of visibility/
   vitest.datasets.config.ts     detection against a dataset of hand-annotated photographs
   support/
     env.ts                  paths, pinned fixtures, switches
@@ -86,6 +96,9 @@ e2e/
     landmark-error.ts       comparison with reference landmarks (unit-tested in tests/landmark-error.test.ts)
     mesh-visibility.ts      which mesh vertices face the camera unobstructed — pure functions, no browser
                             (unit-tested in tests/mesh-visibility.test.ts)
+    pose-calibration.ts     the arithmetic of the pose calibration: the rotation the harness applies, the truths,
+                            the measures, the fitted table, the report's tables — pure functions, no browser
+                            (unit-tested in tests/pose-calibration.test.ts)
     detector/detect.html    runs the project's build of MediaPipe on one picture with the app's options and returns
                             the raw mesh; can alter the picture first (mirror, scale, blur, exposure, rotate, cover,
                             JPEG) and draw points over it. Used by visibility/ and datasets/
@@ -94,7 +107,9 @@ e2e/
                             four wider ones — about half of the suite's tests and of its time)
   real/                     photographs.e2e.ts, README.md, manifest.example.json
   bench/                    mediapipe.bench.ts, page.html, protobuf.ts
-  visibility/               mesh-visibility.exp.ts
+  visibility/               mesh-visibility.exp.ts; pose-calibration.exp.ts and its record,
+                            pose-calibration.record.json (numbers only: per picture the pose, face or no face,
+                            the matrix and the readings)
   datasets/                 muct.ts (file format, which MUCT point is which FaceLab landmark), evaluation.ts (the
                             arithmetic; unit-tested in tests/dataset-evaluation.test.ts), muct.exp.ts (the run and
                             the report). The dataset itself is never here: FACELAB_MUCT_DIR names where you put it
@@ -243,5 +258,10 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
   only checked for fitting (600, 768, 1024, 1280 px). What a control *feels* like under a thumb is not measured — only
   that it is 40 px high, on the screen, drawn, and not covered.
 - `exp:visibility` measures one scan. Its figures are rates on that scan, not thresholds, and nothing in the app
-  reads them. Its ground truth starts from where the detector puts a point in the frontal render; a point the
-  detector misplaces there is followed from the wrong spot.
+  reads them. The ground truth of the mesh experiment starts from where the detector puts a point in the frontal
+  render; a point the detector misplaces there is followed from the wrong spot.
+- The pose calibration is the same one scan: 372 pictures along three curves, not 372 faces. It knows the rotation
+  it applied, so yaw and roll have a truth; for pitch only the change from the frontal picture has one. It says how
+  far a pose reading is from the turn. It does not say whether a landmark is visible, and no limit of the app was
+  moved because of it. Only the CPU delegate is held to the record; the GPU figures were measured once, on software
+  WebGL.
