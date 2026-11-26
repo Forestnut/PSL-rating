@@ -239,6 +239,50 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
     expect(LANDMARK_CATALOG.filter((def) => def.hiddenInProfile).length).toBe(0);
   });
 
+  it("`hiddenInProfile`: what setting it would and would not reach (docs/audit.md, 2026-11-26)", () => {
+    // The flag is read in one place: under the side role it lowers a mesh landmark's confidence to
+    // 0.45, next to the same rule for the eye and brow groups. These are the facts the conclusion
+    // in the audit rests on; a catalogue or registry that changes them fails here.
+    const sideMetrics = ALL_METRICS.filter((metric) => metric.views[0] === "side");
+    expect(sideMetrics.length).toBe(30);
+    const read = new Set(sideMetrics.flatMap((metric) => [...metric.sources]));
+    const withMesh = LANDMARK_CATALOG.filter((def) => def.mesh);
+    expect(withMesh.length).toBe(45);
+
+    // 1. The discount that exists (eye and brow, 16 landmarks) reaches no side metric: none reads one.
+    const eyeAndBrow = withMesh.filter((def) => def.group === "eye" || def.group === "brow");
+    expect(eyeAndBrow.length).toBe(16);
+    expect(eyeAndBrow.filter((def) => read.has(def.id))).toEqual([]);
+
+    // 2. Fourteen paired mesh landmarks keep 0.92 under the side role — on a profile one of each
+    //    pair is behind the face. A side metric reads two of them, the gonion pair, and takes the
+    //    left one when it is there.
+    const pairedAtFull = withMesh.filter((def) => def.side !== "midline" && !["eye", "brow", "ear"].includes(def.group));
+    expect(pairedAtFull.map((def) => def.id).sort()).toEqual(
+      ["alare.l", "alare.r", "chelion.l", "chelion.r", "gonion.l", "gonion.r", "jaw.mid.l", "jaw.mid.r", "malar.l", "malar.r", "subalare.l", "subalare.r", "zygion.l", "zygion.r"].sort()
+    );
+    for (const def of pairedAtFull) expect(detectorConfidence(def.id, "side")).toBe(0.92);
+    expect(pairedAtFull.filter((def) => read.has(def.id)).map((def) => def.id).sort()).toEqual(["gonion.l", "gonion.r"]);
+
+    // 3. So the flag would change a score only where it were set on a landmark a side metric reads:
+    //    the gonion pair, the ear (already 0.6) or one of the ten midline points.
+    const meshReadBySide = withMesh.filter((def) => read.has(def.id));
+    expect(meshReadBySide.filter((def) => def.side === "midline").length).toBe(10);
+    expect(meshReadBySide.filter((def) => def.side !== "midline").map((def) => def.id).sort()).toEqual(["gonion.l", "gonion.r", "tragion.l", "tragion.r"]);
+
+    // 4. The mapping writes every mesh landmark onto a picture given the side role, whatever views
+    //    the catalogue lists for it: 29 of the 45 do not list the side view.
+    expect(withMesh.filter((def) => !def.views.includes("side")).length).toBe(29);
+    const mesh = Array.from({ length: 478 }, (_, index) => ({ x: ((index * 0.31) % 1) * 0.9 + 0.05, y: ((index * 0.11) % 1) * 0.9 + 0.05, z: 0 }));
+    const { points } = mapMeshToLandmarks(mesh, 1000, 1200, "side");
+    expect(withMesh.filter((def) => !def.views.includes("side")).every((def) => points[def.id]?.source === "detected")).toBe(true);
+
+    // 5. What "not observable on a profile" is done with instead: six landmarks have no mesh
+    //    vertices and are placed by hand.
+    expect(LANDMARK_CATALOG.filter((def) => def.manualOnly).map((def) => def.id).sort()).toEqual(["cervicale", "cheekbone.side", "condylion", "forehead.side", "orbitale", "submental"]);
+    expect(LANDMARK_CATALOG.filter((def) => def.manualOnly && def.mesh)).toEqual([]);
+  });
+
   it("what a confidence does: it scales the weight of a metric, never its score", () => {
     for (const [confidence, reliability, weight] of [
       [1, 1, 1],

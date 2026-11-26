@@ -585,3 +585,94 @@ and the owner would have to say what it is.
    minutes. Not changed.
 7. **The MUCT run wrote pictures of eight people's photographs** to a git-ignored directory, on the strength of a
    permission that covers academic papers. Removed.
+
+---
+
+## Follow-up after the sixth pass (2026-11-26)
+
+A pass of validation before review: nothing a user sees changed except one line of text in Settings. Details and
+figures: `docs/development-log.md`. Items not listed are unchanged, and **every decision listed as waiting for the
+owner still waits** — they are gathered, with what follows from each answer, in
+[`decisions-before-release.md`](./decisions-before-release.md).
+
+| Item above | Status now |
+| --- | --- |
+| Non-frontal landmarks — "the measured yaw under-reads" | **Measured.** The other half of the design's step 1: every head angle the app reads against the rotation the harness applied, on 372 renders of the one scan. The yaw the app stores is 0.83 of the turn up to 35° and 0.74 beyond 55° (median error 1.1° / 4.8° / 9.5° / 15.1° by range); the fallback used when no pose is stored has a median error of 12° to 17° in every range; roll is within 1.3° on a head that is not turned and follows a tilted eye line on one that is. A fitted table holds for pure turns and not for a turn with pitch or roll. `docs/pose-calibration.md`. **No pose logic was added to the app and no limit was moved.** A good pose reading is not evidence that a landmark is visible. |
+| New item 6 of the fifth pass — the Settings label | **Fixed (text only).** It now reads "Freeze a snapshot when changes are saved — at most one every 10 minutes". The setting, its key, its default and the rule are what they were; a unit test ties the words to the rule's interval and a browser test holds that the switch still sets the same setting. |
+| New item 5 of the fifth pass — `hiddenInProfile` | **Examined; conclusion below. Nothing changed but the comment on the field.** |
+| Two tabs; autosave (E) | **Listed in one place**, each limit checked against the code again: `docs/saving-limits.md` (24 limits). Four had not been written down. One of them matters in ordinary use — see "New in this pass", 1. |
+| Phones | Unchanged: emulated only. A checklist for a real device is in `docs/phone-test-checklist.md`; **nobody has run it.** |
+
+### `hiddenInProfile`
+
+**Conclusion: it is an unfinished marker, not a decision — and it should stay unset.** Setting it would not do what
+its comment says, and where it would do anything it would move scores. It is one face of the open problem this
+audit already lists ("a point hidden by the head is still reported as detected"), not a separate defect.
+
+What the history shows (the three files at each of the 13 commits of pull request #1, read through the GitHub API —
+the local clone starts at the merge — and `git log -S hiddenInProfile` over this branch):
+
+- The field was declared in the first commit of the project (`cb96b5f`, 2026-11-08) next to `manualOnly`, with the
+  comment "Landmark is not observable on a true profile; side-view detection must not invent it".
+- The one place that reads it arrived the same day (`792d44a`): `mapMeshToLandmarks`, under the side role,
+  `if (def.hiddenInProfile || def.group === "eye" || def.group === "brow") confidence = 0.45`.
+- **No catalogue entry has set it in any commit.** `manualOnly`, declared beside it, was filled in at once (six
+  landmarks). The development log of that day lists both as "markers" of the catalogue.
+- No document, commit message or comment records a decision to leave it empty. Intent cannot be established; what
+  can be said is that the job was given to a rule by group (eye, brow → 0.45; ear → 0.60) and the flag was left
+  beside it.
+
+What it would do if it were set — `tests/scoring-decisions.test.ts` holds each of these:
+
+1. **Not what its comment says.** The reader lowers a confidence; the point is still written as `detected`. Nothing
+   is withheld.
+2. **Almost nowhere would it reach a score.** The 30 side metrics read 20 landmarks. Of the 45 landmarks the mesh
+   supplies they read ten midline points, the two ear points (already 0.60) and the gonion pair. The 16 eye and brow
+   landmarks the existing discount applies to are read by **no** side metric — that discount changes a number in the
+   editor and no score. Of the 14 paired landmarks that keep 0.92 under the side role (alar, subalar, mouth corner,
+   gonion, zygion, malar, mid-jaw — on a profile one of each pair is behind the face), only the gonion pair is read.
+3. **Where it would reach a score, that is a scoring change.** On the gonion pair or a midline point it lowers the
+   reliability, and so the weight, of profile metrics. That belongs with D5 (what a confidence is) and waits for the
+   same decision.
+4. **It cannot say the thing that is needed.** Which member of a pair is hidden depends on which way the head
+   faces — on the picture, not on the definition. A flag on the definition can only mark both.
+5. **The case it names is the case in which the code that reads it does not run.** On a true profile the detector
+   finds no face (on the scan it is lost after −58° and +63°, `docs/pose-calibration.md`), so nothing is mapped and
+   the side view is placed by hand. The flag would act only on a picture that was given the side role and is turned
+   less than a profile.
+
+What "not observable on a profile" is done with today: the six landmarks only a profile shows have no mesh vertices
+and are `manualOnly`; everything the mesh supplies is written onto a side picture whatever views the catalogue lists
+for it (29 of the 45 do not list the side view).
+
+Recommendation, **not carried out**: leave it unset now; remove the field and its one reader when the visibility
+question is decided, because every direction in `docs/design/landmark-visibility.md` and
+`landmark-visibility-sources.md` decides visibility per point and per picture, which this flag cannot express.
+Removing it changes no stored data — `LandmarkDef` is the catalogue's type and is never stored; a custom landmark
+(`CustomLandmarkDef`) has no such field — but it is a change to the model and was not asked for. Done in this pass:
+the comment on the field now says what is the case.
+
+### New in this pass
+
+1. **Only analyses are protected against a second tab.** Settings, scoring profiles and FaceGPT conversations are
+   written as they come: the tab that writes last wins, nobody is asked and nobody is told. Settings are
+   written as one object, so a tab that changes one setting puts every other setting back to what it remembered —
+   automatic snapshots switched off in one tab are on again after another tab, opened earlier, changes anything
+   else. Held as it is today by `tests/save-scope.test.ts`; `docs/saving-limits.md`, L10, sizes what changing it
+   would take. Not changed.
+2. **A tab that stays open does not store what a crashed tab left behind**; the next page that is loaded does.
+   Until then the change exists only in the journal. Same document, L16; held by a test. Not changed.
+3. **FaceLab never asks the browser for persistent storage.** What it stores is "best effort" and can be evicted by
+   the browser; the only copy outside the browser is an export a person makes. Same document, L6. Which browsers
+   evict when was not examined. Not changed.
+4. **The yaw the app falls back to when a landmark set carries no pose does not measure the turn — of the one scan
+   it was tried on.** `yawFromLandmarks` reads −11.7° on the frontal render, and its median error is 12° to 17° in
+   every range of the sweep; the 12° at which `composeQuality` starts to warn is passed at a turn of −1° on one side
+   and +4° on the other. It applies where a set has no stored pose — one placed by hand, as a side view is; a set the
+   detector writes carries one. The scan has its eyes closed, and the formula is a ratio of the two eye openings:
+   how it behaves on open eyes was not measured. `docs/pose-calibration.md`, finding 4. Not changed.
+5. **The roll the app stores is the tilt of the eye line, and on a turned head that is not the head's roll.** With
+   the 10° of pitch every render carries, a turn of 40° tilts the line through the pupils by 8° to 10° with no roll
+   applied; the reading passes the 4° at which `composeQuality` warns at a turn of −21° / +24° and the 8° at which it
+   reports an error at −31° / +36°. Same document, finding 8 and "After the first run". Not changed.
+
