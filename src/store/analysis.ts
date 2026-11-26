@@ -27,6 +27,7 @@ import {
   createUnsavedJournal,
   createWriteIds,
   deleteAnalysis,
+  deleteImage,
   getImage,
   guardOf,
   listAnalyses,
@@ -41,6 +42,7 @@ import {
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
   writeToken,
+  type SaveOutcome,
   type UnsavedEntry,
 } from "../lib/persistence";
 import { createSaveQueue, onPageHide, onPageLeaving, onPageShow, type LeaveGuard, type PageLifecycle } from "../lib/autosave";
@@ -90,6 +92,13 @@ export interface SaveConflict {
  *  - `take-theirs` — this tab's unsaved change is dropped and the stored version is shown (a deleted
  *                    analysis stays deleted);
  *  - `keep-both`   — this tab's version is stored as a new analysis, then as `take-theirs`.
+ *
+ * A choice is never made for the user and never decided by age. It is also not a fixed moment: the
+ * analysis can be edited while a choice is carried out (copying photographs, writing the stored
+ * version), and `resolveConflict` reads the newest state before it lets go of anything — see
+ * "Keep both" below. A change that is not in the copy and not in storage is never dropped; if it
+ * cannot be copied (`keep-both`) or written (`keep-mine`), it stays queued and the question is asked
+ * again.
  */
 export type ConflictChoice = "keep-mine" | "take-theirs" | "keep-both";
 
@@ -160,6 +169,13 @@ interface AnalysisState {
   beforeStorageChange: () => Promise<void>;
   /** Call afterwards: the in-memory analysis is released, so the next screen reads what is stored. */
   afterStorageChange: () => Promise<void>;
+  /**
+   * Call before a backup is exported: pending changes are written first, so the file holds what the
+   * user sees. Unlike `beforeStorageChange` this never refuses the export — a change that cannot be
+   * written, or that conflicts with another tab, is reported back so the caller can say that the
+   * file does not contain it. Nothing is changed here either way.
+   */
+  beforeExport: () => Promise<{ stored: boolean; missing: string[] }>;
   /** Deletes every local record. Pending saves are dropped first, so nothing is written back. */
   wipeLocalData: () => Promise<void>;
   duplicateAnalysis: (id: string) => Promise<string | null>;
@@ -238,6 +254,13 @@ const dropAdopted = (id: string): void => {
 
 /** Per analysis: tokens of the stored states the copy in this tab was made from. */
 const knownWrites = new Map<string, string[]>();
+
+/**
+ * Per analysis: the id of the copy "Keep both" already wrote for it, when the decision could not be
+ * closed in one go (storage failed while a newer edit was copied in). A second attempt writes that
+ * same record instead of leaving a second copy beside it.
+ */
+const pendingCopies = new Map<string, string>();
 
 /** The copy in this tab is now `record` as it was read from storage. */
 const basedOn = (record: Analysis): void => {
@@ -542,17 +565,38 @@ export const installAutosaveGuards = (lifecycle?: PageLifecycle): (() => void) =
  */
 const cloneImages = async (analysis: Analysis): Promise<AnalysisImage[]> => {
   const images: AnalysisImage[] = [];
-  for (const image of analysis.images) {
-    const source = await getImage(image.blobId);
-    if (!source) {
-      images.push(image);
-      continue;
+  /** Blobs written here that nothing has pointed at yet, so a failure can take them back. */
+  const written: string[] = [];
+  try {
+    for (const image of analysis.images) {
+      const source = await getImage(image.blobId);
+      if (!source) {
+        images.push(image);
+        continue;
+      }
+      const blobId = uid("img");
+      await putImage({ ...source, id: blobId });
+      written.push(blobId);
+      images.push({ ...image, blobId });
     }
-    const blobId = uid("img");
-    await putImage({ ...source, id: blobId });
-    images.push({ ...image, blobId });
+    return images;
+  } catch (error) {
+    // A copy that could not be completed leaves nothing behind: an unreferenced blob occupies quota
+    // and can never be found again from the interface.
+    await Promise.all(written.map((blobId) => deleteImage(blobId).catch(() => undefined)));
+    throw error;
   }
-  return images;
+};
+
+/**
+ * Takes back the blobs a copy wrote for itself when the copy cannot be stored: a blob that no record
+ * points at can never be reached again from the interface, and it occupies quota for good.
+ */
+const discardClones = async (source: Analysis, images: AnalysisImage[]): Promise<void> => {
+  const kept = new Set(source.images.map((image) => image.blobId));
+  await Promise.all(
+    images.filter((image) => !kept.has(image.blobId)).map((image) => deleteImage(image.blobId).catch(() => undefined))
+  );
 };
 
 export const useAnalysisStore = create<AnalysisState>()(
@@ -696,6 +740,10 @@ export const useAnalysisStore = create<AnalysisState>()(
         analysis.writeId = outcome.writeId;
         knownWrites.set(analysis.id, [outcome.token]);
         announce({ kind: "written", id: analysis.id, token: outcome.token });
+      } else if (options?.fromId) {
+        // The copy could not be stored: the blobs written for it point at nothing, so they go. The
+        // source record is not needed for that — every blob in `analysis` belongs to the copy.
+        await discardClones({ ...analysis, images: [] }, analysis.images);
       }
       set((state) => {
         state.library.unshift(analysis);
@@ -807,42 +855,154 @@ export const useAnalysisStore = create<AnalysisState>()(
       }
 
       if (choice === "keep-both" && mine) {
-        // This tab's version becomes an analysis of its own — with its own copies of the
-        // photographs, because two analyses must never share a stored image.
-        const copy = structuredClone(mine) as Analysis;
-        copy.id = uid("analysis");
-        copy.name = `${mine.name} (my version)`;
-        copy.updatedAt = Date.now();
-        delete copy.revision;
-        delete copy.writeId;
-        copy.images = await cloneImages(mine);
-        const outcome = await saveAnalysis(copy);
-        if (outcome.status === "saved") {
-          copy.revision = outcome.revision;
-          copy.writeId = outcome.writeId;
-          announce({ kind: "written", id: copy.id, token: outcome.token });
+        // This tab's version becomes an analysis of its own — with its own copies of the photographs,
+        // because two analyses must never share a stored image (deleting one would destroy the
+        // other's photograph).
+        //
+        // What the copy holds is not fixed when the notice appeared: a person can go on editing this
+        // analysis while the photographs are copied and while the copy is written, and an edit made
+        // in that time has to end up somewhere. `mine` (what the notice describes) is the starting
+        // point; the loop below rewrites the copy with anything newer, and the decision is only
+        // closed once the queue holds nothing that is not in the copy. The photographs are copied
+        // once, and every rewritten state reuses them.
+        let source = mine;
+        const images = await cloneImages(source);
+        const copyId = pendingCopies.get(id) ?? uid("analysis");
+        /** The copy, with `state` as its content: one write of the copy, whichever state it holds. */
+        const copyOfState = (state: Analysis): Analysis => {
+          const next: Analysis = {
+            ...(structuredClone(state) as Analysis),
+            id: copyId,
+            name: `${state.name} (my version)`,
+            images,
+            updatedAt: Date.now(),
+          };
+          delete next.revision;
+          delete next.writeId;
+          return next;
+        };
+        let copy: Analysis = copyOfState(source);
+        /** Writes the copy; `false` when storage refused or failed (the error is not raised here). */
+        let writeError: unknown = null;
+        const writeCopy = async (state: Analysis): Promise<boolean> => {
+          try {
+            const outcome = await saveAnalysis(state);
+            if (outcome.status !== "saved") return false;
+            copy = state;
+            copy.revision = outcome.revision;
+            copy.writeId = outcome.writeId;
+            announce({ kind: "written", id: copy.id, token: outcome.token });
+            return true;
+          } catch (error) {
+            writeError = error;
+            return false;
+          }
+        };
+        if (!(await writeCopy(copy))) {
+          // A new id cannot conflict, so this is storage failing or refusing a write. Nothing of the
+          // change was discarded: it stays queued, still journaled, and the question can be answered
+          // again. The blobs written for the copy point at nothing now, so they are taken back.
+          await discardClones(source, images);
+          throw new Error(
+            `Your version could not be saved as a new analysis (${copy.name})${writeError instanceof Error ? `: ${writeError.message}` : ""}. Nothing was changed.`
+          );
         }
-        set({ library: withLibraryEntry(get().library, copy) });
+        pendingCopies.set(id, copyId);
+
+        // Close the decision only when nothing the queue holds is missing from the copy. `taken` is
+        // `true` once the state the copy was made from (or a later one, now in the copy as well) has
+        // left the queue — then the analysis shows the stored version, in the same task, with no
+        // await between, so an edit cannot slip in and be replaced.
+        //
+        // It is `false` while an edit arrived and was not in the copy yet (the loop rewrites the copy
+        // with it) or while a write is in flight (the loop waits for it to land, since nothing can be
+        // dropped under it). Neither is ever thrown away: the loop ends either with the queue empty of
+        // that state, or with the copy holding everything and the state dropped in one step.
+        let taken = false;
+        /** A later write of the copy failed: the copy exists, but not with everything yet. */
+        let incomplete = false;
+        for (;;) {
+          if (saveQueue.dropCurrent(id, source)) {
+            taken = true;
+            break;
+          }
+          const newest = saveQueue.unsavedState(id);
+          if (newest && newest !== source) {
+            source = newest;
+            if (!(await writeCopy(copyOfState(source)))) {
+              incomplete = true;
+              break;
+            }
+            continue;
+          }
+          // Nothing newer is waiting, so a write is in flight. Let it land and look again: it carries
+          // a state at least as new as the copy's content.
+          await saveQueue.flush();
+          const after = saveQueue.unsavedState(id);
+          if (!after) {
+            taken = true; // everything this tab had is stored, and the copy holds it
+            break;
+          }
+          source = after;
+          if (!(await writeCopy(copyOfState(source)))) {
+            incomplete = true;
+            break;
+          }
+        }
+
+        const current = get();
+        let library = withLibraryEntry(taken ? current.library.filter((entry) => entry.id !== id) : current.library, copy);
+        if (taken && stored) library = withLibraryEntry(library, stored);
+        set({
+          library,
+          ...(taken
+            ? {
+                ...(current.active?.id === id
+                  ? { active: stored ?? null, replacedFromStorage: current.replacedFromStorage + 1 }
+                  : {}),
+                conflicts: current.conflicts.filter((conflict) => conflict.id !== id),
+                dirty: saveQueue.status().unsaved,
+              }
+            : {}),
+        });
+        if (taken) {
+          pendingCopies.delete(id);
+          if (stored) basedOn(stored);
+          else {
+            knownWrites.delete(id);
+            deletedElsewhere.add(id);
+            if (current.active?.id === id) set({ error: DELETED_ELSEWHERE });
+          }
+          return; // settled: nothing is left to discard
+        }
+        if (incomplete) {
+          // The copy holds what it could be written with; the newest edit is still in the queue, and
+          // the question is still open. Dropping it here (as the steps below would) would lose it, so
+          // the analysis stays as it is and a person is asked again.
+          throw new Error(
+            `“${copy.name}” was saved without the newest change: storage could not be written. Nothing was discarded — decide again once saving works.`
+          );
+        }
       }
 
       // `take-theirs`, the second half of `keep-both`, and `keep-mine` with nothing left to keep:
       // drop what is unsaved here (and its journal entry) and show what is stored.
       await saveQueue.discard(id);
       clearConflict(id);
-      const current = get();
-      const isActive = current.active?.id === id;
+      const settled = get();
+      const isActive = settled.active?.id === id;
       if (stored) {
         if (isActive) basedOn(stored);
         else knownWrites.delete(id);
         set({
-          library: withLibraryEntry(current.library, stored),
-          ...(isActive ? { active: stored, replacedFromStorage: current.replacedFromStorage + 1 } : {}),
+          library: withLibraryEntry(settled.library, stored),
+          ...(isActive ? { active: stored, replacedFromStorage: settled.replacedFromStorage + 1 } : {}),
         });
       } else {
         knownWrites.delete(id);
         deletedElsewhere.add(id);
         set({
-          library: current.library.filter((entry) => entry.id !== id),
+          library: settled.library.filter((entry) => entry.id !== id),
           ...(isActive ? { active: null, error: DELETED_ELSEWHERE } : {}),
         });
       }
@@ -888,6 +1048,25 @@ export const useAnalysisStore = create<AnalysisState>()(
       }
     },
 
+    beforeExport: async () => {
+      await saveQueue.flush();
+      const status = saveQueue.status();
+      if (!status.unsaved) return { stored: true, missing: [] };
+      // A write failed (`status.error`) or was refused because another tab changed the record
+      // (`conflicts`). Either way the stored record is older than this tab's copy, and the names are
+      // what the user needs in order to decide what to do about it.
+      const unsaved = saveQueue.unsavedIds();
+      const conflicts = new Set(get().conflicts.map((conflict) => conflict.id));
+      const missing = [
+        ...new Set(
+          unsaved.map(
+            (id) => saveQueue.unsavedState(id)?.name ?? get().library.find((entry) => entry.id === id)?.name ?? id
+          )
+        ),
+      ];
+      return { stored: !status.error && unsaved.every((id) => !conflicts.has(id)), missing };
+    },
+
     afterStorageChange: async () => {
       // Anything still held in memory may now be older than what is stored; writing it back would
       // undo the change. Nothing is pending (see `beforeStorageChange`), so releasing is safe.
@@ -931,6 +1110,9 @@ export const useAnalysisStore = create<AnalysisState>()(
         copy.revision = outcome.revision;
         copy.writeId = outcome.writeId;
         announce({ kind: "written", id: copy.id, token: outcome.token });
+      } else {
+        // Not stored, so nothing will ever point at the blobs written for it.
+        await discardClones(source, copy.images);
       }
       set((state) => {
         state.library.unshift(copy);

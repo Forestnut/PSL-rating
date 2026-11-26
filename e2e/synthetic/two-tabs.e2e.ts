@@ -331,6 +331,34 @@ describe("two tabs on one analysis (synthetic render)", () => {
     await waitForSaved(b.page);
   });
 
+  it("“Keep both” while the editor is still being used: nothing typed meanwhile is lost", async () => {
+    const { own } = await editOnAStaleVersion(["glabella", -9, 6], ["subnasale", 8, -7]);
+    await waitForConflict(b.page, id);
+
+    // The decision and an edit at the same moment — the case in which the copy used to be made from
+    // the version the notice described, and the edit that came after it disappeared with the reset.
+    const settled = settleConflict(b.page, id, "keep-both");
+    const during = await drag(b, "menton", 6, -4);
+    await settled;
+    await waitForNoConflict(b.page);
+
+    const copy = (await storedAnalyses(b.page)).find((analysis) => analysis.id !== id)!;
+    expect(copy.name).toMatch(/ \(my version\)$/);
+    expect(at(copy.landmarks.front.menton)).toEqual(during.after); // the edit is in the copy
+    expect(copy.images[0].blobStored).toBe(true);
+    expect(copy.images[0].blobId).not.toBe((await storedAnalysis(b.page, id))!.images[0].blobId);
+
+    // The analysis itself shows what tab A stored, keeps editing normally, and holds no journal entry.
+    await waitForLandmarkAt(b.page, "subnasale", own.before);
+    expect(await waitForSettled(b.page)).toBe("saved");
+    await drag(b, "pogonion", 3, 2);
+    await waitForSaved(b.page);
+    expect(await journalEntries(b.page)).toEqual([]);
+    expect(at((await storedAnalysis(b.page, id))!.landmarks.front.pogonion)).not.toEqual(own.before);
+    await openEditor(b.page, session.baseUrl, copy.id, "front");
+    await waitForPhotographShown(b.page);
+  });
+
   // --------------------------------------------------------------------- without a channel at all
 
   it("a browser without BroadcastChannel is stopped at the write just the same", async () => {

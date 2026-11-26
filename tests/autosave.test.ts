@@ -715,6 +715,74 @@ describe("save queue: two overlapping writes of one record", () => {
   });
 });
 
+describe("save queue: giving a state up after a decision", () => {
+  /** A state the queue holds, as the store hands it over — the same object it tracked. */
+  const state = (value: number): Item => ({ id: "a", value });
+
+  it("removes exactly the state the caller already dealt with, and says so", () => {
+    const writer = manualWriter<Item>();
+    const queue = createSaveQueue<Item>({ write: writer.write });
+    const first = state(1);
+    queue.track(first);
+    expect(queue.dropCurrent("a", first)).toBe(true);
+    expect(queue.unsavedState("a")).toBeUndefined();
+    expect(queue.status().unsaved).toBe(false);
+    expect(writer.calls).toHaveLength(0); // nothing was written: a decision took the state instead
+  });
+
+  it("refuses when an edit was tracked after that state: the newer state is not the caller's to drop", () => {
+    const writer = manualWriter<Item>();
+    const queue = createSaveQueue<Item>({ write: writer.write });
+    const first = state(1);
+    const second = state(2);
+    queue.track(first);
+    queue.track(second);
+    expect(queue.dropCurrent("a", first)).toBe(false);
+    expect(queue.unsavedState("a")).toEqual(second);
+    expect(queue.hasUnsaved("a")).toBe(true);
+  });
+
+  it("refuses while a write is in flight, so a state is not thrown away under it", async () => {
+    const writer = manualWriter<Item>();
+    const queue = createSaveQueue<Item>({ write: writer.write });
+    const first = state(1);
+    queue.track(first);
+    const flushed = queue.flush();
+    expect(writer.calls).toHaveLength(1);
+    expect(queue.dropCurrent("a", first)).toBe(false);
+    writer.calls[0].resolve();
+    await flushed;
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
+  });
+
+  it("forgets the journal entry with the state, and leaves other records alone", () => {
+    const cleared: string[] = [];
+    const journal = { write: () => true, clear: (id: string) => void cleared.push(id) };
+    const queue = createSaveQueue<Item>({ write: async () => undefined, journal });
+    const a = state(1);
+    queue.track(a);
+    queue.track({ id: "b", value: 9 });
+    expect(queue.dropCurrent("a", a)).toBe(true);
+    expect(queue.unsavedIds()).toEqual(["b"]);
+    expect(cleared).toEqual(["a"]);
+  });
+
+  it("releases a refused record too, so a settled decision is not held for ever", async () => {
+    const queue = createSaveQueue<Item>({ write: async () => "held" });
+    queue.track(state(1));
+    await queue.flush();
+    expect(queue.status().held).toEqual(["a"]);
+    const held = queue.unsavedState("a")!;
+    expect(queue.dropCurrent("a", held)).toBe(true);
+    expect(queue.status()).toEqual({ unsaved: false, saving: false, error: null, held: [] });
+  });
+
+  it("says nothing was dropped for a record it does not hold", () => {
+    const queue = createSaveQueue<Item>({ write: async () => undefined });
+    expect(queue.dropCurrent("a", state(1))).toBe(false);
+  });
+});
+
 describe("save queue: a state that came from the journal", () => {
   it("is not journaled a second time, and its entry is removed once the state is written", async () => {
     const writer = manualWriter<Item>();

@@ -190,6 +190,7 @@ export default function SettingsPage() {
   const hydrate = useSettingsStore((s) => s.hydrate);
   const refreshProfiles = useAnalysisStore((s) => s.refreshProfiles);
   const beforeStorageChange = useAnalysisStore((s) => s.beforeStorageChange);
+  const beforeExport = useAnalysisStore((s) => s.beforeExport);
   const afterStorageChange = useAnalysisStore((s) => s.afterStorageChange);
   const wipeLocalData = useAnalysisStore((s) => s.wipeLocalData);
   const profiles = useProfiles();
@@ -509,6 +510,10 @@ export default function SettingsPage() {
                 leadingIcon={<Download className="h-3.5 w-3.5" />}
                 onClick={async () => {
                   try {
+                    // The file is read from storage, so a change still waiting to be written would be
+                    // missing from it. Pending changes are written first; one that cannot be written
+                    // is named instead of being left out silently.
+                    const pending = await beforeExport();
                     const data = await exportAllData();
                     // Settings live in localStorage (synchronous hydration) but belong in a backup.
                     const payload = {
@@ -523,6 +528,12 @@ export default function SettingsPage() {
                       "Backup exported",
                       `Format v${payload.version} · ${payload.analyses.length} analyses · ${payload.images.length} images`
                     );
+                    if (!pending.stored) {
+                      toast.warn(
+                        "Some changes are not in the file",
+                        `${pending.missing.slice(0, 3).join(", ")}${pending.missing.length > 3 ? "…" : ""} could not be written to local storage before the export, so the file has the last saved version.`
+                      );
+                    }
                     if (payload.skipped.length) {
                       toast.warn(
                         "Some records were not exported",
