@@ -1,19 +1,19 @@
 # FaceLab — project state
 
 Handover document. A new session should be able to continue from this file plus the repository alone.
-Last updated: 2026-11-26 (sixth pass — validation before review, **nothing a user sees changed except one line of
-text in Settings**: the pose calibration measured in the harness, a checklist for a real phone written and not run,
-`hiddenInProfile` examined, every limit of saving listed in one place, the six open decisions gathered with what each
-answer does. No pose logic in the app, no change to scoring, detection, stored data or dependencies. §6, "Sixth
-pass". Fifth pass before it, 2026-11-22: every view usable on a phone, with touch handling in the editor; the false
-"Unsaved change restored" notice fixed; the removal model checked; D2, D5 and the "partial" label worked through
-with numbers, the first automatic snapshot reproduced with variants, sources of visibility information analysed —
-**all four analysis only, nothing built, each waiting for a decision**; MUCT's terms recorded as unresolved, COFW
-planned. Fourth pass before it: detection measured against hand-placed landmarks on the MUCT photographs; a
-landmark a person removed stays removed through Detect; every change is journaled when it is made, one journal slot
-per tab, so a page that dies without warning loses nothing the next start cannot restore. Points 4 to 8 of that
-pass's brief were not started. Third pass before it: MediaPipe pinned, CPU delegate recorded, Detect keeps a
-person's points, two tabs detected, engine 0.5.2, mesh-visibility experiment).
+Last updated: 2026-11-26 (seventh pass — **stability and data integrity before merge**: a reported data-loss
+race in "Keep both" reproduced by a test and fixed, an export that could omit the newest changes fixed, orphaned
+photographs after a failed copy cleaned up, and a pass over every critical path. Scoring, detection, the landmark
+model, stored formats and dependencies untouched; nothing merged, no pull request opened. §6, "Seventh pass".
+Sixth pass before it, 2026-11-26: validation before review — the pose calibration measured in the harness, a
+checklist for a real phone written and not run, `hiddenInProfile` examined, every limit of saving listed in one
+place, the six open decisions gathered with what each answer does (one label in Settings changed). Fifth pass
+before it, 2026-11-22: every view usable on a phone, with touch handling in the editor; the false "Unsaved change
+restored" notice fixed; the removal model checked; D2, D5 and the "partial" label worked through with numbers, the
+first automatic snapshot reproduced with variants, sources of visibility information analysed — all four analysis
+only, each waiting for a decision. Fourth pass before it: detection measured against hand-placed landmarks on the
+MUCT photographs; a landmark a person removed stays removed through Detect; every change is journaled when it is
+made, one journal slot per tab.
 
 | Question | Read |
 |---|---|
@@ -125,7 +125,7 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 | Module | Status | Notes |
 |---|---|---|
 | Persistence | Solid | schema v2, ownership, portable v2, explicit import-conflict policy, blob-ownership guard, tested against a real v1 database; durable autosave (one save queue; every change journaled when it is made, one slot per tab; write brought forward on page hide); a page that dies without any event is covered — a browser or machine that dies before `localStorage` reaches the disk is not; two tabs on one analysis are detected — a write is conditional on the stored version, a refused change is kept and a person chooses |
-| Browser harness | Solid for what it covers | `npm run test:e2e` (202 tests, synthetic renders; 99 of them every view at phone widths by emulated touch), `npm run eval:muct` (3755 hand-annotated photographs you download; measured once; not to be run while the dataset's terms are unresolved), `npm run test:photos` (reference landmarks on your photographs), `npm run bench:mediapipe`, `npm run exp:visibility` (two experiments, not tests: mesh visibility and the pose calibration, which is held to its committed record); Chromium only, no CI |
+| Browser harness | Solid for what it covers | `npm run test:e2e` (203 tests, synthetic renders; 99 of them every view at phone widths by emulated touch), `npm run eval:muct` (3755 hand-annotated photographs you download; measured once; not to be run while the dataset's terms are unresolved), `npm run test:photos` (reference landmarks on your photographs), `npm run bench:mediapipe`, `npm run exp:visibility` (two experiments, not tests: mesh visibility and the pose calibration, which is held to its committed record); Chromium only, no CI |
 | Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
 | Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), annotation toggle; touch: tap selects within reach, drag moves the selected landmark or pans, pinch zooms, cancel commits nothing (emulated touch only) |
 | Measurement tools | Solid | 8 kinds incl. ratio/parallel/perpendicular/symmetry; one chip per measurement |
@@ -199,12 +199,15 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 
 ## 5. Branch and commits
 
-Branch: `arena/893f138f-psl-rating`, created from `main` at `9306ba8`. That commit is the merge of the earlier working
-branch `arena/3fc77b43-psl-rating` (PR #1), which is therefore fully contained in `main` and is no longer pushed to.
-**Pull request #2** proposes this branch for `main`; it was opened after the sixth pass, at the owner's request.
-Nothing from this branch has been merged.
+Branch of the seventh pass: `arena/1c853844-psl-rating`, branched from `main` at `68906bd`.
+**Pull request #2 was merged into `main` at `68906bd` on 2026-11-26**, after the sixth pass, at the owner's request;
+its branch `arena/893f138f-psl-rating` (created from `main` at `9306ba8`) is therefore fully contained in `main` and
+is no longer pushed to. `main` itself is not modified directly — the seventh pass works on its own branch and opens
+no pull request.
 
 ```
+(seventh pass)
+aca7172   fix(store): "Keep both" holds edits made while the decision is carried out; export names changes not yet stored; failed copies leave no blobs
 (sixth pass, newest first; one commit after them notes pull request #2 in this file and in the log)
 04730e8   docs: state after the sixth pass — what was measured, what was written, what still waits
 181000c   browser suite: the Settings test reads the default without a fixed pause
@@ -458,6 +461,45 @@ of the Settings switch. Not checked that way: the test of `saving-limits.md` L16
 was held against its instructions; `npm run lint` does not run (§7). Not done: nothing on a real phone; landscape
 only looked at once in the emulation.
 
+### Seventh pass (2026-11-26, this one)
+
+Stability, data integrity, and a review before merge. **Nothing a user sees changed in ordinary use**; two
+messages can appear where before there was silence — an export that says a change is not in the file, and an
+error when a copy cannot be written. Scoring, detection, the landmark model, stored formats and dependencies are
+untouched (`git diff 68906bd..HEAD -- src` is `store/analysis.ts`, `lib/autosave.ts` and one handler in `settings/page.tsx`).
+
+33. **"Keep both" lost edits made while it ran** (reported in a review; **Critical**). The copy was built from
+    the state the conflict notice described, the analysis was reset afterwards with `saveQueue.discard` — which
+    took whatever the queue held by then, including anything typed during the photograph cloning or the copy's
+    write. Reproduced as a failing test first (`tests/keep-both.test.ts`), then fixed: the copy is rewritten
+    with the newest queued state, and the decision is closed only when nothing queued is missing from the copy,
+    in one task with no `await` between the queue removal and the reset (`dropCurrent`, new in `lib/autosave.ts`;
+    `dropCurrent` answers `false` and drops nothing when a newer state was tracked or a write is in flight).
+    A failed write of the copy leaves the question open and takes back the blobs it wrote; a copy that could not
+    be finished keeps its id, so deciding again rewrites it. Tests: `tests/keep-both.test.ts` (19), six queue
+    tests in `tests/autosave.test.ts`, one browser case in `e2e/synthetic/two-tabs.e2e.ts` (**not run here**).
+34. **An export could leave out the newest changes without a word** (**High**). "Export everything" reads
+    storage; a change waiting for its quiet period, or held after a failed write, was not in the file. Fixed:
+    `beforeExport` writes pending changes first and names the analyses whose newest change is not stored; the
+    Settings button warns with those names. Held by three tests.
+35. **Orphaned photographs after a failed copy** (**Medium**). `cloneImages` and the three copy paths
+    (`createAnalysis` from an analysis, `duplicateAnalysis`, "Keep both") now take back the blobs a copy wrote
+    when it cannot be stored (`discardClones`).
+36. **A detection run that lands after the page changed view or analysis — examined, sound.** Both the
+    landmarks and the photographic quality figures are held back by `detectionStillApplies`, and the figures go
+    into the image the run started on (found by id). No defect, nothing changed.
+37. **Regression review, no defect found**: landmark removal through Detect, manual points kept by a run, the
+    editor and measurements, scoring and coverage, import and view roles, history and snapshots, the responsive
+    layout, touch handling. None of them was changed.
+38. **Nothing was decided and nothing was merged.** PR #2 was merged at `68906bd` before this pass; the six
+    decisions in `docs/decisions-before-release.md` all still wait.
+
+Verification performed by the pass, on the sources exactly as committed: `npx tsc --noEmit` clean;
+**916 unit tests / 37 files**; `npm run build` compiled. **Not run:** `npm run test:e2e` — this sandbox has no
+Chrome/Chromium/Edge and cannot reach the host the harness downloads `face_landmarker.task` from; the new
+browser case compiles and is listed by `vitest list`. **Not done:** any manual browser check, a real phone,
+`npm run exp:visibility`, `npm run eval:muct` (still not permitted — the dataset's terms remain unresolved).
+
 ## 7. Known limitations and open risks
 
 **One list for everything about saving** — autosave, recovery, two tabs, what is and is not protected:
@@ -483,6 +525,10 @@ complete one.
   zooming in; the hint line, the photograph and the bar with the zoom buttons do not fit on the screen together; to
   scroll the page the finger has to start on the top bar or on a strip of 24 to 73 px. With the on-screen keyboard
   up nothing was looked at. `phone-test-checklist.md`, section H.
+- **An export contains what is stored, and says so when that is less than what is on screen.** Since the seventh
+  pass, "Export everything" writes pending changes first and warns about the analyses whose newest change could
+  not be written (a failed write, or a conflict with another tab). A conflict is never written by the export:
+  which version wins is the person's to choose.
 - **A landmark's name can only be confirmed with the button.** In the dialog of "Add point" the Enter key does
   nothing — on a phone the button may be under the keyboard. Not verified on a device; not changed.
 - **`LandmarkDef.hiddenInProfile` is declared and set nowhere**, on purpose until visibility is decided
@@ -659,8 +705,8 @@ start sharing/auth/cloud work.
 ```bash
 npm install            # postinstall syncs MediaPipe WASM into public/mediapipe
 npm run typecheck      # must be clean
-npm test               # 891 tests / 36 files at the time of writing; needs no browser
-npm run test:e2e       # builds, then 202 browser tests on synthetic images (about 13 minutes); see e2e/README.md
+npm test               # 916 tests / 37 files at the time of writing; needs no browser
+npm run test:e2e       # builds, then 203 browser tests on synthetic images (about 13 minutes); see e2e/README.md
 npm run eval:muct      # NOT FOR NOW — the dataset's terms for this project are unresolved (docs/real-photo-evaluation.md §1)
 npm run test:photos    # FACELAB_REAL_PHOTOS=/folder — reference landmarks on your photographs; skipped without it
 npm run bench:mediapipe  # compares MediaPipe builds (about 12 minutes); results: docs/mediapipe-benchmark.md

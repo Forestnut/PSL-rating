@@ -5,7 +5,8 @@ Date: 2026-11-08 · Branch `arena/3fc77b43-psl-rating` · Engine 0.5.0 · 91 met
 Latest notes: **2026-11-11** (engine 0.5.1, 263 tests) at the end of this file — scoring gaps, the detection runtime,
 landmarks in non-frontal views, and a privacy finding that needs a decision — followed by what each later pass did
 about them, one section per pass, the newest last: the second and third (2026-11-11 … 22, engine 0.5.2), the fourth
-and fifth (2026-11-22) and the sixth (**2026-11-26**, 891 unit and 202 browser tests; engine still 0.5.2).
+and fifth (2026-11-22), the sixth (**2026-11-26**, 891 unit and 202 browser tests) and the seventh (2026-11-26,
+916 unit tests, 203 browser tests of which the new one was not run in its sandbox; engine still 0.5.2).
 
 This audit judges **what a user can actually do**, not how many files or metrics exist. Every claim below
 was checked against the source in this repository. The reference product (FaceIQ Labs) was used only for
@@ -588,6 +589,30 @@ and the owner would have to say what it is.
    permission that covers academic papers. Removed.
 
 ---
+
+## Follow-up after the seventh pass (2026-11-26) — stability and data integrity
+
+A pass around one reported defect (a data-loss race in "Keep both") and an audit of the critical paths:
+create, import, the three conflict choices, export, copy, delete, delete-all, save and recovery, two
+tabs, photographs and their lifetime, snapshots, undo/redo. Scoring, detection, the landmark model,
+stored formats and dependencies are untouched. Details and test names: `docs/development-log.md`.
+
+| # | Class | Item | Status |
+| --- | --- | --- | --- |
+| 1 | **Critical** | **"Keep both" dropped edits made while it ran.** The copy was built from the state the notice described; the analysis was then reset with `saveQueue.discard`, which took whatever the queue held by then — including edits made during the photograph cloning or the copy's write. They existed nowhere afterwards. | **Fixed.** The copy is rewritten with the newest queued state; the decision closes only when the queue holds nothing missing from the copy, in one task with no `await` between the queue removal and the reset (`dropCurrent`). Held by `tests/keep-both.test.ts` (19) and one browser case (not run here). |
+| 2 | **High** | **An export could omit the newest changes silently.** The export reads storage; a change waiting for its quiet period, or held after a failed write, was not in the file, and nothing said so. | **Fixed.** `beforeExport` writes pending changes first and names the analyses whose newest change is not stored (failed write, or a conflict that is another tab's record); Settings warns with those names. Held by three tests. |
+| 3 | **Medium** | **Orphaned blobs after a failed copy.** `cloneImages` left behind the blobs it had already written when a later one threw, and a copy that could not be stored left all of them. | **Fixed.** `cloneImages` and `discardClones` remove what a failed copy wrote; "Keep both" also keeps the copy's id for a second attempt (`pendingCopies`), so a retry does not make a second copy. Held by one test. |
+| 4 | Low | "Keep mine" on an analysis the other tab deleted restores it without photographs (L8), and the confirmation says so. | Unchanged, intended — not a defect: the person has been told. |
+| 5 | — | A detection run that lands after the page changed view or analysis. A suspect (the quality report could belong to another photograph), checked: both the landmarks and the report are guarded by `detectionStillApplies` before anything is written, and the report goes into the image the run started on, found by id. | Sound; no change. |
+| 6 | — | A delete-all while another tab has an unsaved change. | Examined; no reachable loss found, nothing changed. |
+
+Checked and found sound: the import transaction (validate and decode before any write, a single readwrite
+transaction, an explicit abort, `skip` by default); snapshots (frozen in the record, kept by recovery,
+read by History from the library); the follow path for a tab with nothing unsaved; undo/redo being
+dropped when the open analysis is replaced from storage; `removeAnalysis` waiting for a write in flight
+before the delete; the editor's detection merge. No regression was found in landmark removal through
+Detect, manual points, the editor, scoring and coverage, import roles, history, the responsive layout or
+touch handling; nothing there was changed.
 
 ## Follow-up after the sixth pass (2026-11-26)
 

@@ -190,7 +190,7 @@ history and honest verification status live in `docs/development-log.md`.
   journal, two tabs on one analysis, a page that dies without warning, 216 scoring scenarios compared with a
   record of the previous engine, and the pose calibration's published figures recomputed from its record),
   production build succeeds.
-- A browser suite (`npm run test:e2e`, 202 tests) drives the production build in Chrome with the real MediaPipe model:
+- A browser suite (`npm run test:e2e`, 203 tests) drives the production build in Chrome with the real MediaPipe model:
   import, detection, editing on the photograph with undo / redo, *Detect* over hand-placed and over removed points,
   autosave across reload / navigation / tab close / a crashed renderer / a store that rejects writes, two tabs on one
   analysis, what the Scoring page says about a score, every page

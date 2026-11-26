@@ -125,7 +125,7 @@ steps change nothing a user sees. Every later step changes which inputs exist an
 ### Technical
 
 ☐ Editor state persistence (tool, layer toggles, zoom) per analysis, with an explicit reset.
-☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 202 tests): import, detection, placing / dragging /
+☑ Browser suite in the repository (`e2e/`, `npm run test:e2e`, 203 tests): import, detection, placing / dragging /
    deleting with undo and redo, *Detect* over a person's points and over removed ones, autosave across reload /
    navigation / tab close / a crashed renderer / a store that rejects writes, two tabs on one analysis, what the
    Scoring page says about a score, missing model, every route, third-party hosts. Synthetic images only; see
@@ -228,10 +228,18 @@ Goal: use the solid transport layer for more than single-shot chat.
    and the tab asks which to keep — both, the other one, or this one (`store/analysis.ts`, `SaveConflictNotice`,
    conditional write in the adapter). A tab with nothing unsaved follows the other tab. Nothing is merged field by
    field, and the app never chooses.
+☑ The choice holds what is edited while it is carried out: "keep both" rewrites its copy with the newest queued
+   state and closes only when nothing queued is missing from it (seventh pass, `tests/keep-both.test.ts`).
+☑ An export writes pending changes first and says which analyses are not fully in the file (`beforeExport`,
+   seventh pass).
 ☑ Re-running detection keeps what a person placed or corrected; a run replaces detector points only, and a result
    that arrives too late is discarded (`mergeDetection`, `detectionStillApplies`).
 ☐ The first automatic snapshot of a new analysis is taken before detection has delivered a point and records no score.
 ☐ Snapshots made before engine 0.5.2 keep a coverage figure counted differently; they are marked, not recomputed.
+☐ Saved preferences for storage eviction: ask the browser for persistent storage (`navigator.storage.persist()`),
+   sized in `docs/saving-limits.md` L6; waits for the owner.
+☐ Settings, scoring profiles and conversations under two tabs (`docs/saving-limits.md` L10; sized, waits for the
+   owner).
 ☐ Performance budget: virtualised metric lists, memoised computation, overlay diffing.
 ☐ Visual refinement pass: typography scale for overlays, motion (reduced-motion aware), focus rings,
    print/PDF layout with annotated figures.

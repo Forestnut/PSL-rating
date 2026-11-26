@@ -4,6 +4,103 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-26 (seventh pass) — stability, data integrity, review before merge
+
+A pass with one reported defect at its centre (a data-loss race in "Keep both"), then an audit of the
+critical paths and a regression review. **What a user sees differently:** nothing in the interface
+changed, except that a failed backup import of the "Keep both" kind now says why, and an export says
+when a change of the last few seconds is not in the file. Scoring, detection, the landmark model,
+stored formats and dependencies are untouched. **Nothing was merged and no pull request was opened**
+during the pass.
+
+### The reported defect: "Keep both" lost edits made while it ran
+
+Reported from a review of `src/store/analysis.ts`: *"If the user continues editing this analysis while
+Keep both awaits image cloning and saving, copy contains only the state captured here. The method later
+discards the original analysis's queued edits and replaces the active state with the stored version,
+silently losing those newer edits."*
+
+- **Reproduced first, as a test.** `tests/keep-both.test.ts`, first case: two tabs, a conflict, a
+  `resolveConflict(id, "keep-both")` started, one `rename` in the same task, then the promise awaited.
+  Before the fix the copy was named `edited in tab B (my version)` — the earlier name — the analysis
+  showed the stored version, `dirty` was `false` and the journal slot was empty: the later edit existed
+  nowhere. The test failed on exactly that assertion.
+- **Why it happened.** The copy was built from `saveQueue.unsavedState(id)` at the moment the choice was
+  clicked (`mine`), the photographs were cloned (several IndexedDB round trips), the copy was stored, and
+  only then was the analysis reset — through `saveQueue.discard(id)`, which drops whatever the queue holds
+  at *that* moment, including anything edited after `mine` was read.
+- **The fix (`src/store/analysis.ts`, `resolveConflict`).**
+  - The copy's content is the newest state the queue holds, re-read after the photographs are cloned and
+    again after the copy is written. Anything newer is copied into the same record (same id).
+  - The decision is closed only when nothing the queue holds is missing from the copy. Removing that
+    state from the queue and showing the stored version happen in **one task, with no `await` between**
+    them, so no edit can slip in between and be replaced (`dropCurrent`, new in `src/lib/autosave.ts`).
+  - `dropCurrent(id, state)` removes a state only when it *is* the queued one and no write is in flight;
+    otherwise it answers `false` and nothing is dropped. When it answers `false` the loop copies the newer
+    state (or waits for the write in flight to land) and tries again.
+  - A failed write of the copy takes back the blobs it wrote for itself and leaves the question open
+    (the change stays queued and journaled). A copy that could not be finished keeps its id in
+    `pendingCopies`, so deciding again rewrites that record instead of leaving a second copy.
+  - "Use the other version", "Overwrite with mine" and the second half of "Keep both" are unchanged:
+    they still drop this tab's change, which is what those words mean and what the confirmation says.
+- **Tests** — `tests/keep-both.test.ts` (19 cases; below), six queue tests in `tests/autosave.test.ts`
+  for `dropCurrent`, and one browser case in `e2e/synthetic/two-tabs.e2e.ts` (written, **not run** here).
+
+### Integrity audit — what else was found
+
+Each item was found by reading the code and, where possible, held by a test. Classification is the one
+asked for: Critical (possible loss or corruption), High, Medium, Low.
+
+1. **Critical — the "Keep both" race above.** Fixed.
+2. **High — an export could leave out the last changes without a word.** "Export everything" reads
+   storage directly; a change still waiting for its quiet period, or held because a write failed, was not
+   in the file and nothing said so. Fixed: `beforeExport` (new store action) writes pending changes first
+   and returns the names of the analyses whose newest change could not be written; Settings warns with
+   those names. A conflict is not written by the export either (it is another tab's record), so it is
+   named in the same warning. Held by three tests.
+3. **Medium — orphaned blobs when a copy fails.** `cloneImages` writes the new blobs one by one; if a
+   later one threw, the earlier ones stayed behind with nothing referring to them. `createAnalysis`
+   (from an analysis), `duplicateAnalysis` and "Keep both" also left the blobs of a copy that could not
+   be stored. Fixed: `cloneImages` and `discardClones` take back what a failed copy wrote. Held by one
+   test.
+4. **Suspect, then checked and sound — a detection run that lands after the page changed view or analysis.**
+   The run's result and its quality report are both guarded by `detectionStillApplies` before either is
+   written, and the report is written into the image the run was started on (found by its id), not into the
+   view on screen. A view switch within one analysis therefore writes the right photograph's figures, and a
+   switch of analysis discards the run. No defect.
+5. **Examined — a delete-all while another tab has an unsaved change.** `wipeLocalData` waits for its own
+   writes and clears the journal after them, and a waiting tab then finds an empty journal. No reachable
+   loss was found; nothing was changed.
+6. **Low — "Keep mine" on a deleted analysis** (L8) still brings the record back without photographs, and
+   the confirmation says so. Unchanged. Not a defect: the person has been told.
+
+What was checked and found sound (beyond items 4 and 5): the import transaction (validated and decoded before a single write,
+one readwrite transaction, an explicit abort that leaves nothing half-written, `skip` as the default);
+snapshots (frozen copies inside the record, read by History from the library, kept by recovery); the
+two-tab follow path (`followOnce`: the read is the only await, and from the answer to the update there is
+none); undo/redo (dropped when the open analysis is replaced from storage — `replacedFromStorage`);
+the editor's merged detection; `removeAnalysis` waiting for a write in flight before deleting.
+
+### Regression review
+
+No defect was found in these, and none of them was changed: landmark removal through Detect, manual
+points kept by a detection run, the editor and measurements, scoring and coverage, import and view roles,
+history and snapshots, the responsive layout and touch handling. The suites that hold them all pass
+unchanged (`tests/detection-merge.test.ts`, `tests/landmark-removal.test.ts`, `tests/score-*.test.ts`,
+`tests/metrics.test.ts`, `tests/touch.test.ts`, `tests/viewport.test.ts`).
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | clean |
+| `npx vitest run` | **916 tests / 37 files passed** (891 / 36 at the start of the pass) |
+| `npm run build` | compiled successfully |
+| `npm run test:e2e` | **not run.** This sandbox has no Chrome/Chromium/Edge, and the harness also needs `face_landmarker.task`, which it downloads from `storage.googleapis.com` — unreachable here. The new browser case compiles and is listed by `vitest list`. |
+| Manual browser check | **not done** (no browser in the sandbox) |
+
+Commit: `aca7172` (code, tests, one browser case).
+
 ## 2026-11-26 (sixth pass) — validation before review: pose calibration, a phone checklist, three small questions, the decisions on one page
 
 A pass that measures and writes down. **What a user sees differently: one label in Settings.** Nothing was added to
