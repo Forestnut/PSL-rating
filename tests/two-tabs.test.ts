@@ -1076,6 +1076,35 @@ describe("two tabs on one analysis", () => {
       expect((await later.stored(id))?.name).toBe("edited after the restore");
     });
 
+    it("today: a tab that stays open does not store what a dead tab left — the next page that starts does", async () => {
+      // docs/saving-limits.md, L16. Recovery belongs to start-up (`hydrate`); nothing an open tab
+      // does later reads another session's journal entry.
+      withLocks();
+      const { a, b, id } = await bothOpen();
+      edit(a, "typed in tab A, which then died");
+      a.die();
+      await deliver();
+
+      // Tab B is open the whole time. Coming back into view makes it compare itself with the store —
+      // and the store has not got the change.
+      b.hide();
+      b.show();
+      await deliver();
+      expect((await b.stored(id))?.name).toBe("base");
+      expect(b.store().active?.name).toBe("base");
+      expect(b.store().recovered).toEqual([]);
+      expect(journaledNames(id)).toEqual(["typed in tab A, which then died"]); // the only copy
+
+      // A page that starts finds the entry, sees that its tab is gone, and stores it; tab B follows.
+      const next = await openTab();
+      expect(next.store().recovered).toEqual([id]);
+      await deliver();
+      expect((await b.stored(id))?.name).toBe("typed in tab A, which then died");
+      expect(b.store().active?.name).toBe("typed in tab A, which then died");
+      expect(b.store().conflicts).toEqual([]);
+      expect(journalSlots(id)).toEqual([]);
+    });
+
     it("after a burst of edits: what is restored is the last one, not the first", async () => {
       const a = await openTab();
       const id = await a.store().createAnalysis({ name: "base" });
