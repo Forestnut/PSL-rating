@@ -201,10 +201,12 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 
 Branch: `arena/893f138f-psl-rating`, created from `main` at `9306ba8`. That commit is the merge of the earlier working
 branch `arena/3fc77b43-psl-rating` (PR #1), which is therefore fully contained in `main` and is no longer pushed to.
-Nothing from this branch has been merged; no pull request is open.
+**Pull request #2** proposes this branch for `main`; it was opened after the sixth pass, at the owner's request.
+Nothing from this branch has been merged.
 
 ```
-(sixth pass, newest first; the commit that carries this file follows them)
+(sixth pass, newest first; one commit after them notes pull request #2 in this file and in the log)
+04730e8   docs: state after the sixth pass — what was measured, what was written, what still waits
 181000c   browser suite: the Settings test reads the default without a fixed pause
 9ff0aed   docs: the six decisions that wait for the owner, with what each answer does
 01bbbc3   phones: a checklist for a real device — written, not run

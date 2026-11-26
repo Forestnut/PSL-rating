@@ -9,7 +9,8 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 A pass that measures and writes down. **What a user sees differently: one label in Settings.** Nothing was added to
 the app's logic — no pose code, no visibility code — and scoring, detection, the landmark model, stored data,
 migrations, export, dependencies and configuration are untouched. `git diff 741bdc7..HEAD -- src` is that label and
-one comment. No pull request was opened and nothing was merged.
+one comment. No pull request was opened during the pass and nothing was merged; pull request #2 was opened after
+it, at the owner's request.
 
 ### Pose calibration (`npm run exp:visibility`, second experiment)
 
