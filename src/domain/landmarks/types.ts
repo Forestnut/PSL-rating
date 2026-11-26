@@ -40,7 +40,15 @@ export interface LandmarkDef {
    * Absent for landmarks that no frontal mesh model can observe.
    */
   mesh?: number[];
-  /** Landmark is not observable on a true profile; side-view detection must not invent it. */
+  /**
+   * Meant as: landmark is not observable on a true profile; side-view detection must not invent it.
+   *
+   * As it is: no catalogue entry sets it, and none ever has. Where it were set, `mapMeshToLandmarks`
+   * would lower the point's confidence to 0.45 under the side role — the point would still be
+   * written. A definition also cannot say which member of a pair is the hidden one; that depends on
+   * the picture. Kept as declared until landmark visibility is decided: `docs/audit.md`
+   * ("`hiddenInProfile`", 2026-11-26), `docs/design/landmark-visibility.md`.
+   */
   hiddenInProfile?: boolean;
   /** Manual placement is required — no automatic detector provides this point. */
   manualOnly?: boolean;
@@ -72,10 +80,31 @@ export interface CustomLandmarkDef {
   color?: string;
 }
 
+/**
+ * A landmark a person took away on purpose. It is what tells "nobody has placed this yet" apart from
+ * "somebody decided this point should not be here": a detector run fills the first and leaves the
+ * second alone.
+ */
+export interface RemovedLandmark {
+  /** When it was removed (epoch ms). */
+  at: number;
+  /**
+   * The point as it was at that moment — position, confidence and source. Kept so that removing a
+   * point loses nothing about where it came from, and so that it can be put back exactly.
+   */
+  point: LandmarkPoint;
+}
+
 export interface LandmarkSet {
   view: ViewType;
   points: Record<string, LandmarkPoint>;
   customDefs: CustomLandmarkDef[];
+  /**
+   * Landmarks a person removed, by id. An id is listed here *or* has a point, never both. Optional
+   * and additive: sets written before 2026-11-22 have none, and a missing field means "nothing was
+   * removed". See `src/domain/landmarks/removal.ts`.
+   */
+  removed?: Record<string, RemovedLandmark>;
   /** Head pose reported by the detector, when available. */
   pose?: { yaw: number; pitch: number; roll: number };
   /** Optional detector blendshapes (expression coefficients) for occlusion/expression hints. */
@@ -86,6 +115,14 @@ export interface LandmarkSet {
     model?: string;
     at: number;
     runtimeMs?: number;
+    /**
+     * Delegate that produced the detector's points. The CPU returns the same result on every device;
+     * the GPU differs from it by a few pixels and between GPUs, so comparing two analyses needs this.
+     * Absent on records written before 2026-11-12.
+     */
+    delegate?: "CPU" | "GPU";
+    /** Delegate that was asked for. Differs from `delegate` when the GPU failed and the CPU answered. */
+    requestedDelegate?: "CPU" | "GPU";
   };
 }
 

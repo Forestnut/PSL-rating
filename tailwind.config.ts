@@ -8,6 +8,9 @@ const config: Config = {
   content: ["./src/**/*.{ts,tsx,mdx}"],
   theme: {
     extend: {
+      // `coarse:` — the primary pointer is a finger. Used where a control has to be laid out
+      // differently to be hit, not merely made taller (that is done once, in globals.css).
+      screens: { coarse: { raw: "(pointer: coarse)" } },
       colors: {
         canvas: "rgb(var(--canvas) / <alpha-value>)",
         panel: "rgb(var(--panel) / <alpha-value>)",

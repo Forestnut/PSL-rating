@@ -3,8 +3,10 @@
 import * as React from "react";
 import { AlertTriangle, Check, ChevronRight, FlaskConical, Info, Loader2, RefreshCw, ScanFace, Stethoscope } from "lucide-react";
 import type { ImageQualityReport } from "@/domain/analysis/types";
+import type { LandmarkSet } from "@/domain/landmarks/types";
 import {
   clearDetectionCaches,
+  describeDetection,
   runDetectionDiagnostics,
   type DetectionSelfTest,
   type DetectorConfig,
@@ -49,7 +51,7 @@ export const QualityPanel = ({
   detectReport,
   detectKind,
   detectorConfig,
-  modelInfo,
+  detection,
   hasLandmarks,
   selfTest,
   selfTesting,
@@ -65,7 +67,8 @@ export const QualityPanel = ({
   detectReport?: string | null;
   detectKind?: "no-face" | "unavailable" | "failed" | null;
   detectorConfig?: DetectorConfig;
-  modelInfo: string | null;
+  /** How the points of this view were detected: model, delegate, duration. */
+  detection: LandmarkSet["detection"] | null;
   hasLandmarks: boolean;
   selfTest: DetectionSelfTest | null;
   selfTesting: boolean;
@@ -74,6 +77,7 @@ export const QualityPanel = ({
   const [diagnosing, setDiagnosing] = React.useState(false);
   const [checks, setChecks] = React.useState<DetectorDiagnosticCheck[] | null>(null);
   const [diagnosticReport, setDiagnosticReport] = React.useState<string | null>(null);
+  const detectionInfo = describeDetection(detection);
 
   const runChecks = async () => {
     setDiagnosing(true);
@@ -117,7 +121,22 @@ export const QualityPanel = ({
           MediaPipe Face Landmarker runs locally in your browser. The model file is fetched once and cached; images are
           never uploaded.
         </p>
-        {modelInfo && <p className="numeric break-all text-[9px] text-faint">model: {modelInfo}</p>}
+        {hasLandmarks && (
+          <p className="text-[10px] leading-snug text-faint">
+            Re-running replaces only the detector&apos;s own points. Points you placed, corrected or defined stay where
+            they are; remove one first if the detector should place it again. Undo restores the previous set.
+          </p>
+        )}
+        {detectionInfo && (
+          <p
+            className="numeric break-all text-[9px] text-faint"
+            data-testid="detection-info"
+            data-delegate={detection?.delegate ?? ""}
+            data-requested-delegate={detection?.requestedDelegate ?? ""}
+          >
+            {detectionInfo}
+          </p>
+        )}
         {detectError && (
           <Callout
             tone={detectKind === "no-face" ? "neutral" : "warn"}

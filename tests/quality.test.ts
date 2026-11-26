@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  ROLE_ORDER,
   analysePixels,
+  assignRole,
   composeQuality,
   contrastScore,
   exposureScore,
@@ -8,6 +10,7 @@ import {
   resolutionScore,
   rollFromLandmarks,
   sharpnessScore,
+  suggestView,
   yawFromLandmarks,
 } from "../src/domain/analysis/quality";
 import { frontSet } from "./fixtures";
@@ -138,5 +141,53 @@ describe("quality report", () => {
       imageHeight: 800,
     });
     expect(report.suitability.front).toBeLessThan(100);
+  });
+});
+
+/**
+ * Regression tests for the import page. Without a measured yaw the suitability figures are neutral
+ * placeholders (front 55, side 45, three-quarter 60), and ranking them filed every first photograph
+ * under "three-quarter": a single frontal image arrived with no front view at all.
+ */
+describe("view role for an imported image", () => {
+  const unmeasured = () => composeQuality({ stats: null, set: null, imageWidth: 1024, imageHeight: 1024 });
+  const measured = (yaw: number) =>
+    composeQuality({ stats: null, set: null, imageWidth: 1024, imageHeight: 1024, pose: { yaw, pitch: 0, roll: 0 }, poseSource: "mediapipe" });
+
+  it("makes no recommendation when no yaw was measured", () => {
+    const report = unmeasured();
+    expect(report.raw.yaw).toBeNull();
+    // The placeholders still rank three-quarter first; the recommendation must not be read from them.
+    expect(report.suitability.threeQuarter).toBeGreaterThan(report.suitability.front);
+    expect(suggestView(report)).toBeNull();
+    expect(suggestView(undefined)).toBeNull();
+  });
+
+  it("recommends from a measured yaw", () => {
+    expect(suggestView(measured(0))).toBe("front");
+    expect(suggestView(measured(35))).toBe("threeQuarter");
+    expect(suggestView(measured(-35))).toBe("threeQuarter");
+    expect(suggestView(measured(85))).toBe("side");
+  });
+
+  it("files the first unmeasured photograph as the front view", () => {
+    expect(assignRole([], suggestView(unmeasured()))).toBe("front");
+  });
+
+  it("hands out distinct roles to a multi-file selection", () => {
+    const taken: ("front" | "side" | "threeQuarter")[] = [];
+    for (let i = 0; i < 3; i++) taken.push(assignRole(taken, null));
+    expect(taken).toEqual([...ROLE_ORDER]);
+    expect(new Set(taken).size).toBe(3);
+  });
+
+  it("uses a measured suggestion only while that role is free", () => {
+    expect(assignRole([], "side")).toBe("side");
+    expect(assignRole(["side"], "side")).toBe("front");
+    expect(assignRole(["front", "side"], "front")).toBe("threeQuarter");
+  });
+
+  it("answers front when every role is taken, leaving the conflict visible", () => {
+    expect(assignRole(["front", "side", "threeQuarter"], null)).toBe("front");
   });
 });

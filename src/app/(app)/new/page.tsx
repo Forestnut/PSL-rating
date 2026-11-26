@@ -9,7 +9,7 @@ import { useSettingsStore } from "@/store/settings";
 import { decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
 import { putImage } from "@/lib/persistence";
 import { primeImageUrl } from "@/lib/imageCache";
-import { composeQuality, suggestView } from "@/domain/analysis/quality";
+import { assignRole, composeQuality, suggestView } from "@/domain/analysis/quality";
 import type { ImageRole, ImageQualityReport } from "@/domain/analysis/types";
 import type { ViewType } from "@/domain/landmarks/types";
 import { uid, cn, formatBytes } from "@/lib/utils";
@@ -31,13 +31,6 @@ const ROLE_OPTIONS = [
   { value: "threeQuarter" as const, label: "Three-quarter" },
   { value: "side" as const, label: "Side" },
 ];
-
-const nextFreeRole = (taken: ImageRole[]): ImageRole => {
-  for (const role of ["front", "side", "threeQuarter"] as ImageRole[]) {
-    if (!taken.includes(role)) return role;
-  }
-  return "front";
-};
 
 export default function NewAnalysisPage() {
   const router = useRouter();
@@ -74,8 +67,6 @@ export default function NewAnalysisPage() {
         setProgress(`Reading ${file.name}…`);
         const decoded = await decodeFile(file);
         const stats = pixelStats(decoded.bitmap);
-        const taken = staged.map((s) => s.role);
-        const role = nextFreeRole(taken);
         const quality = composeQuality({
           stats,
           set: null,
@@ -83,12 +74,17 @@ export default function NewAnalysisPage() {
           imageHeight: decoded.height,
         });
         const suggested = suggestView(quality);
+        // The role is chosen inside the updater so each file of a multi-file selection sees the roles
+        // already handed out to the files before it.
         setStaged((current) => [
           ...current,
           {
             key: uid("staged"),
             decoded,
-            role: current.some((s) => s.role === suggested) ? role : suggested,
+            role: assignRole(
+              current.map((entry) => entry.role),
+              suggested
+            ),
             quality,
           },
         ]);
@@ -185,7 +181,7 @@ export default function NewAnalysisPage() {
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 p-4 lg:p-6">
       <div className="flex items-center gap-2">
-        <Link href="/" className="inline-flex items-center gap-1 text-[11px] text-faint hover:text-muted">
+        <Link href="/" className="tap-link inline-flex items-center gap-1 text-[11px] text-faint hover:text-muted">
           <ArrowLeft className="h-3 w-3" /> Dashboard
         </Link>
         <span className="text-line">/</span>
@@ -198,7 +194,7 @@ export default function NewAnalysisPage() {
         description="Use a straight-on front view and, ideally, a true profile. Shoot with the rear camera at arm's length or farther, level with the face, in soft even light. FaceLab measures lens-dependent distortion only indirectly, so a close selfie will skew width ratios."
       />
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
         <div className="space-y-3">
           <div
             onDragOver={(event) => {
@@ -247,7 +243,7 @@ export default function NewAnalysisPage() {
               />
               <div className="divide-y divide-line">
                 {staged.map((entry) => (
-                  <div key={entry.key} className="flex gap-3 p-3">
+                  <div key={entry.key} className="flex gap-3 p-3" data-testid="staged-image" data-file={entry.decoded.fileName ?? ""} data-role={entry.role}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={entry.decoded.objectUrl}

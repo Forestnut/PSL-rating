@@ -3,23 +3,48 @@
 /**
  * Analysis library + editing store.
  *
- * The active analysis is held in memory for instant interaction and written to IndexedDB on a short
- * debounce. Mutations go through `patch`, which guarantees `updatedAt` changes and that the library
- * index stays in sync — there is one write path, so no screen can drift from persistence.
+ * The active analysis is held in memory for instant interaction. Every mutation goes through
+ * `patch`, which guarantees that `updatedAt` changes, that the library index stays in sync and that
+ * the new state is handed to the save queue (`lib/autosave.ts`) — there is one write path, so no
+ * screen can drift from persistence.
+ *
+ * The queue copies every change to the unsaved-change journal the moment it is made — so a page
+ * that dies without warning has lost nothing the next start cannot restore — and writes to the store
+ * after a short quiet period, at the latest after two seconds of continuous editing, and immediately
+ * when the page is hidden (`installAutosaveGuards`). It keeps unsaved state per analysis, so opening
+ * another analysis cannot drop the last change of the previous one.
+ *
+ * Two tabs can hold the same analysis. A write goes through only while the stored record is still a
+ * state this tab's copy was made from (`knownWrites`); otherwise nothing is written, the change stays
+ * here and `conflicts` says so, until a person chooses (`resolveConflict`). A tab with nothing
+ * unsaved follows what the other tab stored. See "two tabs" below.
  */
+import { current as plain } from "immer";
 import { create } from "zustand";
 import { immer } from "zustand/middleware/immer";
 import {
+  clearAllData,
+  createUnsavedJournal,
+  createWriteIds,
   deleteAnalysis,
   getImage,
+  guardOf,
   listAnalyses,
   listCustomProfiles,
   loadAnalysis,
+  migrateAnalysis,
   putImage,
+  recoverAnalysis,
+  createSessionPresence,
+  replayJournalAtStartup,
   saveAnalysis,
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
+  writeToken,
+  type UnsavedEntry,
 } from "../lib/persistence";
+import { createSaveQueue, onPageHide, onPageLeaving, onPageShow, type LeaveGuard, type PageLifecycle } from "../lib/autosave";
+import { openTabNotices, type TabNotices } from "../lib/tab-notices";
 import {
   emptyAnalysis,
   type AIInterpretation,
@@ -28,6 +53,7 @@ import {
   type CustomMetricDef,
   type Measurement,
 } from "../domain/analysis/types";
+import { placeLandmarkInSet, removeLandmarkFromSet } from "../domain/landmarks/removal";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "../domain/landmarks/types";
 import type { FeatureRating } from "../domain/features/catalog";
 import type { MetricOverride } from "../domain/metrics/evaluate";
@@ -38,13 +64,71 @@ import { createSnapshot, computeAnalysis } from "../domain/analysis/compute";
 import { readSettings } from "../lib/settings";
 import { uid } from "../lib/utils";
 
+/**
+ * A change made in this tab that was not written, because the stored record is no longer one the
+ * change was made from: another tab wrote it, or deleted it.
+ */
+export interface SaveConflict {
+  id: string;
+  /** Name and last edit of the version held in this tab. */
+  name: string;
+  mineUpdatedAt: number;
+  /** What is stored instead; `null` when the analysis has been deleted. */
+  stored: { name: string; updatedAt: number } | null;
+  /**
+   * How it was found: a write that storage refused, a comparison with storage (after a notice from
+   * the other tab, or when this tab came back into view), or a journaled change at start-up.
+   */
+  source: "write" | "storage" | "recovery";
+  detectedAt: number;
+}
+
+/**
+ * What a person can decide about a conflict:
+ *  - `keep-mine`   — this tab's version replaces what is stored (a deleted analysis is written back,
+ *                    without its photographs: those were deleted with it);
+ *  - `take-theirs` — this tab's unsaved change is dropped and the stored version is shown (a deleted
+ *                    analysis stays deleted);
+ *  - `keep-both`   — this tab's version is stored as a new analysis, then as `take-theirs`.
+ */
+export type ConflictChoice = "keep-mine" | "take-theirs" | "keep-both";
+
 interface AnalysisState {
   library: Analysis[];
   active: Analysis | null;
   profiles: ScoringProfile[];
   hydrated: boolean;
   loading: boolean;
+  /** True while the newest state of any analysis has not been written yet. */
   dirty: boolean;
+  /** Message of the last failed save; cleared by the next successful one. */
+  saveError: string | null;
+  /**
+   * Analyses whose last change this start-up stored from the unsaved-change journal, after the page
+   * that made it had gone. Announced to the user. A change that belongs to a tab that is still open
+   * is not in here — see `recovery`.
+   */
+  recovered: string[];
+  /**
+   * What start-up found in the unsaved-change journal, by what it means for the user:
+   *  - `restored`: a change no living page was going to store; stored now (the same list as `recovered`);
+   *  - `alreadyStored`: the store had the change already — nothing was at risk and nothing was done;
+   *  - `openElsewhere`: the change belongs to a tab that is open; it is that tab's to store;
+   *  - `conflicts`: another tab stored something else meanwhile; a person has to choose (`conflicts`);
+   *  - `failed`: the store could not be written; the entry is kept for the next start.
+   * `null` until start-up has read the journal.
+   */
+  recovery: { restored: string[]; alreadyStored: string[]; openElsewhere: string[]; conflicts: string[]; failed: string[] } | null;
+  /** Changes of this tab that are not stored because another tab changed the same analysis. */
+  conflicts: SaveConflict[];
+  /**
+   * Counts how often the open analysis was replaced, while it stayed open, by a stored version this
+   * tab did not make: another tab's write was followed, or that version was chosen in a conflict.
+   * A screen that keeps a history of the open analysis of its own — the editor's undo steps — must
+   * drop it when this changes: applying such a step would put the earlier version back over the
+   * other tab's work without anybody having asked for that.
+   */
+  replacedFromStorage: number;
   error: string | null;
 
   hydrate: () => Promise<void>;
@@ -53,8 +137,31 @@ interface AnalysisState {
   openAnalysis: (id: string) => Promise<void>;
   closeAnalysis: () => void;
   patch: (recipe: (draft: Analysis) => void, options?: { save?: boolean }) => void;
+  /**
+   * Writes every pending change now. Resolves when nothing is waiting, a write has failed
+   * (`saveError`) or what is left conflicts with another tab (`conflicts`).
+   */
   save: () => Promise<void>;
+  /** Settles a conflict the way a person chose. Never called by the app on its own. */
+  resolveConflict: (id: string, choice: ConflictChoice) => Promise<void>;
+  /**
+   * Compares the open analysis, and every analysis with an unsaved change, with what is stored now.
+   * A copy with nothing unsaved is replaced by the stored one; one with an unsaved change becomes a
+   * conflict. Runs when the tab comes back into view; safe to call at any time.
+   */
+  syncWithStorage: () => Promise<void>;
   removeAnalysis: (id: string) => Promise<void>;
+  /**
+   * Call before storage is changed behind the store's back (a backup import): pending changes are
+   * written first, so they are part of what the change sees. Throws while a change is left that is
+   * not stored — a conflict nobody has settled, or a write that failed — because what follows
+   * (`afterStorageChange`) would drop that edit without anyone having decided.
+   */
+  beforeStorageChange: () => Promise<void>;
+  /** Call afterwards: the in-memory analysis is released, so the next screen reads what is stored. */
+  afterStorageChange: () => Promise<void>;
+  /** Deletes every local record. Pending saves are dropped first, so nothing is written back. */
+  wipeLocalData: () => Promise<void>;
   duplicateAnalysis: (id: string) => Promise<string | null>;
   rename: (name: string) => void;
 
@@ -79,7 +186,352 @@ interface AnalysisState {
   refreshProfiles: () => Promise<void>;
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
+// ----------------------------------------------------------------------------------- two tabs
+//
+// Every stored write carries an id (`Analysis.writeId`); id and edit time together name one stored
+// state (`writeToken`). Per analysis this tab remembers the stored states its copy was made from:
+// the record it read, then every write it issued itself. A write is conditional on the stored
+// record being one of them — checked by the adapter inside the write transaction, so two tabs cannot
+// both pass. Nothing here compares clocks to decide which tab is "newer".
+
+/** Write ids of this page session, in the order its states were made. */
+const writeIds = createWriteIds();
+
+/**
+ * The unsaved-change journal. It keeps one slot per analysis for this page session, so another tab
+ * that edits the same analysis cannot replace this tab's copy with its own.
+ */
+const journal = createUnsavedJournal(undefined, writeIds.session);
+
+/**
+ * Journal entries of sessions that are gone, which this tab took over at start-up because they
+ * conflict with what is stored (`hydrate`). Each is this tab's unsaved change now and is removed
+ * when this tab's own slot replaces it, or when the conflict is settled.
+ */
+/**
+ * Says to other tabs that this page is alive while it has an entry in the journal, and tells which
+ * of the entries found at start-up belong to pages that are (`lib/persistence/presence.ts`).
+ */
+const presence = createSessionPresence(writeIds.session);
+/** Analyses with an entry in this session's journal slots: the lock is held while there is one. */
+const journaledHere = new Set<string>();
+
+/** The page session of this tab: the suffix of its journal slots and of its lock. */
+export const pageSession = writeIds.session;
+
+/**
+ * Time, for the moments start-up has to wait before it decides whose a journal entry is. Replaceable
+ * so that tests decide when time passes.
+ */
+export const startupClock = {
+  now: (): number => Date.now(),
+  wait: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+const adopted = new Map<string, UnsavedEntry>();
+const dropAdopted = (id: string): void => {
+  const entry = adopted.get(id);
+  if (!entry) return;
+  adopted.delete(id);
+  journal.remove(entry);
+};
+
+/** Per analysis: tokens of the stored states the copy in this tab was made from. */
+const knownWrites = new Map<string, string[]>();
+
+/** The copy in this tab is now `record` as it was read from storage. */
+const basedOn = (record: Analysis): void => {
+  knownWrites.set(record.id, [writeToken(record)]);
+};
+
+/**
+ * The write id of one state, and the token its stored record will carry. Fixed per state object, so
+ * the journal entry written when the page is hidden and the write issued for the same state agree —
+ * whichever of the two reaches storage, the other recognises it.
+ */
+const stamps = new WeakMap<Analysis, { writeId: string; token: string }>();
+const stampOf = (state: Analysis): { writeId: string; token: string } => {
+  let stamp = stamps.get(state);
+  if (!stamp) {
+    const writeId = writeIds.next();
+    stamp = { writeId, token: writeToken({ writeId, updatedAt: state.updatedAt }) };
+    stamps.set(state, stamp);
+  }
+  return stamp;
+};
+
+/**
+ * How many states are remembered per analysis; see `issued`. Every change is journaled, so the list
+ * grows by one per edit until storage confirms a write — at most two seconds of editing (the queue's
+ * longest wait). 512 leaves room for an edit on every frame of those two seconds, four times over.
+ */
+const KNOWN_WRITES_LIMIT = 512;
+
+/**
+ * A state of this tab may become the stored one: its write is about to be issued, or it was copied
+ * to the journal, from where another tab's start-up can store it. Needed for a later write that
+ * overlaps this one, for this write itself when it is tried again, and for the next write after
+ * somebody stored the journaled copy.
+ *
+ * The list is cut back to the newest state whenever storage confirms a write (`confirmed`). Beyond
+ * the limit the oldest entries after the base are dropped — states that were replaced in the journal
+ * long ago, or whose write failed long ago, and that can no longer be what is stored.
+ */
+const issued = (id: string, token: string): string[] => {
+  const known = knownWrites.get(id) ?? [];
+  if (!known.includes(token)) known.push(token);
+  if (known.length > KNOWN_WRITES_LIMIT) known.splice(1, known.length - KNOWN_WRITES_LIMIT);
+  knownWrites.set(id, known);
+  return known;
+};
+
+/** Storage confirmed a write of this tab: no earlier state can be the stored one any more. */
+const confirmed = (id: string, token: string): void => {
+  const known = knownWrites.get(id) ?? [];
+  const at = known.indexOf(token);
+  knownWrites.set(id, at >= 0 ? known.slice(at) : [...known, token]);
+};
+
+type TabNotice =
+  /** An analysis was written; `token` names the stored state. */
+  | { kind: "written"; id: string; token: string }
+  | { kind: "deleted"; id: string }
+  /** Storage changed wholesale (backup import, "delete all local data", retention). */
+  | { kind: "changed" };
+
+const TAB_CHANNEL = "facelab.analyses.v1";
+let notices: TabNotices<TabNotice> | null = null;
+const announce = (notice: TabNotice): void => notices?.post(notice);
+
+/** Ids this tab was told, or found, to be deleted by another tab — for a precise message. */
+const deletedElsewhere = new Set<string>();
+const DELETED_ELSEWHERE = "This analysis was deleted in another tab.";
+
+const raiseConflict = (id: string, stored: Analysis | null, source: SaveConflict["source"]): void => {
+  saveQueue.hold(id);
+  const mine = saveQueue.unsavedState(id);
+  const state = useAnalysisStore.getState();
+  const previous = state.conflicts.find((conflict) => conflict.id === id);
+  const fallback = state.active?.id === id ? state.active : state.library.find((entry) => entry.id === id);
+  const next: SaveConflict = {
+    id,
+    name: mine?.name ?? fallback?.name ?? previous?.name ?? "Analysis",
+    mineUpdatedAt: mine?.updatedAt ?? fallback?.updatedAt ?? previous?.mineUpdatedAt ?? Date.now(),
+    stored: stored ? { name: stored.name, updatedAt: stored.updatedAt } : null,
+    source: previous?.source ?? source,
+    detectedAt: previous?.detectedAt ?? Date.now(),
+  };
+  useAnalysisStore.setState({ conflicts: [...state.conflicts.filter((conflict) => conflict.id !== id), next] });
+};
+
+const clearConflict = (id: string): void => {
+  const { conflicts } = useAnalysisStore.getState();
+  if (conflicts.some((conflict) => conflict.id === id)) {
+    useAnalysisStore.setState({ conflicts: conflicts.filter((conflict) => conflict.id !== id) });
+  }
+};
+
+/** Puts a stored record into the library list, newest first. */
+const withLibraryEntry = (library: Analysis[], record: Analysis): Analysis[] =>
+  [record, ...library.filter((entry) => entry.id !== record.id)].sort((a, b) => b.updatedAt - a.updatedAt);
+
+/**
+ * Compares the copy of one analysis in this tab with the stored record.
+ *
+ *  - Stored is a state of this tab's own line: nothing to do.
+ *  - This tab has an unsaved change: a conflict. Nothing is loaded and nothing is written.
+ *  - Otherwise this tab has nothing to lose and takes what is stored (or drops a deleted analysis).
+ *
+ * The read is the only thing awaited. It runs after every write this tab issued before it — same
+ * store, transactions in order — so by the time it answers, those writes have reported back; and
+ * from the answer to the end nothing is awaited, so no edit can slip in between check and update.
+ */
+const followOnce = async (id: string): Promise<void> => {
+  const stored = (await loadAnalysis(id)) ?? null;
+  const known = knownWrites.get(id);
+  if (stored && known?.includes(writeToken(stored))) return;
+  if (saveQueue.unsavedState(id)) {
+    raiseConflict(id, stored, "storage");
+    return;
+  }
+  const state = useAnalysisStore.getState();
+  const isActive = state.active?.id === id;
+  if (!stored) {
+    knownWrites.delete(id);
+    if (!isActive && !state.library.some((entry) => entry.id === id)) return;
+    deletedElsewhere.add(id);
+    useAnalysisStore.setState({
+      library: state.library.filter((entry) => entry.id !== id),
+      ...(isActive ? { active: null, error: DELETED_ELSEWHERE } : {}),
+    });
+    return;
+  }
+  deletedElsewhere.delete(id);
+  if (isActive) basedOn(stored);
+  else knownWrites.delete(id); // no copy is being edited here; opening it reads the record again
+  useAnalysisStore.setState({
+    library: withLibraryEntry(state.library, stored),
+    ...(isActive ? { active: stored, replacedFromStorage: state.replacedFromStorage + 1 } : {}),
+  });
+};
+
+/** One comparison per analysis at a time; a request that arrives meanwhile runs once more afterwards. */
+const following = new Map<string, { again: boolean }>();
+const followStored = async (id: string): Promise<void> => {
+  const running = following.get(id);
+  if (running) {
+    running.again = true;
+    return;
+  }
+  const run = { again: false };
+  following.set(id, run);
+  try {
+    do {
+      run.again = false;
+      await followOnce(id);
+    } while (run.again);
+  } catch {
+    // Storage could not be read. Nothing was changed here, and the check at write time still applies.
+  } finally {
+    following.delete(id);
+  }
+};
+
+const onNotice = (notice: TabNotice): void => {
+  if (typeof notice !== "object" || notice === null) return;
+  const state = useAnalysisStore.getState();
+  if (!state.hydrated) return; // start-up reads storage anyway
+  if (notice.kind === "written" || notice.kind === "deleted") {
+    if (typeof notice.id !== "string") return;
+    void followStored(notice.id);
+  } else if (notice.kind === "changed") {
+    void (async () => {
+      try {
+        await Promise.all([state.refreshLibrary(), state.refreshProfiles()]);
+      } catch {
+        // The lists stay as they were; see `followStored`.
+      }
+      await state.syncWithStorage();
+    })();
+  }
+};
+
+/**
+ * The single write path for analyses. Declared before the store; `onChange` only runs later, when
+ * the store exists.
+ */
+const saveQueue = createSaveQueue<Analysis>({
+  write: async (analysis) => {
+    const stamp = stampOf(analysis);
+    // What the stored record may be for this write to go through: a state this copy was made from,
+    // or this very state (stored by an earlier attempt, or by another tab from the journal). The
+    // token is registered before the write is issued, because a write that overlaps this one (page
+    // hide) is ordered after it and has to accept it.
+    const expect = [...issued(analysis.id, stamp.token)];
+    const outcome = await saveAnalysis(analysis, { expect, writeId: stamp.writeId });
+    if (outcome.status === "conflict") {
+      raiseConflict(analysis.id, outcome.stored, "write");
+      return "held";
+    }
+    confirmed(analysis.id, outcome.token);
+    announce({ kind: "written", id: analysis.id, token: outcome.token });
+    try {
+      considerAutoSnapshot(analysis.id);
+    } catch {
+      // The record is stored. A snapshot that could not be computed must not turn the save into a failure.
+    }
+  },
+  journal: {
+    write: (analysis) => {
+      const stamp = stampOf(analysis);
+      const copied = journal.write(analysis, { expect: [...(knownWrites.get(analysis.id) ?? [])], writeId: stamp.writeId });
+      // The journal is shared by every tab of the origin, and a tab that starts up applies what it
+      // finds there — under the write id given here. From now on the stored record may therefore be
+      // this state without this tab having written it, and this tab has to recognise it as its own:
+      // otherwise its next write would report a conflict with its own earlier change.
+      if (copied) {
+        issued(analysis.id, stamp.token);
+        // From here on a tab that starts up can find the entry; the lock tells it that this page is
+        // alive and will store the change itself.
+        journaledHere.add(analysis.id);
+        presence.hold();
+        // This slot now holds a later state of the change that was taken over; one copy is enough.
+        dropAdopted(analysis.id);
+      }
+      return copied;
+    },
+    clear: (id) => {
+      journal.clear(id);
+      journaledHere.delete(id);
+      if (journaledHere.size === 0) presence.release();
+      dropAdopted(id);
+    },
+    // Every change is in the journal before `patch` returns: a page that is killed without an event
+    // has not lost it. The store write still waits for the quiet period — a record with its snapshot
+    // history can be megabytes, the journal entry (no history) is small.
+    onChange: true,
+  },
+  onChange: (status) => {
+    leaveGuard?.arm(status.unsaved);
+    useAnalysisStore.setState({ dirty: status.unsaved, saveError: status.error });
+  },
+});
+
+/** `beforeunload` listener, present only while something is unsaved; see `onPageLeaving`. */
+let leaveGuard: LeaveGuard | null = null;
+
+/**
+ * Optional automatic snapshot after a save of the open analysis: only when there is something to
+ * record and the last snapshot is older than ten minutes, so repeated saves do not flood the history.
+ * The snapshot is itself a mutation, so it goes back through `patch` and the queue.
+ */
+const AUTO_SNAPSHOT_INTERVAL_MS = 10 * 60 * 1000;
+
+const considerAutoSnapshot = (savedId: string) => {
+  const state = useAnalysisStore.getState();
+  const active = state.active;
+  if (!active || active.id !== savedId) return;
+  if (!readSettings().analysis.autoSnapshotOnSave) return;
+  const hasScores = Object.keys(active.landmarkSets ?? {}).length > 0;
+  const lastSnapshotAt = active.snapshot?.createdAt ?? 0;
+  if (hasScores && Date.now() - lastSnapshotAt > AUTO_SNAPSHOT_INTERVAL_MS) state.fetchSnapshot();
+};
+
+/**
+ * Connects the store to the page it runs in. Install once, from the client root:
+ *  - pending changes are written the moment the page is hidden or about to go away — and already
+ *    when it is asked to unload, while something is unsaved (`onPageLeaving`). None of this is what
+ *    keeps a change safe: the journal copy made when the change was (`saveQueue`) does that, because
+ *    a page is not always told that it is going away. These handlers only bring the store write
+ *    forward;
+ *  - when the page comes back into view, what it holds is compared with what is stored meanwhile;
+ *  - other tabs are told about stored changes, and their notices are followed.
+ * Returns the function that undoes all of it.
+ */
+export const installAutosaveGuards = (lifecycle?: PageLifecycle): (() => void) => {
+  const flushNow = () => {
+    void saveQueue.flushNow();
+  };
+  const removeHide = onPageHide(flushNow, lifecycle);
+  const removeShow = onPageShow(() => {
+    void useAnalysisStore.getState().syncWithStorage();
+  }, lifecycle);
+  leaveGuard?.remove();
+  const leaving = onPageLeaving(flushNow, lifecycle);
+  leaving.arm(saveQueue.status().unsaved);
+  leaveGuard = leaving;
+  notices?.close();
+  const channel = openTabNotices<TabNotice>(TAB_CHANNEL, onNotice);
+  notices = channel;
+  return () => {
+    removeHide();
+    removeShow();
+    leaving.remove();
+    if (leaveGuard === leaving) leaveGuard = null;
+    channel.close();
+    if (notices === channel) notices = null;
+  };
+};
 
 /**
  * Copies the blobs an analysis references and rewrites `blobId`s.
@@ -103,13 +555,6 @@ const cloneImages = async (analysis: Analysis): Promise<AnalysisImage[]> => {
   return images;
 };
 
-const scheduleSave = (get: () => AnalysisState) => {
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    void get().save();
-  }, 450);
-};
-
 export const useAnalysisStore = create<AnalysisState>()(
   immer((set, get) => ({
     library: [],
@@ -118,21 +563,77 @@ export const useAnalysisStore = create<AnalysisState>()(
     hydrated: false,
     loading: false,
     dirty: false,
+    saveError: null,
+    recovered: [],
+    recovery: null,
+    conflicts: [],
+    replacedFromStorage: 0,
     error: null,
 
     hydrate: async () => {
       if (get().hydrated) return;
       set({ loading: true });
       try {
+        // A change that was journaled and never confirmed by the store is applied first, so
+        // everything read below already contains it — unless the page that made it is still open:
+        // that page stores its own change, and this one neither stores it nor announces it.
+        const replay = await replayJournalAtStartup(journal, recoverAnalysis, {
+          alive: (sessions) => presence.alive(sessions),
+          wait: (ms) => startupClock.wait(ms),
+          now: () => startupClock.now(),
+        });
+        set({
+          recovery: {
+            restored: replay.recovered,
+            alreadyStored: replay.stale,
+            openElsewhere: replay.live,
+            conflicts: replay.conflict,
+            failed: replay.failed,
+          },
+        });
+        if (replay.recovered.length > 0) set({ recovered: replay.recovered });
         const [storedAnalyses, customProfiles] = await Promise.all([listAnalyses(), listCustomProfiles()]);
+        // A recovered change is a stored write like any other: tabs that hold the analysis and have
+        // nothing unsaved follow it, instead of running into a refused write at their next edit.
+        for (const id of replay.recovered) {
+          const stored = storedAnalyses.find((analysis) => analysis.id === id);
+          if (stored) announce({ kind: "written", id, token: writeToken(stored) });
+        }
         // Retention policy: prune analyses untouched for longer than the configured window.
         const retentionDays = readSettings().privacy.retentionDays;
         let analyses = storedAnalyses;
         if (retentionDays && retentionDays > 0) {
           const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
           const expired = analyses.filter((analysis) => analysis.updatedAt < cutoff);
-          for (const analysis of expired) await deleteAnalysis(analysis.id);
+          for (const analysis of expired) {
+            await saveQueue.discard(analysis.id);
+            await deleteAnalysis(analysis.id);
+            announce({ kind: "deleted", id: analysis.id });
+          }
           analyses = analyses.filter((analysis) => analysis.updatedAt >= cutoff);
+        }
+        // A journaled change that another tab has written over since. It was not applied and its
+        // entry is kept. Take it into the queue, held: it is this tab's unsaved change now, shown as
+        // a conflict until somebody decides, and journaled again whenever the page is hidden.
+        //
+        // Two sessions can each have left such a change of one analysis. The newest is offered; the
+        // others stay in the journal untouched and come up at a later start, one decision at a time.
+        for (const id of replay.conflict) {
+          // The newest entry that was refused — not the newest entry of the analysis, which can be a
+          // living tab's and is not this page's to take over.
+          const entry = replay.conflictEntries.find((candidate) => candidate.id === id);
+          const stored = analyses.find((analysis) => analysis.id === id);
+          if (!entry || !stored) continue;
+          try {
+            const mine = migrateAnalysis({ ...entry.analysis, snapshots: stored.snapshots, snapshot: stored.snapshot });
+            knownWrites.set(id, [...(guardOf(entry)?.expect ?? [])]);
+            adopted.set(id, entry);
+            saveQueue.track(mine, { schedule: false, journaled: true });
+            raiseConflict(id, stored, "recovery");
+          } catch {
+            // An entry that cannot be read as an analysis cannot be offered either; it stays in the journal.
+            adopted.delete(id);
+          }
         }
         set({
           library: analyses,
@@ -188,11 +689,17 @@ export const useAnalysisStore = create<AnalysisState>()(
         analysis.settings.targetSex = settings.analysis.targetSex;
         analysis.settings.referenceSex = settings.analysis.referenceSex;
       }
-      await saveAnalysis(analysis);
+      const outcome = await saveAnalysis(analysis);
+      if (outcome.status === "saved") {
+        // A new id cannot conflict; what was stored is the base of every edit that follows.
+        analysis.revision = outcome.revision;
+        analysis.writeId = outcome.writeId;
+        knownWrites.set(analysis.id, [outcome.token]);
+        announce({ kind: "written", id: analysis.id, token: outcome.token });
+      }
       set((state) => {
         state.library.unshift(analysis);
         state.active = analysis;
-        state.dirty = false;
         state.error = null;
       });
       return analysis.id;
@@ -201,20 +708,35 @@ export const useAnalysisStore = create<AnalysisState>()(
     openAnalysis: async (id) => {
       set({ loading: true });
       try {
+        // Write what is pending before reading: the record being opened may be the one with the
+        // unsaved change, and the stored copy would otherwise replace the newer one in memory.
+        await saveQueue.flush();
         const analysis = (await loadAnalysis(id)) ?? get().library.find((a) => a.id === id) ?? null;
-        if (!analysis) {
-          set({ loading: false, error: "Analysis not found" });
+        // A change of this analysis that is still unsaved — the write failed, storage refused it
+        // because another tab changed the record, or the edit was made while the record was being
+        // read — stays what this tab shows. Replacing it with the stored copy would hide it while
+        // the queue goes on holding it.
+        const unsaved = saveQueue.unsavedState(id);
+        if (unsaved) {
+          set({ active: unsaved, loading: false, error: null });
           return;
         }
-        set({ active: analysis, loading: false, dirty: false, error: null });
+        if (!analysis) {
+          set({ loading: false, error: deletedElsewhere.has(id) ? DELETED_ELSEWHERE : "Analysis not found" });
+          return;
+        }
+        // From here on, edits are made from this stored state.
+        basedOn(analysis);
+        set({ active: analysis, loading: false, error: null });
       } catch (error) {
         set({ loading: false, error: error instanceof Error ? error.message : "Could not open analysis" });
       }
     },
 
     closeAnalysis: () => {
-      void get().save();
-      set({ active: null, dirty: false });
+      // The queue holds its own reference to the unsaved state, so releasing `active` loses nothing.
+      void saveQueue.flush();
+      set({ active: null });
     },
 
     patch: (recipe, options) => {
@@ -233,41 +755,167 @@ export const useAnalysisStore = create<AnalysisState>()(
           state.library.unshift(state.active);
         }
       });
-      if (options?.save !== false) scheduleSave(get);
+      // The state object is immutable from here on (immer freezes it), so the queue can hold it as
+      // the snapshot to write.
+      const next = get().active;
+      if (!next) return;
+      saveQueue.track(next, { schedule: options?.save !== false });
+      // Editing goes on while a conflict is unsettled; the notice describes the version as it is now.
+      const conflicts = get().conflicts;
+      if (conflicts.some((conflict) => conflict.id === next.id)) {
+        set({
+          conflicts: conflicts.map((conflict) =>
+            conflict.id === next.id ? { ...conflict, name: next.name, mineUpdatedAt: next.updatedAt } : conflict
+          ),
+        });
+      }
     },
 
     save: async () => {
-      const active = get().active;
-      if (!active) return;
-      if (saveTimer) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
-      }
-      try {
-        await saveAnalysis(active);
-        set({ dirty: false });
-        // Optional automatic snapshot: only when there is something to record and the last one is
-        // older than ten minutes, so repeated saves do not flood the history.
-        const preferences = readSettings();
-        const lastSnapshotAt = get().active?.snapshot?.createdAt ?? 0;
-        const hasScores = Object.keys(get().active?.landmarkSets ?? {}).length > 0;
-        if (preferences.analysis.autoSnapshotOnSave && hasScores && Date.now() - lastSnapshotAt > 10 * 60 * 1000) {
-          get().fetchSnapshot();
+      // Resolves once the queue is idle; an automatic snapshot taken by a write is part of that.
+      await saveQueue.flush();
+    },
+
+    resolveConflict: async (id, choice) => {
+      if (!get().conflicts.some((conflict) => conflict.id === id)) return;
+      const mine = saveQueue.unsavedState(id) ?? null;
+      // What is stored now, which need not be what was stored when the conflict was noticed.
+      const stored = (await loadAnalysis(id)) ?? null;
+
+      if (choice === "keep-mine" && mine) {
+        if (stored) {
+          // The person has been shown that another version exists and chose this one. The write is
+          // still conditional — on the version just read: if the other tab stores yet another state
+          // before this write lands, it is refused again and the question comes back.
+          basedOn(stored);
+        } else {
+          // Deleted: written back under its id as a new record. Its photographs were deleted with
+          // it and are not restored.
+          const outcome = await saveAnalysis(mine, { writeId: stampOf(mine).writeId });
+          if (outcome.status === "saved") knownWrites.set(id, [outcome.token]);
+          deletedElsewhere.delete(id);
         }
-      } catch (error) {
-        set({ error: error instanceof Error ? error.message : "Could not save analysis" });
+        clearConflict(id);
+        saveQueue.release(id);
+        // The queue still holds the newest state (edits may have continued); it is written on top.
+        await saveQueue.flush();
+        if (!get().conflicts.some((conflict) => conflict.id === id)) {
+          const written = (await loadAnalysis(id)) ?? null;
+          if (written) set({ library: withLibraryEntry(get().library, written) });
+        }
+        return;
+      }
+
+      if (choice === "keep-both" && mine) {
+        // This tab's version becomes an analysis of its own — with its own copies of the
+        // photographs, because two analyses must never share a stored image.
+        const copy = structuredClone(mine) as Analysis;
+        copy.id = uid("analysis");
+        copy.name = `${mine.name} (my version)`;
+        copy.updatedAt = Date.now();
+        delete copy.revision;
+        delete copy.writeId;
+        copy.images = await cloneImages(mine);
+        const outcome = await saveAnalysis(copy);
+        if (outcome.status === "saved") {
+          copy.revision = outcome.revision;
+          copy.writeId = outcome.writeId;
+          announce({ kind: "written", id: copy.id, token: outcome.token });
+        }
+        set({ library: withLibraryEntry(get().library, copy) });
+      }
+
+      // `take-theirs`, the second half of `keep-both`, and `keep-mine` with nothing left to keep:
+      // drop what is unsaved here (and its journal entry) and show what is stored.
+      await saveQueue.discard(id);
+      clearConflict(id);
+      const current = get();
+      const isActive = current.active?.id === id;
+      if (stored) {
+        if (isActive) basedOn(stored);
+        else knownWrites.delete(id);
+        set({
+          library: withLibraryEntry(current.library, stored),
+          ...(isActive ? { active: stored, replacedFromStorage: current.replacedFromStorage + 1 } : {}),
+        });
+      } else {
+        knownWrites.delete(id);
+        deletedElsewhere.add(id);
+        set({
+          library: current.library.filter((entry) => entry.id !== id),
+          ...(isActive ? { active: null, error: DELETED_ELSEWHERE } : {}),
+        });
       }
     },
 
+    syncWithStorage: async () => {
+      if (!get().hydrated) return;
+      const ids = new Set<string>(saveQueue.unsavedIds());
+      const active = get().active;
+      if (active) ids.add(active.id);
+      await Promise.all([...ids].map((id) => followStored(id)));
+    },
+
     removeAnalysis: async (id) => {
+      // Drop the pending save first and wait for one in flight: a write issued after the delete would
+      // bring the record back, without its photographs.
+      await saveQueue.discard(id);
       await deleteAnalysis(id);
+      knownWrites.delete(id);
+      clearConflict(id);
+      announce({ kind: "deleted", id });
       set((state) => {
         state.library = state.library.filter((a) => a.id !== id);
         if (state.active?.id === id) state.active = null;
       });
     },
 
+    beforeStorageChange: async () => {
+      await saveQueue.flush();
+      const unsettled = get().conflicts;
+      if (unsettled.length > 0) {
+        throw new Error(
+          `“${unsettled[0].name}” has a change that conflicts with another tab. Decide which version to keep, then try again.`
+        );
+      }
+      // Still unsaved after a flush and not a conflict: the write failed. `afterStorageChange`
+      // releases what is held in memory, which would drop that change without a word.
+      const status = saveQueue.status();
+      if (status.unsaved) {
+        throw new Error(
+          `A change could not be saved${status.error ? ` (${status.error})` : ""}, and this would discard it. Try again once saving works.`
+        );
+      }
+    },
+
+    afterStorageChange: async () => {
+      // Anything still held in memory may now be older than what is stored; writing it back would
+      // undo the change. Nothing is pending (see `beforeStorageChange`), so releasing is safe.
+      await saveQueue.discardAll();
+      knownWrites.clear();
+      set({ active: null, conflicts: [] });
+      announce({ kind: "changed" });
+      await Promise.all([get().refreshLibrary(), get().refreshProfiles()]);
+    },
+
+    wipeLocalData: async () => {
+      await saveQueue.discardAll();
+      set({ active: null });
+      await clearAllData();
+      journal.clearAll();
+      journaledHere.clear();
+      presence.release();
+      adopted.clear();
+      knownWrites.clear();
+      deletedElsewhere.clear();
+      set({ library: [], recovered: [], recovery: null, conflicts: [], saveError: null });
+      announce({ kind: "changed" });
+      await get().refreshProfiles();
+    },
+
     duplicateAnalysis: async (id) => {
+      // The copy is made from the stored record, so pending changes have to be in it first.
+      await saveQueue.flush();
       const source = (await loadAnalysis(id)) ?? get().library.find((a) => a.id === id);
       if (!source) return null;
       const copy = structuredClone(source);
@@ -278,7 +926,12 @@ export const useAnalysisStore = create<AnalysisState>()(
       copy.snapshots = [];
       copy.snapshot = undefined;
       copy.images = await cloneImages(source);
-      await saveAnalysis(copy);
+      const outcome = await saveAnalysis(copy);
+      if (outcome.status === "saved") {
+        copy.revision = outcome.revision;
+        copy.writeId = outcome.writeId;
+        announce({ kind: "written", id: copy.id, token: outcome.token });
+      }
       set((state) => {
         state.library.unshift(copy);
       });
@@ -303,13 +956,14 @@ export const useAnalysisStore = create<AnalysisState>()(
         const set = draft.landmarkSets[view];
         if (!set) return;
         const existing = set.points[id];
-        set.points[id] = {
+        // Placing a landmark ends a removal: it has a point again.
+        draft.landmarkSets[view] = placeLandmarkInSet(plain(set), id, {
           x: point.x ?? existing?.x ?? 0,
           y: point.y ?? existing?.y ?? 0,
           z: point.z ?? existing?.z,
           confidence: point.source === "manual" || point.source === "custom" ? 1 : point.confidence ?? existing?.confidence ?? 1,
           source: point.source ?? existing?.source ?? "manual",
-        };
+        });
       });
     },
 
@@ -317,8 +971,8 @@ export const useAnalysisStore = create<AnalysisState>()(
       get().patch((draft) => {
         const set = draft.landmarkSets[view];
         if (!set) return;
-        delete set.points[id];
-        set.customDefs = set.customDefs.filter((c) => c.id !== id);
+        // A removal by a person is recorded, so that a later detector run does not put the point back.
+        draft.landmarkSets[view] = removeLandmarkFromSet(plain(set), id);
       });
     },
 
@@ -416,17 +1070,14 @@ export const useAnalysisStore = create<AnalysisState>()(
       if (!active) return;
       const computation = computeAnalysis(active);
       const snapshot = createSnapshot(active, computation);
-      set((state) => {
-        if (!state.active) return;
-        state.active.snapshots.unshift(snapshot);
-        state.active.snapshots = state.active.snapshots.slice(0, 40);
-        state.active.snapshot = snapshot;
-        state.active.updatedAt = Date.now();
-        state.dirty = true;
-        const index = state.library.findIndex((a) => a.id === state.active!.id);
-        if (index >= 0) state.library[index] = state.active;
+      // Through `patch` like every other mutation, then written at once: a snapshot is a deliberate
+      // record, not an edit to coalesce.
+      get().patch((draft) => {
+        draft.snapshots.unshift(snapshot);
+        draft.snapshots = draft.snapshots.slice(0, 40);
+        draft.snapshot = snapshot;
       });
-      void get().save();
+      void saveQueue.flush();
     },
 
     saveProfile: async (profile) => {

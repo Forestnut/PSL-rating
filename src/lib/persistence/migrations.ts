@@ -69,8 +69,14 @@ export const migrateAnalysis = (raw: unknown): Analysis => {
   }
 
   const base = raw as unknown as Analysis;
+  // Write stamps are optional and set by the adapter; a damaged one is dropped, never repaired.
+  const { revision: _revision, writeId: _writeId, ...rest } = base;
+  const stamps: Pick<Analysis, "revision" | "writeId"> = {};
+  if (typeof raw.revision === "number" && Number.isFinite(raw.revision) && raw.revision > 0) stamps.revision = Math.floor(raw.revision);
+  if (typeof raw.writeId === "string" && raw.writeId) stamps.writeId = raw.writeId;
   return {
-    ...base,
+    ...rest,
+    ...stamps,
     schemaVersion: ANALYSIS_SCHEMA_VERSION,
     ownerId: asString(raw.ownerId, LOCAL_OWNER_ID),
     visibility: normaliseVisibility(raw.visibility),
@@ -82,7 +88,7 @@ export const migrateAnalysis = (raw: unknown): Analysis => {
     notes: asString(raw.notes, ""),
     tags: asArray<string>(raw.tags).filter((tag) => typeof tag === "string"),
     images: asArray(base.images),
-    landmarkSets: isRecord(raw.landmarkSets) ? (raw.landmarkSets as Analysis["landmarkSets"]) : {},
+    landmarkSets: isRecord(raw.landmarkSets) ? withReadableRemovals(raw.landmarkSets as Analysis["landmarkSets"]) : {},
     measurements: asArray(base.measurements),
     customMetrics: asArray(base.customMetrics),
     featureRatings: asArray(base.featureRatings),
@@ -95,6 +101,45 @@ export const migrateAnalysis = (raw: unknown): Analysis => {
       ? (raw.settings as Analysis["settings"])
       : { targetSex: null, referenceSex: null, showConfidence: true, preferredView: "front" },
   } as Analysis;
+};
+
+/**
+ * Removal records (`LandmarkSet.removed`, added 2026-11-22) as the editor can rely on them: every
+ * entry has the time of the removal and the point as it was, and no landmark that has a point is
+ * listed as removed. An entry that is not of that shape is dropped — the landmark is then simply
+ * "not placed", which is what it was before removals were recorded. A set without `removed`, and a
+ * set whose records are all sound, is returned as it is (the same object): migrations are idempotent.
+ */
+const withReadableRemovals = (sets: Analysis["landmarkSets"]): Analysis["landmarkSets"] => {
+  const isPoint = (value: unknown): boolean =>
+    isRecord(value) &&
+    typeof value.x === "number" &&
+    Number.isFinite(value.x) &&
+    typeof value.y === "number" &&
+    Number.isFinite(value.y) &&
+    typeof value.source === "string" &&
+    typeof value.confidence === "number" &&
+    Number.isFinite(value.confidence);
+
+  let changed = false;
+  const next: Record<string, unknown> = {};
+  for (const [view, set] of Object.entries(sets as Record<string, unknown>)) {
+    next[view] = set;
+    if (!isRecord(set) || !("removed" in set)) continue;
+    const points = isRecord(set.points) ? set.points : {};
+    const kept: Record<string, unknown> = {};
+    let dropped = !isRecord(set.removed);
+    for (const [id, record] of Object.entries(isRecord(set.removed) ? set.removed : {})) {
+      const sound = isRecord(record) && typeof record.at === "number" && Number.isFinite(record.at) && isPoint(record.point) && !(id in points);
+      if (sound) kept[id] = record;
+      else dropped = true;
+    }
+    if (!dropped && Object.keys(kept).length > 0) continue;
+    changed = true;
+    const { removed: _removed, ...rest } = set;
+    next[view] = Object.keys(kept).length > 0 ? { ...rest, removed: kept } : rest;
+  }
+  return changed ? (next as Analysis["landmarkSets"]) : sets;
 };
 
 /** v1 settings records were `{ key, value }` with no scope; they are installation settings. */

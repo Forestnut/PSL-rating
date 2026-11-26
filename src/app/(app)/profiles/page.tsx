@@ -108,12 +108,18 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
       <fieldset disabled={draft.builtIn} className="space-y-3 disabled:opacity-60">
         <Panel>
           <PanelHeader title="Identity & scale" dense />
-          <div className="grid gap-2 p-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
             <Field label="Name">
               <Input value={draft.name} onChange={(event) => update((next) => void (next.name = event.target.value))} />
             </Field>
             <Field label="Description">
-              <Input value={draft.description} onChange={(event) => update((next) => void (next.description = event.target.value))} />
+              {/* A sentence, so a field that wraps: on one line a phone showed its first forty characters. */}
+              <Textarea
+                rows={2}
+                className="min-h-[3.25rem]"
+                value={draft.description}
+                onChange={(event) => update((next) => void (next.description = event.target.value))}
+              />
             </Field>
             <Field label="Scale label">
               <Input value={draft.scale.label} onChange={(event) => update((next) => void (next.scale.label = event.target.value))} />
@@ -147,7 +153,7 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
 
         <Panel>
           <PanelHeader title="Engine" subtitle="How values become a score, and how missing inputs are handled." dense />
-          <div className="grid gap-2 p-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
             <Field label="Curve">
               <Select value={draft.curve.kind} onChange={(event) => update((next) => void (next.curve.kind = event.target.value as ScoringProfile["curve"]["kind"]))}>
                 <option value="gaussian">gaussian (smooth falloff)</option>
@@ -216,7 +222,7 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
             ))}
             <div className="px-3 py-2">
               <div className="micro-label mb-1">Layer blend</div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Field label={`Pillars layer ${draft.layers.pillars.toFixed(2)}`}>
                   <Slider value={draft.layers.pillars} min={0} max={1} step={0.05} onChange={(value) => update((next) => void (next.layers.pillars = value))} />
                 </Field>
@@ -230,7 +236,7 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
 
         <Panel>
           <PanelHeader title="Trust weights" subtitle="How much each provenance class counts toward the score." dense />
-          <div className="grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3">
             {([
               ["measured", "Measured geometry"],
               ["manual", "Manual overrides"],
@@ -380,7 +386,7 @@ export default function ProfilesPage() {
         </label>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[250px_1fr]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[250px_1fr]">
         <div className="space-y-1">
           {profiles.map((profile) => (
             <button

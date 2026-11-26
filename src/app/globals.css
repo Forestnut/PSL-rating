@@ -161,6 +161,86 @@ input[type="range"]::-moz-range-thumb {
   cursor: grab;
 }
 
+/*
+ * Touch screens.
+ *
+ * A fingertip covers far more than a mouse pointer points at, and lands a few millimetres from where
+ * it was aimed. Where the primary pointer is coarse, every control gets a box a finger can hit; where
+ * it is fine (mouse, trackpad) nothing here applies and the dense layout of an instrument stays as it
+ * is. 40 px is between the 24 px that WCAG 2.2 asks for at least and the 44 px it recommends.
+ */
+@media (pointer: coarse) {
+  button:not([role="switch"]),
+  select,
+  summary,
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]) {
+    min-height: 2.5rem;
+  }
+  /* A button that is only an icon stays as wide as it is tall. */
+  button:has(> svg:only-child):not([role="switch"]) {
+    min-width: 2.5rem;
+  }
+  /* A link that stands on its own — a breadcrumb, "Open history" — is a control too. A link inside a sentence is not. */
+  a.tap-link {
+    display: inline-flex;
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+  }
+  /* The same for a link that is already a row of its own. */
+  a.tap-row {
+    min-height: 2.5rem;
+  }
+  /* The switch keeps its size (36 × 20); the area that takes the touch grows around it to 46 × 42. */
+  button[role="switch"]::before {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.375rem;
+  }
+  /* The slider keeps its hairline track, drawn inside a box tall enough to be grabbed. */
+  input[type="range"] {
+    height: 2.5rem;
+    background: transparent;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: rgb(var(--line));
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    margin-top: -10px;
+  }
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: rgb(var(--line));
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/*
+ * The editor canvas below the `lg` breakpoint (1024 px), where the editor is a page that scrolls and
+ * not a workspace as high as the window: as tall as the photograph is at the width of the screen, so
+ * a portrait photograph gets the whole width; never taller than most of the screen, so the tools
+ * above or the panel below stay within a short scroll; never so low that a wide photograph leaves
+ * nothing to work on. `--photo-aspect` is set by the canvas. `svh` is the screen with the browser's
+ * bars showing; the line before it is for a browser that does not know the unit.
+ */
+@media not all and (min-width: 1024px) {
+  .canvas-surface {
+    aspect-ratio: var(--photo-aspect, 1);
+    min-height: 15rem;
+    max-height: 70vh;
+    max-height: 70svh;
+  }
+}
+
 /* Overlay geometry fades in when a layer is toggled; the reduced-motion rule below disables it. */
 .fl-overlay-layer {
   animation: fl-overlay-fade 160ms ease-out;

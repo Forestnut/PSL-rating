@@ -9,6 +9,11 @@
 import type { Analysis } from "@/domain/analysis/types";
 import type { AnalysisComputation } from "@/domain/analysis/compute";
 import { FEATURE_BY_ID } from "@/domain/features/catalog";
+import { describeCoverage } from "@/domain/scoring/describe";
+import { viewList } from "@/domain/scoring/engine";
+
+/** The model is told how many inputs are missing in total, so a truncated list is never mistaken for a complete one. */
+const MISSING_INPUT_LIMIT = 20;
 
 const fmt = (value: number | null, unit: string): string => {
   if (value === null) return "not available";
@@ -29,9 +34,16 @@ export const buildGrounding = (analysis: Analysis, computation: AnalysisComputat
   lines.push(
     `Scoring profile: ${scores.profileName} v${scores.profileVersion} (${scores.scale.label}); aggregation ${analysis.profile.aggregation}; missing-data policy ${analysis.profile.missingData}.`
   );
+  const coverage = describeCoverage(scores);
   lines.push(
-    `Overall internal score: ${scores.raw === null ? "not computable" : `${scores.raw.toFixed(1)}/100`}; displayed ${scores.display === null ? "—" : scores.display.toFixed(scores.scale.decimals)}${scores.scale.suffix ?? ""}; tier “${scores.tier}”; coverage ${Math.round(scores.coverage * 100)}%.`
+    `Overall internal score: ${scores.raw === null ? "not computable" : `${scores.raw.toFixed(1)}/100`}; displayed ${scores.display === null ? "—" : scores.display.toFixed(scores.scale.decimals)}${scores.scale.suffix ?? ""}; tier “${scores.tier}”; model coverage ${coverage.model}${coverage.photo === null ? "" : `; photo coverage ${coverage.photo}`}.`
   );
+  lines.push(
+    "Model coverage is the share of the scoring model that was evaluated at all. Photo coverage is the share of what the supplied photographs allow."
+  );
+  if (coverage.note) {
+    lines.push(`${coverage.note} Say so whenever you quote the overall score: it describes the evaluated part only.`);
+  }
   lines.push("");
   lines.push("PILLARS");
   for (const pillar of scores.pillars) {
@@ -57,8 +69,10 @@ export const buildGrounding = (analysis: Analysis, computation: AnalysisComputat
             ? `max ${result.reference.max}`
             : `target ${result.reference.target}`
       : "no reference";
+    // A front metric read from a three-quarter image is not a front-view value; say where it was measured.
+    const measuredOn = result.sourceView ? `measured on the ${viewList([result.sourceView])} image (a ${viewList([result.view])}-view metric)` : `view ${result.view}`;
     lines.push(
-      `- ${result.label} [${result.metricId}] = ${result.formatted} · ${reference} (${result.reference?.evidence ?? "n/a"}) · score ${result.score === null ? "—" : result.score.toFixed(0)} · reliability ${Math.round(result.reliability * 100)}% · ${result.provenance} · view ${result.view}`
+      `- ${result.label} [${result.metricId}] = ${result.formatted} · ${reference} (${result.reference?.evidence ?? "n/a"}) · score ${result.score === null ? "—" : result.score.toFixed(0)} · reliability ${Math.round(result.reliability * 100)}% · ${result.provenance} · ${measuredOn}`
     );
   }
 
@@ -90,9 +104,25 @@ export const buildGrounding = (analysis: Analysis, computation: AnalysisComputat
 
   if (scores.missing.length > 0) {
     lines.push("");
-    lines.push("MISSING INPUTS (do not invent these)");
-    for (const item of scores.missing.slice(0, 20)) {
-      lines.push(`- ${item.label}: ${item.reason}`);
+    lines.push(`MISSING INPUTS (${scores.missing.length}; do not invent these)`);
+    if (coverage.actions.length > 0) {
+      lines.push("What would supply them:");
+      for (const action of coverage.actions) lines.push(`  * ${action}`);
+    }
+    for (const item of scores.missing.slice(0, MISSING_INPUT_LIMIT)) {
+      // Different inputs can share a display name; the id keeps two rows from reading as one.
+      lines.push(`- ${item.label} [${item.id}]: ${item.reason}`);
+    }
+    if (scores.missing.length > MISSING_INPUT_LIMIT) {
+      lines.push(`- …and ${scores.missing.length - MISSING_INPUT_LIMIT} more inputs that are also missing and not listed here.`);
+    }
+  }
+
+  if (scores.notScored && scores.notScored.length > 0) {
+    lines.push("");
+    lines.push("COMPUTED BUT NOT SCORED (these cannot have influenced any score)");
+    for (const item of scores.notScored) {
+      lines.push(`- ${item.label} [${item.id}]${item.formattedValue ? ` = ${item.formattedValue}` : ""}: ${item.reason}`);
     }
   }
 

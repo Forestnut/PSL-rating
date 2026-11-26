@@ -44,6 +44,42 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
   }
 );
 
+/**
+ * A field for one line of text that wraps instead of scrolling: it is as tall as its text.
+ *
+ * A single-line input shows as much of its value as fits and hides the rest behind the caret. For a
+ * name that is a title — on a phone, a third of it — that means it cannot be read where it stands.
+ * The caller decides what Enter does; a line break typed or pasted is the caller's to refuse.
+ * Unstyled apart from what the growing needs.
+ */
+export const GrowingField = ({ className, value, ...props }: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, "rows">) => {
+  const ref = React.useRef<HTMLTextAreaElement | null>(null);
+  const fit = React.useCallback(() => {
+    const field = ref.current;
+    if (!field) return;
+    field.style.height = "auto";
+    // `scrollHeight` leaves the borders out; the height is set on the border box.
+    field.style.height = `${field.scrollHeight + (field.offsetHeight - field.clientHeight)}px`;
+  }, []);
+  React.useLayoutEffect(fit, [fit, value]);
+  React.useEffect(() => {
+    const field = ref.current;
+    if (!field) return;
+    // The text wraps differently when the field gets another width, and when the web font arrives.
+    void document.fonts?.ready.then(fit);
+    if (typeof ResizeObserver === "undefined") return;
+    let width = field.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (field.clientWidth === width) return; // its own change of height
+      width = field.clientWidth;
+      fit();
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [fit]);
+  return <textarea ref={ref} rows={1} value={value} className={cn("block resize-none overflow-hidden", className)} {...props} />;
+};
+
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(
   function Select({ className, children, ...props }, ref) {
     return (
@@ -194,6 +230,7 @@ export const SegmentedControl = <T extends string>({
   onChange,
   size = "md",
   fullWidth,
+  wrap,
   className,
 }: {
   value: T;
@@ -201,6 +238,8 @@ export const SegmentedControl = <T extends string>({
   onChange: (value: T) => void;
   size?: "sm" | "md";
   fullWidth?: boolean;
+  /** Options go onto further rows when one row is too narrow for them, instead of being cut off. */
+  wrap?: boolean;
   className?: string;
 }) => (
   <div
@@ -208,6 +247,7 @@ export const SegmentedControl = <T extends string>({
     className={cn(
       "inline-flex items-center gap-0.5 rounded-md border border-line bg-canvas/60 p-0.5",
       fullWidth && "flex w-full",
+      wrap && "max-w-full flex-wrap",
       className
     )}
   >
@@ -224,6 +264,7 @@ export const SegmentedControl = <T extends string>({
             "rounded px-2.5 font-medium transition-colors focusring",
             size === "sm" ? "h-6 text-[11px]" : "h-7 text-xs",
             fullWidth && "flex-1",
+            wrap && "flex-auto whitespace-nowrap",
             active ? "bg-raised text-ink shadow-sm" : "text-faint hover:text-muted"
           )}
         >

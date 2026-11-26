@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { useSettingsStore } from "@/store/settings";
-import { useAnalysisStore } from "@/store/analysis";
-import { useUIStore } from "@/store/ui";
+import { installAutosaveGuards, useAnalysisStore } from "@/store/analysis";
+import { toast, useUIStore } from "@/store/ui";
 import { Toaster } from "@/components/ui/Overlay";
 import { CommandPalette } from "./CommandPalette";
 import { MetricDetailDrawer } from "./MetricDetailDrawer";
@@ -13,10 +13,32 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
   const hydrateAnalysis = useAnalysisStore((s) => s.hydrate);
   const setPaletteOpen = useUIStore((s) => s.setPaletteOpen);
 
+  const recovered = useAnalysisStore((s) => s.recovered);
+
+  // Every change is copied to the recovery journal as it is made; pending changes are written the
+  // moment the page is hidden, reloaded or closed, and other tabs are told about stored changes. Installed before start-up reads storage, so a change recovered
+  // from the journal at start-up is announced as well.
+  React.useEffect(() => installAutosaveGuards(), []);
+
   React.useEffect(() => {
     hydrateSettings();
     void hydrateAnalysis();
   }, [hydrateSettings, hydrateAnalysis]);
+
+  // Say so when a change that had not reached the store was found in the journal and stored now: the
+  // page that made it is gone (closed, crashed, discarded) before it could save. A change that belongs
+  // to a tab that is still open is not in this list — start-up leaves it to that tab — and neither is
+  // one the store already had: in both cases nothing was restored, so nothing is announced. A change
+  // that conflicts with what is stored is not announced here either; `SaveConflictNotice` asks about it.
+  React.useEffect(() => {
+    if (recovered.length === 0) return;
+    toast.info(
+      "Unsaved change restored",
+      recovered.length === 1
+        ? "The last edit of one analysis had not reached storage. It has been restored from the recovery copy."
+        : `The last edits of ${recovered.length} analyses had not reached storage. They have been restored from the recovery copy.`
+    );
+  }, [recovered]);
 
   React.useEffect(() => {
     const handler = (event: KeyboardEvent) => {

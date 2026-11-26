@@ -11,6 +11,7 @@ import { Badge, ScorePill } from "@/components/ui/Indicators";
 import { EmptyState, Panel, PanelHeader, SectionHeader, Skeleton } from "@/components/ui/Surfaces";
 import { MiniBars, RadarChart, ScoreDial, Sparkline, TrendChart } from "@/components/ui/DataViz";
 import { METRIC_CATEGORY_LABEL } from "@/domain/scoring/types";
+import { describeCoverage, hasModelCoverage } from "@/domain/scoring/describe";
 import { formatRelative } from "@/lib/utils";
 import { useImageUrl } from "@/hooks/useAnalysisData";
 
@@ -39,7 +40,7 @@ const LatestAnalysisPanel = () => {
           </Link>
         }
       />
-      <div className="grid gap-0 md:grid-cols-[190px_1fr]">
+      <div className="grid grid-cols-1 gap-0 md:grid-cols-[190px_1fr]">
         <div className="relative border-b border-line p-3 md:border-b-0 md:border-r">
           {url ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -57,7 +58,7 @@ const LatestAnalysisPanel = () => {
             ))}
           </div>
         </div>
-        <div className="grid gap-4 p-4 sm:grid-cols-[auto_1fr]">
+        <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-[auto_1fr]">
           <div className="flex flex-col items-center gap-2">
             <ScoreDial
               score={snapshot?.summary.overall ?? null}
@@ -65,9 +66,10 @@ const LatestAnalysisPanel = () => {
               label={latest.profile.scale.label}
               tier={snapshot?.scores.tier}
               coverage={snapshot?.summary.coverage}
+              partial={snapshot ? describeCoverage(snapshot.scores).partial : undefined}
               size={128}
             />
-            <Link href={`/analysis/${latest.id}/scoring`} className="text-[10px] text-accent hover:underline">
+            <Link href={`/analysis/${latest.id}/scoring`} className="tap-link text-[10px] text-accent hover:underline">
               {latest.profile.name}
             </Link>
           </div>
@@ -115,11 +117,14 @@ export default function DashboardPage() {
   const stats = React.useMemo(() => {
     const images = library.reduce((acc, a) => acc + a.images.length, 0);
     const snapshots = library.reduce((acc, a) => acc + a.snapshots.length, 0);
-    const covered = library.filter((a) => a.snapshot?.summary.coverage);
+    // Only figures counted the same way are averaged: before engine 0.5.2 coverage left out the
+    // inputs a pillar could not evaluate, and read higher.
+    const withCoverage = library.filter((a) => a.snapshot?.summary.coverage);
+    const covered = withCoverage.filter((a) => hasModelCoverage(a.snapshot?.scores));
     const coverage = covered.length
       ? covered.reduce((acc, a) => acc + (a.snapshot?.summary.coverage ?? 0), 0) / covered.length
       : null;
-    return { analyses: library.length, images, snapshots, coverage };
+    return { analyses: library.length, images, snapshots, coverage, coverageLeftOut: withCoverage.length - covered.length };
   }, [library]);
 
   const trend = React.useMemo(() => {
@@ -141,7 +146,7 @@ export default function DashboardPage() {
     return (
       <div className="mx-auto max-w-[1180px] space-y-4 p-6">
         <Skeleton className="h-8 w-64" />
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
@@ -176,7 +181,7 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: "Analyses", value: String(stats.analyses), icon: Database, hint: "Stored in this browser" },
           { label: "Images", value: String(stats.images), icon: Layers, hint: "Front, three-quarter and side" },
@@ -185,7 +190,10 @@ export default function DashboardPage() {
             label: "Mean coverage",
             value: stats.coverage === null ? "—" : `${Math.round(stats.coverage * 100)}%`,
             icon: Radar,
-            hint: "Share of scoring model with data",
+            hint:
+              stats.coverageLeftOut > 0
+                ? `Share of the scoring model evaluated · ${stats.coverageLeftOut} older snapshot${stats.coverageLeftOut === 1 ? "" : "s"} left out (counted differently)`
+                : "Share of the scoring model evaluated",
           },
         ].map((stat) => (
           <Panel key={stat.label} className="flex items-start justify-between p-3.5">
@@ -199,7 +207,7 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
         <LatestAnalysisPanel />
         <Panel>
           <PanelHeader title="Score history" subtitle="Overall score across stored snapshots" />
@@ -227,12 +235,12 @@ export default function DashboardPage() {
         title="All analyses"
         description="Each card reads the newest stored snapshot — never a live recomputation, so historical scores stay stable."
         action={
-          <Link href="/history" className="text-[11px] text-accent hover:underline">
+          <Link href="/history" className="text-[11px] text-accent hover:underline tap-link">
             Open history
           </Link>
         }
       />
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {library.map((analysis) => (
           <AnalysisCard key={analysis.id} analysis={analysis} />
         ))}

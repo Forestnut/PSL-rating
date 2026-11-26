@@ -18,14 +18,16 @@ import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
 import { useAnalysisStore } from "@/store/analysis";
 import { CORE_LANDMARKS_BY_VIEW } from "@/domain/landmarks/catalog";
-import { METRIC_CATEGORY_LABEL } from "@/domain/scoring/types";
+import { METRIC_CATEGORY_LABEL, sharedLabels } from "@/domain/scoring/types";
 import { uid, cn, formatRelative } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
 import { Callout, Divider, EmptyState, Panel, PanelHeader, SectionHeader, Skeleton, Stat } from "@/components/ui/Surfaces";
 import { CompositionBar, MiniBars, RadarChart, ScoreDial, TrendChart } from "@/components/ui/DataViz";
+import { CoverageNote } from "@/components/scoring/CoverageSummary";
 import { MetricHighlights } from "@/components/metric/MetricTable";
 import { Modal } from "@/components/ui/Overlay";
+import { GrowingField } from "@/components/ui/Controls";
 import { toast } from "@/store/ui";
 import type { ViewType } from "@/domain/landmarks/types";
 
@@ -128,10 +130,13 @@ const OverviewContent = ({ id }: { id: string }) => {
   if (!analysis || !computation) return null;
 
   const { scores, scoringResults } = computation;
+  const ambiguousMissingLabels = sharedLabels(scores.missing);
   const scoredCount = scoringResults.filter((r) => r.score !== null).length;
   const lowConfidence = scoringResults.filter((r) => r.value !== null && r.reliability < 0.55).length;
   const needsSide = !analysis.images.some((i) => i.role === "side");
-  const sideMetrics = scoringResults.filter((r) => r.view === "side" && r.value === null).length;
+  // The inputs that wait for a side photograph, as the score report counts them. (Counting results
+  // filed under the side view gave 0 here: without a side photograph there are no such results.)
+  const sideMetrics = (scores.gaps ?? []).find((gap) => gap.state === "no-view" && gap.views?.join() === "side")?.count ?? 0;
   const snapshot = analysis.snapshot;
   const stale =
     !!snapshot &&
@@ -163,22 +168,28 @@ const OverviewContent = ({ id }: { id: string }) => {
 
   return (
     <div className="mx-auto max-w-[1240px] space-y-5 p-4 lg:p-6">
+      {/* The name keeps a usable width: when the actions do not fit beside it they go underneath. With
+          `min-w-0` alone the name field was 10 px wide on a 320 px screen, under the buttons. */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[min(100%,16rem)] flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-1.5">
             <Badge tone={analysis.status === "ready" ? "good" : "warn"}>{analysis.status}</Badge>
             <Badge tone="neutral">{analysis.profile.name}</Badge>
             {analysis.settings.targetSex && <Badge tone="neutral">{analysis.settings.targetSex} reference</Badge>}
             <span className="text-[10.5px] text-faint">updated {formatRelative(analysis.updatedAt)}</span>
           </div>
-          <input
+          {/* The name is the title of this page, so it is shown whole: it wraps. As a single-line field
+              it showed a third of a long name on a phone, and the rest only by moving the caret. */}
+          <GrowingField
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => setName(event.target.value.replace(/[\r\n]+/g, " "))}
             onBlur={changeName}
             onKeyDown={(event) => {
-              if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+              if (event.key !== "Enter") return;
+              event.preventDefault(); // a name is one line; Enter finishes it
+              event.currentTarget.blur();
             }}
-            className="-ml-1 w-full max-w-md rounded border border-transparent bg-transparent px-1 py-0.5 text-xl font-medium tracking-tight text-ink outline-none hover:border-line focus:border-accent/50"
+            className="-ml-1 w-full max-w-md rounded border border-transparent bg-transparent px-1 py-0.5 text-xl font-medium leading-snug tracking-tight text-ink outline-none hover:border-line focus:border-accent/50"
             aria-label="Analysis name"
           />
         </div>
@@ -224,14 +235,16 @@ const OverviewContent = ({ id }: { id: string }) => {
 
       {needsSide && analysis.images.length > 0 && (
         <Callout tone="accent" title="Profile metrics are waiting for a side view" icon={<Camera className="h-4 w-4" />}>
-          {sideMetrics} side-view metrics cannot be evaluated. Gonial angle, facial convexity, E-line and submental
-          analysis all require a true profile.
+          <span data-testid="side-view-waiting" data-count={sideMetrics}>
+            {sideMetrics > 0 ? `${sideMetrics} side-view metrics cannot be evaluated.` : "Side-view metrics cannot be evaluated."}
+          </span>{" "}
+          Gonial angle, facial convexity, E-line and submental analysis all require a true profile.
         </Callout>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.45fr_1fr]">
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <ImageCard view="front" />
             <ImageCard view="side" />
             <ImageCard view="threeQuarter" />
@@ -242,7 +255,7 @@ const OverviewContent = ({ id }: { id: string }) => {
               title="Key measurements"
               subtitle="Strongest results and the values furthest from their reference range."
               action={
-                <Link href={`/analysis/${id}/harmony`} className="text-[11px] text-accent hover:underline">
+                <Link href={`/analysis/${id}/harmony`} className="text-[11px] text-accent hover:underline tap-link">
                   All metrics
                 </Link>
               }
@@ -255,13 +268,31 @@ const OverviewContent = ({ id }: { id: string }) => {
           <Panel>
             <PanelHeader title="Coverage & provenance" subtitle="How much of the model has data, and where it came from." />
             <div className="space-y-3 p-3">
-              <div className="flex items-center justify-between text-[11.5px]">
+              <div className="flex items-center justify-between text-[11.5px]" title="How much of the scoring model was evaluated at all.">
                 <span className="text-muted">Model coverage</span>
                 <span className="numeric text-ink">{Math.round(scores.coverage * 100)}%</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-line">
                 <div className="h-full rounded-full bg-measured" style={{ width: `${scores.coverage * 100}%` }} />
               </div>
+              {scores.photoCoverage !== undefined && (
+                <>
+                  <div className="flex items-center justify-between text-[11.5px]" title="How much of what the supplied photographs allow is done.">
+                    <span className="text-muted">Photo coverage</span>
+                    <span className="numeric text-ink">{Math.round(scores.photoCoverage * 100)}%</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-line">
+                    <div className="h-full rounded-full bg-measured/70" style={{ width: `${scores.photoCoverage * 100}%` }} />
+                  </div>
+                </>
+              )}
+              {(scores.gaps ?? []).length > 0 && (
+                <ul className="list-disc space-y-0.5 pl-4 text-[10.5px] leading-snug text-muted" data-testid="coverage-actions">
+                  {(scores.gaps ?? []).map((gap) => (
+                    <li key={`${gap.state}:${(gap.views ?? []).join("+")}`}>{gap.action}</li>
+                  ))}
+                </ul>
+              )}
               {provenanceParts.length > 0 ? (
                 <>
                   <CompositionBar parts={provenanceParts} height={6} />
@@ -293,11 +324,24 @@ const OverviewContent = ({ id }: { id: string }) => {
                   </summary>
                   <ul className="mt-2 space-y-1">
                     {scores.missing.slice(0, 10).map((item) => (
-                      <li key={item.id} className="flex items-center justify-between gap-2 text-[10.5px] text-faint">
-                        <span className="truncate">{item.label}</span>
-                        <span className="shrink-0">{item.reason}</span>
+                      <li key={`${item.kind ?? "input"}:${item.id}`} className="flex flex-col gap-x-2 text-[10.5px] text-faint sm:flex-row sm:items-center sm:justify-between" data-missing-row>
+                        <span className="sm:truncate" title={`${item.label} (${item.id})`}>
+                          {item.label}
+                          {ambiguousMissingLabels.has(item.label) && <span className="numeric"> {item.id}</span>}
+                        </span>
+                        <span className="sm:max-w-[60%] sm:shrink-0 sm:truncate" title={item.reason} data-part="reason">
+                          {item.reason}
+                        </span>
                       </li>
                     ))}
+                    {scores.missing.length > 10 && (
+                      <li className="text-[10.5px] text-faint">
+                        +{scores.missing.length - 10} more —{" "}
+                        <Link href={`/analysis/${id}/scoring`} className="text-accent hover:underline">
+                          full list in Scoring
+                        </Link>
+                      </li>
+                    )}
                   </ul>
                 </details>
               )}
@@ -314,10 +358,12 @@ const OverviewContent = ({ id }: { id: string }) => {
                 label={analysis.profile.scale.label}
                 tier={scores.tier}
                 coverage={scores.coverage}
+                partial={scores.partial}
                 size={148}
               />
+              <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-[10.5px] leading-snug text-warn" />
               <div className="mt-2 flex items-center gap-1.5">
-                <Link href={`/analysis/${id}/scoring`} className="text-[11px] text-accent hover:underline">
+                <Link href={`/analysis/${id}/scoring`} className="tap-link text-[11px] text-accent hover:underline">
                   {analysis.profile.name}
                 </Link>
                 {snapshot && <Badge tone="neutral">snapshot {formatRelative(snapshot.createdAt)}</Badge>}
@@ -406,7 +452,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                 <Link
                   key={step.label}
                   href={step.href}
-                  className="flex items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-muted transition-colors hover:bg-raised/60 hover:text-ink"
+                  className="tap-row flex items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-muted transition-colors hover:bg-raised/60 hover:text-ink"
                 >
                   <span
                     className={cn(
@@ -441,7 +487,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                 ))}
               </div>
             )}
-            <Link href={`/analysis/${id}/report`} className="mt-2 inline-flex items-center gap-1 text-[10.5px] text-accent hover:underline">
+            <Link href={`/analysis/${id}/report`} className="mt-2 inline-flex items-center gap-1 text-[10.5px] text-accent hover:underline tap-link">
               <FileText className="h-3 w-3" /> Generate report
             </Link>
           </Panel>

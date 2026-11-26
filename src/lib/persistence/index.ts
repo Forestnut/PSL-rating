@@ -15,6 +15,23 @@ import { repositories as indexedDbRepositories } from "./indexeddb";
 export * from "./types";
 export { getDatabase, resetDatabaseConnection, userSettingKey } from "./indexeddb";
 export { migrateAnalysis, migratePortableExport, MigrationError } from "./migrations";
+export { createWriteIds, isLaterWriteOfSameSession, revisionOf, standaloneWriteId, writeToken, type WriteIdSource } from "./write-stamp";
+export {
+  LEGACY_JOURNAL_PREFIX,
+  LOCK_GRACE_MS,
+  OWNER_SETTLE_MS,
+  UNSAVED_JOURNAL_PREFIX,
+  createUnsavedJournal,
+  guardOf,
+  replayJournalAtStartup,
+  replayUnsavedJournal,
+  type JournalReplay,
+  type OwnerCheck,
+  type StartupReplay,
+  type UnsavedEntry,
+  type UnsavedJournal,
+} from "./journal";
+export { SESSION_LOCK_PREFIX, createSessionPresence, sessionLockName, type SessionPresence } from "./presence";
 
 export const repositories = indexedDbRepositories;
 
@@ -26,6 +43,7 @@ export const deleteImage = repositories.images.remove;
 
 // ---------------------------------------------------------------------------------- analyses
 export const saveAnalysis = repositories.analyses.save;
+export const recoverAnalysis = repositories.analyses.recover;
 export const loadAnalysis = repositories.analyses.load;
 export const listAnalyses = repositories.analyses.list;
 export const deleteAnalysis = repositories.analyses.remove;

@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Crosshair, Eye, EyeOff, MapPin, Trash2 } from "lucide-react";
+import { Crosshair, Eye, EyeOff, MapPin, MapPinOff, Trash2 } from "lucide-react";
 import { LANDMARK_CATALOG, LANDMARK_GROUPS, CORE_LANDMARKS_BY_VIEW } from "@/domain/landmarks/catalog";
+import { isRemoved } from "@/domain/landmarks/removal";
 import { GROUP_LABEL, type LandmarkGroup, type LandmarkPoint, type LandmarkSet, type ViewType } from "@/domain/landmarks/types";
 import { cn } from "@/lib/utils";
 import { Badge, ConfidenceBar } from "@/components/ui/Indicators";
@@ -15,6 +16,9 @@ export const LandmarkPanel = ({
   selectedId,
   onSelect,
   onDelete,
+  onRestore,
+  onPlace,
+  onAllowDetection,
   hiddenGroups,
   onToggleGroup,
   onNudge,
@@ -26,6 +30,12 @@ export const LandmarkPanel = ({
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onDelete: (id: string) => void;
+  /** Puts a landmark a person removed back exactly as it was. */
+  onRestore?: (id: string) => void;
+  /** Starts placing this one landmark by hand: the next click on the photograph is its position. */
+  onPlace?: (id: string) => void;
+  /** Ends a removal without putting anything back: the next Detect may fill the landmark. */
+  onAllowDetection?: (id: string) => void;
   hiddenGroups: Set<LandmarkGroup>;
   onToggleGroup: (group: LandmarkGroup) => void;
   onNudge: (dx: number, dy: number) => void;
@@ -43,6 +53,7 @@ export const LandmarkPanel = ({
   const selected = selectedId ? (set?.points[selectedId] as LandmarkPoint | undefined) : undefined;
   const selectedDef = selectedId ? LANDMARK_CATALOG.find((l) => l.id === selectedId) : undefined;
   const selectedCustom = selectedId ? set?.customDefs.find((c) => c.id === selectedId) : undefined;
+  const selectedRemoval = selectedId && !selected ? set?.removed?.[selectedId] : undefined;
 
   const filtered = available.filter((def) => {
     const has = !!set?.points[def.id];
@@ -65,7 +76,12 @@ export const LandmarkPanel = ({
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-line p-2.5">
-        <div className="mb-2 flex items-center justify-between text-[10.5px]">
+        <div
+          className="mb-2 flex items-center justify-between text-[10.5px]"
+          data-testid="core-completeness"
+          data-placed={placedCore.length}
+          data-total={core.length}
+        >
           <span className="text-faint">Core completeness</span>
           <span className="numeric text-muted">
             {placedCore.length}/{core.length}
@@ -87,7 +103,13 @@ export const LandmarkPanel = ({
       </div>
 
       {selected && selectedId && (
-        <div className="border-b border-line bg-canvas/40 p-2.5">
+        <div
+          className="border-b border-line bg-canvas/40 p-2.5"
+          data-testid="selected-landmark"
+          data-landmark-id={selectedId}
+          data-source={selected.source}
+          data-confidence={selected.confidence}
+        >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-[12px] text-ink">{selectedDef?.name ?? selectedCustom?.name ?? selectedId}</div>
@@ -167,6 +189,56 @@ export const LandmarkPanel = ({
         </div>
       )}
 
+      {selectedRemoval && selectedId && (
+        <div className="border-b border-line bg-canvas/40 p-2.5" data-testid="removed-landmark" data-landmark-id={selectedId} data-source={selectedRemoval.point.source}>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[12px] text-ink">{selectedDef?.name ?? selectedId}</div>
+              <div className="numeric text-[10px] text-faint">{selectedId}</div>
+            </div>
+            <Badge tone="warn">removed</Badge>
+          </div>
+          <p className="mt-2 text-[10.5px] leading-snug text-muted">
+            You removed this landmark. Detect leaves it out until you place it by hand, put it back, or allow detection for it.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {onRestore && (
+              <button
+                type="button"
+                data-testid="restore-landmark"
+                onClick={() => onRestore(selectedId)}
+                className="min-h-7 rounded border border-line bg-raised px-2 text-[10.5px] text-ink hover:border-accent"
+                title={`Put the point back where it was (${selectedRemoval.point.source}, ${selectedRemoval.point.x.toFixed(0)}, ${selectedRemoval.point.y.toFixed(0)})`}
+              >
+                Put back
+              </button>
+            )}
+            {onPlace && (
+              <button
+                type="button"
+                data-testid="place-landmark"
+                onClick={() => onPlace(selectedId)}
+                className="min-h-7 rounded border border-line bg-raised px-2 text-[10.5px] text-ink hover:border-accent"
+                title="Place this landmark yourself: click its position on the photograph"
+              >
+                Place by hand
+              </button>
+            )}
+            {onAllowDetection && (
+              <button
+                type="button"
+                data-testid="allow-detection"
+                onClick={() => onAllowDetection(selectedId)}
+                className="min-h-7 rounded border border-line bg-raised px-2 text-[10.5px] text-muted hover:text-ink"
+                title="Forget the removal: the landmark counts as not placed, and the next Detect may fill it"
+              >
+                Allow detection
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-1 border-b border-line px-2.5 py-2">
         {LANDMARK_GROUPS.filter((g) => g !== "custom").map((group) => {
           const hidden = hiddenGroups.has(group);
@@ -198,22 +270,34 @@ export const LandmarkPanel = ({
             {items.map((def) => {
               const point = set?.points[def.id];
               const isCore = core.includes(def.id);
+              const removed = !point && isRemoved(set, def.id);
               return (
                 <button
                   key={def.id}
                   onClick={() => onSelect(def.id)}
+                  data-testid="landmark-row"
+                  data-landmark-id={def.id}
+                  data-state={point ? "placed" : removed ? "removed" : "absent"}
                   className={cn(
                     "flex w-full items-center gap-2 border-l-2 px-2.5 py-1 text-left transition-colors",
                     selectedId === def.id ? "border-accent bg-raised/70" : "border-transparent hover:bg-raised/40"
                   )}
                 >
-                  <MapPin className={cn("h-3 w-3 shrink-0", point ? "text-measured" : "text-line")} />
+                  {removed ? (
+                    <MapPinOff className="h-3 w-3 shrink-0 text-warn" />
+                  ) : (
+                    <MapPin className={cn("h-3 w-3 shrink-0", point ? "text-measured" : "text-line")} />
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className={cn("block truncate text-[11.5px]", point ? "text-ink" : "text-faint")}>{def.name}</span>
                     <span className="numeric block text-[9px] text-faint">{def.abbr}</span>
                   </span>
                   {point ? (
                     <ConfidenceBar value={point.confidence} />
+                  ) : removed ? (
+                    <Badge tone="warn" className="text-[8px]">
+                      removed
+                    </Badge>
                   ) : isCore ? (
                     <Badge tone="warn" className="text-[8px]">
                       needs

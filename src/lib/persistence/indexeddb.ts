@@ -14,6 +14,7 @@ import { ENGINE_VERSION, type Analysis } from "../../domain/analysis/types";
 import type { ScoringProfile } from "../../domain/scoring/types";
 import { uid } from "../utils";
 import { migrateAnalysis, migrateChat, migrateSetting, migratePortableExport } from "./migrations";
+import { isLaterWriteOfSameSession, revisionOf, standaloneWriteId, writeToken } from "./write-stamp";
 import {
   DATABASE_SCHEMA_VERSION,
   PORTABLE_FORMAT,
@@ -24,7 +25,12 @@ import {
   type ImportOptions,
   type ImportSummary,
   type ImportConflictPolicy,
+  type JournaledAnalysis,
+  type RecoveryGuard,
+  type RecoveryOutcome,
   type Repositories,
+  type SaveOptions,
+  type SaveOutcome,
   type SavedPrompt,
   type SettingRecord,
   type SettingScope,
@@ -194,14 +200,97 @@ const base64ToBlob = (data: string, mimeType: string): Blob => {
   return new Blob([bytes], { type: mimeType });
 };
 
+/**
+ * Requests the commit of a transaction right away (`IDBTransaction.commit()`), where the engine has
+ * it. Without it a transaction commits only after its requests have reported success, which takes
+ * another turn of the event loop — one the page may not get when it is being closed.
+ */
+const commitNow = (tx: { commit?: () => void }): void => {
+  try {
+    tx.commit?.();
+  } catch {
+    // Already committing or finished: the normal auto-commit applies.
+  }
+};
+
+// ------------------------------------------------------------------------------ write stamps
+
+/** A stored record as callers may see it; a record that cannot be read is reported as gone. */
+const readable = (record: unknown): Analysis | null => {
+  try {
+    return migrateAnalysis(record);
+  } catch {
+    return null;
+  }
+};
+
 // ------------------------------------------------------------------------------- repositories
 
 export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSION): Repositories => {
   const analyses = {
-    async save(analysis: Analysis): Promise<void> {
+    async save(analysis: Analysis, options: SaveOptions = {}): Promise<SaveOutcome> {
       const db = await getDatabase();
       // Normalise before writing: nothing invalid ever reaches the store.
-      await db.put("analyses", migrateAnalysis(analysis));
+      const normalised = migrateAnalysis(analysis);
+      const writeId = options.writeId ?? standaloneWriteId();
+      // Read and write in one transaction: readwrite transactions on one store run one after the
+      // other, also across tabs, so whoever passes the check below is the only one writing.
+      const tx = db.transaction("analyses", "readwrite");
+      const stored = await tx.store.get(normalised.id);
+      if (options.expect && (!stored || !options.expect.includes(writeToken(stored)))) {
+        // Another tab wrote this record, or deleted it. Nothing is written: which state to keep is
+        // not something storage can decide.
+        await tx.done;
+        return { status: "conflict", stored: stored ? readable(stored) : null };
+      }
+      const record: Analysis = { ...normalised, revision: revisionOf(stored) + 1, writeId };
+      const request = tx.store.put(record);
+      // Ask for the commit right away instead of waiting for the request's success event: one turn
+      // of the event loop less for a save that started while the page was being hidden.
+      commitNow(tx);
+      await Promise.all([request, tx.done]);
+      return { status: "saved", revision: record.revision!, writeId, token: writeToken(record) };
+    },
+    async recover(candidate: JournaledAnalysis, guard?: RecoveryGuard): Promise<RecoveryOutcome> {
+      const db = await getDatabase();
+      // Read and write in one transaction, so another tab cannot slip a newer record in between.
+      const tx = db.transaction("analyses", "readwrite");
+      const stored = await tx.store.get(candidate.id);
+      let outcome: RecoveryOutcome;
+      if (!stored) {
+        outcome = "missing";
+      } else if (!guard) {
+        // An entry from before write ids: all there is to go by is which one was edited later.
+        if (candidate.updatedAt > stored.updatedAt) {
+          await tx.store.put({
+            ...migrateAnalysis({ ...candidate, snapshots: stored.snapshots, snapshot: stored.snapshot }),
+            revision: revisionOf(stored) + 1,
+            writeId: standaloneWriteId(),
+          });
+          outcome = "recovered";
+        } else {
+          outcome = "stale";
+        }
+      } else if (
+        writeToken(stored) === writeToken({ writeId: guard.writeId, updatedAt: candidate.updatedAt }) ||
+        isLaterWriteOfSameSession(stored.writeId, guard.writeId)
+      ) {
+        // The write issued when the page was hidden did land, or the same tab stored a later state.
+        outcome = "stale";
+      } else if (guard.expect.includes(writeToken(stored))) {
+        // Still the record the change was made from. Stored under the id the tab gave this state, so
+        // that tab — should it still be alive — recognises the record as its own.
+        await tx.store.put({
+          ...migrateAnalysis({ ...candidate, snapshots: stored.snapshots, snapshot: stored.snapshot }),
+          revision: revisionOf(stored) + 1,
+          writeId: guard.writeId,
+        });
+        outcome = "recovered";
+      } else {
+        outcome = "conflict";
+      }
+      await tx.done;
+      return outcome;
     },
     async load(id: string) {
       const db = await getDatabase();
@@ -615,7 +704,16 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
       const stores = ["analyses", "profiles", "chats", "prompts", "settings", "images"] as const;
       const tx = db.transaction([...stores], "readwrite");
       try {
-        for (const analysis of analysesToWrite) await tx.objectStore("analyses").put(analysis);
+        for (const analysis of analysesToWrite) {
+          // An import is a write like any other: a tab that has this analysis open must be able to
+          // tell that the stored record is no longer the one it read.
+          const previous = await tx.objectStore("analyses").get(analysis.id);
+          await tx.objectStore("analyses").put({
+            ...analysis,
+            revision: Math.max(revisionOf(previous), revisionOf(analysis)) + 1,
+            writeId: standaloneWriteId(),
+          });
+        }
         for (const profile of profilesToWrite) await tx.objectStore("profiles").put(profile);
         for (const chat of chatsToWrite) await tx.objectStore("chats").put(chat);
         for (const prompt of promptsToWrite) await tx.objectStore("prompts").put(prompt);

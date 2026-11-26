@@ -207,6 +207,32 @@ export const formatValue = (value: number | null, unit: string): string => {
   }
 };
 
+/**
+ * A bound of a reference range as it was declared, without the noise of binary arithmetic: a band
+ * derived by adding or averaging two declared bands can come out as 0.33999999999999997, and a
+ * table cell that prints it is twenty characters wide. Six significant digits is more than any
+ * declared bound has; a bound that is already short is returned unchanged.
+ */
+export const tidyBound = (value: number | undefined): string => {
+  if (value === undefined || !Number.isFinite(value)) return "—";
+  return String(Number(value.toPrecision(6)));
+};
+
+/** The range in the numbers it was declared in — no unit, no padding: `0.3–0.37`, `≥ 90`, `≈ 1.618`. */
+export const plainReference = (ref: ReferenceRange | undefined): string => {
+  if (!ref) return "—";
+  switch (ref.kind) {
+    case "band":
+      return `${tidyBound(ref.min)}–${tidyBound(ref.max)}`;
+    case "minimum":
+      return `≥ ${tidyBound(ref.min)}`;
+    case "maximum":
+      return `≤ ${tidyBound(ref.max)}`;
+    default:
+      return `≈ ${tidyBound(ref.target)}`;
+  }
+};
+
 export const formatReference = (ref: ReferenceRange | undefined, unit: string): string => {
   if (!ref) return "No reference";
   const f = (v: number) => formatValue(v, unit);

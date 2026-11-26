@@ -129,8 +129,8 @@ export const computeAnalysis = (analysis: Analysis): AnalysisComputation => {
     for (const custom of analysis.customMetrics) {
       if (!custom.views.includes(view)) continue;
       const result = customMetricToResult(custom, resolver, landmarkUniverse, overrides);
+      // `evaluated` is the array stored in `resultsByView[view]`; pushing to both listed every custom metric twice.
       evaluated.push(result);
-      resultsByView[view].push(result);
       if (result.error) errors.push(`custom ${custom.id}: ${result.error}`);
     }
   }
@@ -152,7 +152,7 @@ export const computeAnalysis = (analysis: Analysis): AnalysisComputation => {
     const best = preferred ?? [...candidates].sort((a, b) => b.reliability - a.reliability)[0];
     if (seen.has(def.id)) continue;
     seen.add(def.id);
-    scoringResults.push(cloneForView(best, def.views[0]));
+    scoringResults.push(fileUnderCanonicalView(best, def.views[0]));
   }
 
   for (const custom of analysis.customMetrics) {
@@ -165,12 +165,17 @@ export const computeAnalysis = (analysis: Analysis): AnalysisComputation => {
     customResults.push(preferred);
   }
 
+  // A view exists when it has a photograph or landmarks. The engine uses this only to word an absent
+  // input — "add a side photograph" against "no landmarks on the side photograph yet".
+  const existingViews = VIEWS.filter((view) => !!resolvers[view] || analysis.images.some((image) => image.role === view));
+
   const scores = computeScores({
     profile: analysis.profile,
     results: [...scoringResults, ...customResults],
     features: analysis.featureRatings,
     regionOverrides: analysis.regionOverrides ?? {},
     pillarOverrides: analysis.pillarOverrides ?? {},
+    availableViews: existingViews,
   });
 
   const measurements = analysis.measurements
@@ -192,11 +197,12 @@ export const computeAnalysis = (analysis: Analysis): AnalysisComputation => {
 };
 
 /**
- * Present a result as if it belonged to the metric's canonical view so the UI does not show
- * "side view" for a front metric merely because a three-quarter image supplied the value.
+ * Files a result under the metric's canonical view, which is how scoring results are grouped — and
+ * keeps the photograph the value was really measured on in `sourceView`. Before 0.5.2 the source was
+ * overwritten, so a front metric read from a three-quarter image looked like a front-view value.
  */
-const cloneForView = (result: MetricResult, view: ViewType): MetricResult =>
-  result.view === view ? result : { ...result, view };
+const fileUnderCanonicalView = (result: MetricResult, view: ViewType): MetricResult =>
+  result.view === view ? result : { ...result, view, sourceView: result.view };
 
 export const createSnapshot = (
   analysis: Analysis,
@@ -222,6 +228,7 @@ export const createSnapshot = (
       pillars,
       regions,
       coverage: computation.scores.coverage,
+      ...(computation.scores.photoCoverage === undefined ? {} : { photoCoverage: computation.scores.photoCoverage }),
     },
   };
 };

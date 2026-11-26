@@ -131,10 +131,11 @@ export const Sheet = ({
       >
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
-            {title && <div className="truncate text-sm font-medium text-ink">{title}</div>}
+            {/* Wraps: a metric name longer than a phone is wide was cut with an ellipsis, in the one place that explains the metric. */}
+            {title && <div className="break-words text-sm font-medium text-ink">{title}</div>}
             {subtitle && <div className="mt-0.5 text-[11px] text-muted">{subtitle}</div>}
           </div>
-          <IconButton label="Close panel" onClick={onClose} size="xs">
+          <IconButton label="Close panel" onClick={onClose} size="xs" className="shrink-0">
             <X className="h-3.5 w-3.5" />
           </IconButton>
         </div>
@@ -184,7 +185,8 @@ export const Toaster = () => {
   const target = usePortalTarget();
   if (!target || toasts.length === 0) return null;
   return createPortal(
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[340px] flex-col gap-2">
+    // Never wider than the screen: at 320 px a fixed 340 px column started 36 px left of the edge and cut every message.
+    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(340px,calc(100vw-2rem))] flex-col gap-2" data-testid="toasts">
       {toasts.map((t) => (
         <div
           key={t.id}

@@ -49,7 +49,7 @@ const NavLink = ({ item, active, dense }: { item: NavItem; active: boolean; dens
       href={item.href}
       title={item.description}
       className={cn(
-        "group flex items-center gap-2.5 rounded-md border border-transparent px-2 text-[12.5px] transition-colors",
+        "tap-row group flex items-center gap-2.5 rounded-md border border-transparent px-2 text-[12.5px] transition-colors",
         dense ? "h-7" : "h-8",
         active
           ? "border-line bg-raised text-ink"
@@ -112,10 +112,14 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
               <Link
                 href={`/analysis/${analysisId}`}
                 onClick={onNavigate}
-                className="mb-1 block truncate rounded-md border border-line/60 bg-canvas/60 px-2 py-1.5 text-[11px] text-muted hover:text-ink"
+                className="tap-row mb-1 flex items-center rounded-md border border-line/60 bg-canvas/60 px-2 py-1.5 text-[11px] text-muted hover:text-ink"
                 title={active.name}
+                data-nav="analysis-name"
               >
-                {active.name}
+                {/* In the drawer of a narrow screen a long name wraps; in the sidebar of a wide one it is cut,
+                    where the pointer shows the rest. (Cut inside a span: a flex box draws no ellipsis for
+                    text that is its direct content.) */}
+                <span className="block min-w-0 break-words lg:truncate">{active.name}</span>
               </Link>
             )}
             {analysisNav(analysisId).map((item) => (

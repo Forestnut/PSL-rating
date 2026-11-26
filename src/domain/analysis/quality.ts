@@ -274,11 +274,34 @@ export const composeQuality = (args: {
   };
 };
 
-/** Recommended view for the image, based on measured yaw. */
-export const suggestView = (report: ImageQualityReport | undefined): ViewType => {
-  if (!report) return "front";
+/**
+ * Recommended view for the image, based on measured yaw.
+ *
+ * Returns `null` when no yaw has been measured, which is always the case at import time (no
+ * landmarks yet). The suitability figures are then neutral placeholders; ranking them used to
+ * recommend "three-quarter" for every freshly imported photograph, so a single frontal image was
+ * filed under the wrong role. No measurement, no recommendation.
+ */
+export const suggestView = (report: ImageQualityReport | undefined): ViewType | null => {
+  if (!report || report.raw.yaw === null) return null;
   const { front, side, threeQuarter } = report.suitability;
   if (side > front && side > threeQuarter) return "side";
   if (threeQuarter > front) return "threeQuarter";
   return "front";
+};
+
+/** Order in which roles are handed out when nothing is known about an image. */
+export const ROLE_ORDER: readonly ViewType[] = ["front", "side", "threeQuarter"];
+
+/**
+ * Role for a newly staged image: the measured suggestion when that role is still free, otherwise the
+ * first free role in `ROLE_ORDER`. When every role is taken it answers "front" and the import page
+ * shows its duplicate-role warning; the user decides which image to drop.
+ *
+ * `taken` must be the roles of the images staged so far, read at the moment of insertion. Reading
+ * them once per batch gave every file of a multi-file selection the same role.
+ */
+export const assignRole = (taken: readonly ViewType[], suggested: ViewType | null): ViewType => {
+  if (suggested && !taken.includes(suggested)) return suggested;
+  return ROLE_ORDER.find((role) => !taken.includes(role)) ?? "front";
 };

@@ -4,6 +4,7 @@ import * as React from "react";
 import { Info } from "lucide-react";
 import { METRIC_BY_ID } from "@/domain/metrics/registry";
 import type { MetricResult } from "@/domain/metrics/types";
+import { viewList } from "@/domain/scoring/engine";
 import { ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
 import { RangeBar } from "@/components/ui/DataViz";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,13 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
         <div className="truncate text-[10px] text-faint">
           {def?.abbreviation ? `${def.abbreviation} · ` : ""}
           {result.group}
+          {/* A front metric read from a three-quarter image is not a front-view value. */}
+          {result.sourceView && (
+            <span data-source-view={result.sourceView} title={`This ${viewList([result.view])}-view metric was measured on the ${viewList([result.sourceView])} image.`}>
+              {" "}
+              · measured on the {viewList([result.sourceView])} image
+            </span>
+          )}
         </div>
       </td>
       <td className="w-[92px] px-2 py-2">
@@ -36,6 +44,16 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
       </td>
       <td className="w-[64px] px-2 py-2 text-right">
         <ScorePill score={result.score} />
+        {/* A custom metric can have a reference band and therefore a score; no profile gives it weight. */}
+        {!def && result.category === "custom" && (
+          <div
+            className="mt-0.5 text-[9px] uppercase tracking-wider text-faint"
+            data-not-scored={result.metricId}
+            title="Custom metrics are shown for reference. No profile gives them weight, so they cannot change a score."
+          >
+            not scored
+          </div>
+        )}
       </td>
       <td className="hidden w-[104px] px-2 py-2 xl:table-cell">
         <div className="flex flex-col items-end gap-1">
@@ -47,6 +65,65 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
         <ProvenanceBadge provenance={result.provenance} withHint={false} />
       </td>
     </tr>
+  );
+};
+
+/**
+ * One metric as a block, for a screen too narrow for the table's columns. It carries everything the
+ * widest table shows — value, reference range, score, reliability, source — where the table used to
+ * drop the reference range, the reliability and the source one after another as the screen narrowed,
+ * and scrolled sideways with only the names in view below 372 px.
+ */
+const Block = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) => void }) => {
+  const def = METRIC_BY_ID[result.metricId];
+  const lowReliability = result.reliability < 0.55;
+  return (
+    <li className="border-b border-line/60 last:border-0" data-metric-block={result.metricId} data-view={result.view}>
+      <button
+        type="button"
+        onClick={() => onOpen(result.metricId)}
+        className="block w-full px-3 py-2.5 text-left transition-colors hover:bg-raised/40 focusring"
+      >
+        <span className="flex items-start justify-between gap-3">
+          <span className="min-w-0">
+            <span className="block text-[12.5px] leading-snug text-ink" data-part="name">
+              {result.label}
+            </span>
+            <span className="mt-0.5 block text-[10px] leading-snug text-faint">
+              {def?.abbreviation ? `${def.abbreviation} · ` : ""}
+              {result.group}
+              {result.sourceView && (
+                <span data-source-view={result.sourceView}> · measured on the {viewList([result.sourceView])} image</span>
+              )}
+            </span>
+          </span>
+          <span className="shrink-0 text-right" data-part="score">
+            <ScorePill score={result.score} />
+            {!def && result.category === "custom" && (
+              <span className="mt-0.5 block text-[9px] uppercase tracking-wider text-faint" data-not-scored={result.metricId}>
+                not scored
+              </span>
+            )}
+          </span>
+        </span>
+        <span className="mt-2 flex items-baseline gap-1.5" data-part="value">
+          <span className="numeric text-[13px] text-ink">{result.formatted}</span>
+          <span className="text-[9.5px] uppercase tracking-wider text-faint">{result.unit}</span>
+        </span>
+        <span className="mt-1.5 block" data-part="reference">
+          <RangeBar value={result.value} reference={result.reference} unit={result.unit} score={result.score} compact />
+        </span>
+        <span className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <span className="inline-flex items-center gap-2 text-[10px] text-faint" data-part="reliability">
+            reliability <ConfidenceBar value={result.reliability} showLabel />
+            {lowReliability && <span className="text-[9px] uppercase tracking-wider text-warn">low conf.</span>}
+          </span>
+          <span data-part="source">
+            <ProvenanceBadge provenance={result.provenance} withHint={false} />
+          </span>
+        </span>
+      </button>
+    </li>
   );
 };
 
@@ -81,7 +158,24 @@ export const MetricTable = ({
   }
 
   return (
-    <div className="overflow-x-auto">
+    <>
+      {/* Below the `md` breakpoint: blocks. The table needs about 600 px before its columns say anything. */}
+      <ul className="md:hidden" data-testid="metric-blocks">
+        {groups.map((group) => (
+          <React.Fragment key={group.key}>
+            {groupBy !== "none" && (
+              <li className="bg-canvas/40 px-3 pb-1 pt-2.5">
+                <span className="micro-label">{group.label}</span>
+                <span className="ml-2 text-[10px] text-faint/70">{group.rows.length}</span>
+              </li>
+            )}
+            {group.rows.map((result) => (
+              <Block key={`${result.metricId}-${result.view}`} result={result} onOpen={handleOpen} />
+            ))}
+          </React.Fragment>
+        ))}
+      </ul>
+    <div className="hidden overflow-x-auto md:block">
       <table className="w-full border-collapse text-left">
         <thead>
           <tr className="border-b border-line text-[9.5px] uppercase tracking-[0.12em] text-faint">
@@ -112,6 +206,7 @@ export const MetricTable = ({
         </tbody>
       </table>
     </div>
+    </>
   );
 };
 

@@ -126,6 +126,8 @@ Conventions that must not drift:
   (tragion → orbitale). A metric must not mix the two frames.
 - Profile-only landmarks are marked `manualOnly` where no frontal mesh can observe them. Never synthesise them.
 - Reliability combines landmark confidence, view suitability and (for scores) profile trust weights.
+- A view is recommended only from a **measured** yaw. Without landmarks there is no recommendation (`suggestView`
+  returns `null`); import hands out roles in a fixed order (`assignRole`) and the user confirms them.
 - A metric with no reference band produces a value and no score — that is valid and must render as such.
 - Additions to the pipeline require a unit test with known geometry (see `tests/fixtures.ts`).
 
@@ -164,6 +166,36 @@ Conventions that must not drift:
   centre-on-point action. Provenance is visible: `detected` vs `manual`/`adjusted`/`custom` use different tones.
 - **No new permanent toolbar buttons.** Measurement tools live in their panel; contextual hints appear on the canvas;
   diagnostics hide behind a disclosure.
+- **The overlay takes pointer input only where somebody listens.** `ImageWithOverlay` is `pointer-events: auto` when it
+  is given `onSurfacePointerDown` (the editor canvas) and transparent to the pointer everywhere else. A click on the
+  photograph has the meaning of the active tool (deselect, place, add); a drag pans; **a click beside the photograph is
+  never a tool click**, so no landmark can be created outside the picture. This is covered in a browser
+  (`e2e/synthetic/editor.e2e.ts`, `redetect.e2e.ts`) because it cannot be seen in a pure function: until 2026-11-12
+  the overlay let every event through and placing a landmark by hand did not work at all.
+- **Detect replaces detector output only** (`mergeDetection` in `lib/detection.ts`). Points with source `manual`,
+  `adjusted`, `custom`, `template` — and any point filed under a custom landmark definition, and any source this
+  version does not know — keep coordinates, confidence and source, also when the detector has a position for the same
+  landmark. Detector points the new run no longer produces are removed. The run is one undo step back to exactly the
+  previous set.
+- **A landmark a person removed stays removed** (`domain/landmarks/removal.ts`). "No point" used to mean both
+  "nobody placed it" and "somebody deleted it", and the next *Detect* put a deleted detector point straight back.
+  Removing a catalogue landmark now writes a record into the set (`LandmarkSet.removed[id] = { at, point }`, the
+  point as it was), and `mergeDetection` leaves every recorded landmark out — whatever its source was — and says how
+  many (`withheld`). **Only a person ends a removal:** by placing the landmark (by hand, guided placement, a
+  template), by *Put back* (the point returns exactly as it was removed), by *Allow detection* (the record is
+  dropped and the next run may fill it), or by undoing the removal. The record is part of the set, so undo / redo,
+  saving, the journal, snapshots, duplicates and backups carry it without code of their own; it changes no
+  measurement and no score. Removing a custom landmark deletes point and definition and records nothing. Placing or
+  removing a catalogue landmark goes through the functions in that file — a bare assignment to `set.points[id]` or a
+  `delete` breaks the invariant that a landmark with a point is not listed as removed.
+  `migrateAnalysis` drops a record that is not of that shape (a hand-edited backup), entry by entry. Automatic
+  detection when an analysis is first opened does not run on a view that has removals: it has been worked on.
+- **A result belongs to the photograph the run was started on.** It is written only if `detectionStillApplies`: the
+  same analysis is open and the same image is still filed under that view; otherwise it is discarded and the user is
+  told. The undo step is filed only when the view the run was started on is still the one on screen — a step filed
+  under another view would write one view's landmarks into the other on Ctrl+Z.
+- **The editor fits the window on wide screens.** Its height is the viewport minus the top bar and the side panel
+  scrolls on its own; the canvas is never sized by the length of a panel.
 
 ### 5.2 Browser capabilities and failure surfaces
 
@@ -176,7 +208,23 @@ Conventions that must not drift:
 - Detection input is normalised to a canvas (≤1024 px edge) and calls are **serialised**: MediaPipe tasks are not
   re-entrant and `ImageBitmap` support varies between browser/WASM combinations.
 - The detector is probed before use: a missing local model asset is skipped instead of producing a noisy failure.
-  Probe results expire so a model added at runtime is picked up.
+  Probe results expire so a model added at runtime is picked up. Model URLs are tried **in order**; a later URL (the
+  CDN) is contacted only when the earlier one is missing or fails to load.
+- The WASM runtime's stderr is routed by the severity prefix the runtime itself wrote (`lib/detectionLog.ts`):
+  informational lines to `console.info`, warnings to `console.warn`, anything else — including a line that is not
+  recognised — stays an error. Never silence the runtime, never downgrade an unknown line, keep the lines for the
+  diagnostics report, and do not replace `console.error` outside the routing window.
+- **The CPU is the default delegate**; the GPU is a choice made in Settings → Detection. The CPU gives the same
+  landmarks on every device, the GPU does not (`docs/mediapipe-benchmark.md` §4). With the CPU requested no GPU
+  instance is created; with the GPU requested it is tried first and the CPU answers when it fails.
+- **The delegate that produced a landmark set is stored with it** (`LandmarkSet.detection.delegate`, and
+  `requestedDelegate`) and shown in the editor's Quality tab. Records without it read "delegate not recorded" — never
+  guess one.
+- **A default is never mistaken for a choice.** The settings blob is written whole, so a stored value that equals an
+  old default says nothing. A stored delegate counts only together with `detection.delegateChosen`, which the
+  Settings control writes. Apply the same pattern before changing any other default.
+- A GPU delegate that failed while the CPU delegate answered is not tried again until the detector is reset, and the
+  result says which delegate ran.
 - Image bitmaps are closed on every path, including failures.
 
 ---
@@ -190,7 +238,35 @@ Conventions that must not drift:
 - Missing inputs follow the profile policy: `renormalize` (default) or `penalize` with an explicit penalty value.
 - Manual pillar/region overrides replace the computed value and must be labelled `manual` everywhere.
 - Every report exposes `explanation[]`: a step-by-step trail produced by the engine, not prose written afterwards.
+- `ScoreReport.missing` holds **one row per absent input** (`kind` + `id`); `usedBy` names every pillar and region
+  that waits for it. The engine never lists an input per place and never truncates the list. A view that shows only
+  part of it says how many rows it left out. Rows are keyed by `kind:id`, and a label shared by two different inputs
+  is shown with its id.
+- The engine version is read from `ENGINE_VERSION`; never type it as a literal in a page or an export.
 - Changing a profile after the fact must never rewrite history: use snapshots, which clone the profile.
+
+Since engine 0.5.2 (`docs/design/scoring-semantics.md` says which decisions are built and which are open):
+
+- **Every input is in exactly one state** (`InputState`: `measured`, `overridden`, `rated`, `missing-landmark`,
+  `no-view`, `unrated`, `not-scored`) and has one sentence that says why. The engine writes the sentence; pages, the AI
+  grounding and the exports print it. A screen never words a reason of its own, and never tells a missing photograph
+  from a missing point by parsing text — it reads `state`.
+- **What a pillar lists and what it aggregates are two sets.** It lists every metric of its category. It aggregates
+  only those that were evaluated, in the order 0.5.1 did. Moving an input from one set to the other moves scores under
+  `penalize`; that is decision D2, and it is not made.
+- **Coverage is two figures**, each computed per layer with that layer's weights and blended like the score:
+  `coverage` (model coverage — how much of the scoring model was evaluated) and `photoCoverage` (the same without the
+  inputs that wait for a photograph). `coverage` meant something else before 0.5.2: never compare or average a figure
+  across that line; `hasModelCoverage` says which side a stored report is on.
+- **`partial` is a label.** It is set when a score exists and model coverage is under `PARTIAL_MODEL_THRESHOLD`. No
+  number may depend on it and no score is withheld because of it.
+- **Custom metrics are not scored**, and every place that shows one says so (`ScoreReport.notScored`).
+- **A result keeps the photograph it was measured on** (`MetricResult.sourceView`) when that is not the view it is
+  filed under.
+- **`tests/score-golden.test.ts` is the guard for "no score moved".** It compares 216 scenarios with a record made by
+  engine 0.5.1. A change that makes it fail either has a defect or is a scoring rule: a rule needs the owner's
+  decision, a new engine version and a golden file of its own. `tests/golden/scores-0.5.1.json` is a record and is
+  never regenerated from a later engine.
 
 ---
 
@@ -251,11 +327,66 @@ Rules:
   hydration, so it lives in `localStorage`; the IndexedDB `settings` store is reserved for scoped user preferences.
   Backups carry the blob explicitly (`settingsToRecords`/`settingsFromRecords`) and only a `replace` import restores
   it.
+- **Analyses are written through one path.** Every mutation goes through `patch`; `patch` hands the new state to
+  the save queue (`lib/autosave.ts`), and only the queue calls the repository. The queue keeps unsaved state per
+  analysis, writes one record at a time, reports `unsaved` until the *newest* state is stored, and never postpones a
+  write for more than two seconds. Do not call `saveAnalysis` for an existing analysis from a page or a component,
+  and do not add a second timer.
+- **The last change survives the page — also a page that is not told it is going away.** Every change is copied to
+  the journal (`lib/persistence/journal.ts`, `localStorage`, no images, no snapshot history) **before `patch`
+  returns**: the save queue journals on change (`journal.onChange`, guarantee 10 in `lib/autosave.ts`). The quiet
+  period only delays the IndexedDB write. A page can die without `visibilitychange`, `pagehide` or `beforeunload` — a
+  crashed or killed renderer, a discarded tab — so nothing that keeps a change safe may depend on those events;
+  they only bring the store write forward (issued in the same task when the page is hidden, and already at
+  `beforeunload` while something is unsaved; that listener exists only then, because a permanent one would keep the
+  page out of the back/forward cache). When the journal cannot take the copy (storage blocked or full) the store
+  write is issued at once instead of after the quiet period. A journal entry is removed when the store confirms the
+  write; otherwise the next start applies it — only if the record still exists and is still a state the change was
+  made from (see the next rule). **The journal is what makes this hold, not the write:** a conditional write has to
+  read before it puts, and in Chromium a write issued while the page is being hidden then does not complete (0 of 24
+  in the probe of 2026-11-12; every one came back through the journal). Do not remove the journal because a test
+  passed without it, and do not move the copy back to the page-hide handler.
+  - **One journal slot per analysis and page session** (`facelab.unsaved.v2:<analysis>~<session>`). `localStorage` is
+    shared by every tab; with one slot per analysis a second tab's copy replaced the first's. A session writes and
+    clears only its own slot; start-up reads all of them, newest change first, and still reads the single slot of
+    earlier builds (`facelab.unsaved.v1:<analysis>`).
+  - A tab that starts can meet the slot of a tab that is alive and about to save. It stores that state under the
+    write id its tab gave it; the store registers every journaled state as the tab's own (`issued`), so the tab's
+    own write is not a conflict. Keep both halves.
+  - **What this does not promise:** a browser that crashes, or a machine that loses power, before the browser has put
+    on disk what `localStorage.setItem` accepted. No web API closes that window. Do not write "never loses data".
+- **A write never replaces a version its tab has not seen.** Two tabs can hold the same analysis. Every stored write
+  carries an id (`Analysis.writeId`, plus a count in `Analysis.revision`); id and edit time name one stored state
+  (`writeToken`). A tab remembers the stored states its copy was made from — the record it read, then its own
+  writes — and `AnalysisRepository.save(analysis, { expect })` reads, checks and puts in **one** readwrite
+  transaction: if the stored record is none of them, nothing is written and the adapter answers `conflict`. Storage
+  decides; `BroadcastChannel` notices between tabs (`lib/tab-notices.ts`) only let a tab find out sooner and may be
+  late or missing. **No clock is compared to decide which tab is newer**, in a write or in journal recovery.
+  - A refused change stays in its tab, stays in the journal (every further edit of it is journaled as well), and is shown in the notice under the
+    top bar (`SaveConflictNotice`) until a person chooses: keep both (this tab's version becomes a new analysis with
+    its own image copies), use the other version, or overwrite with this one. The two choices that discard a version
+    ask once more. **The app never chooses**, and never retries a refused write on its own.
+  - A tab with nothing unsaved follows the stored version (on a notice, and whenever it becomes visible again). It
+    then raises `replacedFromStorage`; a screen that keeps a history of the open analysis of its own — the editor's
+    undo steps — must drop it, because applying such a step would put the earlier version back over the other tab's
+    work.
+  - An analysis deleted in another tab is never written back by a pending change. Restoring it is an explicit
+    choice and restores the record without its photographs.
+  - A journal entry carries the same guard (`expect`, `writeId`). At start-up it is applied only while the stored
+    record is one of the states it expects; otherwise it is kept and offered as a conflict.
+  - New code that stores an existing analysis must go through the queue, which supplies `expect`. A call to
+    `saveAnalysis` without `expect` is unconditional and is correct only for a record nobody else can hold: a new id.
+- **Storage changed behind the store goes through the store.** Deleting an analysis discards its pending save first;
+  "delete all local data" and a backup import use `wipeLocalData` / `beforeStorageChange` + `afterStorageChange`, so
+  a pending save cannot write a deleted or replaced record back. `beforeStorageChange` throws while a change is left
+  that is not stored — an unsettled conflict or a failed write — because the import would drop it unasked. Both paths
+  tell other tabs, which follow or raise a conflict like after any other write.
 - **Do not add cloud services, auth, payments or an API surface until the core product is finished.** The point of
   the boundary is that adding them later is a new adapter plus an auth gate, not a refactor.
 
 Deliberately **not** decided yet (do not invent semantics): merging two workspaces, re-owning imported analyses,
-fine-grained per-analysis sharing, image lifecycle in object storage, and conflict resolution.
+fine-grained per-analysis sharing, image lifecycle in object storage, and merging two versions of one analysis. Two
+tabs are *detected* (rule above) and a person picks a version; nothing is merged field by field.
 
 ### 8.2 Privacy defaults
 
@@ -265,8 +396,26 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 - Retention (`settings.privacy.retentionDays`) prunes untouched analyses at hydrate time and says so in the UI.
 - Nothing is uploaded by the measurement or detection pipeline. Only vision features can send an image, only through
   a route handler, and only with the explicit consent toggle.
-- Detection never leaves the device; the model file is downloaded once and cached.
+- Detection never leaves the device: photographs and landmarks are processed in the browser, and the model file is
+  downloaded once and cached.
 - Analytics, telemetry and third-party scripts are absent by design. Do not add them.
+- **The MediaPipe runtime is pinned to exactly `0.10.35`** (decided 2026-11-12; `package.json` has no caret).
+  `@mediapipe/tasks-vision` 1.x reports usage metrics to Google from every task instance — `POST
+  https://odml.pa.googleapis.com/v1/log` a minute after a detector is created and when it is closed: library version,
+  task type, counts and timings; no image, no landmark — and its public API has no switch for it. 0.10.35 is the last
+  release without that logger. In the benchmark it returned bit-identical landmarks and was not slower
+  (`docs/mediapipe-benchmark.md`), so nothing was given up for it.
+  - What supports "sends nothing": the 0.10.35 code does not contain the endpoint; two benchmark runs watched an idle
+    detector for 130 s per configuration and the browser suite watches for 80 s and across leaving the page — no
+    request to any foreign host. That is evidence for the paths that were exercised, not a proof for every path.
+  - Guards: `tests/dependency-pin.test.ts` (exact version in `package.json` and the lockfile, installed release,
+    served WASM files identical to the installed ones) and `e2e/synthetic/third-party.e2e.ts`.
+  - Moving to another release is a decision, not a routine upgrade: run
+    `FACELAB_BENCH_VERSIONS=<new>,0.10.35 npm run bench:mediapipe`, read its network and output sections, and only then
+    change the pin and both guards together. Never loosen a guard to make an upgrade pass.
+- **Check what a dependency sends before upgrading it.** `e2e/synthetic/third-party.e2e.ts` fails on any host the app
+  contacts that it does not know; run it after every upgrade. Versions of anything that runs in the browser next to
+  a photograph are pinned exactly — no caret.
 
 ---
 
@@ -302,7 +451,7 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 - `npm run typecheck` must be clean.
 - `npm test` (vitest, node environment) covers geometry, viewport maths, metrics, expression DSL, scoring, image
   quality, AI prompt parsing, grounding and exports, record/database migrations (via fake-indexeddb), portable
-  import round-trips, geometry guides (thirds, fifths, symmetry axis, eye line, profile planes),
+  import round-trips, the save queue, the unsaved-change journal and its recovery, geometry guides (thirds, fifths, symmetry axis, eye line, profile planes),
   annotated measurement overlays, plus server-render smoke tests for the metric table, explorer, charts,
   indicator primitives, feature card, measurement panel, overlay renderer (labels, arcs, arrowheads) and
   landmark panel (real, empty and null inputs). Add a test with every new metric or engine rule; use `tests/fixtures.ts` synthetic
@@ -311,15 +460,65 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 - Manual checklist for UI changes: dashboard, new analysis, editor (drag/pick/undo/quality), each analysis section,
   compare two snapshots, export JSON/CSV/Markdown, print report, settings round-trip, empty states, and a reload to
   prove persistence.
-- **No browser automation in this environment** (no headless Chromium). Visual and interaction verification is
-  manual; state this honestly in the development log rather than claiming UI coverage.
+- **The browser suite lives in `e2e/` and is separate from `npm test`.** `npm run test:e2e` builds the app, starts it
+  and drives it in Chrome with the real `face_landmarker.task`: import, detection in three views, a landmark drag with
+  undo / redo, autosave across reload / navigation / tab close, two tabs on one analysis, the Scoring page, the
+  missing-model path, every route, the hosts the app contacts, and every view at phone widths under emulated touch.
+  Run it for any change to the editor, the store, detection, routing or layout.
+  `e2e/README.md` describes what it needs (a browser; the model; nothing else is committed).
+- **Synthetic is not validation.** The suite's images are renders of one 3D head scan. A pass means the pipeline
+  *runs*. Accuracy is said only from hand-placed reference landmarks on real photographs kept outside the
+  repository: `npm run eval:muct` (the MUCT database, measured once — `docs/real-photo-evaluation.md`; **not to be
+  run again while its terms for this project are unresolved**) and `npm run test:photos` (photographs you supply).
+  Each says something about its photographs and nothing beyond them.
+  Every claim states what it rests on, and names what was not measured: at the time of writing, head turns beyond
+  about 20°, real occlusion, photographs taken outside a studio, differences by age or skin tone, and every landmark
+  the dataset has no reference for.
+- **A dataset of faces stays outside the repository — all of it.** No photograph, no coordinate, no per-photograph
+  result, no picture drawn from one; not in a commit, not in a fixture, not in a document. The harness reads a
+  dataset from a directory named by an environment variable and writes under `e2e/.artifacts/`. What is committed is
+  the format reader, the arithmetic, and aggregate figures over hundreds of photographs. A dataset's terms are
+  recorded as its authors state them (`docs/real-photo-evaluation.md` §1) before it is used, and "found on a mirror"
+  is not a licence.
+- **An experiment reports; it does not gate.** `npm run exp:visibility` and `npm run bench:mediapipe` measure
+  something on the synthetic subject and write a report. Nothing passes or fails on the outcome — on how large an
+  error or a rate turned out — and nothing under `src/` reads their figures. What is to be compared is written down
+  before the first run, and committed before it where the order matters (the protocol of
+  `docs/pose-calibration.md`); anything added after results were seen is named as such in the write-up, and a
+  threshold picked from the results is called what it is: fitted to one head.
+  *One thing an experiment may fail on:* not reproducing its own committed record. The pose calibration compares a
+  fresh run with `e2e/visibility/pose-calibration.record.json` and fails when, with the same library version, model
+  file, delegate and render revision, a reading moved by more than a tolerance fixed in advance. That says the
+  readings changed — which someone has to notice — and nothing about whether they are good. The record is replaced
+  on purpose only (`FACELAB_POSE_RECORD=write`), and the published tables are recomputed from it by a unit test.
+- **Nothing private or large is committed:** no photograph, no model file, no head scan, no render, no report.
+  Fixtures are fetched on demand into `e2e/.cache`, checked against a pinned SHA-256, and ignored by git.
+  *The one result file that is committed* is that record: 211 kB of numbers — per rendered pose the angles applied,
+  whether a face was found, the detector's transformation matrix and six angles read from it. No picture, no
+  landmark position, nothing from a photograph.
+- **The `data-*` attributes the specs use are a contract** (`data-testid`, `data-point-id`, `data-detection`,
+  `data-state`, `data-role`, `data-input`; listed in `e2e/README.md`). Renaming or removing one is a breaking change
+  for the suite; change both in the same commit. Specs never select by class name or DOM position.
+- **No retries, no fixed sleeps as synchronisation.** A browser test that fails intermittently is reporting
+  something. Wait for a state the app publishes.
+- **Third-party requests are a test subject.** The harness refuses every request to a foreign host and records it;
+  `third-party.e2e.ts` fails on a host it does not know. Run it after every dependency upgrade.
 - Clipboard and detection fallbacks are unit-tested at the contract level (`tests/clipboard.test.ts`,
-  `tests/detection.test.ts`); the browser integration itself is not.
-- There is **no DOM test environment**. Editor interaction (pointer drag, snap indicator, loupe placement, keyboard)
-  is covered by pure-function tests only: `viewport.test.ts`, `snapping.test.ts`, `invariance.test.ts`. Do not
-  describe it as browser-verified.
-- Detection itself needs a real browser with the model file (or CDN access). The sandbox cannot verify it; the
-  manual-placement path and the typed failure path are what the tests cover.
+  `tests/detection.test.ts`, `tests/detection-runtime.test.ts`). The runtime in those tests is a stand-in.
+- There is **no DOM test environment** in the unit suite: components are rendered to a string on the server
+  (`render.test.tsx`, `coverage-summary.test.tsx`, `save-conflict-notice.test.tsx`), which covers what they show and
+  not what happens when they are used. Editor maths is covered by pure-function tests (`viewport.test.ts`,
+  `snapping.test.ts`, `invariance.test.ts`); pointer interaction by the browser suite (`editor.e2e.ts`,
+  `redetect.e2e.ts`: placing, dragging, deleting, undo, the guided queue) — loupe, snapping indicator, touch and
+  keyboard nudging are still unexercised.
+- **Layout is checked at one phone width, on one page.** `scoring.e2e.ts` asserts that the Scoring page is no wider
+  than a 390 px screen and that no reason in the missing-input list is cut. No other page has such a check; at 320 and
+  360 px the report, comparison and profile pages are wider than the screen (§15).
+- The suite runs in Chromium with software WebGL unless told otherwise. A real GPU delegate failure, timings on real
+  hardware, touch input and browsers other than Chromium remain unverified. There is no CI: the suites run when a
+  person or an agent runs them.
+- The model CDN fallback is simulated by the harness (refused or served locally); it has never been observed
+  succeeding against the real host from the development sandbox.
 
 ---
 
@@ -353,7 +552,9 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 ## 14. Definition of done
 
 - Typecheck, tests and production build pass.
-- Domain changes have tests; UI changes were exercised manually and the checklist above was followed.
+- Domain changes have tests; UI changes were exercised manually and the checklist above was followed. Changes to the
+  editor, the store, detection or routing also pass `npm run test:e2e` where a browser is available — and the commit
+  says whether it was run.
 - Provenance, evidence and uncertainty are visible where the new value appears.
 - Empty, error and missing-data states exist and explain themselves.
 - No placeholder text, no fake numbers, no "coming soon" dressed as functionality.
@@ -365,25 +566,78 @@ fine-grained per-analysis sharing, image lifecycle in object storage, and confli
 
 ## 15. Known gaps (keep this list honest)
 
-- Visual/interaction QA is manual only in this environment; no automated browser tests.
-- MediaPipe detection cannot be exercised here (model asset + browser required). The manual path is first-class.
+- The browser suite (`npm run test:e2e`) is repeatable but not automatic: there is no CI, it covers Chromium only,
+  and visual QA is otherwise manual.
+- **There is no linter.** `npm run lint` is `next lint` with no ESLint configuration and no ESLint installed — it
+  stops at a set-up question — and the build is told to skip linting. The only static check is the type check.
+  Setting one up adds dependencies and a rule set: a decision, not a fix.
+- Every browser test of MediaPipe detection uses renders of one 3D head scan. On real photographs its accuracy was
+  measured once, on one studio dataset (MUCT, head turns up to about 21°; `docs/real-photo-evaluation.md`) whose
+  terms for this project are unresolved — and on nothing else: no large turn, no real occlusion, no photograph from
+  outside a studio. The manual path is first-class.
+- **Detection is not trustworthy away from the frontal view.** The mesh carries no visibility information, so points
+  hidden by the head's own rotation are emitted as `detected` with normal confidence; the yaw read from the
+  transformation matrix under-reads (on the scan it is 0.83 of the turn up to 35° and 0.74 beyond 55° — a 40° turn
+  reads about 32°; `docs/pose-calibration.md`); at about 60° of turn the face is lost (the edge is ragged and moves
+  with the delegate), so a true profile is never detected and is placed by hand. Nothing in the code handles this
+  yet — see `docs/audit.md`, notes of 2026-11-11. Asking the detector's own mesh which points are hidden was
+  measured on the scan and is not enough: it stops most hidden points and lets some through
+  (`docs/mesh-visibility-experiment.md`). A corrected pose would not be enough either: a fitted correction holds for
+  a pure turn and not once the head is also pitched or rolled, and where the head points does not say what the
+  camera sees.
+- **The head angles shown with a photograph are rough** (same document): the roll is the tilt of the line through
+  the pupils, which on a turned head is not the head's roll; the yaw used for a landmark set without a stored pose
+  (`yawFromLandmarks`) was off by a median of 12° to 17° on the scan; pitch has no reference to be checked against.
+  The limits `composeQuality` applies to them (12° / 25°, 4° / 8°, 10°) have no recorded derivation, and the
+  measurement did not change them.
+- MediaPipe is pinned to 0.10.35 because the 1.x releases send usage metrics to Google (§8.2). The pin is the whole
+  answer: an upgrade brings the question back.
+- The role of an imported photograph (front / side / three-quarter) is not inferred from the picture; roles are
+  handed out in selection order and confirmed by the user.
 - PDF export is the browser print pipeline (print stylesheet), not a server-rendered PDF generator.
 - Recommendations / "Your plan" and simulation previews from the reference product are not implemented; feature
   ratings and the report are the current equivalents.
 - No absolute scale calibration yet: displayed distances are image pixels, and the UI says so. Proportions are the
   cross-photograph-comparable quantities.
+- **A score from part of the model is labelled, not corrected.** Under `renormalize` an analysis with fewer inputs can
+  score higher than the same face with more (9.35 from a front photograph, 8.07 with the profile added, on the unit
+  fixtures). Engine 0.5.2 says "partial" and what is missing; it does not change the number. The threshold (0.8) is a
+  round figure, not a measured one, and with the built-in profiles a score stays partial until most features are rated.
+- **Scoring rules that are still open** (`docs/design/scoring-semantics.md`; the ones with variants and numbers
+  ready are gathered in `docs/decisions-before-release.md`): whether `penalize` penalises a missing photograph (today
+  a region does and a pillar does not), whether a corrected landmark counts as placed (D5), custom metrics in the
+  score (D3-B), everything about estimated or out-of-range inputs (D4).
+- **Coverage figures of snapshots made before engine 0.5.2 are counted differently.** They are marked "older count"
+  and left out of the dashboard mean; nothing recomputes them.
+- **The first automatic snapshot of a new analysis is empty.** The automatic snapshot is taken at the first save once
+  a landmark set exists — which is before detection has delivered a point — so it records no score and 0 % coverage,
+  and the next automatic one is ten minutes away. Found 2026-11-17; not changed (it decides what gets recorded).
+- **Phones: laid out and operated in emulation only, upright only.** Every view fits and works by touch at 320 to
+  430 px in Chromium with emulated touch (`e2e/synthetic/responsive.e2e.ts`). No real device has been used — the
+  checklist for one is `docs/phone-test-checklist.md` — and a phone lying on its side has never been tested: one
+  emulated look found the width fitting and the photograph in the editor smaller than on the same phone upright.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
-- Mirror-pair editing and pinch zoom are not implemented; zoom is wheel/buttons only (pointer drag pans, `F` centres
-  the selection, Alt disables snapping).
+- Two tabs editing the same analysis are detected, not merged: the second save is refused and a person picks a
+  version (or keeps both as two analyses). Limits: exercised in Chromium only; a browser without `BroadcastChannel`
+  finds out at its next write or when the tab becomes visible again, not at once; a tab running a build from before
+  2026-11-17 writes unconditionally and can still overwrite (a newer tab then notices and asks); following another
+  tab's version clears the editor's undo steps. **This protection is for analyses only**: settings, scoring profiles
+  and FaceGPT conversations are written as they come, and the tab that writes last wins.
+- A page that dies without any event — a crashed or killed tab — loses nothing the next page start cannot restore:
+  the change was copied to the journal when it was made. What can still be lost is a change made in the moment
+  before the browser itself, or the machine, goes down; and with `localStorage` blocked or full there is no journal.
+- **Every known limit of autosave, recovery and saving from several tabs is listed in `docs/saving-limits.md`.** That
+  list is the complete one; the two entries above are its headlines.
+- Mirror-pair editing is not implemented. Zoom is the wheel, the buttons, or two fingers on a touch screen (pointer
+  drag pans, `F` centres the selection, Alt disables snapping; a finger never snaps).
 - Persistence is single-owner: `ownerId`/`visibility` exist and are written, but nothing enforces access, there is no
   share file, no multi-workspace merge, and no image lifecycle abstraction beyond the local blob store.
-- The detection pipeline has never been observed running inference in the development sandbox (no browser). The
-  in-app "Test pipeline" self-test exists specifically so a real session can prove it in one click.
+- The in-app "Test pipeline" self-test runs the real detector on a generated image, so a real session can prove the
+  pipeline in one click and copy a report.
 - The MediaPipe model asset is not vendored; detection needs `public/models/face_landmarker.task` or CDN access.
   The in-app "Detector diagnostics" panel reports which assets and capabilities are available in a real session.
-- No multi-user, sync or cloud storage: by design, local-first.
-- Persistence schema versioning exists but no migration runner yet; bump `version` and migrate in `getDB` when the
-  shape changes.
+- No multi-user, sync or cloud storage: by design, local-first. What the browser stores can be evicted by the
+  browser — the app does not ask for persistent storage — so the only copy outside it is an export a person makes.
 
 ## 16. Maintaining this document
 

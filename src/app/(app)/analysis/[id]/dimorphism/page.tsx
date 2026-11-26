@@ -55,7 +55,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
         title="Dimorphism"
         description="How far each measured trait sits toward one end of the sex-typical shape spectrum. These are population tendencies with very large overlap — they describe geometry, not identity."
         actions={
-          <Link href={`/analysis/${id}/scoring`} className="text-[11px] text-accent hover:underline">
+          <Link href={`/analysis/${id}/scoring`} className="text-[11px] text-accent hover:underline tap-link">
             How this is weighted →
           </Link>
         }
@@ -100,7 +100,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
 
       <MetricSummaryStrip results={results} />
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Panel className="p-3">
           <div className="micro-label">Dimorphism score</div>
           <div className="numeric mt-1 text-[30px] leading-none text-ink">{mean === null ? "—" : mean.toFixed(0)}</div>
@@ -139,11 +139,11 @@ const DimorphismContent = ({ id }: { id: string }) => {
           subtitle="Each bar shows the value inside its reference band; the filled marker is where this face sits."
           dense
         />
-        <div className="grid gap-x-6 gap-y-3 p-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-3 p-3 md:grid-cols-2">
           {sorted.map((result) => (
-            <div key={result.metricId}>
+            <div key={result.metricId} className="min-w-0" data-trait={result.metricId}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-[11.5px] text-ink">{result.label}</span>
+                <span className="min-w-0 text-[11.5px] text-ink">{result.label}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span className="numeric text-[11px] text-muted">{result.formatted}</span>
                   <Badge tone={result.score === null ? "neutral" : result.score >= 85 ? "good" : result.score >= 65 ? "warn" : "bad"}>

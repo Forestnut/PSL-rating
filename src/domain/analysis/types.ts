@@ -168,7 +168,13 @@ export interface AnalysisSnapshot {
     overall: number | null;
     pillars: Record<string, number | null>;
     regions: Record<string, number | null>;
+    /**
+     * Model coverage as the engine of `engineVersion` defined it. 0.5.2 changed the definition
+     * (`ScoreReport.coverage`), so figures of snapshots made before and after are not comparable.
+     */
     coverage: number;
+    /** Photo coverage; snapshots made by engine 0.5.2 or later. */
+    photoCoverage?: number;
   };
 }
 
@@ -207,9 +213,30 @@ export interface Analysis {
   /** Snapshots taken over time; the newest is also mirrored in `snapshot`. */
   snapshots: AnalysisSnapshot[];
   snapshot?: AnalysisSnapshot;
+  /**
+   * Number of times this record has been written to storage. Set by the persistence adapter on every
+   * write; absent on records written before 2026-11-17 (read as 0). What is held in memory is the
+   * value that was loaded — only the stored record is authoritative.
+   */
+  revision?: number;
+  /**
+   * Id of the write that produced the stored record, new on every write. Two tabs that edit the same
+   * analysis are told apart by it: a tab may replace only a write it has seen or made itself
+   * (`AnalysisRepository.save`, `expect`). Absent on older records.
+   */
+  writeId?: string;
 }
 
-export const ENGINE_VERSION = "0.5.0";
+/**
+ * Version of the deterministic engine, recorded in snapshots and exports.
+ * 0.5.1 — `ScoreReport.missing` lists each absent input once (see `MissingInput`); scores are unchanged.
+ * 0.5.2 — every input has a state and a reason (`InputState`); a pillar lists the metrics of a view
+ *         that has no photograph; coverage is computed per layer and comes as model coverage and photo
+ *         coverage; a result keeps the view it was measured on. **Scores are unchanged** — every one
+ *         of them, under `renormalize` and under `penalize` (`tests/score-golden.test.ts`). Coverage
+ *         figures are not comparable with those of 0.5.1 (`ScoreReport.coverage`).
+ */
+export const ENGINE_VERSION = "0.5.2";
 
 export const emptyAnalysis = (
   id: string,

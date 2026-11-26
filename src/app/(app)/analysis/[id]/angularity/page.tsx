@@ -59,14 +59,14 @@ const AngularityContent = ({ id }: { id: string }) => {
       <ViewAvailabilityNote id={id} view="front" />
       <ViewAvailabilityNote id={id} view="side" />
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.1fr]">
         <Panel>
           <PanelHeader
             title="Geometry under inspection"
             subtitle="The construction that produces the selected value, drawn over the source image."
             dense
             action={
-              <Link href={`/analysis/${id}/editor?view=${focusDef.view}`} className="text-[10.5px] text-accent hover:underline">
+              <Link href={`/analysis/${id}/editor?view=${focusDef.view}`} className="text-[10.5px] text-accent hover:underline tap-link">
                 Open editor
               </Link>
             }

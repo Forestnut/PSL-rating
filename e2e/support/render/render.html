@@ -1,0 +1,154 @@
+<!doctype html>
+<!--
+  Renders the synthetic subject (see e2e/support/env.ts, HEAD_SCAN) at a requested rotation.
+  Loaded by e2e/support/fixtures.ts; three.js and the scan are served from the harness cache.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <script type="importmap">
+      { "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
+    </script>
+  </head>
+  <body style="margin: 0; background: #222">
+    <script type="module">
+      try {
+        const THREE = await import("three");
+        const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.setPixelRatio(1);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        document.body.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(14, 1, 0.1, 500);
+        scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+        const key = new THREE.DirectionalLight(0xffffff, 1.6);
+        key.position.set(0.3, 0.6, 1);
+        scene.add(key);
+
+        const gltf = await new GLTFLoader().loadAsync("/assets/LeePerrySmith.glb");
+        const mesh = gltf.scene.children[0];
+        const map = await new THREE.TextureLoader().loadAsync("/assets/Map-COL.jpg");
+        map.colorSpace = THREE.SRGBColorSpace;
+        mesh.material = new THREE.MeshLambertMaterial({ map });
+
+        // The head turns about a pivot between the ears, so a yaw keeps the face in the frame.
+        const head = new THREE.Group();
+        const pivot = new THREE.Group();
+        pivot.add(mesh);
+        head.add(pivot);
+        scene.add(head);
+
+        // One place sets camera and head, so a picture and the geometry asked about it cannot disagree.
+        const applyPose = ({ yaw = 0, pitch = 0, roll = 0, size = 1024, targetY = 1.55, distance = 30, fov = 14 } = {}) => {
+          renderer.setSize(size, size);
+          pivot.position.set(0, -targetY, 0);
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+          camera.position.set(0, 0, distance);
+          camera.lookAt(0, 0, 0);
+          head.rotation.order = "ZXY";
+          head.rotation.set(THREE.MathUtils.degToRad(pitch), THREE.MathUtils.degToRad(yaw), THREE.MathUtils.degToRad(roll));
+          return size;
+        };
+
+        window.renderHead = ({ background = 0x868d96, ...pose } = {}) => {
+          applyPose(pose);
+          scene.background = new THREE.Color(background);
+          renderer.render(scene, camera);
+          return renderer.domElement.toDataURL("image/png");
+        };
+
+        // ---- What the renderer knows about the surface (used by e2e/visibility, not by the suite) ----
+        //
+        // Pixels are image coordinates as a detector reports them: (0, 0) is the top-left corner of the
+        // picture, (size, size) the bottom-right one. Scan points are in the scan's own coordinates, so
+        // they stay on the same spot of the skin whatever the pose.
+
+        const raycaster = new THREE.Raycaster();
+        const poseForGeometry = (options) => {
+          const size = applyPose(options);
+          scene.updateMatrixWorld(true);
+          camera.updateMatrixWorld(true);
+          return size;
+        };
+
+        /** The spot of the scan under each pixel at this pose, or null where the pixel shows background. */
+        window.scanPointsAt = (options, pixels) => {
+          const size = poseForGeometry(options);
+          const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+          return pixels.map(([x, y]) => {
+            raycaster.setFromCamera(new THREE.Vector2((x / size) * 2 - 1, 1 - (y / size) * 2), camera);
+            const hit = raycaster.intersectObject(mesh, false)[0];
+            if (!hit) return null;
+            const point = mesh.worldToLocal(hit.point.clone());
+            const normal = hit.face.normal;
+            const facing = -normal.clone().applyMatrix3(normalMatrix).normalize().dot(raycaster.ray.direction);
+            return { point: [point.x, point.y, point.z], normal: [normal.x, normal.y, normal.z], facing };
+          });
+        };
+
+        /**
+         * For spots of the scan: where each lands in the picture at this pose and whether the camera
+         * sees it. `inFront` is how far in front of the spot the ray from the camera first meets the
+         * scan, in scene units: about 0 when it meets the spot itself, positive when another part of
+         * the head is in the way, null or negative when the spot's own surface faces away and nothing
+         * is in front of it. `facing` is the cosine between the surface there and the line of sight.
+         */
+        window.scanVisibilityAt = (options, spots) => {
+          const size = poseForGeometry(options);
+          const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+          const origin = camera.getWorldPosition(new THREE.Vector3());
+          return spots.map((spot) => {
+            if (!spot) return null;
+            const world = mesh.localToWorld(new THREE.Vector3(...spot.point));
+            const projected = world.clone().project(camera);
+            const direction = world.clone().sub(origin);
+            const distance = direction.length();
+            direction.normalize();
+            raycaster.set(origin, direction);
+            const first = raycaster.intersectObject(mesh, false)[0];
+            const facing = -new THREE.Vector3(...spot.normal).applyMatrix3(normalMatrix).normalize().dot(direction);
+            return {
+              x: ((projected.x + 1) / 2) * size,
+              y: ((1 - projected.y) / 2) * size,
+              inFront: first ? distance - first.distance : null,
+              facing,
+            };
+          });
+        };
+
+        /**
+         * The rotation of the group that is turned (`head`), of the scan as it is drawn (`scan`: the
+         * group's rotation times whatever the scan's own file carries) and of the camera at this pose,
+         * each as a 3 × 3 matrix row by row. Read back from the scene rather than computed, so that an
+         * experiment which reasons about the angles (e2e/visibility/pose-calibration.exp.ts) can check
+         * its arithmetic against what is actually drawn.
+         */
+        window.sceneRotations = (options) => {
+          poseForGeometry(options);
+          const rows = (matrix) => {
+            const e = new THREE.Matrix4().extractRotation(matrix).elements;
+            return [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]];
+          };
+          return { head: rows(head.matrixWorld), scan: rows(mesh.matrixWorld), camera: rows(camera.matrixWorld) };
+        };
+
+        /** Size of the scene in the picture: scene units per pixel at the head's distance, and the scan's triangle count. */
+        window.scanScale = (options) => {
+          const size = poseForGeometry(options);
+          const distance = camera.getWorldPosition(new THREE.Vector3()).length();
+          return {
+            unitsPerPixel: (2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / size,
+            triangles: mesh.geometry.index ? mesh.geometry.index.count / 3 : mesh.geometry.attributes.position.count / 3,
+          };
+        };
+        window.__ready = true;
+      } catch (error) {
+        window.__failed = String(error && error.message ? error.message : error);
+      }
+    </script>
+  </body>
+</html>

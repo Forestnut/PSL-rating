@@ -13,7 +13,9 @@ import { AlertTriangle, ArrowUpRight, History, Info, RotateCcw, Save, Sparkles }
 import { METRIC_BY_ID } from "@/domain/metrics/registry";
 import { EVIDENCE_HINT, EVIDENCE_LABEL, formatReference, formatValue } from "@/domain/metrics/reference";
 import { LANDMARK_BY_ID } from "@/domain/landmarks/catalog";
+import { missingLandmarkNames } from "@/domain/metrics/evaluate";
 import { METRIC_CATEGORY_LABEL } from "@/domain/scoring/types";
+import { viewList } from "@/domain/scoring/engine";
 import type { ViewType } from "@/domain/landmarks/types";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
 import { useAnalysisStore } from "@/store/analysis";
@@ -51,7 +53,10 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
     return computation.scoringResults.find((r) => r.metricId === metricId);
   }, [computation, metricId, view]);
 
-  const activeView: ViewType = result?.view ?? (view ?? def?.views[0] ?? "front");
+  // The photograph the value was measured on. A scoring result is filed under the metric's canonical
+  // view; when the value came from another image (a front metric read from a three-quarter photograph)
+  // the overlay belongs on that image, not on a front view that may not exist.
+  const activeView: ViewType = result?.sourceView ?? result?.view ?? (view ?? def?.views[0] ?? "front");
   const image = analysis?.images.find((i) => i.role === activeView);
   const imageUrl = useImageUrl(image?.blobId);
   const resolver = computation?.resolvers[activeView];
@@ -196,11 +201,20 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
 
       {needsAnotherView ? (
         <Callout tone="warn" icon={<AlertTriangle className="h-4 w-4" />} title="This metric cannot be evaluated yet">
-          It needs a <strong className="text-ink">{def.views.join(" or ")}</strong> image with landmarks. Add that view in the
+          It needs a <strong className="text-ink">{viewList(def.views)}</strong> image with landmarks. Add that view in the
           landmark editor and the value, score and overlay will appear here.
         </Callout>
       ) : (
         <>
+          {result.sourceView && (
+            <div className="flex items-start gap-1.5 text-[11px] text-muted" data-testid="metric-source-view" data-source-view={result.sourceView}>
+              <Info className="mt-0.5 h-3 w-3 shrink-0 text-faint" />
+              <span>
+                Measured on the <strong className="text-ink">{viewList([result.sourceView])}</strong> image. This is a{" "}
+                {viewList([result.view])}-view metric: the value is what that photograph shows, read with reduced reliability.
+              </span>
+            </div>
+          )}
           {/* -------------------------------------------------------- value */}
           <div className="rounded-lg border border-line bg-canvas/50 p-3">
             <div className="flex items-start justify-between gap-3">
@@ -240,6 +254,15 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
               <div className="mt-2 flex items-start gap-1.5 text-[11px] text-warn">
                 <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                 {result.error}
+              </div>
+            )}
+            {result.value === null && result.missingSources && result.missingSources.length > 0 && (
+              <div className="mt-2 flex items-start gap-1.5 text-[11px] text-warn" data-testid="metric-missing-landmarks">
+                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                <span>
+                  No value yet. Not placed on the {viewList([result.sourceView ?? result.view])} image:{" "}
+                  {missingLandmarkNames(result.missingSources, result.sourceView ?? result.view).join(", ")}.
+                </span>
               </div>
             )}
           </div>
@@ -300,7 +323,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
       </div>
 
       {/* ------------------------------------------------------------ interpretation */}
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {(
           [
             ["Low", def.interpretation.low, "border-bad/20"],
@@ -328,9 +351,11 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
             const missing = confidence === 0;
             return (
               <div key={id} className="flex items-center justify-between gap-2 rounded border border-line/60 bg-canvas/40 px-2 py-1">
-                <div className="min-w-0">
-                  <div className="truncate text-[11.5px] text-ink">{landmark?.name ?? id}</div>
-                  <div className="truncate text-[10px] text-faint">{landmark?.description.slice(0, 74)}{(landmark?.description.length ?? 0) > 74 ? "…" : ""}</div>
+                {/* Below `sm` both lines wrap: on one line a phone showed half of a description that had
+                    already been shortened to 74 characters. */}
+                <div className="min-w-0" data-source-landmark={id}>
+                  <div className="text-[11.5px] text-ink sm:truncate">{landmark?.name ?? id}</div>
+                  <div className="text-[10px] leading-snug text-faint sm:truncate">{landmark?.description.slice(0, 74)}{(landmark?.description.length ?? 0) > 74 ? "…" : ""}</div>
                 </div>
                 {missing ? <Badge tone="bad">missing</Badge> : <ConfidenceBar value={confidence} showLabel />}
               </div>
@@ -345,7 +370,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
           <Badge tone="manual">Manual override</Badge>
           <span className="text-[11px] text-muted">Replace the computed score with your own judgement.</span>
         </div>
-        <div className="grid gap-2 sm:grid-cols-[120px_1fr]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[120px_1fr]">
           <Field label="Score (0–100)">
             <NumberInput
               value={overrideScore === "" ? Number.NaN : Number(overrideScore)}

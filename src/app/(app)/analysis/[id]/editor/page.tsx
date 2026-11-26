@@ -16,6 +16,7 @@ import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
 import { CORE_LANDMARKS_BY_VIEW, LANDMARK_BY_ID, LANDMARK_CATALOG } from "@/domain/landmarks/catalog";
+import { forgetRemoval, placeLandmarkInSet, removeLandmarkFromSet, removedIds, restoreRemovedLandmark } from "@/domain/landmarks/removal";
 import { LandmarkResolver } from "@/domain/landmarks/resolver";
 import { VIEW_LABEL } from "@/domain/landmarks/types";
 import { MEASUREMENT_ARITY, REFERENCE_LINE_PRESETS, evaluateMeasurement, measurementOverlay } from "@/domain/analysis/measurements";
@@ -30,9 +31,10 @@ import { ALL_METRICS, METRIC_BY_ID } from "@/domain/metrics/registry";
 import {
   DetectionError,
   detectLandmarks,
+  detectionStillApplies,
   formatDetectionReport,
+  mergeDetection,
   runDetectionSelfTest,
-  toLandmarkSet,
   type DetectionSelfTest,
 } from "@/lib/detection";
 import { getImage } from "@/lib/persistence";
@@ -86,6 +88,8 @@ const EditorContent = ({ id }: { id: string }) => {
   const [detectReport, setDetectReport] = React.useState<string | null>(null);
   /** Distinguishes "no face in this photo" and "detection cannot run here" from a real failure. */
   const [detectKind, setDetectKind] = React.useState<"no-face" | "unavailable" | "failed" | null>(null);
+  /** Finished detection runs on this page; together with `detectKind` it tells a result from "not run yet". */
+  const [detectRuns, setDetectRuns] = React.useState(0);
   const [selfTest, setSelfTest] = React.useState<DetectionSelfTest | null>(null);
   /** Screen px per image px, published by the canvas; keeps snapping a constant on-screen distance. */
   const [viewInfo, setViewInfo] = React.useState({ scale: 1, screenPxPerImagePx: 1 });
@@ -119,6 +123,9 @@ const EditorContent = ({ id }: { id: string }) => {
   const image = analysis?.images.find((i) => i.role === view);
   const set = analysis?.landmarkSets[view] ?? null;
   const imageUrl = useImageUrl(image?.blobId);
+  /** The view on screen right now, for work that finishes later (a detection run) than it started. */
+  const viewRef = React.useRef(view);
+  viewRef.current = view;
 
   // A resolver over the *previewed* landmark positions, so guides and measurement annotations follow a
   // point while it is being dragged instead of snapping into place only after the drop is committed.
@@ -144,6 +151,18 @@ const EditorContent = ({ id }: { id: string }) => {
     });
   }, [view]);
 
+  // The open analysis was replaced by a version another tab stored (followed while this tab had
+  // nothing unsaved, or chosen in a save conflict). The undo and redo steps kept here are whole
+  // landmark sets of the version that was on screen before; applying one would put that version
+  // back over the other tab's work. They are dropped, and so is the queue of guided placement, which
+  // was made from the landmarks that were missing then.
+  const replacedFromStorage = useAnalysisStore((s) => s.replacedFromStorage);
+  React.useEffect(() => {
+    setPast([]);
+    setFuture([]);
+    setPlacingQueue([]);
+  }, [replacedFromStorage]);
+
   const edit = React.useCallback(
     (recipe: (draft: LandmarkSet) => void) => {
       const current = useAnalysisStore.getState().active?.landmarkSets[view];
@@ -156,6 +175,23 @@ const EditorContent = ({ id }: { id: string }) => {
         customDefs: [...current.customDefs],
       };
       recipe(next);
+      setLandmarkSet(view, next);
+    },
+    [setLandmarkSet, view]
+  );
+
+  /**
+   * Replaces the set by what `make` returns from the current one, as one undo step. For changes that
+   * touch more than the points — a removal also writes its record (`LandmarkSet.removed`).
+   */
+  const replaceSet = React.useCallback(
+    (make: (current: LandmarkSet) => LandmarkSet) => {
+      const current = useAnalysisStore.getState().active?.landmarkSets[view];
+      if (!current) return;
+      const next = make(current);
+      if (next === current) return;
+      setPast((p) => [...p.slice(-49), current]);
+      setFuture([]);
       setLandmarkSet(view, next);
     },
     [setLandmarkSet, view]
@@ -184,21 +220,36 @@ const EditorContent = ({ id }: { id: string }) => {
     const base: LandmarkSet = current ?? { view, points: {}, customDefs: [] };
     setPast((p) => [...p.slice(-49), base]);
     setFuture([]);
-    const next: LandmarkSet = {
-      ...base,
-      points: { ...base.points, [landmarkId]: { ...point, confidence: 1, source: "manual", ...extra } },
-      customDefs: [...base.customDefs],
-    };
-    setLandmarkSet(view, next);
+    // Placing a landmark by hand ends a removal: it has a point again.
+    setLandmarkSet(view, placeLandmarkInSet(base, landmarkId, { ...point, confidence: 1, source: "manual", ...extra }));
   };
 
+  /**
+   * A person takes a landmark away. For a catalogue landmark that is written down, so that the next
+   * Detect does not put it back; Undo, placing it again or "Put back" in the list ends it.
+   */
   const removeLandmark = (landmarkId: string) => {
-    edit((draft) => {
-      delete draft.points[landmarkId];
-      draft.customDefs = draft.customDefs.filter((c) => c.id !== landmarkId);
-    });
+    const current = useAnalysisStore.getState().active?.landmarkSets[view];
+    const wasCustom = Boolean(current?.customDefs.some((definition) => definition.id === landmarkId));
+    replaceSet((existing) => removeLandmarkFromSet(existing, landmarkId));
     setSelectedId(null);
-    toast.info("Landmark removed", "Dependent metrics now report a missing input.");
+    toast.info(
+      "Landmark removed",
+      wasCustom
+        ? "Dependent metrics now report a missing input."
+        : "Detect will not put it back. Place it again, press Undo, or use “Put back” in the landmark list. Dependent metrics now report a missing input."
+    );
+  };
+
+  /** The removed point returns exactly as it was — position, confidence and source. */
+  const restoreLandmark = (landmarkId: string) => {
+    replaceSet((existing) => restoreRemovedLandmark(existing, landmarkId));
+    setSelectedId(landmarkId);
+  };
+
+  /** The landmark is "not placed" again: nothing is put back, and the next Detect may fill it. */
+  const allowDetection = (landmarkId: string) => {
+    replaceSet((existing) => forgetRemoval(existing, landmarkId));
   };
 
   const toggleMeasurementVisible = (measurement: Measurement) => {
@@ -240,7 +291,7 @@ const EditorContent = ({ id }: { id: string }) => {
   }, [committedResolver, view]);
 
   const handleDragMove = React.useCallback(
-    (point: Point, modifiers: { altKey: boolean; shiftKey: boolean }) => {
+    (point: Point, modifiers: { altKey: boolean; shiftKey: boolean; touch: boolean }) => {
       const result = snapPoint(
         point,
         {
@@ -256,7 +307,10 @@ const EditorContent = ({ id }: { id: string }) => {
           // 7 screen px of pull, whatever the zoom or the image resolution.
           threshold: SNAP_SCREEN_PX / Math.max(viewInfo.screenPxPerImagePx, 1e-6),
           // Hold Alt for a free move; the indicator disappears so the state is never ambiguous.
-          disabled: modifiers.altKey,
+          // A finger always moves freely: it cannot hold Alt, and on a phone the landmarks are so
+          // close together on screen that the 7 px pull of one neighbour or another reaches
+          // everywhere — the point could only be put on a grid of other points' coordinates.
+          disabled: modifiers.altKey || modifiers.touch,
         }
       );
       setDrag((current) => (current ? { ...current, x: result.point.x, y: result.point.y } : current));
@@ -360,6 +414,14 @@ const EditorContent = ({ id }: { id: string }) => {
     toast.success("Reference line added", preset.description);
   };
 
+  /** Guided placement of one landmark: the next click on the photograph is its position. */
+  const placeByHand = (landmarkId: string) => {
+    setTab("landmarks");
+    setTool("add");
+    setPlacingQueue([landmarkId]);
+    setCustomPoint(null);
+  };
+
   const startGuidedPlacement = () => {
     const core = CORE_LANDMARKS_BY_VIEW[view];
     const missing = core.filter((landmarkId) => !set?.points[landmarkId]);
@@ -377,6 +439,7 @@ const EditorContent = ({ id }: { id: string }) => {
   const runDetection = React.useCallback(
     async (silent = false) => {
       if (!image || detectingRef.current) return;
+      const startedOn = { analysisId: useAnalysisStore.getState().active?.id, imageId: image.id, view };
       detectingRef.current = true;
       setDetecting(true);
       setDetectError(null);
@@ -392,12 +455,29 @@ const EditorContent = ({ id }: { id: string }) => {
           modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
           delegate: settings.detection.delegate,
         });
-        const nextSet = toLandmarkSet(view, result, useAnalysisStore.getState().active?.landmarkSets[view]);
-        setPast((p) => {
-          const current = useAnalysisStore.getState().active?.landmarkSets[view];
-          return current ? [...p.slice(-49), current] : p;
-        });
-        setFuture([]);
+        // The run took a while. Its result belongs to the photograph it was started on: if another
+        // analysis was opened or this view's image was replaced meanwhile, it must not be written.
+        const active = useAnalysisStore.getState().active;
+        if (!active || !detectionStillApplies(startedOn, active)) {
+          // Said aloud, also for a run nobody pressed a button for: the landmarks somebody is waiting
+          // for will not appear, and the reason is not visible anywhere else.
+          toast.info(
+            "Detection result discarded",
+            "The photograph it was started on is no longer the one on screen. Open that analysis and run Detect again."
+          );
+          return;
+        }
+        // Merged with the set as it is *now*, so an edit made while the detector was running counts.
+        // Only the detector's own points are replaced; see `mergeDetection`.
+        const previous = active.landmarkSets[view];
+        const merge = mergeDetection(view, result, previous);
+        const nextSet = merge.set;
+        // One undo step back to exactly the previous set. The history belongs to the view on screen:
+        // if the user switched views meanwhile, the step must not land in the other view's history.
+        if (viewRef.current === view) {
+          if (previous) setPast((p) => [...p.slice(-49), previous]);
+          setFuture([]);
+        }
         setLandmarkSet(view, nextSet);
 
         const stats = pixelStats(bitmap);
@@ -414,10 +494,25 @@ const EditorContent = ({ id }: { id: string }) => {
           if (target) target.quality = quality;
         });
         if (!silent) {
-          toast.success(
-            "Landmarks detected",
-            `${Object.keys(result.points).length} points in ${result.runtimeMs} ms · ${result.modelUrl.split("/").pop()}`
-          );
+          const run = `${result.runtimeMs} ms · ${result.modelUrl.split("/").pop()} · ${result.delegate}`;
+          // Said every time: a landmark that stays away after Detect would otherwise look like a failure.
+          const withheld = merge.withheld.length
+            ? ` · ${merge.withheld.length} you removed ${merge.withheld.length === 1 ? "was" : "were"} left out`
+            : "";
+          if (merge.kept.total === 0) {
+            toast.success("Landmarks detected", `${Object.keys(result.points).length - merge.withheld.length} points in ${run}${withheld}`);
+          } else {
+            const kinds = [
+              merge.kept.manual ? `${merge.kept.manual} placed by hand` : "",
+              merge.kept.adjusted ? `${merge.kept.adjusted} corrected` : "",
+              merge.kept.custom ? `${merge.kept.custom} custom` : "",
+              merge.kept.other ? `${merge.kept.other} other` : "",
+            ].filter(Boolean);
+            toast.success(
+              "Landmarks detected",
+              `${Object.keys(result.points).length - merge.superseded.length - merge.withheld.length} detector points replaced; ${merge.kept.total} of yours kept (${kinds.join(", ")}) · ${run}${withheld}`
+            );
+          }
           for (const warning of result.warnings.slice(0, 2)) toast.warn("Detector note", warning);
         }
       } catch (error) {
@@ -445,6 +540,7 @@ const EditorContent = ({ id }: { id: string }) => {
         bitmap?.close?.();
         detectingRef.current = false;
         setDetecting(false);
+        setDetectRuns((runs) => runs + 1);
       }
     },
     [image, patch, setLandmarkSet, settings.detection.delegate, settings.detection.modelUrls, view]
@@ -475,7 +571,9 @@ const EditorContent = ({ id }: { id: string }) => {
     const wants = new URLSearchParams(window.location.search).get("autodetect") === "1";
     if (!wants) return;
     const hasPoints = Object.keys(analysis.landmarkSets[view]?.points ?? {}).length > 0;
-    if (hasPoints) return;
+    // A set with removals has been worked on by a person: an automatic run would only repeat a
+    // detection whose points they took away.
+    if (hasPoints || removedIds(analysis.landmarkSets[view]).length > 0) return;
     autoRan.current = true;
     void runDetection(true);
   }, [analysis, image, runDetection, view]);
@@ -561,6 +659,7 @@ const EditorContent = ({ id }: { id: string }) => {
   const activeTool = TOOL_BY_ID[tool];
   const missingCore = CORE_LANDMARKS_BY_VIEW[view].filter((landmarkId) => !set?.points[landmarkId]);
   const placingAs = placingQueue[0] ?? null;
+  const placingDescription = placingAs ? (LANDMARK_BY_ID[placingAs]?.description ?? "") : "";
   const canvasHint = placingAs
     ? `Placing ${LANDMARK_BY_ID[placingAs]?.name ?? placingAs} — click its anatomical position (${placingQueue.length} left)`
     : activeTool.group === "measure"
@@ -569,6 +668,14 @@ const EditorContent = ({ id }: { id: string }) => {
         : `${activeTool.label}: pick ${activeTool.picks} landmarks`
       : tool === "add"
         ? "Click anywhere on the image to place a custom landmark"
+        : null;
+  // The rules of `EditorCanvas` for a finger, said where a finger works. With a mouse the tool's
+  // hint in the status line below the canvas says the mouse's rules.
+  const touchHint =
+    tool === "select"
+      ? "Tap a landmark to select it, then drag it. Drag anywhere else to move the photograph; two fingers zoom."
+      : tool === "delete"
+        ? "Tap a landmark to remove it. Drag to move the photograph; two fingers zoom."
         : null;
 
   const affectedMetrics: Record<string, string[]> = {};
@@ -720,15 +827,32 @@ const EditorContent = ({ id }: { id: string }) => {
   const existingSignatures = new Set(analysis.measurements.filter((m) => m.view === view).map(measurementSignature));
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // `h-full` has nothing to resolve against (the shell is `min-h-screen`), so the page grew as tall as
+    // the landmark list and the photograph was centred in a canvas far taller than the window. On wide
+    // screens the editor fills the viewport below the 56 px top bar and the side panel scrolls on its own.
+    <div
+      className="flex min-h-0 flex-col lg:h-[calc(100vh-56px)]"
+      data-testid="landmark-editor"
+      data-view={view}
+      data-detection={detecting ? "running" : detectRuns === 0 ? "idle" : detectKind ?? "ok"}
+      data-detection-runs={detectRuns}
+      data-detection-delegate={set?.detection?.delegate ?? ""}
+      data-can-undo={past.length > 0}
+      data-can-redo={future.length > 0}
+      data-tool={tool}
+    >
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
-        <Link href={`/analysis/${id}`} className="text-faint transition-colors hover:text-ink" aria-label="Back to overview">
+        <Link href={`/analysis/${id}`} className="tap-link text-faint transition-colors hover:text-ink" aria-label="Back to overview">
           <ArrowLeft className="h-4 w-4" />
         </Link>
-        <div className="mr-1">
+        {/* Below `lg` the title takes what is left of the first row, whatever its text says, so the rows
+            of controls break in the same places when "1 min ago" becomes "just now". Sized by its text,
+            the block let the view buttons onto its row or pushed them off it (375 px), and the canvas
+            under the toolbar moved by a row in the middle of a correction. A long name wraps here. */}
+        <div className="mr-1 min-w-0 flex-1 basis-48 lg:flex-none lg:basis-auto" data-testid="editor-title">
           <div className="text-[12.5px] font-medium leading-tight text-ink">Landmark editor</div>
-          <div className="text-[10px] text-faint">
+          <div className="break-words text-[10px] text-faint">
             {analysis.name} · {formatRelative(analysis.updatedAt)}
           </div>
         </div>
@@ -818,13 +942,30 @@ const EditorContent = ({ id }: { id: string }) => {
       </div>
 
       {placingAs && (
-        <div className="flex items-center gap-2 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-[11px]">
-          <Sparkles className="h-3.5 w-3.5 text-accent" />
-          <span className="text-ink">
+        <div
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-[11px] lg:flex-nowrap"
+          data-testid="guided-placement"
+          data-landmark-id={placingAs}
+          data-remaining={placingQueue.length}
+        >
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
+          <span className="min-w-0 flex-1 break-words text-ink lg:flex-initial">
             Placing <strong>{LANDMARK_BY_ID[placingAs]?.name ?? placingAs}</strong>
           </span>
-          <span className="text-faint">— {LANDMARK_BY_ID[placingAs]?.description?.slice(0, 110)}…</span>
-          <span className="numeric ml-auto text-faint">{placingQueue.length} left</span>
+          {/* Where the landmark is. Beside the canvas (`lg`) it is one line, cut to fit, as it was. Below
+              that the four parts of this row stood as four columns, the description in one a few words
+              wide — and cut all the same. There it is a line of its own, whole: it is the instruction. */}
+          {placingDescription && (
+            <>
+              <span className="order-last basis-full leading-snug text-faint lg:hidden" data-testid="guided-placement-description">
+                {placingDescription}
+              </span>
+              <span className="hidden text-faint lg:inline">
+                — {placingDescription.length > 110 ? `${placingDescription.slice(0, 110)}…` : placingDescription}
+              </span>
+            </>
+          )}
+          <span className="numeric ml-auto shrink-0 text-faint">{placingQueue.length} left</span>
           <IconButton label="Stop guided placement" size="xs" onClick={() => setPlacingQueue([])}>
             <X className="h-3 w-3" />
           </IconButton>
@@ -882,7 +1023,8 @@ const EditorContent = ({ id }: { id: string }) => {
         </button>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <span className="hidden text-[10px] text-faint md:inline">Metric focus</span>
+          {/* At every width: without it a phone showed a field that said "None", and not of what. */}
+          <span className="text-[10px] text-faint" data-testid="metric-focus-label">Metric focus</span>
           <Select
             value={focusedMetricId ?? ""}
             onChange={(event) => setFocusedMetricId(event.target.value || null)}
@@ -948,10 +1090,19 @@ const EditorContent = ({ id }: { id: string }) => {
               status={snapLabel ? `snapped · ${snapLabel}` : null}
               onViewportChange={setViewInfo}
               showLoupe
+              // A finger hits the nearest landmark within reach — except while points are being placed:
+              // a new point has to be able to go right next to an existing one.
+              touchSlopPx={tool === "add" ? 0 : undefined}
+              canDragPoints={tool === "select"}
               onDragEnd={() => {
                 setSnapGuides(null);
                 setSnapKind(null);
                 commitDrag();
+              }}
+              onDragCancel={() => {
+                setSnapGuides(null);
+                setSnapKind(null);
+                setDrag(null);
               }}
               rotation={imageRotation}
               showLabels={showLabels}
@@ -963,6 +1114,7 @@ const EditorContent = ({ id }: { id: string }) => {
               onDragMove={handleDragMove}
               onRotate={rotate}
               hint={canvasHint}
+              touchHint={touchHint}
               onPointPointerDown={(landmarkId) => {
                 if (activeTool.group === "measure") {
                   pickLandmark(landmarkId);
@@ -998,7 +1150,8 @@ const EditorContent = ({ id }: { id: string }) => {
           {activeCaptions.length > 0 && (
             <div className="space-y-0.5 rounded-md border border-line/70 bg-panel/40 px-2 py-1 text-[10px] leading-relaxed text-faint">
               {activeCaptions.map((caption) => (
-                <div key={caption} className="truncate" title={caption}>
+                // Wraps below `lg`: on one line a phone showed "…max deviation 11.4 pp from e…" and lost the end.
+                <div key={caption} className="lg:truncate" title={caption} data-testid="overlay-caption">
                   {caption}
                 </div>
               ))}
@@ -1033,6 +1186,8 @@ const EditorContent = ({ id }: { id: string }) => {
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
+                data-panel-tab={item.id}
+                aria-pressed={tab === item.id}
                 className={cn(
                   "flex-1 border-b-2 px-2 py-2 text-[11px] transition-colors",
                   tab === item.id ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"
@@ -1055,6 +1210,9 @@ const EditorContent = ({ id }: { id: string }) => {
                 selectedId={selectedId}
                 onSelect={setSelectedId}
                 onDelete={removeLandmark}
+                onRestore={restoreLandmark}
+                onPlace={placeByHand}
+                onAllowDetection={allowDetection}
                 hiddenGroups={hiddenGroups}
                 onToggleGroup={(group) =>
                   setHiddenGroups((current) => {
@@ -1107,7 +1265,7 @@ const EditorContent = ({ id }: { id: string }) => {
                   modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
                   delegate: settings.detection.delegate,
                 }}
-                modelInfo={set?.detection?.model ?? null}
+                detection={set?.detection ?? null}
                 hasLandmarks={Object.keys(set?.points ?? {}).length > 0}
                 selfTest={selfTest}
                 selfTesting={selfTesting}

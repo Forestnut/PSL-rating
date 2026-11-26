@@ -17,19 +17,48 @@
  *  - A GPU instance that fails during inference is disposed and the image retried once on the CPU
  *    delegate, because creation can succeed while the WebGL path fails.
  *  - Model URLs are probed before use, so a missing local asset is skipped instead of producing a
- *    noisy 404 and a slow failure.
+ *    noisy 404 and a slow failure. They are probed in order, one at a time: the CDN is contacted
+ *    only when the local model is missing or fails to load.
  *  - Every failure carries a typed code and a diagnostics snapshot. The UI shows the cause and lets
  *    the user copy a report; nothing is swallowed.
+ *  - The runtime's stderr is routed by its own severity prefix (`detectionLog.ts`). TensorFlow Lite
+ *    prints "INFO: Created TensorFlow Lite XNNPACK delegate for CPU." on the first inference of every
+ *    instance; it is progress, not a failure, and must not surface as a console error.
+ *  - A GPU delegate that failed while the CPU delegate then worked is not tried again until the
+ *    detector is reset. Retrying it on every image threw away the working CPU instance each time.
+ *  - The CPU delegate is the default (`DEFAULT_DELEGATE`): the same arithmetic on every device. The
+ *    GPU delegate computes in the graphics driver; in the benchmark (software WebGL, synthetic
+ *    renders of 1024 px) its landmarks lay 1.2–3.0 px from the CPU's on average and up to 8.9 px at
+ *    one landmark for head turns up to 45°, more at 60° (`docs/mediapipe-benchmark.md` §4), and a
+ *    real GPU will differ again. The GPU stays available as an explicit choice, and the delegate that
+ *    produced a result is recorded with it (`LandmarkSet.detection`).
+ *  - Detection replaces detector output only. Points a person placed, corrected or defined survive
+ *    a repeated run (`mergeDetection`).
  */
 import { LANDMARK_CATALOG } from "../domain/landmarks/catalog";
+import {
+  clearNativeLog,
+  nativeLogMark,
+  nativeLogSince,
+  withNativeLogRouting,
+  withNativeLogRoutingSync,
+  type NativeLogEntry,
+} from "./detectionLog";
+import { isRemoved, removalsBeside } from "../domain/landmarks/removal";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "../domain/landmarks/types";
 import type { HeadPose } from "../domain/analysis/types";
+
+export type DetectionDelegate = "CPU" | "GPU";
+
+/** Used when a caller does not name a delegate. See the module comment for why it is the CPU. */
+export const DEFAULT_DELEGATE: DetectionDelegate = "CPU";
 
 export interface DetectorConfig {
   wasmBase?: string;
   /** Ordered list of model URLs to try. */
   modelUrls?: string[];
-  delegate?: "GPU" | "CPU";
+  /** Defaults to `DEFAULT_DELEGATE`. `GPU` falls back to the CPU when the GPU path fails. */
+  delegate?: DetectionDelegate;
 }
 
 export interface DetectionResult {
@@ -37,6 +66,10 @@ export interface DetectionResult {
   pose: HeadPose | null;
   runtimeMs: number;
   modelUrl: string;
+  /** Delegate that produced `points`. */
+  delegate: DetectionDelegate;
+  /** Delegate that was asked for; differs from `delegate` when the GPU failed and the CPU answered. */
+  requestedDelegate: DetectionDelegate;
   warnings: string[];
   blendshapes?: Record<string, number>;
   diagnostics: DetectionDiagnostics;
@@ -86,6 +119,8 @@ export interface DetectionDiagnostics {
   input: { width: number; height: number; preparedWidth?: number; preparedHeight?: number } | null;
   environment: DetectionEnvironment;
   cause?: { name: string; message: string; stack?: string };
+  /** What the WASM runtime wrote to stderr during the failing step, with the severity it declared. */
+  nativeLog?: NativeLogEntry[];
 }
 
 export class DetectionError extends Error {
@@ -158,6 +193,10 @@ const describeCause = (error: unknown): { name: string; message: string; stack?:
   return { name: "UnknownError", message: String(error) };
 };
 
+/** The underlying runtime message of a failure: a `DetectionError` wraps it in `diagnostics.cause`. */
+const rootMessage = (error: unknown): string =>
+  error instanceof DetectionError ? error.diagnostics.cause?.message ?? error.message : describeCause(error).message;
+
 /** MediaPipe returns 478 vertices with iris refinement, 468 without. */
 const mappedHasIris = (mesh: unknown[]): boolean => mesh.length >= 478;
 
@@ -178,6 +217,9 @@ export const formatDetectionReport = (diagnostics: Partial<DetectionDiagnostics>
     diagnostics.cause ? `error: ${diagnostics.cause.name}: ${diagnostics.cause.message}` : "error: —",
   ];
   if (diagnostics.cause?.stack) lines.push("stack:", diagnostics.cause.stack);
+  if (diagnostics.nativeLog?.length) {
+    lines.push("runtime log:", ...diagnostics.nativeLog.map((entry) => `  [${entry.level}] ${entry.text}`));
+  }
   return lines.join("\n");
 };
 
@@ -185,7 +227,7 @@ export const formatDetectionReport = (diagnostics: Partial<DetectionDiagnostics>
 export const hintForFailure = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String(error);
   if (/webgl|gpu|texture|texImage2D/i.test(message)) {
-    return "The GPU delegate failed while processing the image. FaceLab retries on the CPU automatically; if this persists, set the delegate to CPU in Settings → Detection.";
+    return "The GPU delegate failed while processing the image. FaceLab retries on the CPU automatically; if this persists, switch the delegate back to CPU (the default) in Settings → Detection.";
   }
   if (/(wasm|abort|compile|instantiate)/i.test(message)) {
     return "The WebAssembly runtime could not start. Make sure the files in /mediapipe/wasm are served (application/wasm), that the page is not blocking WASM, and disable extensions that interfere with WebAssembly.";
@@ -265,6 +307,7 @@ export const probeModelUrl = async (url: string): Promise<ProbeStatus> => (await
 /** Clears the probe cache (used after the user changes model settings). */
 export const clearDetectionCaches = () => {
   probeCache.clear();
+  gpuRejected.clear();
   void disposeLandmarker();
 };
 
@@ -362,16 +405,23 @@ const serialise = <T>(task: () => Promise<T>): Promise<T> => {
 interface LoadedLandmarker {
   instance: FaceLandmarkerLike;
   modelUrl: string;
-  delegate: "GPU" | "CPU";
+  delegate: DetectionDelegate;
 }
 
 let landmarkerCache: { key: string; promise: Promise<LoadedLandmarker> } | null = null;
+
+/**
+ * Configurations whose GPU delegate failed while the CPU delegate then produced a result. The chain
+ * skips the GPU for them until the detector is reset: trying it again for every image disposed the
+ * working CPU instance, failed the same way and then loaded the model once more for the CPU.
+ */
+const gpuRejected = new Set<string>();
 
 const configKey = (config: DetectorConfig): string =>
   JSON.stringify({
     wasmBase: config.wasmBase ?? DEFAULT_WASM_BASE,
     modelUrls: config.modelUrls?.length ? config.modelUrls : DEFAULT_MODEL_URLS,
-    delegate: config.delegate ?? "GPU",
+    delegate: config.delegate ?? DEFAULT_DELEGATE,
   });
 
 const disposeLandmarker = async (): Promise<void> => {
@@ -386,7 +436,10 @@ const disposeLandmarker = async (): Promise<void> => {
   }
 };
 
+/** Releases the model instance and forgets a remembered GPU failure, so the next detection starts from scratch. */
 export const resetLandmarker = async (): Promise<void> => {
+  gpuRejected.clear();
+  clearNativeLog();
   await disposeLandmarker();
 };
 
@@ -430,7 +483,7 @@ const withTimeout = <T>(
   });
 };
 
-const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU"): Promise<LoadedLandmarker> => {
+const createLandmarker = async (config: DetectorConfig, delegate: DetectionDelegate): Promise<LoadedLandmarker> => {
   const wasmBase = config.wasmBase ?? DEFAULT_WASM_BASE;
   const urls = config.modelUrls?.length ? config.modelUrls : DEFAULT_MODEL_URLS;
   const environment = collectEnvironment();
@@ -459,9 +512,50 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
     );
   }
 
-  const probes = await Promise.all(urls.map((url) => probeModelAsset(url)));
-  const candidates = probes.filter((probe) => probe.status !== "missing");
-  if (candidates.length === 0) {
+  // URLs are tried in order, and the next one is only contacted when the previous one is missing or
+  // fails to load. Probing all of them up front sent a request to the CDN for every detection even
+  // when the local model was used.
+  const probes: ModelProbe[] = [];
+  let attemptedUrl: string | null = null;
+  let lastError: unknown = null;
+  const logMark = nativeLogMark();
+  for (const url of urls) {
+    const candidate = await probeModelAsset(url);
+    probes.push(candidate);
+    if (candidate.status === "missing") continue;
+    attemptedUrl ??= candidate.url;
+    try {
+      // The WASM module binds its stderr while it is being created, so the routing has to be in place now.
+      const instance = await withNativeLogRouting(() =>
+        withTimeout(
+          mod.FaceLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: candidate.url, delegate },
+            runningMode: "IMAGE",
+            numFaces: 1,
+            outputFaceBlendshapes: true,
+            outputFacialTransformationMatrixes: true,
+            minFaceDetectionConfidence: 0.4,
+            minFacePresenceConfidence: 0.4,
+            minTrackingConfidence: 0.4,
+          }),
+          LOAD_TIMEOUT_MS,
+          `Loading ${candidate.url} (${delegate})`,
+          (late) => {
+            try {
+              late.close();
+            } catch {
+              /* nothing to release */
+            }
+          }
+        )
+      );
+      return { instance: instance as unknown as FaceLandmarkerLike, modelUrl: candidate.url, delegate };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  if (attemptedUrl === null) {
     const tried = probes
       .map((probe) => `${probe.url} (${probe.status}${probe.httpStatus ? ` HTTP ${probe.httpStatus}` : ""})`)
       .join(", ");
@@ -473,32 +567,6 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
     );
   }
 
-  let lastError: unknown = null;
-  for (const candidate of candidates) {
-    try {
-      const created = mod.FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: candidate.url, delegate },
-        runningMode: "IMAGE",
-        numFaces: 1,
-        outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: true,
-        minFaceDetectionConfidence: 0.4,
-        minFacePresenceConfidence: 0.4,
-        minTrackingConfidence: 0.4,
-      });
-      const instance = await withTimeout(created, LOAD_TIMEOUT_MS, `Loading ${candidate.url} (${delegate})`, (late) => {
-        try {
-          late.close();
-        } catch {
-          /* nothing to release */
-        }
-      });
-      return { instance: instance as unknown as FaceLandmarkerLike, modelUrl: candidate.url, delegate };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
   throw new DetectionError(
     "model-load",
     `The landmark model could not be initialised (delegate ${delegate}).`,
@@ -506,15 +574,16 @@ const createLandmarker = async (config: DetectorConfig, delegate: "GPU" | "CPU")
       stage: "load",
       wasmBase,
       delegate,
-      modelUrl: candidates[0]?.url ?? null,
+      modelUrl: attemptedUrl,
       environment,
       cause: describeCause(lastError),
+      nativeLog: nativeLogSince(logMark),
     },
     hintForFailure(lastError)
   );
 };
 
-const loadLandmarker = (config: DetectorConfig, delegate: "GPU" | "CPU"): Promise<LoadedLandmarker> => {
+const loadLandmarker = (config: DetectorConfig, delegate: DetectionDelegate): Promise<LoadedLandmarker> => {
   const key = `${configKey(config)}::${delegate}`;
   if (landmarkerCache?.key === key) return landmarkerCache.promise;
   if (landmarkerCache) void disposeLandmarker();
@@ -612,7 +681,7 @@ export const runDetectionDiagnostics = async (
   }
 
   const report = [
-    formatDetectionReport({ stage: "load", wasmBase, delegate: config.delegate ?? "GPU", modelUrl: urls[0], environment }),
+    formatDetectionReport({ stage: "load", wasmBase, delegate: config.delegate ?? DEFAULT_DELEGATE, modelUrl: urls[0], environment }),
     "",
     ...checks.map((check) => `${check.status.toUpperCase()} ${check.label}: ${check.detail}`),
   ].join("\n");
@@ -675,14 +744,15 @@ const inferOnce = (
     },
     environment: collectEnvironment(),
   };
+  const logMark = nativeLogMark();
   try {
-    const result = landmarker.instance.detect(input.canvas);
+    const result = withNativeLogRoutingSync(() => landmarker.instance.detect(input.canvas));
     return { result, diagnostics };
   } catch (error) {
     throw new DetectionError(
       "inference",
       `Landmark detection failed inside the MediaPipe runtime (delegate ${landmarker.delegate}).`,
-      { ...diagnostics, cause: describeCause(error) },
+      { ...diagnostics, cause: describeCause(error), nativeLog: nativeLogSince(logMark) },
       hintForFailure(error)
     );
   }
@@ -759,8 +829,12 @@ export const detectLandmarks = async (
     const input = prepareDetectionInput(source);
     const environment = collectEnvironment();
 
-    // GPU first unless the user forced CPU; a GPU instance that fails at inference is replaced.
-    const chain: ("GPU" | "CPU")[] = config.delegate === "CPU" ? ["CPU"] : ["GPU", "CPU"];
+    // The CPU unless the GPU was asked for. A requested GPU is tried first — unless it already failed
+    // for this configuration — and an instance that fails at inference is replaced by a CPU one.
+    const delegateKey = configKey(config);
+    const requestedDelegate: DetectionDelegate = config.delegate ?? DEFAULT_DELEGATE;
+    const chain: DetectionDelegate[] = requestedDelegate === "GPU" && !gpuRejected.has(delegateKey) ? ["GPU", "CPU"] : ["CPU"];
+    let gpuFailure: unknown = null;
     let lastError: unknown = null;
     let loaded: LoadedLandmarker | null = null;
     let diagnostics: DetectionDiagnostics | null = null;
@@ -785,6 +859,13 @@ export const detectLandmarks = async (
         const width = input.width;
         const height = input.height;
         const warnings: string[] = [];
+        if (delegate === "CPU" && gpuFailure !== null) {
+          // Proof that the failure was specific to the GPU path: remember it and say so.
+          gpuRejected.add(delegateKey);
+          warnings.push(
+            `The GPU delegate failed (${rootMessage(gpuFailure)}), so this detection ran on the CPU. The GPU is not tried again until the page is reloaded or the detector is reset.`
+          );
+        }
         if (!mappedHasIris(mesh)) warnings.push("Iris landmarks unavailable — pupil centres were estimated from the canthal midpoint.");
         if (input.scaled) {
           warnings.push(
@@ -816,6 +897,8 @@ export const detectLandmarks = async (
           pose,
           runtimeMs: Math.round(performance.now() - started),
           modelUrl: landmarker.modelUrl,
+          delegate: landmarker.delegate,
+          requestedDelegate,
           warnings,
           blendshapes,
           diagnostics,
@@ -823,7 +906,12 @@ export const detectLandmarks = async (
       } catch (error) {
         lastError = error;
         // No face is a valid outcome, not an infrastructure failure: do not retry on another delegate.
-        if (error instanceof DetectionError && error.code === "no-face") throw error;
+        if (error instanceof DetectionError && error.code === "no-face") {
+          // The CPU answered, so an earlier GPU failure in this call was specific to the GPU path.
+          if (delegate === "CPU" && gpuFailure !== null) gpuRejected.add(delegateKey);
+          throw error;
+        }
+        if (delegate === "GPU") gpuFailure = error;
         // A failed instance is usually unusable; dispose so the next delegate starts from a clean graph.
         await disposeLandmarker();
       }
@@ -832,7 +920,8 @@ export const detectLandmarks = async (
     if (lastError instanceof DetectionError) throw lastError;
     throw new DetectionError(
       "inference",
-      "Landmark detection failed on both the GPU and CPU delegates.",
+      // Say which delegates were actually tried: with the CPU requested there is no second one.
+      chain.length > 1 ? "Landmark detection failed on both the GPU and CPU delegates." : "Landmark detection failed on the CPU delegate.",
       {
         stage: "infer",
         modelUrl: loaded?.modelUrl ?? null,
@@ -851,15 +940,93 @@ export const detectLandmarks = async (
     );
   });
 
-/** Convert a detection result into a full LandmarkSet, preserving any existing custom landmarks. */
-export const toLandmarkSet = (view: ViewType, detection: DetectionResult, existing?: LandmarkSet): LandmarkSet => {
-  const points: Record<string, LandmarkPoint> = { ...detection.points };
-  // Keep manually adjusted custom landmarks from a previous run.
-  for (const custom of existing?.customDefs ?? []) {
-    const previous = existing?.points[custom.id];
-    if (previous) points[custom.id] = previous;
+/** What a run was started on; see `detectionStillApplies`. */
+export interface DetectionTarget {
+  /** Analysis that was open when the run started. */
+  analysisId: string | undefined;
+  /** Image the detector was given. */
+  imageId: string;
+  /** View that image was filed under. */
+  view: ViewType;
+}
+
+/**
+ * Whether the result of a run may still be written when it arrives.
+ *
+ * A run takes seconds, and its result describes one photograph: the image that was this view's
+ * image in the analysis that was open when the run started. If another analysis is open by now, or
+ * the view holds a different image, writing the result would put one face's landmarks on another
+ * photograph. `current` is the analysis that is open at the moment the result arrives.
+ */
+export const detectionStillApplies = (
+  startedOn: DetectionTarget,
+  current: { id: string; images: readonly { id: string; role: string }[] } | null | undefined
+): boolean =>
+  !!current &&
+  current.id === startedOn.analysisId &&
+  current.images.some((image) => image.id === startedOn.imageId && image.role === startedOn.view);
+
+/**
+ * Whether a repeated detection may replace this point.
+ *
+ * Only what the detector itself produced is replaceable. `adjusted` (detected, then moved by a
+ * person), `manual` (placed by a person), `custom` (a landmark the user defined) and `template`
+ * points are somebody's work or decision and are never overwritten by a detector run.
+ */
+export const isDetectorOwned = (point: Pick<LandmarkPoint, "source">): boolean => point.source === "detected";
+
+export interface DetectionMerge {
+  set: LandmarkSet;
+  /** Points of the previous set that the run did not touch, by kind. */
+  kept: { manual: number; adjusted: number; custom: number; other: number; total: number };
+  /** Ids the detector produced a position for, but a kept point took precedence. */
+  superseded: string[];
+  /** Detector points of the previous set that the new run no longer produced. */
+  dropped: string[];
+  /** Ids the detector produced a position for, but a person had removed that landmark: it stays removed. */
+  withheld: string[];
+}
+
+/**
+ * Merges a detection result into the landmark set of a view.
+ *
+ * - Every point the detector owned before (`source: "detected"`) is replaced by the new result; one
+ *   the new run did not produce is removed rather than left behind as a stale position.
+ * - Every other point — `manual`, `adjusted`, `custom`, `template`, and any point filed under a
+ *   custom landmark definition — keeps its coordinates, confidence and source, also when the
+ *   detector produced a position for the same landmark.
+ * - A landmark a person removed (`LandmarkSet.removed`) stays removed: the detector's position for
+ *   it is not written, and the record of the removal is carried over. Only a person ends a removal.
+ * - Custom landmark definitions are kept.
+ * - Pose and detector provenance describe the new run, including the delegate that produced it.
+ *
+ * Pure: `existing` is not modified, so the caller can keep it as the undo step.
+ */
+export const mergeDetection = (view: ViewType, detection: DetectionResult, existing?: LandmarkSet | null): DetectionMerge => {
+  const points: Record<string, LandmarkPoint> = {};
+  const withheld: string[] = [];
+  for (const [id, point] of Object.entries(detection.points)) {
+    if (isRemoved(existing, id)) withheld.push(id);
+    else points[id] = point;
   }
-  return {
+  const kept = { manual: 0, adjusted: 0, custom: 0, other: 0, total: 0 };
+  const superseded: string[] = [];
+  const dropped: string[] = [];
+  const customIds = new Set((existing?.customDefs ?? []).map((definition) => definition.id));
+  for (const [id, previous] of Object.entries(existing?.points ?? {})) {
+    const custom = customIds.has(id) || previous.source === "custom";
+    if (isDetectorOwned(previous) && !custom) {
+      if (!(id in detection.points)) dropped.push(id);
+      continue;
+    }
+    if (id in detection.points && !withheld.includes(id)) superseded.push(id);
+    points[id] = previous;
+    if (custom) kept.custom += 1;
+    else if (previous.source === "manual" || previous.source === "adjusted") kept[previous.source] += 1;
+    else kept.other += 1;
+    kept.total += 1;
+  }
+  const set: LandmarkSet = {
     view,
     points,
     customDefs: existing?.customDefs ?? [],
@@ -868,9 +1035,36 @@ export const toLandmarkSet = (view: ViewType, detection: DetectionResult, existi
       model: detection.modelUrl.split("/").pop(),
       at: Date.now(),
       runtimeMs: detection.runtimeMs,
+      delegate: detection.delegate,
+      requestedDelegate: detection.requestedDelegate,
     },
     pose: detection.pose ?? undefined,
-  } as LandmarkSet;
+  };
+  const removed = removalsBeside(points, existing?.removed);
+  if (removed) set.removed = removed;
+  return { set, kept, superseded, dropped, withheld };
+};
+
+/** The landmark set after a detection run; see `mergeDetection` for what is kept. */
+export const toLandmarkSet = (view: ViewType, detection: DetectionResult, existing?: LandmarkSet | null): LandmarkSet =>
+  mergeDetection(view, detection, existing).set;
+
+/** One line describing how a view's points were detected, for the editor and for exports. */
+export const describeDetection = (detection: LandmarkSet["detection"] | null | undefined): string | null => {
+  if (!detection) return null;
+  if (detection.provider !== "mediapipe") return `source: ${detection.provider}`;
+  const parts = [`model: ${detection.model ?? "unknown"}`];
+  if (detection.delegate) {
+    parts.push(
+      detection.requestedDelegate && detection.requestedDelegate !== detection.delegate
+        ? `${detection.delegate} delegate (${detection.requestedDelegate} was requested and failed)`
+        : `${detection.delegate} delegate`
+    );
+  } else {
+    parts.push("delegate not recorded");
+  }
+  if (typeof detection.runtimeMs === "number") parts.push(`${detection.runtimeMs} ms`);
+  return parts.join(" · ");
 };
 
 // ------------------------------------------------------------------------------------ self-test

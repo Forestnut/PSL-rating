@@ -170,7 +170,14 @@ describe("scoring engine", () => {
     expect(report.raw).not.toBeNull();
     // Metric weights are 1.0 and 0.7 → (90 + 42) / 1.7
     expect(report.raw!).toBeCloseTo((90 * 1 + 60 * 0.7) / 1.7, 4);
-    expect(report.coverage).toBeCloseTo(1);
+    // Two of the pillar's metrics were evaluated. The pillar asks for every metric of its category,
+    // so model coverage is their share of that weight — it was 1 while a pillar only knew its results.
+    const pillar = report.pillars[0];
+    const asked = pillar.contributions.reduce((sum, c) => sum + c.weight, 0);
+    expect(pillar.contributions.length).toBeGreaterThan(2);
+    expect(report.coverage).toBeCloseTo(1.7 / asked, 10);
+    // Nothing says which views exist, so the rest count as "no photograph": of what was supplied, all is done.
+    expect(report.photoCoverage).toBeCloseTo(1, 10);
   });
 
   it("renormalises missing inputs instead of imputing them", () => {
