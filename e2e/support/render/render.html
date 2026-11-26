@@ -120,6 +120,22 @@
           });
         };
 
+        /**
+         * The rotation of the group that is turned (`head`), of the scan as it is drawn (`scan`: the
+         * group's rotation times whatever the scan's own file carries) and of the camera at this pose,
+         * each as a 3 × 3 matrix row by row. Read back from the scene rather than computed, so that an
+         * experiment which reasons about the angles (e2e/visibility/pose-calibration.exp.ts) can check
+         * its arithmetic against what is actually drawn.
+         */
+        window.sceneRotations = (options) => {
+          poseForGeometry(options);
+          const rows = (matrix) => {
+            const e = new THREE.Matrix4().extractRotation(matrix).elements;
+            return [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]];
+          };
+          return { head: rows(head.matrixWorld), scan: rows(mesh.matrixWorld), camera: rows(camera.matrixWorld) };
+        };
+
         /** Size of the scene in the picture: scene units per pixel at the head's distance, and the scan's triangle count. */
         window.scanScale = (options) => {
           const size = poseForGeometry(options);
