@@ -75,10 +75,10 @@ export const OverlayPreview = ({
           className="max-h-[320px]"
         />
       ) : (
-        <div className="flex h-[180px] items-center justify-center text-[11px] text-faint">No {view} image</div>
+        <div className="flex h-[180px] items-center justify-center text-sm text-faint">No {view} image</div>
       )}
       {effectiveCaption && (
-        <div className="border-t border-line/70 px-2 py-1 text-[10px] leading-snug text-faint">{effectiveCaption}</div>
+        <div className="border-t border-line/70 px-2 py-1 text-xs leading-snug text-faint">{effectiveCaption}</div>
       )}
     </div>
   );

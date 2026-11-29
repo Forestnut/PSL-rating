@@ -82,7 +82,7 @@ export const CoverageNote = ({ report, className }: { report: CoverageReport; cl
   const coverage = describeCoverage(report);
   if (!coverage.note) return null;
   return (
-    <p className={className ?? "text-[11px] leading-snug text-warn"} data-testid="coverage-note">
+    <p className={className ?? "text-sm leading-snug text-warn"} data-testid="coverage-note">
       {coverage.note}
     </p>
   );
@@ -100,7 +100,7 @@ export const NotScoredPanel = ({ items }: { items: readonly NotScoredValue[] }) 
       />
       <div className="divide-y divide-line/60" data-testid="not-scored" data-count={items.length}>
         {items.map((item) => (
-          <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-1.5 text-[11px]" data-not-scored={item.id} title={item.reason}>
+          <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm" data-not-scored={item.id} title={item.reason}>
             <span className="min-w-0 truncate text-muted">
               {item.label} <span className="numeric text-faint">{item.id}</span>
             </span>

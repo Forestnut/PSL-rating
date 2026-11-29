@@ -66,7 +66,7 @@ const AngularityContent = ({ id }: { id: string }) => {
             subtitle="The construction that produces the selected value, drawn over the source image."
             dense
             action={
-              <Link href={`/analysis/${id}/editor?view=${focusDef.view}`} className="text-[10.5px] text-accent hover:underline tap-link">
+              <Link href={`/analysis/${id}/editor?view=${focusDef.view}`} className="text-xs text-accent hover:underline tap-link">
                 Open editor
               </Link>
             }
@@ -79,8 +79,8 @@ const AngularityContent = ({ id }: { id: string }) => {
                   onClick={() => setFocus(metric.id)}
                   className={
                     focus === metric.id
-                      ? "rounded border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent"
-                      : "rounded border border-line px-1.5 py-0.5 text-[10px] text-muted hover:text-ink"
+                      ? "rounded border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-xs text-accent transition-colors"
+                      : "rounded border border-line px-1.5 py-0.5 text-xs text-muted transition-colors hover:text-ink"
                   }
                 >
                   {metric.label}
@@ -91,13 +91,13 @@ const AngularityContent = ({ id }: { id: string }) => {
             {focusResult && (
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[11.5px] text-ink">{focusResult.label}</div>
-                  <div className="numeric text-[13px] text-accent">{focusResult.formatted}</div>
+                  <div className="text-sm text-ink">{focusResult.label}</div>
+                  <div className="numeric text-md text-accent">{focusResult.formatted}</div>
                 </div>
                 <ScorePill score={focusResult.score} />
               </div>
             )}
-            <p className="text-[10px] leading-relaxed text-faint">
+            <p className="text-xs leading-relaxed text-faint">
               Overlays come from the metric definition itself, so what you see is exactly what was measured — not a
               separate illustration.
             </p>
@@ -111,10 +111,10 @@ const AngularityContent = ({ id }: { id: string }) => {
               {pillar?.manualOverride && <Badge tone="manual">manual</Badge>}
             </div>
             <div className="mt-1 flex items-end gap-3">
-              <span className="numeric text-[34px] leading-none text-ink">{pillar?.score === null || pillar === undefined ? "—" : pillar.score.toFixed(0)}</span>
-              <span className="mb-0.5 text-[10.5px] text-faint">/ 100 · reliability-weighted</span>
+              <span className="numeric text-4xl leading-none text-ink">{pillar?.score === null || pillar === undefined ? "—" : pillar.score.toFixed(0)}</span>
+              <span className="mb-0.5 text-xs text-faint">/ 100 · reliability-weighted</span>
             </div>
-            <p className="mt-2 text-[10.5px] leading-relaxed text-faint">
+            <p className="mt-2 text-xs leading-relaxed text-faint">
               {pillar?.score === null
                 ? "Not enough angularity values to build a pillar score."
                 : "A low pillar score means the measured geometry sits outside the profile's reference bands. It is not a judgement about the face; it is a comparison with one declared model."}
@@ -130,13 +130,13 @@ const AngularityContent = ({ id }: { id: string }) => {
                 return (
                   <div key={metric.id}>
                     <div className="flex items-baseline justify-between">
-                      <span className="text-[11.5px] text-muted">{result.label}</span>
-                      <span className="numeric text-[11.5px] text-ink">{result.formatted}</span>
+                      <span className="text-sm text-muted">{result.label}</span>
+                      <span className="numeric text-sm text-ink">{result.formatted}</span>
                     </div>
                     {result.reference ? (
                       <RangeBar value={result.value} reference={result.reference} unit={result.unit} score={result.score} compact />
                     ) : (
-                      <div className="text-[10px] text-faint">No reference band — informational value.</div>
+                      <div className="text-xs text-faint">No reference band — informational value.</div>
                     )}
                   </div>
                 );
@@ -156,7 +156,7 @@ const AngularityContent = ({ id }: { id: string }) => {
         </div>
       </Panel>
 
-      <div className="flex items-start gap-2 rounded-md border border-line bg-panel/50 px-3 py-2 text-[10.5px] leading-relaxed text-faint">
+      <div className="flex items-start gap-2 rounded-md border border-line bg-panel/50 px-3 py-2 text-xs leading-relaxed text-faint">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           Why angularity is separate from harmony: harmony asks whether proportions balance, angularity asks how much of

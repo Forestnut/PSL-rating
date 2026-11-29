@@ -206,21 +206,21 @@ const AIContent = ({ id }: { id: string }) => {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         <Panel className="p-2.5">
           <div className="micro-label">Bound model</div>
-          <div className="mt-0.5 truncate text-[12px] text-ink">{binding ? `${binding.label}` : "None"}</div>
-          <div className="truncate text-[10px] text-faint">{binding ? binding.model : "configure in settings"}</div>
+          <div className="mt-0.5 truncate text-base text-ink">{binding ? `${binding.label}` : "None"}</div>
+          <div className="truncate text-xs text-faint">{binding ? binding.model : "configure in settings"}</div>
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">Stored explanations</div>
-          <div className="numeric mt-0.5 text-[18px] text-ink">{stored.length}</div>
+          <div className="numeric mt-0.5 text-2xl text-ink">{stored.length}</div>
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">Providers configured</div>
-          <div className="numeric mt-0.5 text-[18px] text-ink">{ai.configuredCount}</div>
+          <div className="numeric mt-0.5 text-2xl text-ink">{ai.configuredCount}</div>
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">External images</div>
-          <div className="mt-0.5 text-[12px] text-ink">{settings.ai.consentExternalImages ? "allowed" : "blocked"}</div>
-          <div className="text-[10px] text-faint">{settings.ai.consentExternalImages ? "remote vision possible" : "local vision only"}</div>
+          <div className="mt-0.5 text-base text-ink">{settings.ai.consentExternalImages ? "allowed" : "blocked"}</div>
+          <div className="text-xs text-faint">{settings.ai.consentExternalImages ? "remote vision possible" : "local vision only"}</div>
         </Panel>
       </div>
 
@@ -236,7 +236,7 @@ const AIContent = ({ id }: { id: string }) => {
           subtitle="Each AI task can use a different provider and model. Vision tasks need a vision-capable model."
           action={
             <div className="flex items-center gap-1.5">
-              <Select value={task} onChange={(event) => setTask(event.target.value as AITask)} className="h-7 w-[170px] text-[11px]">
+              <Select value={task} onChange={(event) => setTask(event.target.value as AITask)} className="h-7 w-[170px] text-sm">
                 {(Object.keys(AI_TASK_LABEL) as AITask[]).map((key) => (
                   <option key={key} value={key}>
                     {AI_TASK_LABEL[key]}
@@ -249,17 +249,17 @@ const AIContent = ({ id }: { id: string }) => {
         <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
           <div className="rounded border border-line bg-canvas/30 p-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11.5px] text-ink">{AI_TASK_LABEL[task]}</span>
+              <span className="text-sm text-ink">{AI_TASK_LABEL[task]}</span>
               {binding ? <Badge tone="ai">{binding.local ? "local" : "remote"}</Badge> : <Badge tone="warn">unbound</Badge>}
             </div>
-            <p className="mt-1 text-[10px] leading-relaxed text-faint">{AI_TASK_DESCRIPTION[task]}</p>
-            <div className="mt-1.5 text-[10.5px] text-muted">
+            <p className="mt-1 text-xs leading-relaxed text-faint">{AI_TASK_DESCRIPTION[task]}</p>
+            <div className="mt-1.5 text-xs text-muted">
               {binding ? `${PROVIDER_BY_ID[binding.providerId]?.label} · ${binding.model}` : "No provider resolved — the app stays fully usable without one."}
             </div>
           </div>
           <div className="rounded border border-line bg-canvas/30 p-2">
             <div className="micro-label mb-1">Interpretation settings</div>
-            <div className="space-y-0.5 text-[10.5px]">
+            <div className="space-y-0.5 text-xs">
               <div className="flex justify-between"><span className="text-faint">temperature</span><span className="numeric text-muted">{settings.ai.temperature}</span></div>
               <div className="flex justify-between"><span className="text-faint">max tokens</span><span className="numeric text-muted">{settings.ai.maxTokens}</span></div>
               <div className="flex justify-between"><span className="text-faint">timeout</span><span className="numeric text-muted">{Math.round(settings.ai.requestTimeoutMs / 1000)} s</span></div>
@@ -280,7 +280,7 @@ const AIContent = ({ id }: { id: string }) => {
                   className="mt-0.5 h-3 w-3 shrink-0 accent-[rgb(var(--accent))]"
                   data-testid="attach-image"
                 />
-                <span className="min-w-0 text-[10px] leading-snug text-muted">
+                <span className="min-w-0 text-xs leading-snug text-muted">
                   Attach the photograph to this run
                   {remoteProvider ? (
                     <span className="mt-0.5 block text-warn">
@@ -294,7 +294,7 @@ const AIContent = ({ id }: { id: string }) => {
                 </span>
               </label>
             ) : (
-              <p className="mt-2 text-[10px] leading-snug text-faint">
+              <p className="mt-2 text-xs leading-snug text-faint">
                 {!binding
                   ? "Bind a model to interpret with images."
                   : !photograph
@@ -302,8 +302,8 @@ const AIContent = ({ id }: { id: string }) => {
                     : `${binding.label} is not listed as vision-capable, so only the numbers are sent.`}
               </p>
             )}
-            {sendingImage && <p className="mt-1 text-[10px] text-accent">Preparing the photograph…</p>}
-            <Link href="/settings#ai" className="mt-1 inline-block text-[10px] text-accent hover:underline tap-link">
+            {sendingImage && <p className="mt-1 text-xs text-accent">Preparing the photograph…</p>}
+            <Link href="/settings#ai" className="mt-1 inline-block text-xs text-accent hover:underline tap-link">
               Change in settings
             </Link>
           </div>
@@ -331,24 +331,24 @@ const AIContent = ({ id }: { id: string }) => {
             <div className="p-3">
               {analysis.interpretations.overall ? (
                 <>
-                  <p className="whitespace-pre-wrap text-[11.5px] leading-relaxed text-muted">{analysis.interpretations.overall.text}</p>
-                  <div className="mt-2 flex items-center gap-2 text-[9.5px] text-faint">
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">{analysis.interpretations.overall.text}</p>
+                  <div className="mt-2 flex items-center gap-2 text-2xs text-faint">
                     <ProvenanceBadge provenance="ai" withHint={false} />
                     <span>{analysis.interpretations.overall.provider} · {analysis.interpretations.overall.model}</span>
                     <span>· {formatRelative(analysis.interpretations.overall.at)}</span>
                     <span>· {(analysis.interpretations.overall.durationMs / 1000).toFixed(1)} s</span>
-                    <button onClick={() => setInterpretation("overall", null)} className="ml-auto text-faint hover:text-bad">
+                    <button onClick={() => setInterpretation("overall", null)} className="ml-auto rounded p-0.5 text-faint transition-colors hover:text-bad">
                       <Trash2 className="h-3 w-3" />
                     </button>
                   </div>
                 </>
               ) : (
                 <div className="space-y-1">
-                  <p className="text-[11.5px] text-muted">
+                  <p className="text-sm text-muted">
                     No overall explanation yet. The engine already states how the score was assembled; a model can turn
                     that into readable prose, but the components below are the authoritative account.
                   </p>
-                  <ol className="mt-1 space-y-0.5 text-[10.5px] text-faint">
+                  <ol className="mt-1 space-y-0.5 text-xs text-faint">
                     {scores.explanation.map((line, index) => (
                       <li key={index}>· {line}</li>
                     ))}
@@ -375,8 +375,8 @@ const AIContent = ({ id }: { id: string }) => {
                 return (
                   <div key={result.metricId} className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-[min(100%,9rem)] flex-1 text-[11.5px] text-ink sm:truncate">{result.label}</span>
-                      <span className="numeric text-[10.5px] text-faint">{result.formatted}</span>
+                      <span className="min-w-[min(100%,9rem)] flex-1 text-sm text-ink sm:truncate">{result.label}</span>
+                      <span className="numeric text-xs text-faint">{result.formatted}</span>
                       <ScorePill score={result.score} />
                       <Button
                         size="xs"
@@ -391,12 +391,12 @@ const AIContent = ({ id }: { id: string }) => {
                     </div>
                     {entry && (
                       <div className="mt-1.5 rounded border border-ai/25 bg-ai/[0.04] p-2">
-                        <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-muted">{entry.text}</p>
-                        <div className="mt-1 flex items-center gap-2 text-[9px] text-faint">
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">{entry.text}</p>
+                        <div className="mt-1 flex items-center gap-2 text-2xs text-faint">
                           <ProvenanceBadge provenance="ai" withHint={false} />
                           <span>{entry.provider} · {entry.model}</span>
                           <span>· {formatRelative(entry.at)}</span>
-                          <button onClick={() => setInterpretation(result.metricId, null)} className="ml-auto hover:text-bad">
+                          <button onClick={() => setInterpretation(result.metricId, null)} className="ml-auto rounded p-0.5 text-faint transition-colors hover:text-bad">
                             <Trash2 className="h-3 w-3" />
                           </button>
                         </div>
@@ -406,7 +406,7 @@ const AIContent = ({ id }: { id: string }) => {
                 );
               })}
               {flagged.length === 0 && (
-                <div className="px-3 py-4 text-[11.5px] text-muted">
+                <div className="px-3 py-4 text-sm text-muted">
                   Every scored metric currently sits at or above 75. Nothing needs an explanation.
                 </div>
               )}
@@ -418,7 +418,7 @@ const AIContent = ({ id }: { id: string }) => {
           <Panel>
             <PanelHeader title="Stored explanations" subtitle={`${stored.length} entries attached to this analysis`} dense />
             <div className="max-h-[320px] divide-y divide-line/60 overflow-y-auto">
-              {stored.length === 0 && <div className="px-3 py-4 text-[11px] text-faint">Nothing stored yet.</div>}
+              {stored.length === 0 && <div className="px-3 py-4 text-sm text-faint">Nothing stored yet.</div>}
               {stored.map(([key, entry]) => (
                 <button
                   key={key}
@@ -426,12 +426,12 @@ const AIContent = ({ id }: { id: string }) => {
                     const target = document.getElementById(`metric-${key}`);
                     if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-raised/40"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-raised/40"
                 >
-                  <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted">
                     {key === "overall" ? "Overall explanation" : key}
                   </span>
-                  <span className="text-[9px] text-faint">{entry.model}</span>
+                  <span className="text-2xs text-faint">{entry.model}</span>
                   <ChevronRight className="h-3 w-3 text-faint" />
                 </button>
               ))}
@@ -440,7 +440,7 @@ const AIContent = ({ id }: { id: string }) => {
 
           <Panel className="p-3">
             <div className="micro-label mb-1.5">What the model is told</div>
-            <ul className="space-y-1 text-[10px] leading-relaxed text-faint">
+            <ul className="space-y-1 text-xs leading-relaxed text-faint">
               <li>· Every number, band, score and reliability value is computed locally first and passed in as text.</li>
               <li>· The model is instructed never to recalculate or invent values.</li>
               <li>· No photograph is sent by this screen. Vision tasks are separate and gated by consent.</li>
@@ -450,7 +450,7 @@ const AIContent = ({ id }: { id: string }) => {
 
           <Panel className="p-3">
             <div className="micro-label mb-1.5">Without a model</div>
-            <p className="text-[10px] leading-relaxed text-faint">
+            <p className="text-xs leading-relaxed text-faint">
               Interpretations are optional. The “Interpretation” section of every metric detail panel already contains
               author-written meaning for low, typical and high values, and the scoring page shows the full aggregation
               trail. Nothing is locked behind an AI provider.
@@ -459,7 +459,7 @@ const AIContent = ({ id }: { id: string }) => {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-panel/50 px-3 py-2 text-[10.5px] text-faint">
+      <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-panel/50 px-3 py-2 text-xs text-faint">
         <span>
           {binding
             ? `Requests go to ${binding.label}${binding.local ? " on this machine" : " over the internet"}.`

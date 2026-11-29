@@ -23,14 +23,14 @@ const severityIcon = (severity: "info" | "warn" | "error") =>
 
 const ComponentRow = ({ label, value, suffix }: { label: string; value: number; suffix?: string }) => (
   <div className="flex items-center gap-2">
-    <span className="w-24 shrink-0 text-[10.5px] text-muted">{label}</span>
+    <span className="w-24 shrink-0 text-xs text-muted">{label}</span>
     <div className="h-1 flex-1 overflow-hidden rounded-full bg-line">
       <div
         className={cn("h-full rounded-full", value >= 70 ? "bg-good" : value >= 45 ? "bg-warn" : "bg-bad")}
         style={{ width: `${Math.max(2, Math.min(100, value))}%` }}
       />
     </div>
-    <span className="numeric w-10 shrink-0 text-right text-[10px] text-faint">
+    <span className="numeric w-10 shrink-0 text-right text-xs text-faint">
       {Math.round(value)}
       {suffix}
     </span>
@@ -117,19 +117,19 @@ export const QualityPanel = ({
         >
           {hasLandmarks ? "Re-run detection" : "Detect landmarks"}
         </Button>
-        <p className="text-[10px] leading-snug text-faint">
+        <p className="text-xs leading-snug text-faint">
           MediaPipe Face Landmarker runs locally in your browser. The model file is fetched once and cached; images are
           never uploaded.
         </p>
         {hasLandmarks && (
-          <p className="text-[10px] leading-snug text-faint">
+          <p className="text-xs leading-snug text-faint">
             Re-running replaces only the detector&apos;s own points. Points you placed, corrected or defined stay where
             they are; remove one first if the detector should place it again. Undo restores the previous set.
           </p>
         )}
         {detectionInfo && (
           <p
-            className="numeric break-all text-[9px] text-faint"
+            className="numeric break-all text-2xs text-faint"
             data-testid="detection-info"
             data-delegate={detection?.delegate ?? ""}
             data-requested-delegate={detection?.requestedDelegate ?? ""}
@@ -148,11 +148,11 @@ export const QualityPanel = ({
                   : "Automatic detection failed"
             }
           >
-            <span className="text-[10.5px] leading-relaxed">{detectError}</span>
-            {detectHint && <p className="mt-1 text-[10px] leading-relaxed text-muted">{detectHint}</p>}
+            <span className="text-xs leading-relaxed">{detectError}</span>
+            {detectHint && <p className="mt-1 text-xs leading-relaxed text-muted">{detectHint}</p>}
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               {detectReport && <CopyButton value={detectReport} label="Copy diagnostics" size="sm" />}
-              <span className="text-[10px] leading-relaxed text-faint">
+              <span className="text-xs leading-relaxed text-faint">
                 Or use <strong className="text-ink">Place missing</strong>: FaceLab walks through the core landmarks
                 one at a time. Everything except detection works without a model.
               </span>
@@ -163,17 +163,17 @@ export const QualityPanel = ({
 
       {/* Progressive disclosure: diagnostics are a support tool, not part of the normal workflow. */}
       <details className="group border-b border-line">
-        <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2.5 py-2 text-[10px] text-muted transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2.5 py-2 text-xs text-muted transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
           <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" />
           <span className="micro-label">Detector diagnostics</span>
           {selfTest && (
-            <span className={cn("ml-auto text-[9.5px]", selfTest.ok ? "text-good" : "text-warn")}>
+            <span className={cn("ml-auto text-2xs", selfTest.ok ? "text-good" : "text-warn")}>
               {selfTest.ok ? "pipeline verified" : "needs attention"}
             </span>
           )}
         </summary>
         <div className="space-y-2 px-2.5 pb-2.5">
-          <p className="text-[10px] leading-snug text-faint">
+          <p className="text-xs leading-snug text-faint">
             <strong className="text-muted">Check environment</strong> verifies WASM, SIMD, WebGL2 and the model
             assets. <strong className="text-muted">Test pipeline</strong> runs the real detector on a generated test
             image — no photograph is used — so you can prove detection works in this browser.
@@ -217,9 +217,9 @@ export const QualityPanel = ({
 
           {selfTest && (
             <Callout tone={selfTest.ok ? "neutral" : "warn"} title={selfTest.title}>
-              <span className="text-[10.5px] leading-relaxed">{selfTest.detail}</span>
+              <span className="text-xs leading-relaxed">{selfTest.detail}</span>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <span className="numeric text-[9.5px] text-faint">{selfTest.durationMs} ms</span>
+                <span className="numeric text-2xs text-faint">{selfTest.durationMs} ms</span>
                 <CopyButton value={selfTest.report} label="Copy report" size="xs" />
               </div>
             </Callout>
@@ -229,7 +229,7 @@ export const QualityPanel = ({
             <>
               <div className="space-y-1">
                 {checks.map((check) => (
-                  <div key={check.id} className="flex items-start gap-1.5 text-[10px] leading-snug">
+                  <div key={check.id} className="flex items-start gap-1.5 text-xs leading-snug">
                     <span className="mt-1">
                       <StatusDot tone={checkTone(check.status)} />
                     </span>
@@ -260,7 +260,7 @@ export const QualityPanel = ({
             <ComponentRow label="Contrast" value={report.contrast} />
             <ComponentRow label="Resolution" value={report.resolution} />
             <ComponentRow label="Landmarks" value={(report.raw.landmarkCoverage ?? 0) * 100} suffix="%" />
-            <div className="mt-1 grid grid-cols-2 gap-1.5 text-[10px]">
+            <div className="mt-1 grid grid-cols-2 gap-1.5 text-xs">
               <div className="rounded border border-line bg-canvas/40 px-1.5 py-1">
                 <div className="text-faint">yaw</div>
                 <div className="numeric text-ink">{report.raw.yaw === null ? "—" : `${report.raw.yaw.toFixed(0)}°`}</div>
@@ -270,13 +270,13 @@ export const QualityPanel = ({
                 <div className="numeric text-ink">{report.raw.roll === null ? "—" : `${report.raw.roll.toFixed(0)}°`}</div>
               </div>
             </div>
-            <div className="text-[9.5px] text-faint">
+            <div className="text-2xs text-faint">
               Fit: front {report.suitability.front} · three-quarter {report.suitability.threeQuarter} · side{" "}
               {report.suitability.side}
             </div>
           </>
         ) : (
-          <p className="text-[10.5px] text-faint">No quality report yet for this image.</p>
+          <p className="text-xs text-faint">No quality report yet for this image.</p>
         )}
         <Button
           size="xs"
@@ -293,16 +293,16 @@ export const QualityPanel = ({
         <div className="micro-label">Findings</div>
         {report?.issues.length ? (
           report.issues.map((issue) => (
-            <div key={issue.id} className="flex items-start gap-1.5 text-[10.5px] leading-snug">
+            <div key={issue.id} className="flex items-start gap-1.5 text-xs leading-snug">
               <span className="mt-0.5">{severityIcon(issue.severity)}</span>
               <span>
                 <span className={cn("text-ink", issue.severity === "info" && "text-muted")}>{issue.message}</span>
-                {issue.hint && <span className="mt-0.5 block text-[9.5px] text-faint">{issue.hint}</span>}
+                {issue.hint && <span className="mt-0.5 block text-2xs text-faint">{issue.hint}</span>}
               </span>
             </div>
           ))
         ) : (
-          <div className="flex items-center gap-1.5 text-[10.5px] text-muted">
+          <div className="flex items-center gap-1.5 text-xs text-muted">
             <Check className="h-3 w-3 text-good" /> No issues detected.
           </div>
         )}
@@ -310,7 +310,7 @@ export const QualityPanel = ({
 
       <div className="border-t border-line p-2.5">
         <div className="micro-label mb-1">Limits of the check</div>
-        <p className="text-[9.5px] leading-relaxed text-faint">
+        <p className="text-2xs leading-relaxed text-faint">
           Focal length, camera distance and lens distortion cannot be measured from one frame. Centre-field proportions
           stay usable, but close-up selfies inflate the nose and compress the face. Always prefer the 1× rear camera at
           a distance.

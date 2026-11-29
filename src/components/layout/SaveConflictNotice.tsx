@@ -110,7 +110,7 @@ const ConflictRow = ({ conflict, onResolve }: { conflict: SaveConflict; onResolv
       <div className="flex min-w-0 flex-1 gap-2.5">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />
         <div className="min-w-0 text-xs leading-relaxed">
-          <div className="text-[13px] font-medium text-ink" data-testid="save-conflict-headline">
+          <div className="text-md font-medium text-ink" data-testid="save-conflict-headline">
             {conflictHeadline(conflict)}
           </div>
           {/* While a choice waits for its confirmation, this line says what that choice will do. */}

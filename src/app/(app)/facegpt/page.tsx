@@ -22,17 +22,17 @@ const MessageBubble = ({ message }: { message: ChatMessageRecord }) => {
   const isUser = message.role === "user";
   return (
     <div className={cn("flex gap-2", isUser ? "justify-end" : "justify-start")}>
-      {!isUser && <span className="mt-1 h-5 w-5 shrink-0 rounded-full border border-ai/40 bg-ai/10 text-center text-[9px] leading-[18px] text-ai">AI</span>}
+      {!isUser && <span className="mt-1 h-5 w-5 shrink-0 rounded-full border border-ai/40 bg-ai/10 text-center text-2xs leading-[18px] text-ai">AI</span>}
       <div className={cn("max-w-[78%] space-y-1", isUser && "text-right")}>
         <div
           className={cn(
-            "whitespace-pre-wrap rounded-lg px-3 py-2 text-[12px] leading-relaxed",
+            "whitespace-pre-wrap rounded-lg px-3 py-2 text-base leading-relaxed",
             isUser ? "bg-raised text-ink" : "border border-ai/25 bg-ai/[0.04] text-muted"
           )}
         >
           {message.content}
         </div>
-        <div className={cn("flex items-center gap-1.5 text-[9px] text-faint", isUser ? "justify-end" : "justify-start")}>
+        <div className={cn("flex items-center gap-1.5 text-2xs text-faint", isUser ? "justify-end" : "justify-start")}>
           {message.error && <span className="text-bad">error</span>}
           {!isUser && message.model && <span>{message.provider} · {message.model}</span>}
           <span>{formatRelative(message.at)}</span>
@@ -221,7 +221,7 @@ export default function FaceGPTPage() {
   // phone could neither open nor delete a saved conversation.
   const conversationList = (
     <>
-      {chats.length === 0 && <div className="px-2.5 py-3 text-[10.5px] text-faint">No saved chats.</div>}
+      {chats.length === 0 && <div className="px-2.5 py-3 text-xs text-faint">No saved chats.</div>}
       {chats.map((chat) => (
         <div
           key={chat.id}
@@ -241,8 +241,8 @@ export default function FaceGPTPage() {
             className="min-w-0 flex-1 text-left"
           >
             {/* One line in the 220 px column; the whole title where there is the width of the screen. */}
-            <div className="break-words text-[11px] text-ink lg:truncate">{chat.title}</div>
-            <div className="text-[9px] text-faint">{formatRelative(chat.updatedAt)} · {chat.messages.length} msg</div>
+            <div className="break-words text-sm text-ink lg:truncate">{chat.title}</div>
+            <div className="text-2xs text-faint">{formatRelative(chat.updatedAt)} · {chat.messages.length} msg</div>
           </button>
           <IconButton
             label="Delete conversation"
@@ -273,13 +273,13 @@ export default function FaceGPTPage() {
                 setInput(prompt.body);
                 foldRef.current?.removeAttribute("open");
               }}
-              className="block w-full break-words text-left text-[10px] text-muted hover:text-ink lg:truncate"
+              className="block w-full break-words text-left text-xs text-muted hover:text-ink lg:truncate"
             >
               {prompt.title}
             </button>
           ))}
         </div>
-        <Link href="/library" className="tap-link mt-1 inline-block text-[9.5px] text-accent hover:underline">
+        <Link href="/library" className="tap-link mt-1 inline-block text-2xs text-accent hover:underline">
           Manage prompts
         </Link>
       </>
@@ -294,14 +294,14 @@ export default function FaceGPTPage() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <div className="micro-label">Assistant</div>
-          <h1 className="text-[19px] font-medium tracking-tight text-ink">FaceGPT</h1>
-          <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+          <h1 className="text-lg font-medium tracking-tight text-ink">FaceGPT</h1>
+          <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
             A conversational layer over your own measurements. It receives the numeric summary of one analysis and can
             only reason about what is in it — it never measures anything itself.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Select value={analysisId ?? ""} onChange={(event) => setAnalysisId(event.target.value)} className="h-7 w-[150px] text-[11px]">
+          <Select value={analysisId ?? ""} onChange={(event) => setAnalysisId(event.target.value)} className="h-7 w-[150px] text-sm">
             {library.length === 0 && <option value="">No analysis</option>}
             {library.map((analysis) => (
               <option key={analysis.id} value={analysis.id}>
@@ -309,7 +309,7 @@ export default function FaceGPTPage() {
               </option>
             ))}
           </Select>
-          <Select value={providerId} onChange={(event) => { setProviderId(event.target.value); setModel(""); }} className="h-7 w-[140px] text-[11px]">
+          <Select value={providerId} onChange={(event) => { setProviderId(event.target.value); setModel(""); }} className="h-7 w-[140px] text-sm">
             {providerOptions.length === 0 && <option value="">No provider</option>}
             {providerOptions.map((provider) => (
               <option key={provider.id} value={provider.id}>
@@ -317,7 +317,7 @@ export default function FaceGPTPage() {
               </option>
             ))}
           </Select>
-          <Select value={model} onChange={(event) => setModel(event.target.value)} className="h-7 w-[160px] text-[11px]">
+          <Select value={model} onChange={(event) => setModel(event.target.value)} className="h-7 w-[160px] text-sm">
             {loadingModels && <option value="">loading…</option>}
             {models.map((item) => (
               <option key={item.id} value={item.id}>
@@ -333,7 +333,7 @@ export default function FaceGPTPage() {
       </div>
 
       <details ref={foldRef} className="rounded-lg border border-line bg-panel/60 lg:hidden" data-testid="conversations-fold">
-        <summary className="cursor-pointer select-none px-3 py-2 text-[11.5px] leading-6 text-muted">
+        <summary className="cursor-pointer select-none px-3 py-2 text-sm leading-6 text-muted">
           Conversations <span className="numeric text-faint">· {chats.length} saved</span>
           {prompts.length > 0 && <span className="numeric text-faint"> · {prompts.length} prompts</span>}
         </summary>
@@ -357,7 +357,7 @@ export default function FaceGPTPage() {
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line px-3 py-1.5">
             <button
               onClick={() => setShowGrounding((value) => !value)}
-              className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[10.5px] text-faint hover:text-ink"
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-faint hover:text-ink"
             >
               <Eye className="h-3 w-3" />
               {showGrounding ? "Hide what the model sees" : "Show what the model sees"}
@@ -371,7 +371,7 @@ export default function FaceGPTPage() {
           </div>
 
           {showGrounding && (
-            <pre className="max-h-[220px] overflow-auto border-b border-line bg-canvas/60 p-2 text-[9.5px] leading-relaxed text-faint">
+            <pre className="max-h-[220px] overflow-auto border-b border-line bg-canvas/60 p-2 text-2xs leading-relaxed text-faint">
               {grounding}
             </pre>
           )}
@@ -393,7 +393,7 @@ export default function FaceGPTPage() {
                       <button
                         key={prompt}
                         onClick={() => setInput(prompt)}
-                        className="block w-full rounded border border-line px-2 py-1.5 text-left text-[11px] text-muted transition-colors hover:border-accent/30 hover:text-ink"
+                        className="block w-full rounded border border-line px-2 py-1.5 text-left text-sm text-muted transition-colors hover:border-accent/30 hover:text-ink"
                       >
                         {prompt}
                       </button>
@@ -406,7 +406,7 @@ export default function FaceGPTPage() {
               <MessageBubble key={message.id} message={message} />
             ))}
             {sending && (
-              <div className="flex items-center gap-2 text-[11px] text-faint">
+              <div className="flex items-center gap-2 text-sm text-faint">
                 <span className="h-3 w-3 animate-spin rounded-full border border-ai/50 border-t-transparent" />
                 {PROVIDER_BY_ID[providerId]?.label ?? "Model"} is answering…
               </div>
@@ -416,7 +416,7 @@ export default function FaceGPTPage() {
           {error && (
             <div className="border-t border-line px-3 py-1.5">
               <Callout tone="warn" title="Request failed">
-                <span className="whitespace-pre-wrap text-[10.5px]">{error}</span>
+                <span className="whitespace-pre-wrap text-xs">{error}</span>
               </Callout>
             </div>
           )}
@@ -441,7 +441,7 @@ export default function FaceGPTPage() {
                     : "Configure a provider in Settings → AI to start a conversation"
                 }
                 aria-label="Message"
-                className="min-h-[44px] w-full resize-none rounded border border-line bg-canvas px-2 py-1.5 text-[12px] text-ink outline-none focus:border-accent/50 sm:w-auto sm:flex-1"
+                className="min-h-[44px] w-full resize-none rounded border border-line bg-canvas px-2 py-1.5 text-base text-ink outline-none focus:border-accent/50 sm:w-auto sm:flex-1"
               />
               <Button
                 size="sm"
@@ -454,7 +454,7 @@ export default function FaceGPTPage() {
                 Send
               </Button>
             </div>
-            <div className="mt-1 px-0.5 text-[9px] leading-relaxed text-faint">
+            <div className="mt-1 px-0.5 text-2xs leading-relaxed text-faint">
               {providerId && PROVIDER_BY_ID[providerId]?.local
                 ? "This provider runs locally: your text and measurements do not leave the machine."
                 : "Your message, the numeric summary above and the conversation history are sent to the selected provider. No photograph is attached."}

@@ -159,28 +159,28 @@ const FeaturesContent = ({ id }: { id: string }) => {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         <Panel className="p-2.5">
           <div className="micro-label">Rated features</div>
-          <div className="numeric mt-0.5 text-[18px] text-ink">
+          <div className="numeric mt-0.5 text-2xl text-ink">
             {rated.length}
-            <span className="text-[11px] text-faint">/{FEATURES.length}</span>
+            <span className="text-sm text-faint">/{FEATURES.length}</span>
           </div>
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">By you</div>
-          <div className="numeric mt-0.5 flex items-center gap-1.5 text-[18px] text-ink">
+          <div className="numeric mt-0.5 flex items-center gap-1.5 text-2xl text-ink">
             {manual.length}
             <ProvenanceBadge provenance="manual" withHint={false} />
           </div>
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">By a model</div>
-          <div className="numeric mt-0.5 flex items-center gap-1.5 text-[18px] text-ink">
+          <div className="numeric mt-0.5 flex items-center gap-1.5 text-2xl text-ink">
             {aiRated.length}
             <ProvenanceBadge provenance="ai" withHint={false} />
           </div>
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">Your mean</div>
-          <div className="numeric mt-0.5 text-[18px] text-ink">{overallManual === null ? "—" : overallManual.toFixed(0)}</div>
+          <div className="numeric mt-0.5 text-2xl text-ink">{overallManual === null ? "—" : overallManual.toFixed(0)}</div>
         </Panel>
       </div>
 
@@ -205,12 +205,12 @@ const FeaturesContent = ({ id }: { id: string }) => {
               key={cat}
               onClick={() => setCategory(cat)}
               className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors",
+                "flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-sm transition-colors",
                 category === cat ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink"
               )}
             >
               {FEATURE_CATEGORY_LABEL[cat]}
-              <span className="numeric text-[9px] text-faint">
+              <span className="numeric text-2xs text-faint">
                 {done}/{defs.length}
               </span>
             </button>
@@ -220,8 +220,8 @@ const FeaturesContent = ({ id }: { id: string }) => {
 
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-[13px] font-medium text-ink">{FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL]}</h2>
-          <p className="text-[10.5px] text-faint">
+          <h2 className="text-md font-medium text-ink">{FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL]}</h2>
+          <p className="text-xs text-faint">
             {categoryRated}/{categoryDefs.length} rated · ratings update the features pillar immediately
           </p>
         </div>
@@ -265,8 +265,8 @@ const FeaturesContent = ({ id }: { id: string }) => {
           <div className="divide-y divide-line/60">
             {divergences.map(({ def, current }) => (
               <div key={def.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
-                <span className="truncate text-[11.5px] text-ink">{def.label}</span>
-                <span className="flex items-center gap-2 text-[10px] text-faint">
+                <span className="truncate text-sm text-ink">{def.label}</span>
+                <span className="flex items-center gap-2 text-xs text-faint">
                   <ProvenanceBadge provenance="manual" withHint={false} />
                   <span className="numeric">{Math.round(current.value)}</span>
                   <span>supersedes {current.supersedes}</span>
@@ -281,12 +281,12 @@ const FeaturesContent = ({ id }: { id: string }) => {
       <Panel>
         <PanelHeader title="All rated features" subtitle="Everything currently stored for this analysis." dense />
         <div className="grid grid-cols-1 gap-x-6 gap-y-1 p-3 sm:grid-cols-2">
-          {rated.length === 0 && <p className="text-[11.5px] text-faint">Nothing rated yet.</p>}
+          {rated.length === 0 && <p className="text-sm text-faint">Nothing rated yet.</p>}
           {rated
             .slice()
             .sort((a, b) => a.featureId.localeCompare(b.featureId))
             .map((rating) => (
-              <div key={rating.featureId} className="flex items-center justify-between border-b border-line/50 py-1 text-[11px]">
+              <div key={rating.featureId} className="flex items-center justify-between border-b border-line/50 py-1 text-sm">
                 <span className="truncate text-muted">{FEATURES.find((f) => f.id === rating.featureId)?.label ?? rating.featureId}</span>
                 <span className="flex items-center gap-1.5">
                   <Badge tone={rating.source === "ai" ? "ai" : "manual"}>{rating.source}</Badge>
@@ -297,7 +297,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
         </div>
       </Panel>
 
-      <div className="text-[10px] leading-relaxed text-faint">
+      <div className="text-xs leading-relaxed text-faint">
         Feature ratings are observational and partly subjective; two trained observers frequently disagree by 10–20
         points on skin or under-eye ratings. They are excluded from geometric measurements and only affect the features
         pillar of the score.

@@ -50,7 +50,7 @@ const NavLink = ({ item, active, dense }: { item: NavItem; active: boolean; dens
       href={item.href}
       title={item.description}
       className={cn(
-        "tap-row group flex items-center gap-2.5 rounded-md border border-transparent px-2 text-[12.5px] transition-colors",
+        "tap-row group flex items-center gap-2.5 rounded-md border border-transparent px-2 text-base transition-colors",
         dense ? "h-7" : "h-8",
         active
           ? "border-line bg-raised text-ink"
@@ -84,8 +84,8 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
       <div className="flex h-14 items-center gap-2.5 border-b border-line px-3.5">
         <BrandMark className="h-6 w-6" />
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold tracking-[0.14em] text-ink">FACELAB</div>
-          <div className="text-[9px] uppercase tracking-[0.18em] text-faint">facial analysis workbench</div>
+          <div className="text-md font-semibold tracking-[0.14em] text-ink">FACELAB</div>
+          <div className="text-2xs uppercase tracking-[0.18em] text-faint">facial analysis workbench</div>
         </div>
       </div>
 
@@ -104,7 +104,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
             <div className="flex items-center justify-between px-2 pb-1">
               <span className="micro-label">Analysis</span>
               {dirty && (
-                <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider text-warn">
+                <span className="inline-flex items-center gap-1 text-2xs uppercase tracking-wider text-warn">
                   <StatusDot tone="warn" /> unsaved
                 </span>
               )}
@@ -118,7 +118,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
               <Link
                 href={`/analysis/${analysisId}`}
                 onClick={onNavigate}
-                className="tap-row mb-1 flex items-center rounded-md border border-line/60 bg-canvas/60 px-2 py-1.5 text-[11px] text-muted hover:text-ink"
+                className="tap-row mb-1 flex items-center rounded-md border border-line/60 bg-canvas/60 px-2 py-1.5 text-sm text-muted hover:text-ink"
                 title={active.name}
                 data-nav="analysis-name"
               >
@@ -147,7 +147,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
       </nav>
 
       <div className="border-t border-line px-3 py-3">
-        <div className="flex items-start gap-2 text-[10px] leading-relaxed text-faint">
+        <div className="flex items-start gap-2 text-xs leading-relaxed text-faint">
           <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-good" strokeWidth={1.8} />
           <span>
             Local-first: photos stay in this browser. External AI is opt-in per request and clearly labelled.

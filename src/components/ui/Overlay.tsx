@@ -198,7 +198,7 @@ export const Sheet = ({
           <div className="min-w-0">
             {/* Wraps: a metric name longer than a phone is wide was cut with an ellipsis, in the one place that explains the metric. */}
             {title && <div className="break-words text-sm font-medium text-ink">{title}</div>}
-            {subtitle && <div className="mt-0.5 text-[11px] text-muted">{subtitle}</div>}
+            {subtitle && <div className="mt-0.5 text-sm text-muted">{subtitle}</div>}
           </div>
           <IconButton label="Close panel" onClick={onClose} size="xs" className="shrink-0">
             <X className="h-3.5 w-3.5" />
@@ -228,7 +228,7 @@ export const Tooltip = ({
     <span
       role="tooltip"
       className={cn(
-        "pointer-events-none absolute left-1/2 z-50 w-max max-w-[280px] -translate-x-1/2 rounded-md border border-line bg-raised px-2 py-1.5 text-[11px] leading-snug text-muted opacity-0 shadow-pop transition-opacity duration-150 group-hover/tt:opacity-100 group-focus-within/tt:opacity-100",
+        "pointer-events-none absolute left-1/2 z-50 w-max max-w-[280px] -translate-x-1/2 rounded-md border border-line bg-raised px-2 py-1.5 text-sm leading-snug text-muted opacity-0 shadow-pop transition-opacity duration-150 group-hover/tt:opacity-100 group-focus-within/tt:opacity-100",
         side === "top" ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"
       )}
     >
@@ -260,8 +260,8 @@ export const Toaster = () => {
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[13px] font-medium text-ink">{t.title}</div>
-              {t.description && <div className="mt-0.5 text-[11px] leading-snug text-muted">{t.description}</div>}
+              <div className="text-md font-medium text-ink">{t.title}</div>
+              {t.description && <div className="mt-0.5 text-sm leading-snug text-muted">{t.description}</div>}
             </div>
             <button
               onClick={() => dismiss(t.id)}

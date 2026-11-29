@@ -33,37 +33,37 @@ export const MetricFocusBanner = ({
   /** The view the visible result was computed for (may differ from the editor view when missing data). */
   focusedView?: ViewType;
 }) => (
-  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-accent/25 bg-accent/[0.05] px-3 py-1.5 text-[11px]">
+  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-accent/25 bg-accent/[0.05] px-3 py-1.5 text-sm">
     <Target className="h-3.5 w-3.5 shrink-0 text-accent" />
     <span className="font-medium text-ink">{definition.label}</span>
-    <span className="rounded border border-line px-1 text-[8.5px] uppercase tracking-wide text-faint">
+    <span className="rounded border border-line px-1 text-3xs uppercase tracking-wide text-faint">
       {VIEW_LABEL[view]}
     </span>
     {result && result.view === view ? (
       <>
         <span className="numeric text-accent">{result.formatted}</span>
         <ScorePill score={result.score} />
-        <span className="numeric text-[10px] text-faint">
+        <span className="numeric text-xs text-faint">
           reliability {Math.round(result.reliability * 100)}%
         </span>
       </>
     ) : (
-      <span className="text-[10.5px] text-faint">
+      <span className="text-xs text-faint">
         No value on this view{focusedView && focusedView !== view ? ` — computed on the ${focusedView} view` : ""}.
       </span>
     )}
     {!hasConstruction && (
-      <span className="inline-flex items-center gap-1 text-[10px] text-warn">
+      <span className="inline-flex items-center gap-1 text-xs text-warn">
         <Info className="h-3 w-3" />
         {definition.overlay
           ? "construction overlay could not be built for these landmarks — source landmarks shown"
           : "no dedicated overlay — source landmarks shown"}
       </span>
     )}
-    <span className="min-w-0 flex-1 truncate text-[10px] text-faint" title={definition.formula}>
+    <span className="min-w-0 flex-1 truncate text-xs text-faint" title={definition.formula}>
       {definition.formula}
     </span>
-    <button onClick={onOpenDetail} className="text-[10.5px] text-accent hover:underline">
+    <button onClick={onOpenDetail} className="text-xs text-accent hover:underline">
       Details
     </button>
     <IconButton label="Clear metric focus" size="xs" onClick={onClear}>

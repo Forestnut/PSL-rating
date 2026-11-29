@@ -30,7 +30,7 @@ export const Badge = ({
   <span
     title={title}
     className={cn(
-      "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em]",
+      "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium uppercase tracking-[0.08em]",
       TONE_CLASS[tone],
       className
     )}
@@ -121,7 +121,7 @@ export const Delta = ({
 };
 
 export const Kbd = ({ children }: { children: React.ReactNode }) => (
-  <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-[10px] text-muted">{children}</kbd>
+  <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-xs text-muted">{children}</kbd>
 );
 
 /** Compact score pill with a colour ramp shared by tables and cards. */
@@ -141,7 +141,7 @@ export const ScorePill = ({
   return (
     <span
       className={cn(
-        "numeric inline-flex min-w-[3.25rem] items-center justify-center rounded border px-1.5 py-0.5 text-[11px]",
+        "numeric inline-flex min-w-[3.25rem] items-center justify-center rounded border px-1.5 py-0.5 text-sm",
         TONE_CLASS[tone],
         className
       )}
@@ -160,7 +160,7 @@ export const ConfidenceBar = ({ value, showLabel = false }: { value: number; sho
       <span className="h-1 w-12 overflow-hidden rounded-full bg-line">
         <span className={cn("block h-full rounded-full", color)} style={{ width: `${pct}%` }} />
       </span>
-      {showLabel && <span className="numeric text-[10px] text-faint">{pct}%</span>}
+      {showLabel && <span className="numeric text-xs text-faint">{pct}%</span>}
     </span>
   );
 };

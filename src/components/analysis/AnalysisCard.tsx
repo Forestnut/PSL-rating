@@ -50,10 +50,10 @@ export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               {/* The name is what tells one card from another: below `sm`, where no pointer shows the rest, it wraps. */}
-              <div className="break-words text-[13px] font-medium leading-snug text-ink group-hover:text-white sm:truncate" title={analysis.name}>
+              <div className="break-words text-md font-medium leading-snug text-ink group-hover:text-white sm:truncate" title={analysis.name}>
                 {analysis.name}
               </div>
-              <div className="mt-0.5 text-[10.5px] text-faint">{formatRelative(analysis.updatedAt)}</div>
+              <div className="mt-0.5 text-xs text-faint">{formatRelative(analysis.updatedAt)}</div>
             </div>
             <MoreHorizontal className="h-3.5 w-3.5 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />
           </div>
@@ -63,7 +63,7 @@ export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
             </Badge>
             <Badge tone={analysis.status === "ready" ? "good" : "warn"}>{analysis.status}</Badge>
             {snapshot && (
-              <span className="ml-auto flex items-center gap-1 text-[10px] text-faint">
+              <span className="ml-auto flex items-center gap-1 text-xs text-faint">
                 score <ScorePill score={score} />
               </span>
             )}
@@ -74,7 +74,7 @@ export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
         {pillars.length > 0 ? (
           <MiniBars items={pillars} />
         ) : (
-          <div className="text-[10.5px] text-faint">Not scored yet — open to evaluate and snapshot.</div>
+          <div className="text-xs text-faint">Not scored yet — open to evaluate and snapshot.</div>
         )}
       </div>
     </Link>

@@ -77,7 +77,7 @@ export const LandmarkPanel = ({
     <div className="flex h-full flex-col">
       <div className="border-b border-line p-2.5">
         <div
-          className="mb-2 flex items-center justify-between text-[10.5px]"
+          className="mb-2 flex items-center justify-between text-xs"
           data-testid="core-completeness"
           data-placed={placedCore.length}
           data-total={core.length}
@@ -112,8 +112,8 @@ export const LandmarkPanel = ({
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[12px] text-ink">{selectedDef?.name ?? selectedCustom?.name ?? selectedId}</div>
-              <div className="numeric text-[10px] text-faint">{selectedId}</div>
+              <div className="text-base text-ink">{selectedDef?.name ?? selectedCustom?.name ?? selectedId}</div>
+              <div className="numeric text-xs text-faint">{selectedId}</div>
             </div>
             <div className="flex items-center gap-1">
               {onFocus && (
@@ -139,7 +139,7 @@ export const LandmarkPanel = ({
               </Badge>
             </div>
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 text-[10.5px]">
+          <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
             <div className="rounded border border-line bg-panel px-2 py-1">
               <div className="text-faint">x</div>
               <div className="numeric text-ink">{selected.x.toFixed(1)}</div>
@@ -150,11 +150,11 @@ export const LandmarkPanel = ({
             </div>
           </div>
           <div className="mt-2 flex items-center justify-between">
-            <span className="text-[10px] text-faint">confidence</span>
+            <span className="text-xs text-faint">confidence</span>
             <ConfidenceBar value={selected.confidence} showLabel />
           </div>
           <div className="mt-2 flex items-center gap-1">
-            <span className="text-[10px] text-faint">nudge</span>
+            <span className="text-xs text-faint">nudge</span>
             {[
               { label: "←", dx: -1, dy: 0 },
               { label: "↑", dx: 0, dy: -1 },
@@ -164,7 +164,7 @@ export const LandmarkPanel = ({
               <button
                 key={btn.label}
                 onClick={() => onNudge(btn.dx, btn.dy)}
-                className="h-5 w-6 rounded border border-line bg-raised text-[10px] text-muted hover:text-ink"
+                className="h-5 w-6 rounded border border-line bg-raised text-xs text-muted hover:text-ink"
                 title="Nudge by 1 px (Shift = 10 px)"
               >
                 {btn.label}
@@ -176,10 +176,10 @@ export const LandmarkPanel = ({
           </div>
           {affectedMetrics[selectedId]?.length > 0 && (
             <div className="mt-2">
-              <div className="text-[10px] text-faint">Used by {affectedMetrics[selectedId].length} metrics</div>
+              <div className="text-xs text-faint">Used by {affectedMetrics[selectedId].length} metrics</div>
               <div className="mt-1 flex flex-wrap gap-1">
                 {affectedMetrics[selectedId].slice(0, 6).map((metric) => (
-                  <span key={metric} className="rounded border border-line px-1 py-0.5 text-[9px] text-muted">
+                  <span key={metric} className="rounded border border-line px-1 py-0.5 text-2xs text-muted">
                     {metric}
                   </span>
                 ))}
@@ -193,12 +193,12 @@ export const LandmarkPanel = ({
         <div className="border-b border-line bg-canvas/40 p-2.5" data-testid="removed-landmark" data-landmark-id={selectedId} data-source={selectedRemoval.point.source}>
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[12px] text-ink">{selectedDef?.name ?? selectedId}</div>
-              <div className="numeric text-[10px] text-faint">{selectedId}</div>
+              <div className="text-base text-ink">{selectedDef?.name ?? selectedId}</div>
+              <div className="numeric text-xs text-faint">{selectedId}</div>
             </div>
             <Badge tone="warn">removed</Badge>
           </div>
-          <p className="mt-2 text-[10.5px] leading-snug text-muted">
+          <p className="mt-2 text-xs leading-snug text-muted">
             You removed this landmark. Detect leaves it out until you place it by hand, put it back, or allow detection for it.
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -207,7 +207,7 @@ export const LandmarkPanel = ({
                 type="button"
                 data-testid="restore-landmark"
                 onClick={() => onRestore(selectedId)}
-                className="min-h-7 rounded border border-line bg-raised px-2 text-[10.5px] text-ink hover:border-accent"
+                className="min-h-7 rounded border border-line bg-raised px-2 text-xs text-ink hover:border-accent"
                 title={`Put the point back where it was (${selectedRemoval.point.source}, ${selectedRemoval.point.x.toFixed(0)}, ${selectedRemoval.point.y.toFixed(0)})`}
               >
                 Put back
@@ -218,7 +218,7 @@ export const LandmarkPanel = ({
                 type="button"
                 data-testid="place-landmark"
                 onClick={() => onPlace(selectedId)}
-                className="min-h-7 rounded border border-line bg-raised px-2 text-[10.5px] text-ink hover:border-accent"
+                className="min-h-7 rounded border border-line bg-raised px-2 text-xs text-ink hover:border-accent"
                 title="Place this landmark yourself: click its position on the photograph"
               >
                 Place by hand
@@ -229,7 +229,7 @@ export const LandmarkPanel = ({
                 type="button"
                 data-testid="allow-detection"
                 onClick={() => onAllowDetection(selectedId)}
-                className="min-h-7 rounded border border-line bg-raised px-2 text-[10.5px] text-muted hover:text-ink"
+                className="min-h-7 rounded border border-line bg-raised px-2 text-xs text-muted hover:text-ink"
                 title="Forget the removal: the landmark counts as not placed, and the next Detect may fill it"
               >
                 Allow detection
@@ -247,8 +247,8 @@ export const LandmarkPanel = ({
               key={group}
               onClick={() => onToggleGroup(group)}
               className={cn(
-                "rounded border px-1.5 py-0.5 text-[9.5px] uppercase tracking-wide transition-colors",
-                hidden ? "border-line/60 text-faint/60 line-through" : "border-line text-muted hover:text-ink"
+                "rounded border px-1.5 py-0.5 text-2xs uppercase tracking-wide transition-colors",
+                hidden ? "border-line/60 text-faint line-through" : "border-line text-muted hover:text-ink"
               )}
               title={hidden ? `Show ${GROUP_LABEL[group]}` : `Hide ${GROUP_LABEL[group]}`}
             >
@@ -263,7 +263,7 @@ export const LandmarkPanel = ({
           <div key={group}>
             <div className="sticky top-0 z-10 flex items-center justify-between bg-panel/95 px-2.5 py-1 backdrop-blur">
               <span className="micro-label">{GROUP_LABEL[group]}</span>
-              <span className="text-[9px] text-faint">
+              <span className="text-2xs text-faint">
                 {items.filter((d) => set?.points[d.id]).length}/{items.length}
               </span>
             </div>
@@ -289,17 +289,17 @@ export const LandmarkPanel = ({
                     <MapPin className={cn("h-3 w-3 shrink-0", point ? "text-measured" : "text-line")} />
                   )}
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block truncate text-[11.5px]", point ? "text-ink" : "text-faint")}>{def.name}</span>
-                    <span className="numeric block text-[9px] text-faint">{def.abbr}</span>
+                    <span className={cn("block truncate text-sm", point ? "text-ink" : "text-faint")}>{def.name}</span>
+                    <span className="numeric block text-2xs text-faint">{def.abbr}</span>
                   </span>
                   {point ? (
                     <ConfidenceBar value={point.confidence} />
                   ) : removed ? (
-                    <Badge tone="warn" className="text-[8px]">
+                    <Badge tone="warn" className="text-3xs">
                       removed
                     </Badge>
                   ) : isCore ? (
-                    <Badge tone="warn" className="text-[8px]">
+                    <Badge tone="warn" className="text-3xs">
                       needs
                     </Badge>
                   ) : null}
@@ -323,12 +323,12 @@ export const LandmarkPanel = ({
                 )}
               >
                 <span className="h-2 w-2 rounded-full bg-manual" />
-                <span className="truncate text-[11.5px] text-ink">{def.name}</span>
+                <span className="truncate text-sm text-ink">{def.name}</span>
               </button>
             ))}
           </div>
         )}
-        {filtered.length === 0 && <div className="px-3 py-6 text-center text-[11px] text-faint">No landmarks match.</div>}
+        {filtered.length === 0 && <div className="px-3 py-6 text-center text-sm text-faint">No landmarks match.</div>}
       </div>
     </div>
   );

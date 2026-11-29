@@ -6,20 +6,27 @@ import { cn } from "@/lib/utils";
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline";
 type Size = "xs" | "sm" | "md" | "lg";
 
+/**
+ * Disabled is shown with a colour, not with `opacity`: halving a label took it to about 2.6:1, well
+ * under AA, in the state where knowing *what* is unavailable matters most. Each variant has a
+ * disabled pair chosen to stay above 4.5:1 on every surface.
+ */
 const VARIANTS: Record<Variant, string> = {
   primary:
-    "bg-ink text-canvas hover:bg-white disabled:bg-muted/40 disabled:text-canvas/60 border border-transparent",
+    "bg-ink text-canvas hover:bg-white disabled:bg-raised disabled:text-muted border border-transparent",
   secondary:
-    "bg-raised text-ink border border-line hover:border-faint/60 hover:bg-raised/80 disabled:opacity-50",
-  ghost: "bg-transparent text-muted hover:bg-raised/70 hover:text-ink border border-transparent disabled:opacity-40",
-  danger: "bg-bad/15 text-bad border border-bad/30 hover:bg-bad/25 disabled:opacity-50",
-  outline: "bg-transparent text-ink border border-line hover:border-faint/70 hover:bg-raised/50 disabled:opacity-40",
+    "bg-raised text-ink border border-line hover:border-faint/60 hover:bg-raised/80 disabled:border-line disabled:text-muted",
+  ghost:
+    "bg-transparent text-muted hover:bg-raised/70 hover:text-ink border border-transparent disabled:text-faint disabled:hover:bg-transparent",
+  danger: "bg-bad/15 text-bad border border-bad/30 hover:bg-bad/25 disabled:bg-raised disabled:text-muted disabled:border-line",
+  outline:
+    "bg-transparent text-ink border border-line hover:border-faint/70 hover:bg-raised/50 disabled:text-muted disabled:hover:bg-transparent",
 };
 
 const SIZES: Record<Size, string> = {
-  xs: "h-6 px-2 text-[11px] gap-1 rounded-md",
+  xs: "h-6 px-2 text-sm gap-1 rounded-md",
   sm: "h-8 px-3 text-xs gap-1.5 rounded-md",
-  md: "h-9 px-3.5 text-[13px] gap-2 rounded-md",
+  md: "h-9 px-3.5 text-md gap-2 rounded-md",
   lg: "h-11 px-5 text-sm gap-2 rounded-lg",
 };
 

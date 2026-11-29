@@ -25,12 +25,12 @@ export const Field = ({
       </label>
     )}
     {children}
-    {error ? <p className="text-[11px] leading-snug text-bad">{error}</p> : hint ? <p className="text-[11px] leading-snug text-faint">{hint}</p> : null}
+    {error ? <p className="text-sm leading-snug text-bad">{error}</p> : hint ? <p className="text-sm leading-snug text-faint">{hint}</p> : null}
   </div>
 );
 
 const CONTROL_BASE =
-  "w-full rounded-md border border-line bg-canvas/80 px-2.5 text-[13px] text-ink placeholder:text-faint/80 transition-colors hover:border-faint/50 focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/30 disabled:opacity-50";
+  "w-full rounded-md border border-line bg-canvas/80 px-2.5 text-md text-ink placeholder:text-faint transition-colors hover:border-faint/50 focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/30 disabled:text-muted";
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className, ...props }, ref) {
@@ -87,7 +87,7 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
         <select ref={ref} className={cn(CONTROL_BASE, "h-8 appearance-none pr-7", className)} {...props}>
           {children}
         </select>
-        <span aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-faint">
+        <span aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-faint">
           ▼
         </span>
       </span>
@@ -112,10 +112,10 @@ export const Switch = ({
 }) => (
   <div className="flex items-start justify-between gap-4">
     <div className="min-w-0">
-      <label htmlFor={id} className={cn("block text-[13px] text-ink", disabled && "opacity-60")}>
+      <label htmlFor={id} className={cn("block text-md text-ink", disabled && "opacity-60")}>
         {label}
       </label>
-      {description && <p className="mt-0.5 text-[11px] leading-snug text-faint">{description}</p>}
+      {description && <p className="mt-0.5 text-sm leading-snug text-faint">{description}</p>}
     </div>
     <button
       id={id}
@@ -128,7 +128,7 @@ export const Switch = ({
       className={cn(
         "relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition-colors focusring",
         checked ? "border-accent/50 bg-accent/30" : "border-line bg-raised",
-        disabled && "opacity-50"
+        disabled && "cursor-not-allowed"
       )}
     >
       <span
@@ -163,8 +163,8 @@ export const Checkbox = ({
       className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[rgb(var(--accent))]"
     />
     <span className="min-w-0">
-      <span className="block text-[13px] leading-tight text-ink">{label}</span>
-      {description && <span className="mt-0.5 block text-[11px] leading-snug text-faint">{description}</span>}
+      <span className="block text-md leading-tight text-ink">{label}</span>
+      {description && <span className="mt-0.5 block text-sm leading-snug text-faint">{description}</span>}
     </span>
   </label>
 );
@@ -209,7 +209,7 @@ export const Slider = ({
       aria-label={typeof label === "string" ? label : "Value"}
     />
     {marks && (
-      <div className="flex justify-between text-[10px] text-faint">
+      <div className="flex justify-between text-xs text-faint">
         {marks.map((mark) => (
           <span key={mark.value}>{mark.label}</span>
         ))}
@@ -262,7 +262,7 @@ export const SegmentedControl = <T extends string>({
           onClick={() => onChange(option.value)}
           className={cn(
             "rounded px-2.5 font-medium transition-colors focusring",
-            size === "sm" ? "h-6 text-[11px]" : "h-7 text-xs",
+            size === "sm" ? "h-6 text-sm" : "h-7 text-xs",
             fullWidth && "flex-1",
             wrap && "flex-auto whitespace-nowrap",
             active ? "bg-raised text-ink shadow-sm" : "text-faint hover:text-muted"
@@ -308,7 +308,7 @@ export const NumberInput = ({
       }}
       className={cn(CONTROL_BASE, "numeric h-8", suffix && "pr-8")}
     />
-    {suffix && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-faint">{suffix}</span>}
+    {suffix && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-faint">{suffix}</span>}
   </div>
 );
 

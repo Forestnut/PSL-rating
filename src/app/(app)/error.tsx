@@ -29,12 +29,12 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
           </div>
           <div className="min-w-0">
             <h1 className="text-sm font-medium text-ink">This screen could not be drawn</h1>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+            <p className="mt-1 text-sm leading-relaxed text-muted">
               Something failed while rendering. Your analyses, photographs and snapshots are stored separately and are
               not affected — try again, and if it keeps happening reload the page.
             </p>
             {error.message && (
-              <p className="mt-2 break-words rounded border border-line bg-canvas/60 px-2 py-1.5 font-mono text-[10px] leading-relaxed text-faint">
+              <p className="mt-2 break-words rounded border border-line bg-canvas/60 px-2 py-1.5 font-mono text-xs leading-relaxed text-faint">
                 {error.message}
                 {error.digest ? ` · ${error.digest}` : ""}
               </p>
@@ -52,7 +52,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
                 Reload
               </Button>
             </div>
-            <p className="mt-3 text-[10px] leading-relaxed text-faint">
+            <p className="mt-3 text-xs leading-relaxed text-faint">
               If a change had not been saved yet, it is still in this tab's recovery copy and is offered after a reload.
             </p>
           </div>

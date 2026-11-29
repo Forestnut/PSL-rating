@@ -1,5 +1,6 @@
 "use client";
 
+import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Camera, Database, Gauge, Layers, Radar, Share2 } from "lucide-react";
@@ -70,7 +71,7 @@ const LatestAnalysisPanel = () => {
               partial={snapshot ? describeCoverage(snapshot.scores).partial : undefined}
               size={128}
             />
-            <Link href={`/analysis/${latest.id}/scoring`} className="tap-link text-[10px] text-accent hover:underline">
+            <Link href={`/analysis/${latest.id}/scoring`} className="tap-link text-xs text-accent hover:underline">
               {latest.profile.name}
             </Link>
           </div>
@@ -82,7 +83,7 @@ const LatestAnalysisPanel = () => {
                   .map(([id, value]) => ({ id, label: pillarLabel(id), value: value ?? null }))}
               />
             ) : (
-              <div className="rounded border border-dashed border-line px-3 py-4 text-center text-[11px] text-faint">
+              <div className="rounded border border-dashed border-line px-3 py-4 text-center text-sm text-faint">
                 No snapshot yet. Open the analysis and take one to record scores and start tracking.
               </div>
             )}
@@ -148,7 +149,7 @@ export default function DashboardPage() {
 
   if (!hydrated || loading) {
     return (
-      <div className="mx-auto max-w-[1180px] space-y-4 p-6">
+      <Page>
         <Skeleton className="h-8 w-64" />
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <Skeleton className="h-32" />
@@ -156,7 +157,7 @@ export default function DashboardPage() {
           <Skeleton className="h-32" />
         </div>
         <Skeleton className="h-64" />
-      </div>
+      </Page>
     );
   }
 
@@ -165,19 +166,19 @@ export default function DashboardPage() {
   // so the two controls can never disagree about whether it is shown.
   if (library.length === 0 || !onboardingDismissed) {
     return (
-      <div className="mx-auto max-w-[1240px] p-4 lg:p-6">
+      <Page>
         <Onboarding onDismiss={() => updateSettings((draft) => void (draft.onboardingDismissed = true))} />
-      </div>
+      </Page>
     );
   }
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-5 p-4 lg:p-6">
+    <Page>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="micro-label mb-1">Workspace</div>
-          <h1 className="text-xl font-medium tracking-tight text-ink">Analysis library</h1>
-          <p className="mt-0.5 text-[12.5px] text-muted">
+          <h1 className="text-lg font-medium tracking-tight text-ink">Analysis library</h1>
+          <p className="mt-0.5 text-base text-muted">
             {stats.analyses} analyses · {stats.images} images · {stats.snapshots} snapshots stored locally
           </p>
         </div>
@@ -207,7 +208,7 @@ export default function DashboardPage() {
             <div>
               <div className="micro-label">{stat.label}</div>
               <div className="numeric mt-1 text-xl font-medium text-ink">{stat.value}</div>
-              <div className="mt-0.5 text-[10px] text-faint">{stat.hint}</div>
+              <div className="mt-0.5 text-xs text-faint">{stat.hint}</div>
             </div>
             <stat.icon className="h-4 w-4 text-faint" strokeWidth={1.5} />
           </Panel>
@@ -229,7 +230,7 @@ export default function DashboardPage() {
                 className="py-8"
               />
             )}
-            <p className="mt-2 text-[10px] leading-relaxed text-faint">
+            <p className="mt-2 text-xs leading-relaxed text-faint">
               Snapshots keep the scoring profile they were produced with, so scores from different profiles are only
               comparable if you compare the same profile.
             </p>
@@ -242,7 +243,7 @@ export default function DashboardPage() {
         title="All analyses"
         description="Each card reads the newest stored snapshot — never a live recomputation, so historical scores stay stable."
         action={
-          <Link href="/history" className="text-[11px] text-accent hover:underline tap-link">
+          <Link href="/history" className="text-sm text-accent hover:underline tap-link">
             Open history
           </Link>
         }
@@ -257,8 +258,8 @@ export default function DashboardPage() {
         <div className="flex items-center gap-2.5">
           <Gauge className="h-4 w-4 text-accent" />
           <div>
-            <div className="text-[12.5px] text-ink">Compare two analyses</div>
-            <div className="text-[11px] text-faint">
+            <div className="text-base text-ink">Compare two analyses</div>
+            <div className="text-sm text-faint">
               Overlay images, diff measurements and see which metrics actually moved.
             </div>
           </div>
@@ -276,6 +277,6 @@ export default function DashboardPage() {
           </Link>
         </div>
       </Panel>
-    </div>
+    </Page>
   );
 }

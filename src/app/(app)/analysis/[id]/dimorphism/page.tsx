@@ -55,7 +55,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
         title="Dimorphism"
         description="How far each measured trait sits toward one end of the sex-typical shape spectrum. These are population tendencies with very large overlap — they describe geometry, not identity."
         actions={
-          <Link href={`/analysis/${id}/scoring`} className="text-[11px] text-accent hover:underline tap-link">
+          <Link href={`/analysis/${id}/scoring`} className="text-sm text-accent hover:underline tap-link">
             How this is weighted →
           </Link>
         }
@@ -65,7 +65,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5">
             <Scale className="h-3.5 w-3.5 text-faint" />
-            <span className="text-[11px] text-muted">Reference presentation</span>
+            <span className="text-sm text-muted">Reference presentation</span>
           </div>
           <SegmentedControl
             size="sm"
@@ -77,7 +77,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
               { value: "male", label: "Masculine-typical" },
             ]}
           />
-          <span className="text-[10px] text-faint">
+          <span className="text-xs text-faint">
             {trait === "neutral"
               ? "Uses the pooled reference band where one exists."
               : `Uses reference bands reported for ${trait === "male" ? "men" : "women"} where the literature provides them.`}
@@ -91,7 +91,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
             />
           </div>
         </div>
-        <div className="mt-1 flex justify-between text-[9px] uppercase tracking-wider text-faint">
+        <div className="mt-1 flex justify-between text-2xs uppercase tracking-wider text-faint">
           <span>weak alignment</span>
           <span>{withValues.length} traits evaluated</span>
           <span>strong alignment</span>
@@ -103,32 +103,32 @@ const DimorphismContent = ({ id }: { id: string }) => {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Panel className="p-3">
           <div className="micro-label">Dimorphism score</div>
-          <div className="numeric mt-1 text-[30px] leading-none text-ink">{mean === null ? "—" : mean.toFixed(0)}</div>
-          <p className="mt-1.5 text-[10px] leading-relaxed text-faint">
+          <div className="numeric mt-1 text-3xl leading-none text-ink">{mean === null ? "—" : mean.toFixed(0)}</div>
+          <p className="mt-1.5 text-xs leading-relaxed text-faint">
             Reliability-weighted mean of {withValues.length} trait scores against the selected presentation.
           </p>
         </Panel>
         <Panel className="p-3">
           <div className="micro-label">Traits inside band</div>
-          <div className="numeric mt-1 text-[30px] leading-none text-ink">
+          <div className="numeric mt-1 text-3xl leading-none text-ink">
             {inBand}
-            <span className="text-[13px] text-faint">/{withValues.length}</span>
+            <span className="text-md text-faint">/{withValues.length}</span>
           </div>
-          <p className="mt-1.5 text-[10px] leading-relaxed text-faint">Scoring at or above 85 on their reference band.</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-faint">Scoring at or above 85 on their reference band.</p>
         </Panel>
         <Panel className="p-3">
           <div className="micro-label">Most divergent</div>
           {sorted[0] ? (
             <>
-              <div className="mt-1 truncate text-[12.5px] text-ink">{sorted[0].label}</div>
-              <div className="numeric text-[12px] text-warn">{sorted[0].formatted}</div>
+              <div className="mt-1 truncate text-base text-ink">{sorted[0].label}</div>
+              <div className="numeric text-base text-warn">{sorted[0].formatted}</div>
               <div className="mt-1 flex items-center gap-1.5">
                 <EvidenceBadge level={sorted[0].reference?.evidence ?? "heuristic"} />
-                <span className="text-[9.5px] text-faint">{sorted[0].unit}</span>
+                <span className="text-2xs text-faint">{sorted[0].unit}</span>
               </div>
             </>
           ) : (
-            <p className="mt-2 text-[10.5px] text-faint">Not enough trait values.</p>
+            <p className="mt-2 text-xs text-faint">Not enough trait values.</p>
           )}
         </Panel>
       </div>
@@ -143,9 +143,9 @@ const DimorphismContent = ({ id }: { id: string }) => {
           {sorted.map((result) => (
             <div key={result.metricId} className="min-w-0" data-trait={result.metricId}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 text-[11.5px] text-ink">{result.label}</span>
+                <span className="min-w-0 text-sm text-ink">{result.label}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
-                  <span className="numeric text-[11px] text-muted">{result.formatted}</span>
+                  <span className="numeric text-sm text-muted">{result.formatted}</span>
                   <Badge tone={result.score === null ? "neutral" : result.score >= 85 ? "good" : result.score >= 65 ? "warn" : "bad"}>
                     {result.score === null ? "—" : Math.round(result.score)}
                   </Badge>
@@ -154,15 +154,15 @@ const DimorphismContent = ({ id }: { id: string }) => {
               {result.reference ? (
                 <RangeBar value={result.value} reference={result.reference} unit={result.unit} score={result.score} compact />
               ) : (
-                <div className="text-[9.5px] text-faint">no reference</div>
+                <div className="text-2xs text-faint">no reference</div>
               )}
-              <div className={cn("mt-0.5 text-[9px]", result.reliability < 0.55 ? "text-warn" : "text-faint")}>
+              <div className={cn("mt-0.5 text-2xs", result.reliability < 0.55 ? "text-warn" : "text-faint")}>
                 reliability {Math.round(result.reliability * 100)}% · {result.reference?.evidence ?? "heuristic"}
               </div>
             </div>
           ))}
           {sorted.length === 0 && (
-            <p className="text-[11.5px] text-muted">No dimorphism traits can be evaluated yet.</p>
+            <p className="text-sm text-muted">No dimorphism traits can be evaluated yet.</p>
           )}
         </div>
       </Panel>
@@ -174,7 +174,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
         </div>
       </Panel>
 
-      <div className="flex items-start gap-2 rounded-md border border-line bg-panel/50 px-3 py-2 text-[10.5px] leading-relaxed text-faint">
+      <div className="flex items-start gap-2 rounded-md border border-line bg-panel/50 px-3 py-2 text-xs leading-relaxed text-faint">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           Sex-typical facial shape is a statistical distribution, not a binary, and every trait here overlaps

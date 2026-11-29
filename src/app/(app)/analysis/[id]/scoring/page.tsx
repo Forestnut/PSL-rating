@@ -36,7 +36,7 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
         // screen left the name about 30 px: every contribution read "Fa…".
         <div
           key={`${contribution.kind}:${contribution.id}`}
-          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] sm:flex-nowrap"
+          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:flex-nowrap"
           data-contribution-row={contribution.id}
         >
           <span className="w-9 shrink-0" data-part="weight">
@@ -57,7 +57,7 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
         </div>
       ))}
       {(present.length > limit || missing.length > 0) && (
-        <button onClick={() => setExpanded((v) => !v)} className="mt-1 text-[10px] text-accent hover:underline">
+        <button onClick={() => setExpanded((v) => !v)} className="mt-1 text-xs text-accent hover:underline">
           {expanded ? "Show less" : `Show all ${present.length} contributions`}
           {missing.length > 0 ? ` · ${missing.length} missing` : ""}
         </button>
@@ -68,7 +68,7 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
           {missing.map((contribution) => (
             <div
               key={`missing:${contribution.id}`}
-              className="flex justify-between gap-2 text-[10px] text-faint"
+              className="flex justify-between gap-2 text-xs text-faint"
               data-contribution={contribution.id}
               data-state={contribution.state ?? ""}
               title={contribution.reason}
@@ -76,7 +76,7 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
               {/* The reason is the point of this line; on a phone it wraps instead of being cut. */}
               <span className="min-w-0 sm:truncate">
                 {contribution.label}
-                {contribution.reason && <span className="text-faint/80"> — {contribution.reason}</span>}
+                {contribution.reason && <span className="text-faint"> — {contribution.reason}</span>}
               </span>
               <span className="shrink-0">{(contribution.weight * 100).toFixed(0)}%</span>
             </div>
@@ -104,7 +104,7 @@ const OverrideControl = ({
         value={draft}
         onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ""))}
         placeholder="—"
-        className="numeric h-6 w-12 rounded border border-line bg-canvas px-1 text-right text-[10.5px] text-manual outline-none focus:border-manual/60"
+        className="numeric h-6 w-12 rounded border border-line bg-canvas px-1 text-right text-xs text-manual outline-none focus:border-manual/60"
         aria-label="Manual pillar score"
       />
       <Button
@@ -186,7 +186,7 @@ const ScoringContent = ({ id }: { id: string }) => {
         description="A profile turns measured values into a score. The profile is data — weights, curves, aggregation and trust levels — and every step of the calculation is shown below."
         actions={
           <>
-            <Select value={analysis.profile.id} onChange={(event) => switchProfile(event.target.value)} className="h-7 w-[190px] text-[11px]">
+            <Select value={analysis.profile.id} onChange={(event) => switchProfile(event.target.value)} className="h-7 w-[190px] text-sm">
               {profiles.map((profile) => (
                 <option key={profile.id} value={profile.id}>
                   {profile.name}
@@ -237,10 +237,10 @@ const ScoringContent = ({ id }: { id: string }) => {
               size={160}
             />
             <div className="mt-2 text-center">
-              <Link href="/profiles" className="tap-link text-[11px] text-accent hover:underline">
+              <Link href="/profiles" className="tap-link text-sm text-accent hover:underline">
                 {scores.profileName} v{scores.profileVersion}
               </Link>
-              <div className="mt-0.5 text-[10px] text-faint">
+              <div className="mt-0.5 text-xs text-faint">
                 {analysis.profile.curve.kind} curve · σ×{analysis.profile.curve.sigmaScale} · {AGGREGATION_LABEL[analysis.profile.aggregation]}
               </div>
             </div>
@@ -257,7 +257,7 @@ const ScoringContent = ({ id }: { id: string }) => {
               <div className="mt-3 w-full">
                 <div className="micro-label mb-1">Provenance mix</div>
                 <CompositionBar parts={provenanceParts} height={6} />
-                <div className="mt-1 flex flex-wrap gap-2 text-[9px] text-faint">
+                <div className="mt-1 flex flex-wrap gap-2 text-2xs text-faint">
                   {provenanceParts.map((part) => (
                     <span key={part.id} className="inline-flex items-center gap-1">
                       <span className="h-1 w-2.5 rounded-full" style={{ background: part.color }} />
@@ -277,7 +277,7 @@ const ScoringContent = ({ id }: { id: string }) => {
                 { label: "Region layer", value: scores.layerScores.regions, weight: analysis.profile.layers.regions },
               ].map((layer) => (
                 <div key={layer.label}>
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-sm">
                     <span className="text-muted">{layer.label}</span>
                     <span className="flex items-center gap-2">
                       <span className="numeric text-faint">{(layer.weight * 100).toFixed(0)}%</span>
@@ -294,7 +294,7 @@ const ScoringContent = ({ id }: { id: string }) => {
 
           <Panel>
             <PanelHeader title="Engine settings" dense />
-            <div className="space-y-1 p-3 text-[10.5px]">
+            <div className="space-y-1 p-3 text-xs">
               {[
                 ["Missing data", analysis.profile.missingData === "penalize" ? `penalise at ${analysis.profile.missingPenalty}` : "renormalise weights"],
                 ["Reliability weighting", analysis.profile.reliabilityWeighting ? "on" : "off"],
@@ -318,7 +318,7 @@ const ScoringContent = ({ id }: { id: string }) => {
             <PanelHeader title="How this number was produced" subtitle="The engine records each aggregation step; nothing here is retro-fitted prose." dense />
             <ol className="space-y-1 p-3">
               {scores.explanation.map((line, index) => (
-                <li key={index} className="flex gap-2 text-[11px] leading-relaxed text-muted">
+                <li key={index} className="flex gap-2 text-sm leading-relaxed text-muted">
                   <span className="numeric w-4 shrink-0 text-faint">{index + 1}.</span>
                   <span>{line}</span>
                 </li>
@@ -348,10 +348,10 @@ const ScoringContent = ({ id }: { id: string }) => {
                           squeezing it to "Fr…". */}
                       <button onClick={() => setExpandedPillar(expanded ? null : pillar.id)} className="flex min-w-[9rem] flex-1 items-center gap-2 text-left">
                         <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-faint transition-transform", expanded && "rotate-180")} />
-                        <span className="min-w-0 break-words text-[12px] text-ink">{pillar.label}</span>
+                        <span className="min-w-0 break-words text-base text-ink">{pillar.label}</span>
                         {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
                       </button>
-                      <span className="numeric text-[10px] text-faint">w {(pillar.weight * 100).toFixed(0)}%</span>
+                      <span className="numeric text-xs text-faint">w {(pillar.weight * 100).toFixed(0)}%</span>
                       <span className="w-20">
                         <ConfidenceBar value={pillar.coverage} showLabel />
                       </span>
@@ -365,7 +365,7 @@ const ScoringContent = ({ id }: { id: string }) => {
                         onClear={() => setPillarOverride(pillar.id, null)}
                       />
                     </div>
-                    <div className="mt-0.5 pl-6 text-[9.5px] text-faint">
+                    <div className="mt-0.5 pl-6 text-2xs text-faint">
                       {AGGREGATION_LABEL[pillar.aggregation]} · {pillar.contributions.filter((c) => c.present).length}/
                       {pillar.contributions.length} inputs present
                     </div>
@@ -382,17 +382,17 @@ const ScoringContent = ({ id }: { id: string }) => {
               {(scores.regions as RegionScore[]).map((region) => (
                 <div key={region.id} className="rounded border border-line/70 bg-canvas/30 p-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[11.5px] text-ink">{region.label}</span>
+                    <span className="truncate text-sm text-ink">{region.label}</span>
                     <ScorePill score={region.score} />
                   </div>
                   <div className="mt-1 flex items-center gap-2">
-                    <span className="numeric text-[9.5px] text-faint">w {(region.weight * 100).toFixed(0)}%</span>
+                    <span className="numeric text-2xs text-faint">w {(region.weight * 100).toFixed(0)}%</span>
                     <span className="flex-1">
                       <ConfidenceBar value={region.coverage} />
                     </span>
                     {region.manualOverride && <Badge tone="manual">manual</Badge>}
                   </div>
-                  <p className="mt-1 line-clamp-2 text-[9.5px] leading-snug text-faint">{region.description}</p>
+                  <p className="mt-1 line-clamp-2 text-2xs leading-snug text-faint">{region.description}</p>
                   <div className="mt-1">
                     <OverrideControl
                       value={region.manualOverride}
@@ -413,7 +413,7 @@ const ScoringContent = ({ id }: { id: string }) => {
                 dense
               />
               {(scores.gaps ?? []).length > 0 && (
-                <ul className="space-y-0.5 border-b border-line/60 px-3 py-2 text-[11px] text-muted" data-testid="missing-actions">
+                <ul className="space-y-0.5 border-b border-line/60 px-3 py-2 text-sm text-muted" data-testid="missing-actions">
                   {(scores.gaps ?? []).map((gap) => (
                     <li key={`${gap.state}:${(gap.views ?? []).join("+")}`} className="flex items-center gap-2" data-gap={gap.state} data-count={gap.count} data-action={gap.action}>
                       <InputStateBadge state={gap.state} />
@@ -439,7 +439,7 @@ const ScoringContent = ({ id }: { id: string }) => {
                       key={`${item.kind ?? "input"}:${item.id}`}
                       data-input={`${item.kind ?? "input"}:${item.id}`}
                       data-state={stateOfMissing(item)}
-                      className="min-w-0 text-[10.5px] leading-snug"
+                      className="min-w-0 text-xs leading-snug"
                       title={`${item.label} (${item.id}) — ${reason}.${usedBy ? ` Used by: ${usedBy}.` : ""}`}
                     >
                       <div className="flex items-baseline justify-between gap-2">
@@ -489,7 +489,7 @@ const ScoringContent = ({ id }: { id: string }) => {
         />
         <div className="p-3">
           {snapshots.length === 0 ? (
-            <p className="text-[11.5px] text-muted">
+            <p className="text-sm text-muted">
               No snapshots yet. Take one before changing landmarks or the profile so later comparisons have a fixed
               reference.
             </p>
@@ -511,7 +511,7 @@ const ScoringContent = ({ id }: { id: string }) => {
               )}
               <div className="mt-2 divide-y divide-line/60">
                 {[...snapshots].reverse().map((snapshot) => (
-                  <div key={snapshot.id} className="flex flex-wrap items-center gap-2 py-1.5 text-[11px]">
+                  <div key={snapshot.id} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
                     <span className="w-32 shrink-0 text-muted">{formatRelative(snapshot.createdAt)}</span>
                     <Badge tone="neutral">{snapshot.profile.name} v{snapshot.profile.version}</Badge>
                     <span
@@ -539,7 +539,7 @@ const ScoringContent = ({ id }: { id: string }) => {
         </div>
       </Panel>
 
-      <div className="flex items-center justify-end gap-2 text-[10.5px] text-faint">
+      <div className="flex items-center justify-end gap-2 text-xs text-faint">
         <RefreshCw className="h-3 w-3" />
         Every value on this page recomputes from the current landmarks — there is no cached score to drift out of date.
       </div>

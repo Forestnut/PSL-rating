@@ -139,7 +139,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={handleKey}
             placeholder="Search metrics, pages and analyses…"
-            className="h-6 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-faint"
+            className="h-6 flex-1 bg-transparent text-md text-ink outline-none placeholder:text-faint"
             aria-label="Command palette search"
           />
           <Kbd>esc</Kbd>
@@ -164,14 +164,14 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
                 {item.group === "Metrics" ? <Ruler className="h-3.5 w-3.5" /> : item.group === "Analyses" ? <Crosshair className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px] text-ink">{item.label}</span>
-                {item.hint && <span className="block truncate text-[10.5px] text-faint">{item.hint}</span>}
+                <span className="block truncate text-base text-ink">{item.label}</span>
+                {item.hint && <span className="block truncate text-xs text-faint">{item.hint}</span>}
               </span>
-              <span className="shrink-0 text-[9px] uppercase tracking-wider text-faint">{item.group}</span>
+              <span className="shrink-0 text-2xs uppercase tracking-wider text-faint">{item.group}</span>
             </button>
           ))}
         </div>
-        <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-[10px] text-faint">
+        <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-xs text-faint">
           <span className="flex items-center gap-2">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd> navigate <Kbd>↵</Kbd> open

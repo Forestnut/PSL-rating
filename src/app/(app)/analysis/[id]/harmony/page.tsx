@@ -77,7 +77,7 @@ const HarmonyContent = ({ id }: { id: string }) => {
             { value: "all", label: "Both" },
           ]}
         />
-        <span className="inline-flex items-center gap-1 text-[10.5px] text-faint">
+        <span className="inline-flex items-center gap-1 text-xs text-faint">
           <Info className="h-3 w-3" />
           Values in px are relative to the image; ratios and angles are scale-free.
         </span>
@@ -91,9 +91,9 @@ const HarmonyContent = ({ id }: { id: string }) => {
       {tab !== "side" && front.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-[13px] font-medium text-ink">Front harmony</h2>
+            <h2 className="text-md font-medium text-ink">Front harmony</h2>
             <Badge tone="measured">measured</Badge>
-            <span className="text-[10.5px] text-faint">vertical thirds, fifths, eye and mouth geometry, facial width ratios</span>
+            <span className="text-xs text-faint">vertical thirds, fifths, eye and mouth geometry, facial width ratios</span>
           </div>
           <MetricExplorer results={front} groupBy="group" />
         </div>
@@ -102,12 +102,12 @@ const HarmonyContent = ({ id }: { id: string }) => {
       {tab !== "front" && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-[13px] font-medium text-ink">Side harmony</h2>
+            <h2 className="text-md font-medium text-ink">Side harmony</h2>
             <Badge tone="measured">measured</Badge>
-            <span className="text-[10.5px] text-faint">convexity, nasofrontal and nasolabial angles, lip position relative to E- and S-lines</span>
+            <span className="text-xs text-faint">convexity, nasofrontal and nasolabial angles, lip position relative to E- and S-lines</span>
           </div>
           {side.length === 0 ? (
-            <Panel className="p-4 text-[11.5px] leading-relaxed text-muted">
+            <Panel className="p-4 text-sm leading-relaxed text-muted">
               No profile metrics can be computed yet. Add a side photograph, or place the profile landmarks manually in
               the editor (tragion, orbitale, pronasale, subnasale, labrale superius/inferius, pogonion, menton).
             </Panel>
@@ -125,11 +125,11 @@ const HarmonyContent = ({ id }: { id: string }) => {
         />
         <div className="p-3">
           {symmetry.length === 0 ? (
-            <p className="text-[11.5px] text-muted">Symmetry needs both sides of the face visible on a front image.</p>
+            <p className="text-sm text-muted">Symmetry needs both sides of the face visible on a front image.</p>
           ) : (
             <MetricExplorer results={symmetry} groupBy="group" />
           )}
-          <p className="mt-2 text-[10px] leading-relaxed text-faint">
+          <p className="mt-2 text-xs leading-relaxed text-faint">
             Light asymmetry is universal and usually invisible in real life. Photographic pose, lens distortion and
             head tilt routinely produce more apparent asymmetry than anatomy does.
           </p>
@@ -150,8 +150,8 @@ const HarmonyContent = ({ id }: { id: string }) => {
               {worst.map((result) => (
                 <div key={result.metricId} className="flex items-center justify-between border-b border-line/50 py-1 last:border-0">
                   <span className="min-w-0">
-                    <span className="block truncate text-[11.5px] text-ink">{result.label}</span>
-                    <span className="numeric block text-[10px] text-faint">
+                    <span className="block truncate text-sm text-ink">{result.label}</span>
+                    <span className="numeric block text-xs text-faint">
                       {result.formatted}
                       {result.deviation ? ` · ${result.deviation.relative > 0 ? "+" : ""}${(result.deviation.relative * 100).toFixed(0)}% vs band` : ""}
                     </span>
@@ -159,7 +159,7 @@ const HarmonyContent = ({ id }: { id: string }) => {
                   <Badge tone={(result.score ?? 0) < 50 ? "bad" : "warn"}>{Math.round(result.score ?? 0)}</Badge>
                 </div>
               ))}
-              <Link href={`/analysis/${id}/editor?view=${view}`} className="mt-2 inline-block text-[10.5px] text-accent hover:underline tap-link">
+              <Link href={`/analysis/${id}/editor?view=${view}`} className="mt-2 inline-block text-xs text-accent hover:underline tap-link">
                 Check landmark placement →
               </Link>
             </Panel>

@@ -46,7 +46,7 @@ export const RegionThumb = ({
           <Camera className="h-3.5 w-3.5" />
         </div>
       )}
-      <span className="absolute bottom-0.5 left-1 rounded bg-black/60 px-1 text-[8px] uppercase tracking-wide text-white/80">
+      <span className="absolute bottom-0.5 left-1 rounded bg-black/60 px-1 text-3xs uppercase tracking-wide text-white/80">
         {region}
       </span>
     </div>
@@ -85,10 +85,10 @@ export const FeatureCard = ({
         <RegionThumb url={imageUrl} region={def.region} className="h-12 w-12 shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[12px] text-ink sm:truncate">{def.label}</span>
+            <span className="text-base text-ink sm:truncate">{def.label}</span>
             {rating && <ProvenanceBadge provenance={rating.source === "ai" ? "ai" : "manual"} withHint={false} />}
           </div>
-          <div className="mt-0.5 text-[10.5px] text-faint">
+          <div className="mt-0.5 text-xs text-faint">
             {rating ? (
               <>
                 {ratingLabel(def.id, rating.value)} · {Math.round(rating.value)}/100
@@ -107,7 +107,7 @@ export const FeatureCard = ({
               onChange={(next) => onRate(next)}
               label={undefined}
             />
-            <div className="mt-0.5 flex justify-between text-[8.5px] uppercase tracking-wide text-faint">
+            <div className="mt-0.5 flex justify-between text-3xs uppercase tracking-wide text-faint">
               {def.anchors.map((anchor) => (
                 <span key={anchor.value} className={cn(value !== undefined && Math.abs(value - anchor.value) <= 10 && "text-ink")}>
                   {anchor.value}
@@ -133,12 +133,12 @@ export const FeatureCard = ({
 
       {open && (
         <div className="space-y-2 border-t border-line px-2.5 py-2">
-          <p className="text-[10.5px] leading-relaxed text-muted">{def.description}</p>
+          <p className="text-xs leading-relaxed text-muted">{def.description}</p>
           <div>
             <div className="micro-label mb-0.5">Look for</div>
             <ul className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
               {def.lookFor.map((item) => (
-                <li key={item} className="flex items-start gap-1 text-[10px] text-faint">
+                <li key={item} className="flex items-start gap-1 text-xs text-faint">
                   <span className="mt-1 h-0.5 w-0.5 shrink-0 rounded-full bg-faint" />
                   {item}
                 </li>
@@ -146,16 +146,16 @@ export const FeatureCard = ({
             </ul>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[9.5px] text-faint">Scale anchors</span>
+            <span className="text-2xs text-faint">Scale anchors</span>
             {def.anchors.map((anchor) => (
-              <span key={anchor.value} className="rounded border border-line px-1 py-0.5 text-[9px] text-muted">
+              <span key={anchor.value} className="rounded border border-line px-1 py-0.5 text-2xs text-muted">
                 {anchor.value} · {anchor.label}
               </span>
             ))}
           </div>
           <div className="flex items-center gap-2">
             <EvidenceBadge level={def.evidence} title={EVIDENCE_HINT[def.evidence]} />
-            <span className="text-[9.5px] text-faint">{EVIDENCE_LABEL[def.evidence]} guidance</span>
+            <span className="text-2xs text-faint">{EVIDENCE_LABEL[def.evidence]} guidance</span>
             {rating?.supersedes && <Badge tone="manual">overrides {rating.supersedes}</Badge>}
           </div>
           <label className="block">
@@ -166,7 +166,7 @@ export const FeatureCard = ({
               onBlur={() => onNote(note.trim())}
               rows={2}
               placeholder="What you observed, lighting conditions, anything that would change the rating later."
-              className="mt-1 w-full resize-none rounded border border-line bg-canvas px-2 py-1 text-[11px] text-ink outline-none focus:border-accent/50"
+              className="mt-1 w-full resize-none rounded border border-line bg-canvas px-2 py-1 text-sm text-ink outline-none focus:border-accent/50"
             />
           </label>
         </div>

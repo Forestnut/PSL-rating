@@ -191,8 +191,8 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
           {result && <ProvenanceBadge provenance={result.provenance} />}
           {result?.override && <Badge tone="manual">Overridden</Badge>}
         </div>
-        <h2 className="text-[17px] font-medium leading-tight text-ink">{def.label}</h2>
-        <div className="mt-1 flex items-center gap-2 text-[11px] text-faint">
+        <h2 className="text-section font-medium leading-tight text-ink">{def.label}</h2>
+        <div className="mt-1 flex items-center gap-2 text-sm text-faint">
           <span className="numeric">{def.id}</span>
           <span>·</span>
           <span>{def.group}</span>
@@ -209,7 +209,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
       ) : (
         <>
           {result.sourceView && (
-            <div className="flex items-start gap-1.5 text-[11px] text-muted" data-testid="metric-source-view" data-source-view={result.sourceView}>
+            <div className="flex items-start gap-1.5 text-sm text-muted" data-testid="metric-source-view" data-source-view={result.sourceView}>
               <Info className="mt-0.5 h-3 w-3 shrink-0 text-faint" />
               <span>
                 Measured on the <strong className="text-ink">{viewList([result.sourceView])}</strong> image. This is a{" "}
@@ -224,7 +224,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
                 <div className="micro-label">Value</div>
                 <div className="numeric mt-0.5 text-2xl font-medium text-ink">{result.formatted}</div>
                 {result.deviation && result.reference && (
-                  <div className="mt-1 text-[11px] text-muted">
+                  <div className="mt-1 text-sm text-muted">
                     {result.deviation.direction === "inside"
                       ? "Inside the reference range"
                       : `${formatValue(result.deviation.signed * -1, def.unit)} from the nearest bound (${Math.round(
@@ -239,7 +239,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
                   <ScorePill score={result.score} />
                 </div>
                 {result.baseScore !== null && result.score !== null && Math.abs(result.baseScore - result.score) > 0.05 && (
-                  <span className="numeric text-[10px] text-faint">computed {result.baseScore.toFixed(0)}</span>
+                  <span className="numeric text-xs text-faint">computed {result.baseScore.toFixed(0)}</span>
                 )}
                 <div className="flex items-center gap-1.5">
                   <span className="micro-label">Reliability</span>
@@ -253,13 +253,13 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
             </div>
 
             {result.error && (
-              <div className="mt-2 flex items-start gap-1.5 text-[11px] text-warn">
+              <div className="mt-2 flex items-start gap-1.5 text-sm text-warn">
                 <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                 {result.error}
               </div>
             )}
             {result.value === null && result.missingSources && result.missingSources.length > 0 && (
-              <div className="mt-2 flex items-start gap-1.5 text-[11px] text-warn" data-testid="metric-missing-landmarks">
+              <div className="mt-2 flex items-start gap-1.5 text-sm text-warn" data-testid="metric-missing-landmarks">
                 <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                 <span>
                   No value yet. Not placed on the {viewList([result.sourceView ?? result.view])} image:{" "}
@@ -283,7 +283,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
               <button
                 type="button"
                 onClick={() => setShowConstruction(true)}
-                className="mb-1.5 rounded text-[10px] text-accent underline decoration-accent/40 underline-offset-2 transition-colors hover:decoration-accent"
+                className="mb-1.5 rounded text-xs text-accent underline decoration-accent/40 underline-offset-2 transition-colors hover:decoration-accent"
               >
                 {showConstruction ? "Shown for this panel" : "Overlays are off — show it"}
               </button>
@@ -300,11 +300,11 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
               showLabels
             />
           )}
-          {overlay.caption && <p className="mt-1.5 text-[11px] leading-snug text-faint">{overlay.caption}</p>}
+          {overlay.caption && <p className="mt-1.5 text-sm leading-snug text-faint">{overlay.caption}</p>}
           {analysis && (
             <Link
               href={`/analysis/${analysis.id}/editor?view=${activeView}&metric=${def.id}`}
-              className="mt-1.5 inline-block text-[10.5px] text-accent hover:underline"
+              className="mt-1.5 inline-block text-xs text-accent hover:underline"
             >
               Inspect in the editor with live landmarks →
             </Link>
@@ -316,26 +316,26 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
       <div className="space-y-3">
         <div>
           <div className="micro-label mb-1">Definition</div>
-          <p className="text-[12.5px] leading-relaxed text-muted">{def.description}</p>
+          <p className="text-base leading-relaxed text-muted">{def.description}</p>
         </div>
         <div>
           <div className="micro-label mb-1">Formula</div>
-          <code className="block rounded border border-line bg-canvas/70 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-accent">
+          <code className="block rounded border border-line bg-canvas/70 px-2.5 py-2 font-mono text-sm leading-relaxed text-accent">
             {def.formula}
           </code>
         </div>
         <div>
           <div className="micro-label mb-1">Reference</div>
-          <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+          <div className="flex flex-wrap items-center gap-2 text-base text-muted">
             <span className="numeric text-ink">{formatReference(result?.reference ?? def.reference, def.unit)}</span>
             <Badge tone={def.evidence === "established" ? "good" : def.evidence === "contested" ? "warn" : "neutral"}>
               {EVIDENCE_LABEL[def.evidence]}
             </Badge>
-            {def.source && <span className="text-[11px] text-faint">{def.source}</span>}
+            {def.source && <span className="text-sm text-faint">{def.source}</span>}
           </div>
-          <p className="mt-1 text-[11px] leading-snug text-faint">{EVIDENCE_HINT[def.evidence]}</p>
+          <p className="mt-1 text-sm leading-snug text-faint">{EVIDENCE_HINT[def.evidence]}</p>
           {(result?.reference ?? def.reference)?.note && (
-            <p className="mt-1 text-[11px] leading-snug text-faint">{(result?.reference ?? def.reference)?.note}</p>
+            <p className="mt-1 text-sm leading-snug text-faint">{(result?.reference ?? def.reference)?.note}</p>
           )}
         </div>
       </div>
@@ -351,7 +351,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
         ).map(([label, text, border]) => (
           <div key={label} className={cn("rounded-md border bg-canvas/40 p-2", border)}>
             <div className="micro-label mb-0.5">{label}</div>
-            <div className="text-[11px] leading-snug text-muted">{text ?? "—"}</div>
+            <div className="text-sm leading-snug text-muted">{text ?? "—"}</div>
           </div>
         ))}
       </div>
@@ -360,7 +360,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
       <div>
         <div className="flex items-center justify-between">
           <div className="micro-label">Source landmarks</div>
-          <span className="text-[10px] text-faint">{def.sources.length} points</span>
+          <span className="text-xs text-faint">{def.sources.length} points</span>
         </div>
         <div className="mt-1.5 space-y-1">
           {def.sources.map((id) => {
@@ -372,8 +372,8 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
                 {/* Below `sm` both lines wrap: on one line a phone showed half of a description that had
                     already been shortened to 74 characters. */}
                 <div className="min-w-0" data-source-landmark={id}>
-                  <div className="text-[11.5px] text-ink sm:truncate">{landmark?.name ?? id}</div>
-                  <div className="text-[10px] leading-snug text-faint sm:truncate">{landmark?.description.slice(0, 74)}{(landmark?.description.length ?? 0) > 74 ? "…" : ""}</div>
+                  <div className="text-sm text-ink sm:truncate">{landmark?.name ?? id}</div>
+                  <div className="text-xs leading-snug text-faint sm:truncate">{landmark?.description.slice(0, 74)}{(landmark?.description.length ?? 0) > 74 ? "…" : ""}</div>
                 </div>
                 {missing ? <Badge tone="bad">missing</Badge> : <ConfidenceBar value={confidence} showLabel />}
               </div>
@@ -386,7 +386,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
       <div className="rounded-lg border border-manual/25 bg-manual/[0.04] p-3">
         <div className="mb-2 flex items-center gap-2">
           <Badge tone="manual">Manual override</Badge>
-          <span className="text-[11px] text-muted">Replace the computed score with your own judgement.</span>
+          <span className="text-sm text-muted">Replace the computed score with your own judgement.</span>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[120px_1fr]">
           <Field label="Score (0–100)">
@@ -449,18 +449,18 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
             <History className="h-3 w-3 text-faint" />
             <span className="micro-label">History</span>
           </div>
-          <span className="text-[10px] text-faint">{analysis.snapshots.length} snapshots</span>
+          <span className="text-xs text-faint">{analysis.snapshots.length} snapshots</span>
         </div>
         {history.filter((v) => v !== null).length >= 2 ? (
           <div className="flex items-center justify-between gap-3 rounded border border-line bg-canvas/40 px-2.5 py-2">
             <Sparkline values={history} width={220} height={32} />
             <div className="text-right">
-              <div className="numeric text-[11px] text-ink">{formatValue(history.at(-1) ?? null, def.unit)}</div>
-              <div className="text-[10px] text-faint">latest snapshot</div>
+              <div className="numeric text-sm text-ink">{formatValue(history.at(-1) ?? null, def.unit)}</div>
+              <div className="text-xs text-faint">latest snapshot</div>
             </div>
           </div>
         ) : (
-          <p className="text-[11px] leading-snug text-faint">
+          <p className="text-sm leading-snug text-faint">
             Take a snapshot from the analysis overview to start tracking this metric over time.
           </p>
         )}
@@ -485,7 +485,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
             </Button>
             <Link
               href={`/facegpt?q=${encodeURIComponent(`Explain my ${def.label} value of ${result?.formatted ?? "?"} in context.`)}`}
-              className="inline-flex items-center gap-1 text-[10px] text-accent hover:underline"
+              className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
             >
               FaceGPT <ArrowUpRight className="h-2.5 w-2.5" />
             </Link>
@@ -495,14 +495,14 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
           <div className="rounded border border-ai/25 bg-ai/[0.05] p-2.5">
             <div className="mb-1 flex flex-wrap items-center gap-1.5">
               <ProvenanceBadge provenance="ai" withHint={false} />
-              <span className="text-[10px] text-faint">
+              <span className="text-xs text-faint">
                 {interpretation.provider} · {interpretation.model} · {new Date(interpretation.at).toLocaleString()}
               </span>
             </div>
-            <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-muted">{interpretation.text}</p>
+            <p className="whitespace-pre-wrap text-base leading-relaxed text-muted">{interpretation.text}</p>
           </div>
         ) : (
-          <p className="text-[11px] leading-snug text-faint">
+          <p className="text-sm leading-snug text-faint">
             No interpretation stored. Use <strong className="text-muted">Explain</strong> to ask the bound model about this
             single value; the response is stored with its provider and model and never mixed into measured values or scores.
           </p>
@@ -510,7 +510,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
       </div>
 
       <Divider />
-      <p className="text-[10px] leading-relaxed text-faint">
+      <p className="text-xs leading-relaxed text-faint">
         FaceLab reports experimental aesthetic assessments. Reference ranges are descriptive population summaries, not
         medical norms, and no score measures a person&apos;s worth.
       </p>

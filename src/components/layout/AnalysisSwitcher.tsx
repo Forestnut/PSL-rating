@@ -67,8 +67,8 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
                   <StatusDot tone={analysis.status === "ready" ? "good" : "warn"} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] text-ink">{analysis.name}</span>
-                  <span className="block text-[10px] text-faint">
+                  <span className="block truncate text-base text-ink">{analysis.name}</span>
+                  <span className="block text-xs text-faint">
                     {formatRelative(analysis.updatedAt)} · {analysis.images.length} image{analysis.images.length === 1 ? "" : "s"}
                   </span>
                 </span>
@@ -83,14 +83,14 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
                 router.push(`/analysis/${id}/editor`);
                 setOpen(false);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12.5px] text-muted hover:bg-raised hover:text-ink"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted hover:bg-raised hover:text-ink"
             >
               <Plus className="h-3.5 w-3.5" /> New analysis
             </button>
             <Link
               href="/history"
               onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[12.5px] text-muted hover:bg-raised hover:text-ink"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-base text-muted hover:bg-raised hover:text-ink"
             >
               View all analyses
             </Link>

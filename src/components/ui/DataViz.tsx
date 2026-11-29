@@ -67,7 +67,7 @@ export const RangeBar = ({
     return (
       <div className={cn("flex items-center gap-2", className)}>
         <div className="h-1.5 flex-1 rounded-full bg-line" />
-        <span className="text-[10px] text-faint">no reference</span>
+        <span className="text-xs text-faint">no reference</span>
       </div>
     );
   }
@@ -114,9 +114,9 @@ export const RangeBar = ({
         )}
       </div>
       {showLabels && (
-        <div className="mt-1 flex items-center justify-between text-[10px] text-faint">
+        <div className="mt-1 flex items-center justify-between text-xs text-faint">
           <span className="numeric">{formatValue(reference.kind === "band" ? (reference.min ?? domain.lo) : reference.kind === "minimum" ? (reference.min ?? 0) : domain.lo, unit)}</span>
-          <span className="text-[10px] uppercase tracking-[0.1em]">
+          <span className="text-xs uppercase tracking-[0.1em]">
             {score === null || score === undefined ? "unscored" : scoreBand(score)}
           </span>
           <span className="numeric">{formatValue(reference.kind === "band" ? (reference.max ?? domain.hi) : reference.kind === "maximum" ? (reference.max ?? 0) : domain.hi, unit)}</span>
@@ -211,10 +211,10 @@ export const ScoreDial = ({
       </svg>
       {(tier || coverage !== undefined) && (
         <div className="mt-1 flex flex-col items-center gap-0.5">
-          {tier && <span className="text-[11px] font-medium text-muted">{tier}</span>}
+          {tier && <span className="text-sm font-medium text-muted">{tier}</span>}
           {coverage !== undefined && (
             <span
-              className={partial ? "numeric text-center text-[10px] font-medium text-warn" : "numeric text-center text-[10px] text-faint"}
+              className={partial ? "numeric text-center text-xs font-medium text-warn" : "numeric text-center text-xs text-faint"}
               data-testid="score-coverage"
               data-partial={partial ? "true" : "false"}
             >
@@ -225,7 +225,7 @@ export const ScoreDial = ({
           )}
         </div>
       )}
-      {caption && <span className="mt-1 text-center text-[10px] leading-tight text-faint">{caption}</span>}
+      {caption && <span className="mt-1 text-center text-xs leading-tight text-faint">{caption}</span>}
     </div>
   );
 };
@@ -244,7 +244,7 @@ export const Sparkline = ({
   showArea?: boolean;
 }) => {
   const clean = values.filter((v): v is number => v !== null && Number.isFinite(v));
-  if (clean.length < 2) return <div className="text-[10px] text-faint">not enough data</div>;
+  if (clean.length < 2) return <div className="text-xs text-faint">not enough data</div>;
   const min = Math.min(...clean);
   const max = Math.max(...clean);
   const span = max - min || 1;
@@ -481,7 +481,7 @@ export const TrendChart = ({
         </text>
         {hover && <line x1={hover.x} x2={hover.x} y1={padding.top} y2={height - padding.bottom} stroke="rgb(var(--faint))" strokeDasharray="3 3" />}
       </svg>
-      <div className="mt-1 flex flex-wrap items-center gap-3 text-[10px] text-faint">
+      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-faint">
         {series.map((s) => (
           <span key={s.id} className="inline-flex items-center gap-1.5">
             <span className="h-1.5 w-3 rounded-full" style={{ background: s.color }} />
@@ -510,7 +510,7 @@ export const Dumbbell = ({
         // On a narrow screen the label takes a line of its own: beside a 160 px label and two 64 px
         // figures the bar had no width left at 320 px, and both markers sat on one spot.
         <div key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-dumbbell-row={row.id}>
-          <span className="w-full shrink-0 text-[11px] text-muted sm:w-40 sm:truncate" title={row.label}>
+          <span className="w-full shrink-0 text-sm text-muted sm:w-40 sm:truncate" title={row.label}>
             {row.label}
           </span>
           <div className="relative h-2 min-w-[6rem] flex-1 rounded-full bg-line/60" data-part="bar">
@@ -523,8 +523,8 @@ export const Dumbbell = ({
             {pa !== null && <span className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-faint ring-2 ring-panel" style={{ left: `${pa}%` }} />}
             {pb !== null && <span className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-measured ring-2 ring-panel" style={{ left: `${pb}%` }} />}
           </div>
-          <span className="numeric w-12 shrink-0 text-right text-[11px] text-muted sm:w-16">{row.a === null ? "—" : row.a.toFixed(1)}</span>
-          <span className="numeric w-12 shrink-0 text-right text-[11px] text-ink sm:w-16">{row.b === null ? "—" : row.b.toFixed(1)}</span>
+          <span className="numeric w-12 shrink-0 text-right text-sm text-muted sm:w-16">{row.a === null ? "—" : row.a.toFixed(1)}</span>
+          <span className="numeric w-12 shrink-0 text-right text-sm text-ink sm:w-16">{row.b === null ? "—" : row.b.toFixed(1)}</span>
         </div>
       );
     })}
@@ -543,11 +543,11 @@ export const MiniBars = ({
       const pct = item.value === null ? 0 : Math.max(0, Math.min(1, item.value / (item.max ?? 100))) * 100;
       return (
         <div key={item.id} className="flex items-center gap-3">
-          <span className="w-32 shrink-0 truncate text-[11px] text-muted">{item.label}</span>
+          <span className="w-32 shrink-0 truncate text-sm text-muted">{item.label}</span>
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line/70">
             <div className="h-full rounded-full" style={{ width: `${pct}%`, background: item.tone ?? scoreColor(item.value) }} />
           </div>
-          <span className="numeric w-10 text-right text-[11px] text-ink">{item.value === null ? "—" : item.value.toFixed(0)}</span>
+          <span className="numeric w-10 text-right text-sm text-ink">{item.value === null ? "—" : item.value.toFixed(0)}</span>
         </div>
       );
     })}

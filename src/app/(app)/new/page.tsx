@@ -1,5 +1,6 @@
 "use client";
 
+import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -179,13 +180,13 @@ export default function NewAnalysisPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-5 p-4 lg:p-6">
+    <Page width="form">
       <div className="flex items-center gap-2">
-        <Link href="/" className="tap-link inline-flex items-center gap-1 text-[11px] text-faint hover:text-muted">
+        <Link href="/" className="tap-link inline-flex items-center gap-1 text-sm text-faint hover:text-muted">
           <ArrowLeft className="h-3 w-3" /> Dashboard
         </Link>
         <span className="text-line">/</span>
-        <span className="text-[11px] text-muted">New analysis</span>
+        <span className="text-sm text-muted">New analysis</span>
       </div>
 
       <SectionHeader
@@ -215,8 +216,8 @@ export default function NewAnalysisPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-raised text-muted">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
             </div>
-            <div className="text-[13px] text-ink">Drop images here</div>
-            <div className="text-[11px] text-faint">or choose files from your device — JPEG, PNG or WebP</div>
+            <div className="text-md text-ink">Drop images here</div>
+            <div className="text-sm text-faint">or choose files from your device — JPEG, PNG or WebP</div>
             <Button size="sm" variant="secondary" onClick={() => inputRef.current?.click()} leadingIcon={<ImagePlus className="h-3.5 w-3.5" />}>
               Choose files
             </Button>
@@ -231,7 +232,7 @@ export default function NewAnalysisPage() {
                 event.target.value = "";
               }}
             />
-            {progress && <div className="text-[10px] text-accent">{progress}</div>}
+            {progress && <div className="text-xs text-accent">{progress}</div>}
           </div>
 
           {staged.length > 0 && (
@@ -253,8 +254,8 @@ export default function NewAnalysisPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="truncate text-[12.5px] text-ink">{entry.decoded.fileName ?? "Image"}</div>
-                          <div className="text-[10.5px] text-faint">
+                          <div className="truncate text-base text-ink">{entry.decoded.fileName ?? "Image"}</div>
+                          <div className="text-xs text-faint">
                             {entry.decoded.width} × {entry.decoded.height} · {formatBytes(entry.decoded.sizeBytes)} ·{" "}
                             {entry.decoded.mimeType.replace("image/", "").toUpperCase()}
                           </div>
@@ -271,7 +272,7 @@ export default function NewAnalysisPage() {
                           onChange={(role) => updateRole(entry.key, role)}
                           size="sm"
                         />
-                        <span className="flex items-center gap-1.5 text-[10px] text-faint">
+                        <span className="flex items-center gap-1.5 text-xs text-faint">
                           quality <ConfidenceBar value={entry.quality.overall / 100} showLabel />
                         </span>
                       </div>
@@ -333,10 +334,10 @@ export default function NewAnalysisPage() {
                 Create analysis
               </Button>
               {duplicateRole && (
-                <p className="text-[11px] text-warn">Each role can only be used once — remove or re-assign a duplicate.</p>
+                <p className="text-sm text-warn">Each role can only be used once — remove or re-assign a duplicate.</p>
               )}
               {!hasFront && staged.length > 0 && (
-                <p className="text-[11px] text-faint">
+                <p className="text-sm text-faint">
                   No front view assigned: front metrics will be unavailable, but profile metrics still work.
                 </p>
               )}
@@ -354,6 +355,6 @@ export default function NewAnalysisPage() {
           </Callout>
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

@@ -126,7 +126,7 @@ const SidePicker = ({
       <Select
         value={analysis?.id ?? ""}
         onChange={(event) => onChange({ analysisId: event.target.value, snapshotId: null })}
-        className="h-7 w-[160px] text-[11px]"
+        className="h-7 w-[160px] text-sm"
       >
         {analyses.map((item) => (
           <option key={item.id} value={item.id}>
@@ -137,7 +137,7 @@ const SidePicker = ({
       <Select
         value={value?.snapshotId ?? "current"}
         onChange={(event) => onChange({ analysisId: analysis?.id ?? "", snapshotId: event.target.value === "current" ? null : event.target.value })}
-        className="h-7 w-[150px] text-[11px]"
+        className="h-7 w-[150px] text-sm"
       >
         <option value="current">Current state</option>
         {snapshots.map((snapshot) => (
@@ -276,8 +276,8 @@ export default function ComparePage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="micro-label">Comparison</div>
-          <h1 className="text-[19px] font-medium tracking-tight text-ink">Compare</h1>
-          <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+          <h1 className="text-lg font-medium tracking-tight text-ink">Compare</h1>
+          <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
             Compare current states or frozen snapshots. A snapshot comparison isolates real change from later edits to
             landmarks or the scoring profile.
           </p>
@@ -289,7 +289,7 @@ export default function ComparePage() {
       </div>
 
       {profileMismatch && (
-        <div className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn/[0.06] px-3 py-2 text-[10.5px] leading-relaxed text-muted">
+        <div className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs leading-relaxed text-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
           <span>
             These two sides were scored with different profiles or profile versions. Score differences therefore mix real
@@ -307,20 +307,20 @@ export default function ComparePage() {
                 {index === 1 && (
                   <div className="flex flex-col items-center justify-center gap-1 px-2">
                     <Delta value={overallDelta} suffix="" />
-                    <span className="text-[9px] uppercase tracking-wider text-faint">overall</span>
+                    <span className="text-2xs uppercase tracking-wider text-faint">overall</span>
                   </div>
                 )}
                 <Panel className="flex min-w-0 items-center gap-3 p-3">
                   <ScoreDial score={side.scores.raw} display={side.scores.display === null ? "—" : side.scores.display.toFixed(0)} label={side.scores.scaleLabel} tier={side.scores.tier} coverage={side.scores.coverage} partial={side.scores.partial} size={96} />
                   <div className="min-w-0">
-                    <div className="break-words text-[12.5px] text-ink">{side.name}</div>
-                    <div className="text-[10px] text-faint">{side.subtitle}</div>
+                    <div className="break-words text-base text-ink">{side.name}</div>
+                    <div className="text-xs text-faint">{side.subtitle}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <Badge tone="neutral">{side.scores.profileName} v{side.scores.profileVersion}</Badge>
                       <Badge tone={side.scores.partial ? "warn" : "good"} title={`Model coverage as engine ${side.scores.engineVersion} computed it. Coverage is comparable only between equal engine versions.`}>
                         {side.scores.partial ? "partial · " : ""}coverage {Math.round(side.scores.coverage * 100)}% · engine {side.scores.engineVersion}
                       </Badge>
-                      <span className="text-[9.5px] text-faint">{side.measurementCount} measurements</span>
+                      <span className="text-2xs text-faint">{side.measurementCount} measurements</span>
                     </div>
                   </div>
                 </Panel>
@@ -332,7 +332,7 @@ export default function ComparePage() {
             <Panel className="min-w-0">
               <PanelHeader title="Pillars" subtitle="Left is the hollow marker, right is the filled marker." dense />
               <div className="p-3">
-                {pillarRows.length > 0 ? <Dumbbell rows={pillarRows} /> : <p className="text-[11px] text-faint">No pillar scores.</p>}
+                {pillarRows.length > 0 ? <Dumbbell rows={pillarRows} /> : <p className="text-sm text-faint">No pillar scores.</p>}
               </div>
             </Panel>
             <Panel className="min-w-0">
@@ -342,8 +342,8 @@ export default function ComparePage() {
                   const image = side.images.find((item) => item.role === "front") ?? side.images[0];
                   return (
                     <div key={index} className="min-w-0 space-y-0.5">
-                      {image ? <ImageThumb blobId={image.blobId} /> : <div className="flex h-28 items-center justify-center rounded border border-dashed border-line text-[10px] text-faint">no image</div>}
-                      <div className="text-[9.5px] text-faint">{index === 0 ? "left" : "right"} · {image?.role ?? "none"}</div>
+                      {image ? <ImageThumb blobId={image.blobId} /> : <div className="flex h-28 items-center justify-center rounded border border-dashed border-line text-xs text-faint">no image</div>}
+                      <div className="text-2xs text-faint">{index === 0 ? "left" : "right"} · {image?.role ?? "none"}</div>
                     </div>
                   );
                 })}
@@ -362,7 +362,7 @@ export default function ComparePage() {
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Filter metrics"
                     aria-label="Filter metrics"
-                    className="h-7 w-[140px] min-w-0 rounded border border-line bg-canvas px-2 text-[11px] text-ink outline-none focus:border-accent/50"
+                    className="h-7 w-[140px] min-w-0 rounded border border-line bg-canvas px-2 text-sm text-ink outline-none focus:border-accent/50"
                   />
                   <Button size="xs" variant={onlyChanges ? "secondary" : "ghost"} onClick={() => setOnlyChanges((value) => !value)}>
                     {onlyChanges ? "Only changes" : "All metrics"}
@@ -378,32 +378,32 @@ export default function ComparePage() {
                 <li key={row.metricId} className="border-b border-line/50 px-3 py-2 last:border-0" data-compare-block={row.metricId}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-[11.5px] leading-snug text-ink" data-part="name">
+                      <div className="text-sm leading-snug text-ink" data-part="name">
                         {row.label}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[9.5px] text-faint">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-2xs text-faint">
                         {row.group}
                         {row.evidence && <EvidenceBadge level={row.evidence} />}
                       </div>
                     </div>
                     <div className="shrink-0 text-right" data-part="score-delta">
                       <Delta value={row.scoreDelta} suffix="" />
-                      <div className="text-[9px] uppercase tracking-wider text-faint">Δ score</div>
+                      <div className="text-2xs uppercase tracking-wider text-faint">Δ score</div>
                     </div>
                   </div>
-                  <dl className="mt-1.5 grid grid-cols-3 gap-2 text-[11px]">
+                  <dl className="mt-1.5 grid grid-cols-3 gap-2 text-sm">
                     <div data-part="left">
-                      <dt className="text-[9px] uppercase tracking-wider text-faint">Left</dt>
+                      <dt className="text-2xs uppercase tracking-wider text-faint">Left</dt>
                       <dd className="numeric text-muted">{row.a}</dd>
                       <dd className="mt-0.5"><ScorePill score={row.aScore} /></dd>
                     </div>
                     <div data-part="right">
-                      <dt className="text-[9px] uppercase tracking-wider text-faint">Right</dt>
+                      <dt className="text-2xs uppercase tracking-wider text-faint">Right</dt>
                       <dd className="numeric text-ink">{row.b}</dd>
                       <dd className="mt-0.5"><ScorePill score={row.bScore} /></dd>
                     </div>
                     <div data-part="value-delta">
-                      <dt className="text-[9px] uppercase tracking-wider text-faint">Δ value</dt>
+                      <dt className="text-2xs uppercase tracking-wider text-faint">Δ value</dt>
                       <dd className={cn("numeric", (row.valueDelta ?? 0) > 0 ? "text-good" : (row.valueDelta ?? 0) < 0 ? "text-warn" : "text-faint")}>
                         {row.valueDelta === null ? "—" : `${row.valueDelta > 0 ? "+" : ""}${row.valueDelta.toFixed(row.unit === "deg" ? 1 : 3)}`}
                       </dd>
@@ -412,15 +412,15 @@ export default function ComparePage() {
                 </li>
               ))}
               {filteredDiffs.length === 0 && (
-                <li className="px-3 py-6 text-center text-[11px] text-faint">
+                <li className="px-3 py-6 text-center text-sm text-faint">
                   {onlyChanges ? "No metric changed between these two states." : "No metrics match the filter."}
                 </li>
               )}
             </ul>
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full border-collapse text-left text-[11px]">
+              <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-line text-[9px] uppercase tracking-wider text-faint">
+                  <tr className="border-b border-line text-2xs uppercase tracking-wider text-faint">
                     <th className="py-1.5 pl-3 pr-2 font-medium">Metric</th>
                     <th className="px-2 py-1.5 text-right font-medium">Left</th>
                     <th className="px-2 py-1.5 text-right font-medium">Right</th>
@@ -435,8 +435,8 @@ export default function ComparePage() {
                   {filteredDiffs.map((row) => (
                     <tr key={row.metricId} className="border-b border-line/50 last:border-0">
                       <td className="py-1 pl-3 pr-2">
-                        <div className="text-[11px] text-ink">{row.label}</div>
-                        <div className="text-[9px] text-faint">{row.group}</div>
+                        <div className="text-sm text-ink">{row.label}</div>
+                        <div className="text-2xs text-faint">{row.group}</div>
                       </td>
                       <td className="numeric px-2 py-1 text-right text-muted">{row.a}</td>
                       <td className="numeric px-2 py-1 text-right text-ink">{row.b}</td>
@@ -459,7 +459,7 @@ export default function ComparePage() {
                   ))}
                   {filteredDiffs.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="px-3 py-6 text-center text-[11px] text-faint">
+                      <td colSpan={8} className="px-3 py-6 text-center text-sm text-faint">
                         {onlyChanges ? "No metric changed between these two states." : "No metrics match the filter."}
                       </td>
                     </tr>
@@ -481,7 +481,7 @@ export default function ComparePage() {
                 }))}
               />
             </div>
-            <div className="border-t border-line px-3 py-2 text-[9.5px] leading-relaxed text-faint">
+            <div className="border-t border-line px-3 py-2 text-2xs leading-relaxed text-faint">
               Note that a change in score can come from a moved landmark, a new image, a different profile or a newly
               rated feature. The table above separates the numeric change; it cannot tell you why it happened.
             </div>

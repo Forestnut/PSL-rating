@@ -29,7 +29,7 @@ export const ShortcutSheet = ({ open, onClose }: { open: boolean; onClose: () =>
             <div className="divide-y divide-line/60 rounded-md border border-line/70">
               {group.entries.map((shortcut) => (
                 <div key={shortcut.label} className="flex items-start justify-between gap-3 px-2.5 py-1.5">
-                  <span className="min-w-0 text-[11.5px] leading-snug text-muted">{shortcut.label}</span>
+                  <span className="min-w-0 text-sm leading-snug text-muted">{shortcut.label}</span>
                   <span className="flex shrink-0 items-center gap-1">
                     {shortcut.keys.map((key) => (
                       <Kbd key={key}>{key}</Kbd>
@@ -40,7 +40,7 @@ export const ShortcutSheet = ({ open, onClose }: { open: boolean; onClose: () =>
             </div>
           </div>
         ))}
-        <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-faint">
+        <p className="flex items-start gap-1.5 text-xs leading-relaxed text-faint">
           <Keyboard className="mt-0.5 h-3 w-3 shrink-0" />
           On a Mac, Ctrl means ⌘. Shortcuts do nothing while a text field has focus, so typing never moves a landmark.
         </p>

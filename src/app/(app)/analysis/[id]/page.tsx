@@ -47,8 +47,8 @@ const ImageCard = ({ view }: { view: ViewType }) => {
     return (
       <div className="flex min-h-[240px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line bg-panel/40 p-4 text-center">
         <ImagePlus className="h-5 w-5 text-faint" />
-        <div className="text-[12px] text-muted">No {view === "threeQuarter" ? "three-quarter" : view} view</div>
-        <p className="max-w-[190px] text-[10.5px] leading-snug text-faint">
+        <div className="text-base text-muted">No {view === "threeQuarter" ? "three-quarter" : view} view</div>
+        <p className="max-w-[190px] text-xs leading-snug text-faint">
           {view === "side"
             ? "A true profile unlocks convexity, gonial angle, E-line and submental metrics."
             : "Add this view to broaden metric coverage."}
@@ -88,7 +88,7 @@ const ImageCard = ({ view }: { view: ViewType }) => {
         </div>
       </div>
       <div className="space-y-2 p-2.5">
-        <div className="flex items-center justify-between text-[10.5px]">
+        <div className="flex items-center justify-between text-xs">
           <span className="text-faint">Core landmarks</span>
           <span className="numeric text-muted">
             {placed}/{core.length}
@@ -176,7 +176,7 @@ const OverviewContent = ({ id }: { id: string }) => {
             <Badge tone={analysis.status === "ready" ? "good" : "warn"}>{analysis.status}</Badge>
             <Badge tone="neutral">{analysis.profile.name}</Badge>
             {analysis.settings.targetSex && <Badge tone="neutral">{analysis.settings.targetSex} reference</Badge>}
-            <span className="text-[10.5px] text-faint">updated {formatRelative(analysis.updatedAt)}</span>
+            <span className="text-xs text-faint">updated {formatRelative(analysis.updatedAt)}</span>
           </div>
           {/* The name is the title of this page, so it is shown whole: it wraps. As a single-line field
               it showed a third of a long name on a phone, and the rest only by moving the caret. */}
@@ -255,7 +255,7 @@ const OverviewContent = ({ id }: { id: string }) => {
               title="Key measurements"
               subtitle="Strongest results and the values furthest from their reference range."
               action={
-                <Link href={`/analysis/${id}/harmony`} className="text-[11px] text-accent hover:underline tap-link">
+                <Link href={`/analysis/${id}/harmony`} className="text-sm text-accent hover:underline tap-link">
                   All metrics
                 </Link>
               }
@@ -268,7 +268,7 @@ const OverviewContent = ({ id }: { id: string }) => {
           <Panel>
             <PanelHeader title="Coverage & provenance" subtitle="How much of the model has data, and where it came from." />
             <div className="space-y-3 p-3">
-              <div className="flex items-center justify-between text-[11.5px]" title="How much of the scoring model was evaluated at all.">
+              <div className="flex items-center justify-between text-sm" title="How much of the scoring model was evaluated at all.">
                 <span className="text-muted">Model coverage</span>
                 <span className="numeric text-ink">{Math.round(scores.coverage * 100)}%</span>
               </div>
@@ -277,7 +277,7 @@ const OverviewContent = ({ id }: { id: string }) => {
               </div>
               {scores.photoCoverage !== undefined && (
                 <>
-                  <div className="flex items-center justify-between text-[11.5px]" title="How much of what the supplied photographs allow is done.">
+                  <div className="flex items-center justify-between text-sm" title="How much of what the supplied photographs allow is done.">
                     <span className="text-muted">Photo coverage</span>
                     <span className="numeric text-ink">{Math.round(scores.photoCoverage * 100)}%</span>
                   </div>
@@ -287,7 +287,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                 </>
               )}
               {(scores.gaps ?? []).length > 0 && (
-                <ul className="list-disc space-y-0.5 pl-4 text-[10.5px] leading-snug text-muted" data-testid="coverage-actions">
+                <ul className="list-disc space-y-0.5 pl-4 text-xs leading-snug text-muted" data-testid="coverage-actions">
                   {(scores.gaps ?? []).map((gap) => (
                     <li key={`${gap.state}:${(gap.views ?? []).join("+")}`}>{gap.action}</li>
                   ))}
@@ -296,7 +296,7 @@ const OverviewContent = ({ id }: { id: string }) => {
               {provenanceParts.length > 0 ? (
                 <>
                   <CompositionBar parts={provenanceParts} height={6} />
-                  <div className="flex flex-wrap gap-3 text-[10px] text-faint">
+                  <div className="flex flex-wrap gap-3 text-xs text-faint">
                     {provenanceParts.map((part) => (
                       <span key={part.id} className="inline-flex items-center gap-1">
                         <span className="h-1.5 w-3 rounded-full" style={{ background: part.color }} />
@@ -306,7 +306,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                   </div>
                 </>
               ) : (
-                <p className="text-[11px] text-faint">No contributions yet — place landmarks to begin.</p>
+                <p className="text-sm text-faint">No contributions yet — place landmarks to begin.</p>
               )}
               <Divider />
               <div className="grid grid-cols-2 gap-3">
@@ -319,12 +319,12 @@ const OverviewContent = ({ id }: { id: string }) => {
               </div>
               {scores.missing.length > 0 && (
                 <details className="group">
-                  <summary className="cursor-pointer text-[11px] text-muted hover:text-ink">
+                  <summary className="cursor-pointer text-sm text-muted hover:text-ink">
                     {scores.missing.length} inputs missing — reason list
                   </summary>
                   <ul className="mt-2 space-y-1">
                     {scores.missing.slice(0, 10).map((item) => (
-                      <li key={`${item.kind ?? "input"}:${item.id}`} className="flex flex-col gap-x-2 text-[10.5px] text-faint sm:flex-row sm:items-center sm:justify-between" data-missing-row>
+                      <li key={`${item.kind ?? "input"}:${item.id}`} className="flex flex-col gap-x-2 text-xs text-faint sm:flex-row sm:items-center sm:justify-between" data-missing-row>
                         <span className="sm:truncate" title={`${item.label} (${item.id})`}>
                           {item.label}
                           {ambiguousMissingLabels.has(item.label) && <span className="numeric"> {item.id}</span>}
@@ -335,7 +335,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                       </li>
                     ))}
                     {scores.missing.length > 10 && (
-                      <li className="text-[10.5px] text-faint">
+                      <li className="text-xs text-faint">
                         +{scores.missing.length - 10} more —{" "}
                         <Link href={`/analysis/${id}/scoring`} className="text-accent hover:underline">
                           full list in Scoring
@@ -361,14 +361,14 @@ const OverviewContent = ({ id }: { id: string }) => {
                 partial={scores.partial}
                 size={148}
               />
-              <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-[10.5px] leading-snug text-warn" />
+              <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-xs leading-snug text-warn" />
               <div className="mt-2 flex items-center gap-1.5">
-                <Link href={`/analysis/${id}/scoring`} className="tap-link text-[11px] text-accent hover:underline">
+                <Link href={`/analysis/${id}/scoring`} className="tap-link text-sm text-accent hover:underline">
                   {analysis.profile.name}
                 </Link>
                 {snapshot && <Badge tone="neutral">snapshot {formatRelative(snapshot.createdAt)}</Badge>}
               </div>
-              <p className="mt-2 text-center text-[10px] leading-relaxed text-faint">
+              <p className="mt-2 text-center text-xs leading-relaxed text-faint">
                 {scores.explanation.at(-1)}
               </p>
             </div>
@@ -376,7 +376,7 @@ const OverviewContent = ({ id }: { id: string }) => {
             <div className="space-y-2.5">
               {scores.pillars.map((pillar) => (
                 <div key={pillar.id}>
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-sm">
                     <span className="text-muted">{pillar.label}</span>
                     <span className="flex items-center gap-1.5">
                       {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
@@ -452,11 +452,11 @@ const OverviewContent = ({ id }: { id: string }) => {
                 <Link
                   key={step.label}
                   href={step.href}
-                  className="tap-row flex items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-muted transition-colors hover:bg-raised/60 hover:text-ink"
+                  className="tap-row flex items-center gap-2 rounded px-2 py-1.5 text-sm text-muted transition-colors hover:bg-raised/60 hover:text-ink"
                 >
                   <span
                     className={cn(
-                      "flex h-3.5 w-3.5 items-center justify-center rounded-full border text-[8px]",
+                      "flex h-3.5 w-3.5 items-center justify-center rounded-full border text-3xs",
                       step.done ? "border-good/50 bg-good/20 text-good" : "border-line text-faint"
                     )}
                   >
@@ -471,13 +471,13 @@ const OverviewContent = ({ id }: { id: string }) => {
           <Panel className="p-3">
             <div className="micro-label mb-1.5">Snapshots</div>
             {analysis.snapshots.length === 0 ? (
-              <p className="text-[11px] leading-snug text-faint">
+              <p className="text-sm leading-snug text-faint">
                 Snapshots freeze metric values and the scoring profile. They power history, compare and trend charts.
               </p>
             ) : (
               <div className="space-y-1">
                 {analysis.snapshots.slice(0, 5).map((s) => (
-                  <div key={s.id} className="flex items-center justify-between rounded border border-line/60 px-2 py-1 text-[10.5px]">
+                  <div key={s.id} className="flex items-center justify-between rounded border border-line/60 px-2 py-1 text-xs">
                     <span className="text-muted">{formatRelative(s.createdAt)}</span>
                     <span className="flex items-center gap-2">
                       <span className="numeric text-faint">cov {Math.round(s.summary.coverage * 100)}%</span>
@@ -487,7 +487,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                 ))}
               </div>
             )}
-            <Link href={`/analysis/${id}/report`} className="mt-2 inline-flex items-center gap-1 text-[10.5px] text-accent hover:underline tap-link">
+            <Link href={`/analysis/${id}/report`} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline tap-link">
               <FileText className="h-3 w-3" /> Generate report
             </Link>
           </Panel>
@@ -518,7 +518,7 @@ const OverviewContent = ({ id }: { id: string }) => {
           </>
         }
       >
-        <div className="flex items-center gap-2 text-[12px] text-muted">
+        <div className="flex items-center gap-2 text-base text-muted">
           <AlertTriangle className="h-4 w-4 text-warn" />
           {analysis.images.length} image{analysis.images.length === 1 ? "" : "s"} and {analysis.snapshots.length} snapshot
           {analysis.snapshots.length === 1 ? "" : "s"} will be deleted.
