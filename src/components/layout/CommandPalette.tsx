@@ -18,7 +18,7 @@ interface Item {
   run: () => void;
 }
 
-export const CommandPalette = () => {
+export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => void }) => {
   const open = useUIStore((s) => s.paletteOpen);
   const setOpen = useUIStore((s) => s.setPaletteOpen);
   const openMetric = useUIStore((s) => s.openMetricDetail);
@@ -85,10 +85,28 @@ export const CommandPalette = () => {
         },
       }));
 
+    // Actions (as opposed to destinations): the shortcut list is the one thing that has nowhere else
+    // to be found without already knowing the key.
+    const actions: Item[] = onShowShortcuts
+      ? [
+          {
+            id: "action:shortcuts",
+            label: "Keyboard shortcuts",
+            hint: "Every key that works without a mouse",
+            group: "Actions",
+            run: () => {
+              setOpen(false);
+              onShowShortcuts();
+            },
+          },
+        ]
+      : [];
+
     const filteredNav = q ? navItems.filter((i) => i.label.toLowerCase().includes(q)) : navItems;
     const filteredAnalyses = q ? analysisItems.filter((i) => i.label.toLowerCase().includes(q)) : analysisItems;
-    return [...metricItems, ...filteredNav, ...filteredAnalyses];
-  }, [query, router, setOpen, library, openMetric, analysisId]);
+    const filteredActions = q ? actions.filter((i) => i.label.toLowerCase().includes(q)) : actions;
+    return [...metricItems, ...filteredNav, ...filteredActions, ...filteredAnalyses];
+  }, [query, router, setOpen, library, openMetric, analysisId, onShowShortcuts]);
 
   React.useEffect(() => setIndex(0), [query]);
 

@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { CONFIG_NAV, WORKSPACE_NAV, analysisNav, type NavItem } from "./navigation";
 import { useAnalysisStore } from "@/store/analysis";
 import { StatusDot } from "@/components/ui/Indicators";
+import { AnalysisSwitcher } from "./AnalysisSwitcher";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
   LayoutDashboard,
@@ -107,6 +108,11 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
                   <StatusDot tone="warn" /> unsaved
                 </span>
               )}
+            </div>
+            {/* On a wide screen the top bar offers the switcher; below `lg` it is hidden, and this is
+                the only way to move to another analysis without going through the dashboard. */}
+            <div className="px-1 pb-1 lg:hidden" onClick={(event) => event.stopPropagation()}>
+              <AnalysisSwitcher compact />
             </div>
             {active && active.id === analysisId && (
               <Link

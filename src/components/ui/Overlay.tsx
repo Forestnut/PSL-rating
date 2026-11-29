@@ -15,6 +15,60 @@ const usePortalTarget = () => {
   return target;
 };
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Keeps the keyboard inside a dialog and gives focus back afterwards.
+ *
+ * Without this, Tab walked out of the modal into the page behind it (which is inert to the eye but
+ * still in the tab order), and closing left focus on <body>, so a keyboard user lost their place.
+ * The element that had focus is remembered and restored; the first focusable descendant is focused
+ * on open, falling back to the dialog itself.
+ */
+const useModalFocus = (open: boolean, ref: React.RefObject<HTMLElement | null>) => {
+  React.useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const container = ref.current;
+    if (!container) return;
+
+    const focusables = () => [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => node.offsetParent !== null);
+    const first = focusables()[0];
+    (first ?? container).focus({ preventScroll: true });
+
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (items.length === 0) {
+        event.preventDefault();
+        container.focus();
+        return;
+      }
+      const firstItem = items[0];
+      const lastItem = items[items.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (event.shiftKey && (active === firstItem || active === container)) {
+        event.preventDefault();
+        lastItem.focus();
+      } else if (!event.shiftKey && active === lastItem) {
+        event.preventDefault();
+        firstItem.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handler, true);
+    return () => {
+      document.removeEventListener("keydown", handler, true);
+      // Only take focus back if it is still somewhere in the dialog (or nowhere): a screen change
+      // that already moved it must not be undone.
+      if (!document.activeElement || container.contains(document.activeElement)) {
+        previous?.focus?.({ preventScroll: true });
+      }
+    };
+  }, [open, ref]);
+};
+
 const useEscape = (active: boolean, onEscape: () => void) => {
   React.useEffect(() => {
     if (!active) return;
@@ -49,7 +103,9 @@ export const Modal = ({
   dismissible?: boolean;
 }) => {
   const target = usePortalTarget();
+  const dialogRef = React.useRef<HTMLDivElement | null>(null);
   useEscape(open, () => dismissible && onClose());
+  useModalFocus(open, dialogRef);
   const sizes = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" };
 
   React.useEffect(() => {
@@ -70,10 +126,15 @@ export const Modal = ({
         aria-hidden
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === "string" ? title : "Dialog"}
-        className={cn("relative w-full animate-fade-in rounded-xl border border-line bg-panel shadow-pop", sizes[size])}
+        tabIndex={-1}
+        className={cn(
+          "relative w-full animate-fade-in rounded-xl border border-line bg-panel shadow-pop outline-none",
+          sizes[size]
+        )}
       >
         {(title || dismissible) && (
           <div className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
@@ -114,18 +175,22 @@ export const Sheet = ({
   width?: "normal" | "wide";
 }) => {
   const target = usePortalTarget();
+  const panelRef = React.useRef<HTMLElement | null>(null);
   useEscape(open, onClose);
+  useModalFocus(open, panelRef);
 
   if (!target || !open) return null;
   return createPortal(
     <div className="fixed inset-0 z-40 flex justify-end">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px]" onClick={onClose} aria-hidden />
       <aside
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === "string" ? title : "Details"}
+        tabIndex={-1}
         className={cn(
-          "relative flex h-full w-full animate-slide-in flex-col border-l border-line bg-panel shadow-pop",
+          "relative flex h-full w-full animate-slide-in flex-col border-l border-line bg-panel shadow-pop outline-none",
           width === "wide" ? "max-w-[560px]" : "max-w-[420px]"
         )}
       >

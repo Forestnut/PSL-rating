@@ -8,7 +8,7 @@ import { useAnalysisStore } from "@/store/analysis";
 import { cn, formatRelative } from "@/lib/utils";
 import { StatusDot } from "@/components/ui/Indicators";
 
-export const AnalysisSwitcher = () => {
+export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => {
   const router = useRouter();
   const library = useAnalysisStore((s) => s.library);
   const active = useAnalysisStore((s) => s.active);
@@ -29,16 +29,25 @@ export const AnalysisSwitcher = () => {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 max-w-[240px] items-center gap-2 rounded-md border border-line bg-canvas/70 px-2.5 text-left text-xs text-ink transition-colors hover:border-faint/60"
+        className={cn(
+          "flex h-8 w-full items-center gap-2 rounded-md border border-line bg-canvas/70 px-2.5 text-left text-xs text-ink transition-colors hover:border-faint/60 focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/30",
+          compact ? "max-w-none" : "max-w-[240px]"
+        )}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={active ? `Switch analysis, currently ${active.name}` : "Switch analysis"}
       >
         <StatusDot tone={active?.status === "ready" ? "good" : "warn"} />
         <span className="truncate">{active?.name ?? "Select analysis"}</span>
         <ChevronDown className="h-3 w-3 shrink-0 text-faint" />
       </button>
       {open && (
-        <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-[300px] animate-fade-in overflow-hidden rounded-lg border border-line bg-panel shadow-pop">
+        <div
+          className={cn(
+            "absolute top-[calc(100%+6px)] z-50 animate-fade-in overflow-hidden rounded-lg border border-line bg-panel shadow-pop",
+            compact ? "left-0 w-[228px]" : "left-0 w-[300px]"
+          )}
+        >
           <div className="max-h-[320px] overflow-y-auto py-1">
             {library.length === 0 && <div className="px-3 py-4 text-center text-xs text-faint">No analyses yet</div>}
             {library.slice(0, 12).map((analysis) => (

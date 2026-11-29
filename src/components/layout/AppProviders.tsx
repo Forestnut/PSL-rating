@@ -6,6 +6,7 @@ import { installAutosaveGuards, useAnalysisStore } from "@/store/analysis";
 import { toast, useUIStore } from "@/store/ui";
 import { Toaster } from "@/components/ui/Overlay";
 import { CommandPalette } from "./CommandPalette";
+import { ShortcutSheet } from "./ShortcutSheet";
 import { MetricDetailDrawer } from "./MetricDetailDrawer";
 
 export const AppProviders = ({ children }: { children: React.ReactNode }) => {
@@ -62,12 +63,22 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
     );
   }, [recovered]);
 
+  const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
+
   React.useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = !!target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
       const isPalette = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
       if (isPalette) {
         event.preventDefault();
         setPaletteOpen(true);
+        return;
+      }
+      // `?` opens the shortcut list, unless a text field has focus — where it is a question mark.
+      if (!typing && !event.metaKey && !event.ctrlKey && (event.key === "?" || (event.key === "/" && event.shiftKey))) {
+        event.preventDefault();
+        setShortcutsOpen(true);
       }
     };
     window.addEventListener("keydown", handler);
@@ -78,7 +89,8 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
     <>
     {children}
     <Toaster />
-    <CommandPalette />
+    <CommandPalette onShowShortcuts={() => setShortcutsOpen(true)} />
+    <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     <MetricDetailDrawer />
     </>
   );

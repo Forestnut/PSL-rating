@@ -29,7 +29,7 @@ const SECTIONS: Record<string, string> = {
   new: "New analysis",
 };
 
-export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
+export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; mobileNavOpen?: boolean }) => {
   const pathname = usePathname();
   const active = useAnalysisStore((s) => s.active);
   const dirty = useAnalysisStore((s) => s.dirty);
@@ -44,7 +44,15 @@ export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
 
   return (
     <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/85 px-3 backdrop-blur-md supports-[backdrop-filter]:bg-canvas/70 lg:px-5">
-      <IconButton label="Open navigation" onClick={onMenu} className="lg:hidden" size="sm">
+      <IconButton
+        label="Open navigation"
+        onClick={onMenu}
+        className="lg:hidden"
+        size="sm"
+        aria-expanded={mobileNavOpen}
+        aria-controls="mobile-navigation"
+        data-testid="open-navigation"
+      >
         <Menu className="h-4 w-4" />
       </IconButton>
 
