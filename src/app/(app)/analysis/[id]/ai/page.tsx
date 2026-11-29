@@ -11,7 +11,7 @@ import { useAI } from "@/hooks/useAI";
 import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
-import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, type AITask } from "@/ai/catalog";
+import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, providerIsLocal, supportsVision, type AITask } from "@/ai/catalog";
 import { interpretMetric, AIError } from "@/ai/client";
 import { ALL_METRICS } from "@/domain/metrics/registry";
 import type { MetricResult } from "@/domain/metrics/types";
@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/Button";
 import { Badge, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
 import { Callout, Panel, PanelHeader, Stat } from "@/components/ui/Surfaces";
 import { Select } from "@/components/ui/Controls";
+import { getImage } from "@/lib/persistence";
+import { decodeBlob, encodeForVision } from "@/lib/image";
 
 const metricPayload = (result: MetricResult, profileName: string, scaleLabel: string) => {
   const def = ALL_METRICS.find((metric) => metric.id === result.metricId);
@@ -63,10 +65,32 @@ const AIContent = ({ id }: { id: string }) => {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [task, setTask] = React.useState<AITask>("interpretation");
   const [batch, setBatch] = React.useState<{ done: number; total: number } | null>(null);
+  /**
+   * The photograph is attached to a run only when the person ticks this box for that run — the
+   * preference in Settings decides whether the box starts ticked, never whether an image is sent
+   * silently. It is offered only for a bound model the catalogue marks as vision-capable.
+   */
+  const [attachImage, setAttachImage] = React.useState(false);
+  const [attachmentInitialised, setAttachmentInitialised] = React.useState(false);
+  const [sendingImage, setSendingImage] = React.useState(false);
 
   if (!analysis || !computation) return null;
   const { scores, scoringResults } = computation;
   const binding = ai.bindingFor(task);
+
+  /** The photograph a run could carry: the front view, or the first one stored. */
+  const photograph = analysis.images.find((entry) => entry.role === "front") ?? analysis.images[0] ?? null;
+  const modelReadsImages = binding ? supportsVision(binding.providerId, binding.model) : false;
+  const canAttachImage = !!photograph && modelReadsImages;
+  const remoteProvider = binding ? !providerIsLocal(binding.providerId) : false;
+
+  // The preference pre-ticks the box once the panel knows an image can be sent; it never sends one
+  // on its own, and a person can untick it for a single run.
+  React.useEffect(() => {
+    if (attachmentInitialised || !canAttachImage) return;
+    setAttachImage(settings.ai.includeImageInInterpretation);
+    setAttachmentInitialised(true);
+  }, [attachmentInitialised, canAttachImage, settings.ai.includeImageInInterpretation]);
 
   const stored = Object.entries(analysis.interpretations).sort((a, b) => b[1].at - a[1].at);
   const flagged = [...scoringResults]
@@ -80,11 +104,27 @@ const AIContent = ({ id }: { id: string }) => {
     }
     setBusy(target.key);
     try {
+      // Prepared only for this run, and only when the box is ticked. Nothing is read from storage or
+      // encoded otherwise, so a text-only interpretation stays exactly as it was.
+      let image: { mimeType: string; base64: string } | undefined;
+      if (attachImage && canAttachImage) {
+        setSendingImage(true);
+        const record = await getImage(photograph.blobId);
+        if (record) {
+          const bitmap = await decodeBlob(record.blob);
+          const encoded = await encodeForVision(bitmap, 1024, 0.82);
+          bitmap.close?.();
+          image = { mimeType: encoded.mimeType, base64: encoded.data };
+        }
+      }
+      setSendingImage(false);
       const response = await interpretMetric({
         providerId: binding.providerId,
         model: binding.model,
         metric: target.payload,
         temperature: settings.ai.temperature,
+        timeoutMs: settings.ai.requestTimeoutMs,
+        ...(image ? { image, consentExternalImages: settings.ai.consentExternalImages } : {}),
       });
       setInterpretation(target.key, {
         targetId: target.key,
@@ -103,6 +143,7 @@ const AIContent = ({ id }: { id: string }) => {
       toast.error("Interpretation failed", message);
       return false;
     } finally {
+      setSendingImage(false);
       setBusy(null);
     }
   };
@@ -222,8 +263,46 @@ const AIContent = ({ id }: { id: string }) => {
               <div className="flex justify-between"><span className="text-faint">temperature</span><span className="numeric text-muted">{settings.ai.temperature}</span></div>
               <div className="flex justify-between"><span className="text-faint">max tokens</span><span className="numeric text-muted">{settings.ai.maxTokens}</span></div>
               <div className="flex justify-between"><span className="text-faint">timeout</span><span className="numeric text-muted">{Math.round(settings.ai.requestTimeoutMs / 1000)} s</span></div>
-              <div className="flex justify-between"><span className="text-faint">image in prompt</span><span className="numeric text-muted">{settings.ai.includeImageInInterpretation ? "yes" : "no"}</span></div>
+              <div className="flex justify-between">
+                <span className="text-faint">image</span>
+                <span className="numeric text-muted" data-testid="image-attached">
+                  {!canAttachImage ? "not available" : attachImage ? "attached" : "text only"}
+                </span>
+              </div>
             </div>
+            {/* The photograph is a per-run choice, never something the preference does silently. */}
+            {canAttachImage ? (
+              <label className="mt-2 flex cursor-pointer items-start gap-2 rounded border border-line/70 bg-panel/40 px-2 py-1.5">
+                <input
+                  type="checkbox"
+                  checked={attachImage}
+                  onChange={(event) => setAttachImage(event.target.checked)}
+                  className="mt-0.5 h-3 w-3 shrink-0 accent-[rgb(var(--accent))]"
+                  data-testid="attach-image"
+                />
+                <span className="min-w-0 text-[10px] leading-snug text-muted">
+                  Attach the photograph to this run
+                  {remoteProvider ? (
+                    <span className="mt-0.5 block text-warn">
+                      {PROVIDER_BY_ID[binding!.providerId]?.label} is remote: the photograph leaves this device and is sent
+                      to that provider
+                      {settings.ai.consentExternalImages ? "." : " — allow it first under Settings → AI → External image processing."}
+                    </span>
+                  ) : (
+                    <span className="mt-0.5 block text-faint">The provider runs on this machine, so nothing leaves it.</span>
+                  )}
+                </span>
+              </label>
+            ) : (
+              <p className="mt-2 text-[10px] leading-snug text-faint">
+                {!binding
+                  ? "Bind a model to interpret with images."
+                  : !photograph
+                    ? "This analysis has no photograph to attach."
+                    : `${binding.label} is not listed as vision-capable, so only the numbers are sent.`}
+              </p>
+            )}
+            {sendingImage && <p className="mt-1 text-[10px] text-accent">Preparing the photograph…</p>}
             <Link href="/settings#ai" className="mt-1 inline-block text-[10px] text-accent hover:underline tap-link">
               Change in settings
             </Link>

@@ -101,6 +101,7 @@ export const chatWithFaceGPT = async (input: {
   grounding: string;
   temperature?: number;
   maxTokens?: number;
+  timeoutMs?: number;
 }): Promise<ChatResponse> =>
   request<ChatResponse>("/api/ai/chat", {
     method: "POST",
@@ -111,6 +112,7 @@ export const chatWithFaceGPT = async (input: {
       grounding: input.grounding,
       temperature: input.temperature,
       maxTokens: input.maxTokens,
+      timeoutMs: input.timeoutMs,
     }),
   });
 
@@ -123,6 +125,16 @@ export const interpretMetric = async (input: {
   model: string;
   metric: MetricPromptPayload;
   temperature?: number;
+  /** Written by the server into the result; shown beside the explanation. */
+  timeoutMs?: number;
+  /**
+   * Only sent when the person asked for it on this run (`Settings → AI → Include image`, or the
+   * checkbox in the interpretation panel) and the provider can read images. Without it the request
+   * is text-only, exactly as before.
+   */
+  image?: { mimeType: string; base64: string };
+  /** Required by the server before an image may leave the machine for a remote provider. */
+  consentExternalImages?: boolean;
 }): Promise<InterpretationResponse> =>
   request<InterpretationResponse>("/api/ai/interpret", {
     method: "POST",

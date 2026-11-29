@@ -14,12 +14,12 @@ const STEPS = [
   },
   {
     title: "Place and correct landmarks",
-    body: "MediaPipe detects 48 anatomical landmarks in the browser. Every point is draggable, and any point you disagree with can be replaced in the editor.",
+    body: "MediaPipe detects 45 of the 51 catalogue landmarks in the browser; the remaining six are placed by hand. Every point is draggable, and any point you disagree with can be replaced.",
     icon: Crosshair,
   },
   {
     title: "Read the geometry",
-    body: "55 metrics are computed from the landmarks with plain trigonometry — thirds, fifths, canthal tilt, gonial angle, E-line. No model guesses a measurement.",
+    body: "91 metrics are computed from the landmarks with plain trigonometry — thirds, fifths, canthal tilt, gonial angle, E-line. No model guesses a measurement.",
     icon: ScanLine,
   },
   {
@@ -29,7 +29,7 @@ const STEPS = [
   },
 ];
 
-export const Onboarding = () => (
+export const Onboarding = ({ onDismiss }: { onDismiss?: () => void }) => (
   <div className="mx-auto flex max-w-5xl flex-col gap-6">
     <div>
       <Badge tone="accent">Start here</Badge>
@@ -51,9 +51,20 @@ export const Onboarding = () => (
           </Button>
         </Link>
       </div>
-      <div className="mt-3 flex items-center gap-1.5 text-[11px] text-faint">
-        <ShieldCheck className="h-3 w-3 text-good" />
-        Photos are stored in this browser only. Nothing is uploaded unless you explicitly send it to a provider.
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-faint">
+        <span className="flex items-center gap-1.5">
+          <ShieldCheck className="h-3 w-3 text-good" />
+          Photos are stored in this browser only. Nothing is uploaded unless you explicitly send it to a provider.
+        </span>
+        {onDismiss && (
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="tap-link rounded text-faint underline decoration-line underline-offset-2 transition-colors hover:text-muted hover:decoration-faint"
+          >
+            Hide this page
+          </button>
+        )}
       </div>
     </div>
 

@@ -40,6 +40,8 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
   const settings = useSettingsStore((s) => s.settings);
   const ai = useAI();
   const [explaining, setExplaining] = React.useState(false);
+  /** Local override for the overlay switch: this panel explains geometry, so it can show it anyway. */
+  const [showConstruction, setShowConstruction] = React.useState(false);
   const [overrideScore, setOverrideScore] = React.useState<string>("");
   const [overrideNote, setOverrideNote] = React.useState<string>("");
 
@@ -272,16 +274,32 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
       {/* ------------------------------------------------------------ overlay */}
       {image && imageUrl && overlay && (
         <div>
-          <div className="micro-label mb-1.5">Measurement construction</div>
-          <ImageWithOverlay
-            src={imageUrl}
-            width={image.width}
-            height={image.height}
-            rotation={image.transform.rotation}
-            primitives={overlay.primitives}
-            className="aspect-[4/5] w-full rounded-lg border border-line bg-canvas"
-            showLabels
-          />
+          <div className="flex items-center justify-between gap-2">
+            <div className="micro-label mb-1.5">Measurement construction</div>
+            {/* Turning overlays off in Settings hides this drawing too, but a metric's definition is
+                exactly this construction — so it can be shown for this panel without changing the
+                preference. */}
+            {!settings.ui.showOverlays && (
+              <button
+                type="button"
+                onClick={() => setShowConstruction(true)}
+                className="mb-1.5 rounded text-[10px] text-accent underline decoration-accent/40 underline-offset-2 transition-colors hover:decoration-accent"
+              >
+                {showConstruction ? "Shown for this panel" : "Overlays are off — show it"}
+              </button>
+            )}
+          </div>
+          {(settings.ui.showOverlays || showConstruction) && (
+            <ImageWithOverlay
+              src={imageUrl}
+              width={image.width}
+              height={image.height}
+              rotation={image.transform.rotation}
+              primitives={overlay.primitives}
+              className="aspect-[4/5] w-full rounded-lg border border-line bg-canvas"
+              showLabels
+            />
+          )}
           {overlay.caption && <p className="mt-1.5 text-[11px] leading-snug text-faint">{overlay.caption}</p>}
           {analysis && (
             <Link

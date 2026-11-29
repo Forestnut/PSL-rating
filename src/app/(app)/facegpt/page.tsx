@@ -172,6 +172,8 @@ export default function FaceGPTPage() {
         grounding,
         temperature: settings.ai.temperature,
         maxTokens: settings.ai.maxTokens,
+        // Settings → AI → Request timeout; clamped again on the server.
+        timeoutMs: settings.ai.requestTimeoutMs,
       });
       const assistantMessage: ChatMessageRecord = {
         id: uid("msg"),

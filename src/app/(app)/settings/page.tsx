@@ -17,7 +17,7 @@ import {
   type PortableExport,
   type StorageDescription,
 } from "@/lib/persistence";
-import { SETTINGS_BACKUP_KEY, settingsFromRecords, settingsToRecords } from "@/lib/settings";
+import { SETTINGS_BACKUP_KEY, TIMEOUT_SECONDS, clampTimeoutMs, settingsFromRecords, settingsToRecords } from "@/lib/settings";
 import { ENGINE_VERSION } from "@/domain/analysis/types";
 import { releaseAll } from "@/lib/imageCache";
 import { downloadJson } from "@/lib/export";
@@ -374,8 +374,17 @@ export default function SettingsPage() {
               <Field label={`Max tokens ${settings.ai.maxTokens}`}>
                 <Slider value={settings.ai.maxTokens} min={200} max={4000} step={100} onChange={(value) => update((draft) => void (draft.ai.maxTokens = value))} />
               </Field>
-              <Field label={`Request timeout ${Math.round(settings.ai.requestTimeoutMs / 1000)} s`}>
-                <Slider value={settings.ai.requestTimeoutMs / 1000} min={15} max={300} step={5} onChange={(value) => update((draft) => void (draft.ai.requestTimeoutMs = value * 1000))} />
+              <Field
+                label={`Request timeout ${Math.round(settings.ai.requestTimeoutMs / 1000)} s`}
+                hint="How long one interpretation or conversation may wait for the provider before it is abandoned. Applies to interpretation and FaceGPT."
+              >
+                <Slider
+                  value={settings.ai.requestTimeoutMs / 1000}
+                  min={TIMEOUT_SECONDS.min}
+                  max={TIMEOUT_SECONDS.max}
+                  step={TIMEOUT_SECONDS.step}
+                  onChange={(value) => update((draft) => void (draft.ai.requestTimeoutMs = clampTimeoutMs(value * 1000)))}
+                />
               </Field>
               <Field label="External image processing">
                 <Switch
@@ -388,11 +397,14 @@ export default function SettingsPage() {
                   leaves the machine.
                 </p>
               </Field>
-              <Field label="Include image in interpretation">
+              <Field
+                label="Include image in interpretation"
+                hint="Pre-ticks “Attach the photograph” on the AI Analysis panel. It never sends a photograph by itself: each run shows the box, and an image is attached only when it is ticked for that run. Models not listed as vision-capable never receive one."
+              >
                 <Switch
                   checked={settings.ai.includeImageInInterpretation}
                   onChange={(checked) => update((draft) => void (draft.ai.includeImageInInterpretation = checked))}
-                  label="Attach the photo to metric explanations"
+                  label="Offer the photo on metric explanations by default"
                 />
               </Field>
             </div>
@@ -638,36 +650,61 @@ export default function SettingsPage() {
       )}
 
       {tab === "interface" && (
-        <Panel>
-          <PanelHeader title="Appearance" dense />
-          <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
-            <Field label="Density">
-              <Select value={settings.ui.density} onChange={(event) => update((draft) => void (draft.ui.density = event.target.value as "comfortable" | "compact"))}>
-                <option value="comfortable">comfortable</option>
-                <option value="compact">compact</option>
-              </Select>
-            </Field>
-            <Field label="Overlays">
-              <Switch checked={settings.ui.showOverlays} onChange={(checked) => update((draft) => void (draft.ui.showOverlays = checked))} label="Show metric overlays on images" />
-            </Field>
-            <Field label="Landmark labels">
-              <Switch checked={settings.ui.showLandmarkLabels} onChange={(checked) => update((draft) => void (draft.ui.showLandmarkLabels = checked))} label="Label landmarks in the editor by default" />
-            </Field>
-            <Field label="Motion">
-              <Switch checked={settings.ui.reduceMotion} onChange={(checked) => update((draft) => void (draft.ui.reduceMotion = checked))} label="Reduce animations" />
-            </Field>
-            <Field label="Onboarding">
-              <Button size="xs" variant="secondary" onClick={() => update((draft) => void (draft.onboardingDismissed = false))}>
-                Show the guided start again
-              </Button>
-            </Field>
-            <Field label="Reset preferences">
-              <Button size="xs" variant="ghost" onClick={() => { reset(); toast.info("Preferences reset"); }}>
-                Restore defaults
-              </Button>
-            </Field>
-          </div>
-        </Panel>
+        <div className="space-y-3">
+          <Panel>
+            <PanelHeader title="Appearance" dense />
+            <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+              <Field label="Overlays" hint="Guides and metric constructions drawn over photographs outside the editor. The editor always draws them — that is its job.">
+                <Switch
+                  checked={settings.ui.showOverlays}
+                  onChange={(checked) => update((draft) => void (draft.ui.showOverlays = checked))}
+                  label="Show overlays on analysis photographs"
+                />
+              </Field>
+              <Field label="Landmark labels" hint="Takes effect the next time the editor opens; the toolbar's eye button still overrides it for the session.">
+                <Switch
+                  checked={settings.ui.showLandmarkLabels}
+                  onChange={(checked) => update((draft) => void (draft.ui.showLandmarkLabels = checked))}
+                  label="Label landmarks in the editor by default"
+                />
+              </Field>
+              <Field label="Motion" hint="Animations shorten to almost nothing. Your operating system's own reduce-motion setting is always honoured, whatever this says.">
+                <Switch
+                  checked={settings.ui.reduceMotion}
+                  onChange={(checked) => update((draft) => void (draft.ui.reduceMotion = checked))}
+                  label="Reduce animations"
+                />
+              </Field>
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader
+              title="Getting started"
+              subtitle="The guided start appears on the dashboard while no analysis exists."
+              dense
+            />
+            <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+              <Field
+                label="Onboarding"
+                hint={
+                  settings.onboardingDismissed
+                    ? "Hidden. It stays hidden until you open it, even after every analysis is deleted."
+                    : "Shown whenever the library is empty."
+                }
+              >
+                <Button size="xs" variant="secondary" onClick={() => update((draft) => void (draft.onboardingDismissed = false))}>
+                  {settings.onboardingDismissed ? "Show the guided start again" : "Guided start is shown"}
+                </Button>
+              </Field>
+              <Field label="Reset preferences" hint="Every preference on these tabs returns to its default. Analyses, images and profiles are untouched.">
+                <Button size="xs" variant="ghost" onClick={() => { reset(); toast.info("Preferences reset", "Analyses and images were not touched."); }}>
+                  Restore defaults
+                </Button>
+              </Field>
+            </div>
+          </Panel>
+        </div>
       )}
 
       {tab === "about" && (

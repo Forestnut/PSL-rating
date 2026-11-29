@@ -14,6 +14,15 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
   const setPaletteOpen = useUIStore((s) => s.setPaletteOpen);
 
   const recovered = useAnalysisStore((s) => s.recovered);
+  const reduceMotion = useSettingsStore((s) => s.settings.ui.reduceMotion);
+
+  // Settings → Appearance → Motion. Set on <html> so the CSS can shorten every transition at once;
+  // it adds to the operating system's own reduce-motion setting rather than replacing it.
+  React.useEffect(() => {
+    const root = document.documentElement;
+    if (reduceMotion) root.dataset.reduceMotion = "true";
+    else delete root.dataset.reduceMotion;
+  }, [reduceMotion]);
 
   // Every change is copied to the recovery journal as it is made; pending changes are written the
   // moment the page is hidden, reloaded or closed, and other tabs are told about stored changes. Installed before start-up reads storage, so a change recovered

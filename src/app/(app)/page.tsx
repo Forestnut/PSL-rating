@@ -14,6 +14,7 @@ import { METRIC_CATEGORY_LABEL } from "@/domain/scoring/types";
 import { describeCoverage, hasModelCoverage } from "@/domain/scoring/describe";
 import { formatRelative } from "@/lib/utils";
 import { useImageUrl } from "@/hooks/useAnalysisData";
+import { useSettingsStore } from "@/store/settings";
 
 const pillarLabel = (id: string) =>
   id === "features" ? "Features" : METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id;
@@ -113,6 +114,9 @@ export default function DashboardPage() {
   const library = useAnalysisLibrary();
   const hydrated = useAnalysisStore((s) => s.hydrated);
   const loading = useAnalysisStore((s) => s.loading);
+  const onboardingDismissed = useSettingsStore((s) => s.settings.onboardingDismissed);
+
+  const updateSettings = useSettingsStore((s) => s.update);
 
   const stats = React.useMemo(() => {
     const images = library.reduce((acc, a) => acc + a.images.length, 0);
@@ -156,10 +160,13 @@ export default function DashboardPage() {
     );
   }
 
-  if (library.length === 0) {
+  // The guided start shows while the library is empty — or after "Show the guided start again" in
+  // Settings, which sets `onboardingDismissed` back to false. Dismissing it here is the same setting,
+  // so the two controls can never disagree about whether it is shown.
+  if (library.length === 0 || !onboardingDismissed) {
     return (
-      <div className="p-6 lg:p-8">
-        <Onboarding />
+      <div className="mx-auto max-w-[1240px] p-4 lg:p-6">
+        <Onboarding onDismiss={() => updateSettings((draft) => void (draft.onboardingDismissed = true))} />
       </div>
     );
   }

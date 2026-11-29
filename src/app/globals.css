@@ -255,6 +255,7 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+/* The operating system's setting is always honoured; Settings → Appearance → Motion adds to it. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -262,6 +263,15 @@ input[type="range"]::-moz-range-thumb {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 @media print {

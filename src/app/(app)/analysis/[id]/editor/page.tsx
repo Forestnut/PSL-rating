@@ -73,7 +73,9 @@ const EditorContent = ({ id }: { id: string }) => {
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState<string[]>([]);
   const [hiddenGroups, setHiddenGroups] = React.useState<Set<LandmarkGroup>>(new Set());
-  const [showLabels, setShowLabels] = React.useState(false);
+  // Settings → Appearance → Landmark labels decides where the editor starts; the toolbar button
+  // overrides it for the session without touching the preference.
+  const [showLabels, setShowLabels] = React.useState(settings.ui.showLandmarkLabels);
   const [drag, setDrag] = React.useState<DragPreview | null>(null);
   const [activeGuides, setActiveGuides] = React.useState<Set<GuideId>>(() => new Set<GuideId>(["thirds", "midline"]));
   const [focusedMeasurementId, setFocusedMeasurementId] = React.useState<string | null>(null);
@@ -565,18 +567,20 @@ const EditorContent = ({ id }: { id: string }) => {
     }
   }, [selfTesting, settings.detection.delegate, settings.detection.modelUrls]);
 
-  // Auto-detect once when arriving from the import flow with ?autodetect=1.
+  // Auto-detect once when arriving from the import flow with ?autodetect=1, or when Settings →
+  // Detection asks for it on every open. Both are automatic runs, so both are refused for a set a
+  // person has already worked on (see the guard below).
   React.useEffect(() => {
     if (autoRan.current || !analysis || !image) return;
-    const wants = new URLSearchParams(window.location.search).get("autodetect") === "1";
-    if (!wants) return;
+    const requested = new URLSearchParams(window.location.search).get("autodetect") === "1";
+    if (!requested && !settings.detection.autoRunOnOpen) return;
     const hasPoints = Object.keys(analysis.landmarkSets[view]?.points ?? {}).length > 0;
     // A set with removals has been worked on by a person: an automatic run would only repeat a
     // detection whose points they took away.
     if (hasPoints || removedIds(analysis.landmarkSets[view]).length > 0) return;
     autoRan.current = true;
     void runDetection(true);
-  }, [analysis, image, runDetection, view]);
+  }, [analysis, image, runDetection, settings.detection.autoRunOnOpen, view]);
 
   const recomputeQuality = async () => {
     if (!image) return;
