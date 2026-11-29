@@ -14,6 +14,7 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
   const setPaletteOpen = useUIStore((s) => s.setPaletteOpen);
 
   const recovered = useAnalysisStore((s) => s.recovered);
+  const pruned = useAnalysisStore((s) => s.pruned);
   const reduceMotion = useSettingsStore((s) => s.settings.ui.reduceMotion);
 
   // Settings → Appearance → Motion. Set on <html> so the CSS can shorten every transition at once;
@@ -39,6 +40,18 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
   // to a tab that is still open is not in this list — start-up leaves it to that tab — and neither is
   // one the store already had: in both cases nothing was restored, so nothing is announced. A change
   // that conflicts with what is stored is not announced here either; `SaveConflictNotice` asks about it.
+  // Retention removes analyses at start-up when a window is set. It used to delete them without a
+  // word; the removal is irreversible, so it is announced with the names and where the rule lives.
+  React.useEffect(() => {
+    if (pruned.length === 0) return;
+    toast.warn(
+      pruned.length === 1
+        ? `“${pruned[0].name}” was removed by the retention rule`
+        : `${pruned.length} analyses were removed by the retention rule`,
+      "Settings → Privacy & data → Retention deletes analyses untouched for longer than the chosen window. Export a backup first if this was not intended."
+    );
+  }, [pruned]);
+
   React.useEffect(() => {
     if (recovered.length === 0) return;
     toast.info(

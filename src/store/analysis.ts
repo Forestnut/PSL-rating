@@ -119,6 +119,11 @@ interface AnalysisState {
    */
   recovered: string[];
   /**
+   * Analyses removed by the retention window at start-up (`Settings → Privacy → Retention`), with the
+   * names they had. Announced, because the removal is irreversible and used to happen silently.
+   */
+  pruned: { id: string; name: string }[];
+  /**
    * What start-up found in the unsaved-change journal, by what it means for the user:
    *  - `restored`: a change no living page was going to store; stored now (the same list as `recovered`);
    *  - `alreadyStored`: the store had the change already — nothing was at risk and nothing was done;
@@ -150,7 +155,12 @@ interface AnalysisState {
    * Writes every pending change now. Resolves when nothing is waiting, a write has failed
    * (`saveError`) or what is left conflicts with another tab (`conflicts`).
    */
-  save: () => Promise<void>;
+  /**
+   * Writes what is pending and reports what happened: `stored` (everything is in storage),
+   * `error` (a write failed; the message is the queue's) or `conflict` (another tab holds the record).
+   * A caller that shows "Saved" must read this, because an empty queue is not proof of a write.
+   */
+  save: () => Promise<{ ok: boolean; reason: "stored" | "error" | "conflict"; message: string | null }>;
   /** Settles a conflict the way a person chose. Never called by the app on its own. */
   resolveConflict: (id: string, choice: ConflictChoice) => Promise<void>;
   /**
@@ -609,6 +619,7 @@ export const useAnalysisStore = create<AnalysisState>()(
     dirty: false,
     saveError: null,
     recovered: [],
+    pruned: [],
     recovery: null,
     conflicts: [],
     replacedFromStorage: 0,
@@ -645,6 +656,7 @@ export const useAnalysisStore = create<AnalysisState>()(
         }
         // Retention policy: prune analyses untouched for longer than the configured window.
         const retentionDays = readSettings().privacy.retentionDays;
+        let prunedNow: { id: string; name: string }[] = [];
         let analyses = storedAnalyses;
         if (retentionDays && retentionDays > 0) {
           const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
@@ -653,6 +665,10 @@ export const useAnalysisStore = create<AnalysisState>()(
             await saveQueue.discard(analysis.id);
             await deleteAnalysis(analysis.id);
             announce({ kind: "deleted", id: analysis.id });
+          }
+          // Reported, not silent: this deletes work nothing can bring back.
+          if (expired.length > 0) {
+            prunedNow = expired.map((analysis) => ({ id: analysis.id, name: analysis.name }));
           }
           analyses = analyses.filter((analysis) => analysis.updatedAt >= cutoff);
         }
@@ -684,6 +700,7 @@ export const useAnalysisStore = create<AnalysisState>()(
           profiles: [...BUILT_IN_PROFILES, ...customProfiles.filter((p) => !p.builtIn)],
           hydrated: true,
           loading: false,
+          ...(prunedNow.length > 0 ? { pruned: prunedNow } : {}),
         });
       } catch (error) {
         set({ error: error instanceof Error ? error.message : "Could not read local storage", loading: false, hydrated: true });
@@ -821,7 +838,13 @@ export const useAnalysisStore = create<AnalysisState>()(
 
     save: async () => {
       // Resolves once the queue is idle; an automatic snapshot taken by a write is part of that.
+      // The caller gets the outcome, because "the queue emptied" is not the same as "the change was
+      // stored": a write can have failed or been refused in favour of another tab.
       await saveQueue.flush();
+      const status = saveQueue.status();
+      if (status.error) return { ok: false, reason: "error" as const, message: status.error };
+      if (get().conflicts.length > 0) return { ok: false, reason: "conflict" as const, message: null };
+      return { ok: true, reason: "stored" as const, message: null };
     },
 
     resolveConflict: async (id, choice) => {
@@ -1092,7 +1115,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       adopted.clear();
       knownWrites.clear();
       deletedElsewhere.clear();
-      set({ library: [], recovered: [], recovery: null, conflicts: [], saveError: null });
+      set({ library: [], recovered: [], pruned: [], recovery: null, conflicts: [], saveError: null });
       announce({ kind: "changed" });
       await get().refreshProfiles();
     },

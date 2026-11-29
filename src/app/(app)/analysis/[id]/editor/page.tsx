@@ -939,7 +939,19 @@ const EditorContent = ({ id }: { id: string }) => {
           >
             Detect
           </Button>
-          <Button size="sm" variant="primary" onClick={() => void save().then(() => toast.success("Saved"))}>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={async () => {
+              // `save()` reports what happened: an emptied queue is not proof of a write. Saying
+              // "Saved" over a failed or refused write is how a person loses work believing it is safe.
+              const outcome = await save();
+              if (outcome.ok) toast.success("Saved", "Every change is in local storage.");
+              else if (outcome.reason === "conflict")
+                toast.warn("Not saved yet", "Another tab changed this analysis. Choose which version to keep in the notice above.");
+              else toast.error("Could not save", outcome.message ?? "Storage refused the write. Nothing was discarded — try again.");
+            }}
+          >
             Save
           </Button>
         </div>

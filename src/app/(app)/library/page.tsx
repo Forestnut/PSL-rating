@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, Check, Plus, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, MessageSquare, Plus, Search, Trash2 } from "lucide-react";
 import { useActiveAnalysis, useAnalysisComputation } from "@/hooks/useAnalysisData";
 import { useAnalysisStore } from "@/store/analysis";
 import { toast } from "@/store/ui";
@@ -18,8 +18,9 @@ import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Badge, EvidenceBadge } from "@/components/ui/Indicators";
-import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { Callout, EmptyState, Panel, PanelHeader, Skeleton } from "@/components/ui/Surfaces";
 import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/Controls";
+import { Modal } from "@/components/ui/Overlay";
 import type { CustomMetricDef } from "@/domain/analysis/types";
 import type { ViewType } from "@/domain/landmarks/types";
 
@@ -50,6 +51,8 @@ const CustomMetrics = () => {
   const addCustomMetric = useAnalysisStore((s) => s.addCustomMetric);
   const removeCustomMetric = useAnalysisStore((s) => s.removeCustomMetric);
   const [draft, setDraft] = React.useState(emptyDraft());
+  /** The metric a deletion waits on. Deleting a custom metric cannot be undone, so it asks first. */
+  const [deleting, setDeleting] = React.useState<{ id: string; name: string } | null>(null);
   const [views, setViews] = React.useState<ViewType[]>(["front"]);
   const [reference, setReference] = React.useState({ kind: "band" as "band" | "minimum" | "maximum" | "target", min: "", max: "", target: "", evidence: "heuristic" as EvidenceLevel, source: "" });
 
@@ -104,6 +107,7 @@ const CustomMetrics = () => {
   };
 
   return (
+    <>
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_380px]">
       <div className="space-y-3">
         <Panel>
@@ -244,7 +248,25 @@ const CustomMetrics = () => {
           />
           <div className="divide-y divide-line/60">
             {(analysis?.customMetrics ?? []).length === 0 && (
-              <div className="px-3 py-4 text-[11px] text-faint">None yet. Custom metrics stay with the analysis they were created in.</div>
+              <EmptyState
+                icon={<Plus className="h-4 w-4" />}
+                title={analysis ? "No custom metrics in this analysis" : "No analysis is open"}
+                description={
+                  analysis
+                    ? "Write one with the form beside this panel: a name, a formula over landmark ids, and an optional reference band. It stays with this analysis and cannot change a score."
+                    : "Custom metrics belong to the analysis they were created in. Open one to see and add them."
+                }
+                action={
+                  analysis ? undefined : (
+                    <Link href="/">
+                      <Button size="sm" variant="secondary">
+                        Go to the library
+                      </Button>
+                    </Link>
+                  )
+                }
+                className="py-8"
+              />
             )}
             {(analysis?.customMetrics ?? []).map((metric) => {
               const result = computation?.customResults.find((item) => item.metricId === metric.id);
@@ -268,7 +290,7 @@ const CustomMetrics = () => {
                       <span className="text-faint">{metric.views.join(", ")}</span>
                     </div>
                   </div>
-                  <IconButton label="Delete custom metric" size="xs" onClick={() => removeCustomMetric(metric.id)}>
+                  <IconButton label="Delete custom metric" size="xs" onClick={() => setDeleting({ id: metric.id, name: metric.name })}>
                     <Trash2 className="h-3 w-3" />
                   </IconButton>
                 </div>
@@ -314,6 +336,37 @@ const CustomMetrics = () => {
         </Panel>
       </div>
     </div>
+
+      <Modal
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        title={deleting ? `Delete “${deleting.name}”?` : "Delete metric?"}
+        description="The formula and its reference band go with it. Values already stored stay in their analyses, but the metric can no longer be recomputed or edited."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                if (!deleting) return;
+                removeCustomMetric(deleting.id);
+                toast.info("Custom metric deleted", deleting.name);
+                setDeleting(null);
+              }}
+            >
+              Delete metric
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[11.5px] leading-relaxed text-muted">
+          This removes the metric from the analysis it belongs to. Nothing else in the library is touched.
+        </p>
+      </Modal>
+    </>
   );
 };
 
@@ -427,6 +480,8 @@ const ReferenceLines = () => (
 );
 
 const Prompts = () => {
+  /** The prompt a deletion waits on: a saved question cannot be recovered. */
+  const [deletingPrompt, setDeletingPrompt] = React.useState<{ id: string; title: string } | null>(null);
   const [prompts, setPrompts] = React.useState<SavedPrompt[]>([]);
   const [title, setTitle] = React.useState("");
   const [body, setBody] = React.useState("");
@@ -443,12 +498,25 @@ const Prompts = () => {
   }, [refresh]);
 
   return (
+    <>
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_360px]">
       <Panel>
         <PanelHeader title="Saved prompts" subtitle="Reusable questions for FaceGPT. Stored locally alongside your analyses." dense />
         <div className="divide-y divide-line/60">
-          {!loaded && <div className="px-3 py-4 text-[11px] text-faint">Loading…</div>}
-          {loaded && prompts.length === 0 && <div className="px-3 py-4 text-[11px] text-faint">No saved prompts yet.</div>}
+          {!loaded && (
+            <div className="space-y-2 px-3 py-3">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          )}
+          {loaded && prompts.length === 0 && (
+            <EmptyState
+              icon={<MessageSquare className="h-4 w-4" />}
+              title="No saved prompts yet"
+              description="Save the questions you ask FaceGPT repeatedly. They are stored in this browser beside your analyses and are never sent anywhere until you use one."
+              className="py-8"
+            />
+          )}
           {prompts.map((prompt) => (
             <div key={prompt.id} className="flex items-start gap-2 px-3 py-2">
               <div className="min-w-0 flex-1">
@@ -459,10 +527,7 @@ const Prompts = () => {
               <IconButton
                 label="Delete prompt"
                 size="xs"
-                onClick={async () => {
-                  await deletePrompt(prompt.id);
-                  await refresh();
-                }}
+                onClick={() => setDeletingPrompt({ id: prompt.id, title: prompt.title })}
               >
                 <Trash2 className="h-3 w-3" />
               </IconButton>
@@ -499,6 +564,43 @@ const Prompts = () => {
         </div>
       </Panel>
     </div>
+
+      <Modal
+        open={!!deletingPrompt}
+        onClose={() => setDeletingPrompt(null)}
+        title={deletingPrompt ? `Delete “${deletingPrompt.title}”?` : "Delete prompt?"}
+        description="Saved prompts are reusable questions for FaceGPT. This one is removed from this browser."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setDeletingPrompt(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                if (!deletingPrompt) return;
+                const removed = deletingPrompt;
+                setDeletingPrompt(null);
+                try {
+                  await deletePrompt(removed.id);
+                  await refresh();
+                  toast.info("Prompt deleted", removed.title);
+                } catch (error) {
+                  toast.error("Could not delete the prompt", error instanceof Error ? error.message : undefined);
+                }
+              }}
+            >
+              Delete prompt
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[11.5px] leading-relaxed text-muted">
+          Conversations already written with it are not changed.
+        </p>
+      </Modal>
+    </>
   );
 };
 

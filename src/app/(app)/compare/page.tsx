@@ -15,6 +15,7 @@ import { Badge, Delta, EvidenceBadge, ScorePill } from "@/components/ui/Indicato
 import { EmptyState, Panel, PanelHeader, Skeleton } from "@/components/ui/Surfaces";
 import { Dumbbell, MiniBars, ScoreDial } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
+import { toast } from "@/store/ui";
 
 interface Selection {
   analysisId: string;
@@ -157,6 +158,7 @@ export default function ComparePage() {
   const [right, setRight] = React.useState<Selection | null>(null);
   const [query, setQuery] = React.useState("");
   const [onlyChanges, setOnlyChanges] = React.useState(true);
+  const [duplicating, setDuplicating] = React.useState(false);
 
   React.useEffect(() => {
     if (library.length === 0) return;
@@ -487,8 +489,33 @@ export default function ComparePage() {
         </>
       )}
 
-      <div className="flex justify-end">
-        <Button size="xs" variant="ghost" onClick={() => void store.duplicateAnalysis(left?.analysisId ?? library[0].id)}>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          size="xs"
+          variant="ghost"
+          loading={duplicating}
+          onClick={async () => {
+            const sourceId = left?.analysisId ?? library[0]?.id;
+            if (!sourceId) return;
+            // The copy is made from the stored record, so it can take a moment; say so, and say how
+            // it ended. Before this the button did nothing visible, success or failure.
+            setDuplicating(true);
+            try {
+              const copyId = await store.duplicateAnalysis(sourceId);
+              if (!copyId) {
+                toast.error("Could not duplicate", "The analysis could not be read from local storage.");
+                return;
+              }
+              const copy = store.library.find((entry) => entry.id === copyId);
+              // Snapshots are not copied on purpose: a new baseline starts a fresh timeline.
+              toast.success("Analysis duplicated", `${copy?.name ?? "The copy"} was added without its snapshots.`);
+            } catch (error) {
+              toast.error("Could not duplicate", error instanceof Error ? error.message : "Storage refused the write.");
+            } finally {
+              setDuplicating(false);
+            }
+          }}
+        >
           Duplicate left analysis as a new baseline
         </Button>
       </div>

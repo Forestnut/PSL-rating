@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Copy, Download, Save, Trash2, Upload } from "lucide-react";
+import { Copy, Download, Save, SlidersVertical, Trash2, Upload } from "lucide-react";
+import Link from "next/link";
 import { useProfiles, useAnalysisStore } from "@/store/analysis";
 import { toast } from "@/store/ui";
 import { cloneProfile } from "@/domain/scoring/profiles";
@@ -11,7 +12,8 @@ import { downloadJson } from "@/lib/export";
 import { cn, formatRelative } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
-import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { Callout, EmptyState, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { Modal } from "@/components/ui/Overlay";
 import { Field, Input, SearchInput, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
 
 const PILLAR_IDS: (keyof typeof METRIC_CATEGORY_LABEL)[] = [
@@ -26,8 +28,13 @@ const PILLAR_IDS: (keyof typeof METRIC_CATEGORY_LABEL)[] = [
 const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: () => void }) => {
   const saveProfile = useAnalysisStore((s) => s.saveProfile);
   const removeProfile = useAnalysisStore((s) => s.removeProfile);
+  const library = useAnalysisStore((s) => s.library);
+  // A profile is copied into every analysis that selected it, so deleting the profile keeps those
+  // scores readable. The confirmation says so instead of letting the removal look destructive.
+  const users = library.filter((analysis) => analysis.profile.id === profile.id);
   const [draft, setDraft] = React.useState<ScoringProfile>(() => structuredClone(profile));
   const [metricQuery, setMetricQuery] = React.useState("");
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   React.useEffect(() => setDraft(structuredClone(profile)), [profile]);
 
@@ -79,15 +86,7 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
               }}>
                 Save
               </Button>
-              <IconButton
-                label="Delete profile"
-                size="sm"
-                onClick={async () => {
-                  await removeProfile(draft.id);
-                  toast.info("Profile deleted");
-                  onDone();
-                }}
-              >
+              <IconButton label="Delete profile" size="sm" onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="h-3.5 w-3.5" />
               </IconButton>
             </>
@@ -332,6 +331,45 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
           </div>
         </Panel>
       )}
+
+      <Modal
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title={`Delete the profile “${draft.name}”?`}
+        description="The profile is removed from this browser. Analyses that already use it keep their scores: every analysis stores a copy of the profile it was scored with."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                setConfirmDelete(false);
+                try {
+                  await removeProfile(draft.id);
+                  toast.info("Profile deleted", users.length ? `${users.length} analyses keep their stored scores.` : undefined);
+                  onDone();
+                } catch (error) {
+                  toast.error("Could not delete the profile", error instanceof Error ? error.message : undefined);
+                }
+              }}
+            >
+              Delete profile
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[11.5px] leading-relaxed text-muted">
+          {users.length === 0
+            ? "No analysis currently uses it. They fall back to the default profile the next time one is scored."
+            : `${users.length} ${users.length === 1 ? "analysis uses" : "analyses use"} it: ${users
+                .slice(0, 3)
+                .map((analysis) => `“${analysis.name}”`)
+                .join(", ")}${users.length > 3 ? " and others" : ""}. Their snapshots and scores stay exactly as they are; only re-scoring with this profile becomes impossible.`}
+        </p>
+      </Modal>
     </div>
   );
 };
@@ -412,10 +450,25 @@ export default function ProfilesPage() {
           </p>
         </div>
 
-        {selected && (
+        {selected ? (
           <div>
             <ProfileEditor profile={selected} onDone={() => setSelectedId(null)} />
           </div>
+        ) : (
+          <Panel>
+            <EmptyState
+              icon={<SlidersVertical className="h-4 w-4" />}
+              title="No scoring profile available"
+              description="Profiles live in this browser. Import one from a JSON file, or restore a backup from Settings — measurements stay readable either way, but nothing can be scored until a profile exists."
+              action={
+                <Link href="/settings">
+                  <Button size="sm" variant="secondary">
+                    Open Settings
+                  </Button>
+                </Link>
+              }
+            />
+          </Panel>
         )}
       </div>
     </div>

@@ -1749,7 +1749,9 @@ describe("two tabs on one analysis", () => {
       b.close();
       edit(a, "edited in tab A"); // inside its quiet period
 
-      const next = await openTab({ during: () => a.store().save() });
+      const next = await openTab({ during: async () => {
+        await a.store().save();
+      } });
       expect(next.store().recovered).toEqual([]);
       expect(next.store().recovery).toEqual(NOTHING);
       expect((await next.stored(id))?.name).toBe("edited in tab A"); // stored by tab A…
