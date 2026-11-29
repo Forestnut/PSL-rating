@@ -9,6 +9,7 @@ import { ALL_METRICS } from "@/domain/metrics/registry";
 import { ALL_NAV } from "./navigation";
 import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/Indicators";
+import { toast } from "@/store/ui";
 
 interface Item {
   id: string;
@@ -23,6 +24,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
   const setOpen = useUIStore((s) => s.setPaletteOpen);
   const openMetric = useUIStore((s) => s.openMetricDetail);
   const library = useAnalysisStore((s) => s.library);
+  const saveNow = useAnalysisStore((s) => s.save);
   const active = useAnalysisStore((s) => s.active);
   const router = useRouter();
   const pathname = usePathname();
@@ -31,6 +33,14 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   const analysisId = pathname.match(/^\/analysis\/([^/]+)/)?.[1] ?? active?.id ?? null;
+
+  /** Saves and says how it ended — an emptied queue is not proof of a write. */
+  const saveQueueFlush = React.useCallback(async () => {
+    const outcome = await saveNow();
+    if (outcome.ok) toast.success("Saved", "Every change is in local storage.");
+    else if (outcome.reason === "conflict") toast.warn("Not saved yet", "Another tab changed this analysis. Look for the notice at the top.");
+    else toast.error("Could not save", outcome.message ?? "Storage refused the write. Nothing was discarded — try again.");
+  }, [saveNow]);
 
   React.useEffect(() => {
     if (open) {
@@ -42,7 +52,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
 
   const items = React.useMemo<Item[]>(() => {
     const q = query.trim().toLowerCase();
-    const navItems: Item[] = ALL_NAV.concat(analysisId ? ALL_NAV.slice(0, 0) : []).map((item) => ({
+    const navItems: Item[] = ALL_NAV.map((item) => ({
       id: `nav:${item.href}`,
       label: item.label,
       hint: item.description,
@@ -85,28 +95,64 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
         },
       }));
 
-    // Actions (as opposed to destinations): the shortcut list is the one thing that has nowhere else
-    // to be found without already knowing the key.
-    const actions: Item[] = onShowShortcuts
-      ? [
-          {
-            id: "action:shortcuts",
-            label: "Keyboard shortcuts",
-            hint: "Every key that works without a mouse",
-            group: "Actions",
-            run: () => {
-              setOpen(false);
-              onShowShortcuts();
-            },
+    // Actions, as opposed to destinations. Three of them exist nowhere else in the UI without first
+    // finding the right screen: the shortcut list, a manual save of the open analysis, and the
+    // report of the one that is open.
+    const actionItems: Item[] = [
+      {
+        id: "action:new",
+        label: "New analysis",
+        hint: "Import photographs and start one",
+        group: "Actions",
+        run: () => {
+          router.push("/new");
+          setOpen(false);
+        },
+      },
+    ];
+    if (analysisId) {
+      actionItems.push(
+        {
+          id: "action:save",
+          label: "Save the open analysis now",
+          hint: active?.name ? `Write every pending change to “${active.name}”` : "Write every pending change now",
+          group: "Actions",
+          run: () => {
+            setOpen(false);
+            void saveQueueFlush();
           },
-        ]
-      : [];
+        },
+        {
+          id: "action:report",
+          label: "Open the report",
+          hint: "Markdown, CSV, JSON and print for this analysis",
+          group: "Actions",
+          run: () => {
+            router.push(`/analysis/${analysisId}/report`);
+            setOpen(false);
+          },
+        }
+      );
+    }
+    if (onShowShortcuts) {
+      actionItems.push({
+        id: "action:shortcuts",
+        label: "Keyboard shortcuts",
+        hint: "Every key that works without a mouse",
+        group: "Actions",
+        run: () => {
+          setOpen(false);
+          onShowShortcuts();
+        },
+      });
+    }
+    const actions = actionItems;
 
     const filteredNav = q ? navItems.filter((i) => i.label.toLowerCase().includes(q)) : navItems;
     const filteredAnalyses = q ? analysisItems.filter((i) => i.label.toLowerCase().includes(q)) : analysisItems;
     const filteredActions = q ? actions.filter((i) => i.label.toLowerCase().includes(q)) : actions;
     return [...metricItems, ...filteredNav, ...filteredActions, ...filteredAnalyses];
-  }, [query, router, setOpen, library, openMetric, analysisId, onShowShortcuts]);
+  }, [query, router, setOpen, library, openMetric, analysisId, onShowShortcuts, saveQueueFlush, active?.name]);
 
   React.useEffect(() => setIndex(0), [query]);
 
