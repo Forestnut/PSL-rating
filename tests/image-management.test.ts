@@ -282,6 +282,125 @@ describe("photographs of an existing analysis", () => {
     expect(store().lastImageChange).toBeNull();
   });
 
+  /**
+   * An undo is a change like any other, so it can fail like any other: the quota is full, or another
+   * tab holds the record. What must never happen is the stored record pointing at a deleted blob —
+   * that is the analysis opening without a photograph, with the one the person asked for left behind
+   * as an unreachable orphan.
+   */
+  describe("an undo that cannot be stored", () => {
+    const replaced = async () => {
+      const setup = await withFrontView();
+      await setup.persistence.putImage({ id: "blob-front-2", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+      await setup.store().setImage({ view: "front", image: image("blob-front-2", "front") });
+      return setup;
+    };
+
+    it("keeps the displaced photograph, the undo record and the orphan list when the write fails", async () => {
+      const { store, persistence, id } = await replaced();
+      const spy = vi.spyOn(persistence, "saveAnalysis").mockRejectedValue(new Error("QuotaExceededError"));
+      try {
+        const undo = await store().undoImageChange();
+        expect(undo.ok).toBe(false);
+        expect(undo.reason).toBe("error");
+        expect(undo.message).toMatch(/QuotaExceeded/);
+        expect(undo.report).toMatchObject({ undoable: true });
+      } finally {
+        spy.mockRestore();
+      }
+
+      // In storage nothing moved: the record still describes the replaced photograph…
+      const stored = (await persistence.loadAnalysis(id))!;
+      expect(stored.images.map((entry) => entry.blobId)).toEqual(["blob-front-2"]);
+      // …and that photograph is still there, because it is the one the record points at.
+      expect(await persistence.getImage("blob-front-2")).toBeTruthy();
+      // The earlier photograph is untouched too: it is what the retry will restore.
+      expect(await persistence.getImage("blob-front")).toBeTruthy();
+      // The restore is queued in this tab, and the undo stays on offer with its recovery list.
+      expect(store().active!.images.map((entry) => entry.blobId)).toEqual(["blob-front"]);
+      expect(store().lastImageChange).not.toBeNull();
+      expect(store().lastImageChange!.view).toBe("front");
+      expect(session.getItem("facelab.image-orphans")).toContain("blob-front");
+    });
+
+    it("can be tried again after the failure, and then deletes the displaced photograph", async () => {
+      const { store, persistence, id } = await replaced();
+      const spy = vi.spyOn(persistence, "saveAnalysis").mockRejectedValueOnce(new Error("QuotaExceededError"));
+      try {
+        expect((await store().undoImageChange()).ok).toBe(false);
+      } finally {
+        spy.mockRestore();
+      }
+
+      // The person presses Undo again; this time storage accepts.
+      const retry = await store().undoImageChange();
+      expect(retry.ok).toBe(true);
+      const active = store().active!;
+      expect(active.images.map((entry) => entry.blobId)).toEqual(["blob-front"]);
+      expect(Object.keys(active.landmarkSets.front!.points).sort()).toEqual(["menton", "nasion", "pronasale"]);
+      expect(active.measurements.map((measurement) => measurement.id).sort()).toEqual(["measure-on-front", "measure-unrelated"]);
+      expect(store().lastImageChange).toBeNull();
+
+      const stored = (await persistence.loadAnalysis(id))!;
+      expect(stored.images.map((entry) => entry.blobId)).toEqual(["blob-front"]);
+      expect(await persistence.getImage("blob-front")).toBeTruthy();
+      await vi.waitFor(async () => expect(await persistence.getImage("blob-front-2")).toBeFalsy());
+      expect(session.getItem("facelab.image-orphans")).toBeNull();
+    });
+
+    it("does not settle or delete anything while another tab holds the record", async () => {
+      const { store, persistence, id } = await replaced();
+      // Another tab's write: the undo below is refused, which is what `save` reports as `conflict`.
+      await persistence.saveAnalysis({ ...(await persistence.loadAnalysis(id))!, name: "written by another tab" });
+      const conflict = await store().undoImageChange();
+      expect(conflict.ok).toBe(false);
+      expect(conflict.reason).toBe("conflict");
+      expect(conflict.report).toMatchObject({ undoable: true });
+
+      // The other tab's record survives, and so do both photographs and the undo metadata.
+      const stored = (await persistence.loadAnalysis(id))!;
+      expect(stored.name).toBe("written by another tab");
+      expect(stored.images.map((entry) => entry.blobId)).toEqual(["blob-front-2"]);
+      expect(await persistence.getImage("blob-front-2")).toBeTruthy();
+      expect(await persistence.getImage("blob-front")).toBeTruthy();
+      expect(store().lastImageChange).not.toBeNull();
+      expect(session.getItem("facelab.image-orphans")).toContain("blob-front");
+    });
+
+    it("keeps the restored photograph on reload when journal recovery replays a failed undo", async () => {
+      const { store, persistence, id } = await replaced();
+      const spy = vi.spyOn(persistence, "saveAnalysis").mockRejectedValue(new Error("QuotaExceededError"));
+      try {
+        expect((await store().undoImageChange()).ok).toBe(false);
+      } finally {
+        spy.mockRestore();
+      }
+
+      // Reload in a fresh tab while `facelab.image-orphans` still lists `blob-front`: start-up
+      // replays the journaled undo first, so `discardUntakenUndoBlobs` sees `blob-front` is now
+      // referenced by the stored analysis and does not delete it.
+      const next = await page();
+      const stored = (await next.persistence.loadAnalysis(id))!;
+      expect(stored.images.map((entry) => entry.blobId)).toEqual(["blob-front"]);
+      expect(await next.persistence.getImage("blob-front")).toBeTruthy();
+      expect(session.getItem("facelab.image-orphans")).toBeNull();
+    });
+
+    it("does not delete the restored photograph if the analysis is closed after a failed undo", async () => {
+      const { store, persistence } = await replaced();
+      const spy = vi.spyOn(persistence, "saveAnalysis").mockRejectedValueOnce(new Error("QuotaExceededError"));
+      try {
+        expect((await store().undoImageChange()).ok).toBe(false);
+      } finally {
+        spy.mockRestore();
+      }
+
+      store().closeAnalysis();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(await persistence.getImage("blob-front")).toBeTruthy();
+    });
+  });
+
   it("takes back a photograph a reload left set aside for an undo nobody can reach", async () => {
     const { store, persistence, id } = await withFrontView();
     await persistence.putImage({ id: "blob-set-aside", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });

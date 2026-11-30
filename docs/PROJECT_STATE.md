@@ -272,14 +272,17 @@ Run `git log --oneline -15` for the authoritative list.
    read by the screens that draw a construction over a photograph, Landmark labels seeds the editor's toggle, Auto-run
    detection decides whether the editor detects on arrival, Include image decides the initial state of the AI screen's
    attach switch (offered only for a provider and model declared as reading images; attaching stays a separate,
-   explicit act), and Request timeout reaches the request. `ui.density` is removed, with older records and imported
-   backups ignoring it (`tests/settings-migration.test.ts`). `analysis.showConfidence` and `privacy.storeImages` stay
-   offered and have no effect yet — §7.
+   explicit act), and Request timeout reaches the request. `ui.density`, `analysis.showConfidence`, and
+   `privacy.storeImages` are removed from `AppSettings` and Settings UI, with older records and imported backups
+   ignoring them (`tests/settings-migration.test.ts`); `Analysis.settings.showConfidence` stays on stored
+   analysis records for schema compatibility.
 2. **Photographs of an existing analysis (B11).** Add, replace and remove a view in place. The consequences are one
    rule (`src/lib/imageChange.ts`) used by both the confirmation dialog and the store: the view's landmark set, every
    measurement that uses any of its landmarks, and every interpretation about them. The undo restores the photograph
-   and what was measured on it from the blob kept for exactly that; the blob is deleted once the undo is out of reach,
-   and a start-up takes back a blob a reload stranded. 18 tests over the real store.
+   and what was measured on it from the blob kept for exactly that; the displaced blob is deleted only after `save()`
+   confirms the restore (keeping both blobs and the undo state intact on write failure or conflict), and a start-up
+   takes back a blob a reload stranded. 23 tests over the real store and rules (`tests/image-change.test.ts`,
+   `tests/image-management.test.ts`).
 3. **Contrast and visual consistency.** `--faint` from 3.56:1 to 5.37:1 on the canvas (AA met on every surface, in
    both themes); every faded text colour made solid; disabled controls no longer dimmed with `opacity`; one type scale
    replacing 17 ad-hoc pixel sizes, with the handful of elements that set their own size kept at it; one `Page` frame
@@ -543,12 +546,15 @@ browser case compiles and is listed by `vitest list`. **Not done:** any manual b
 [`saving-limits.md`](./saving-limits.md). The entries on those subjects further down are kept, and that list is the
 complete one.
 
-- **Two settings are still offered without an effect:** `analysis.showConfidence` (nothing in the analysis screens
-  reads it) and `privacy.storeImages` (photographs are always stored; the switch describes a choice the app does not
-  offer). Removing them would be a product decision — they are named here rather than silently switched off.
+- **Two former settings were removed from Settings UI and `AppSettings` without adding new behaviour:**
+  `analysis.showConfidence` (nothing in the analysis screens reads it; per-analysis `Analysis.settings.showConfidence`
+  stays in the stored record schema for compatibility) and `privacy.storeImages` (photographs are always stored).
+  Older settings blobs and backups carrying either key are tolerated and drop the dead keys on merge
+  (`tests/settings-migration.test.ts`). Implementing confidence display or an image-storage policy remains an open
+  product decision.
 - **The eighth pass was not clicked through.** No Chromium is available in this environment, so `e2e/` (121 cases)
-  could not run and nothing in this pass was confirmed by a person using it. What *is* held: `tsc`, 970 unit tests
-  (18 of them over the real store for the photograph changes, 14 for the palette's contrast), a production build,
+  could not run and nothing in this pass was confirmed by a person using it. What *is* held: `tsc`, 976 unit tests
+  (23 for photograph management and its rules, 14 for the palette's contrast), a production build,
   and all 17 routes served by `next dev` without a runtime error. **Unverified by eye:** the replacement flow
   (file picker → dialog → undo) on a real screen, the type scale at each breakpoint, focus trapping with a screen
   reader, and the `sessionStorage` cleanup across a real reload.

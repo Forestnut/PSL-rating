@@ -37,14 +37,12 @@ wired to the behaviour it names, or was removed:
   uploaded as a side effect of the setting.
 - **Request timeout** (`ai.requestTimeoutMs`) — passed to the interpretation request and surfaced in
   the failure message when it expires.
-- **`ui.density` removed.** The setting wrote a value no screen read; keeping it would have been a
-  promise about a layout that is not built. It is dropped from the settings shape, ignored when found
-  in an older record or in an imported backup (`LEGACY_UI_KEYS` in `src/lib/settings.ts`), and
-  `tests/settings-migration.test.ts` holds both directions.
-
-Still deliberately inert, and now *shown* as such rather than offered as a switch: `analysis.showConfidence`
-and `privacy.storeImages`. Both are listed in §7 of `docs/PROJECT_STATE.md` with what would have to be
-built for them to mean something.
+- **`ui.density`, `analysis.showConfidence`, and `privacy.storeImages` removed from Settings and `AppSettings`.**
+  None of the three had a reader in the UI; keeping a switch for `showConfidence` or unused schema keys would have
+  promised behaviour that is not built. They are dropped from `AppSettings`, ignored when found in an older record or
+  in an imported backup (`LEGACY_UI_KEYS`, `LEGACY_ANALYSIS_KEYS`, `LEGACY_PRIVACY_KEYS` in `src/lib/settings.ts`),
+  and `tests/settings-migration.test.ts` holds both directions. `Analysis.settings.showConfidence` stays on stored
+  analysis records so existing analyses and exports remain unchanged.
 
 ### 2. Photographs of an analysis that already exists (B11)
 

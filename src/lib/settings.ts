@@ -20,7 +20,6 @@ export interface AppSettings {
     defaultProfileId: string;
     targetSex: "male" | "female" | null;
     referenceSex: "male" | "female" | null;
-    showConfidence: boolean;
     autoDetectOnUpload: boolean;
     autoSnapshotOnSave: boolean;
   };
@@ -35,7 +34,6 @@ export interface AppSettings {
     includeImageInInterpretation: boolean;
   };
   privacy: {
-    storeImages: boolean;
     retentionDays: number | null;
     rememberChats: boolean;
   };
@@ -74,7 +72,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
     defaultProfileId: DEFAULT_PROFILE_ID,
     targetSex: null,
     referenceSex: null,
-    showConfidence: true,
     autoDetectOnUpload: true,
     autoSnapshotOnSave: true,
   },
@@ -93,7 +90,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
     includeImageInInterpretation: false,
   },
   privacy: {
-    storeImages: true,
     retentionDays: null,
     rememberChats: true,
   },
@@ -117,25 +113,56 @@ export const mergeSettings = (partial: unknown): AppSettings => {
   return {
     ...base,
     ...input,
-    analysis: { ...base.analysis, ...(input.analysis ?? {}) },
+    analysis: mergeAnalysisSettings(base.analysis, input.analysis),
     ai: {
       ...base.ai,
       ...(input.ai ?? {}),
       taskBindings: { ...base.ai.taskBindings, ...(input.ai?.taskBindings ?? {}) },
       requestTimeoutMs: clampTimeoutMs(input.ai?.requestTimeoutMs),
     },
-    privacy: { ...base.privacy, ...(input.privacy ?? {}) },
+    privacy: mergePrivacySettings(base.privacy, input.privacy),
     detection: mergeDetectionSettings(base.detection, input.detection),
     ui: mergeUiSettings(base.ui, input.ui),
   };
 };
 
 /**
- * Keys that older builds wrote into `ui` and that nothing reads any more. They are dropped here so a
- * restored backup, a stored blob and an exported file all converge on the current shape instead of
- * carrying a value that would silently do nothing.
+ * Keys that older builds wrote into settings and that nothing reads any more. They are dropped on
+ * merge so a restored backup, a stored blob and an exported file all converge on the current shape
+ * instead of carrying values that would silently do nothing.
  */
 export const LEGACY_UI_KEYS = ["density"] as const;
+export const LEGACY_ANALYSIS_KEYS = ["showConfidence"] as const;
+export const LEGACY_PRIVACY_KEYS = ["storeImages"] as const;
+
+const mergeAnalysisSettings = (base: AppSettings["analysis"], input: unknown): AppSettings["analysis"] => {
+  const merged = { ...base };
+  if (!input || typeof input !== "object") return merged;
+  const source = input as Record<string, unknown>;
+  if (typeof source.defaultProfileId === "string" && source.defaultProfileId.length > 0) {
+    merged.defaultProfileId = source.defaultProfileId;
+  }
+  if (source.targetSex === null || source.targetSex === "male" || source.targetSex === "female") {
+    merged.targetSex = source.targetSex;
+  }
+  if (source.referenceSex === null || source.referenceSex === "male" || source.referenceSex === "female") {
+    merged.referenceSex = source.referenceSex;
+  }
+  if (typeof source.autoDetectOnUpload === "boolean") merged.autoDetectOnUpload = source.autoDetectOnUpload;
+  if (typeof source.autoSnapshotOnSave === "boolean") merged.autoSnapshotOnSave = source.autoSnapshotOnSave;
+  return merged;
+};
+
+const mergePrivacySettings = (base: AppSettings["privacy"], input: unknown): AppSettings["privacy"] => {
+  const merged = { ...base };
+  if (!input || typeof input !== "object") return merged;
+  const source = input as Record<string, unknown>;
+  if (source.retentionDays === null || (typeof source.retentionDays === "number" && Number.isFinite(source.retentionDays))) {
+    merged.retentionDays = source.retentionDays;
+  }
+  if (typeof source.rememberChats === "boolean") merged.rememberChats = source.rememberChats;
+  return merged;
+};
 
 /**
  * Merges the `ui` block, taking only keys the current schema knows. Anything else — including the

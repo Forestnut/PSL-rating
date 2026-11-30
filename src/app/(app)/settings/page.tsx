@@ -434,9 +434,6 @@ export default function SettingsPage() {
                   <option value="male">men</option>
                 </Select>
               </Field>
-              <Field label="Show confidence">
-                <Switch checked={settings.analysis.showConfidence} onChange={(checked) => update((draft) => void (draft.analysis.showConfidence = checked))} label="Display reliability on every metric" />
-              </Field>
               <Field label="Auto-detect on import">
                 <Switch checked={settings.analysis.autoDetectOnUpload} onChange={(checked) => update((draft) => void (draft.analysis.autoDetectOnUpload = checked))} label="Run landmark detection automatically after import" />
               </Field>

@@ -204,8 +204,10 @@ Goal: use the solid transport layer for more than single-shot chat.
    an existing analysis can be added, replaced and removed in place, with what depends on them cleared and an undo
    that restores it; text meets WCAG AA on every surface in both themes (`tests/contrast.test.ts`); one type scale
    and one page frame; modals and the drawer trap focus; the command palette runs actions, not only navigation
-☐ **Settings still inert** — `analysis.showConfidence` and `privacy.storeImages` are offered but not acted on; each
-   needs a decision (what confidence would be shown, what storing images would change) before it becomes a switch
+☐ **Confidence display & image storage policy (deferred)** — `analysis.showConfidence` and `privacy.storeImages`
+   were removed from `AppSettings` and Settings UI so no inert switch remains (`mergeSettings` drops legacy keys
+   cleanly); re-introducing either waits on a product decision (what confidence would be shown, what storing images
+   would change)
 ☑ **MediaPipe usage metrics** — `@mediapipe/tasks-vision` 1.x reports to Google while a detector is alive. Pinned to
    exactly 0.10.35, which does not (`tests/dependency-pin.test.ts`, `e2e/synthetic/third-party.e2e.ts`). An upgrade
    needs the benchmark again.

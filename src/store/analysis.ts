@@ -752,7 +752,21 @@ const settlePreviousImageChange = async (): Promise<void> => {
   nextImageChange = null;
   useAnalysisStore.setState({ lastImageChange: null });
   forgetOrphan(record.orphanBlobId);
-  if (record.orphanBlobId) await deleteImage(record.orphanBlobId).catch(() => undefined);
+  const orphan = record.orphanBlobId;
+  if (!orphan) return;
+  // An undo that failed to save leaves `active` / the queue pointing at `orphan` again, while
+  // `lastImageChange` stayed open for a retry. Never delete a blob that is still referenced.
+  const active = useAnalysisStore.getState().active;
+  const unsaved = saveQueue.unsavedState(record.analysisId);
+  if (
+    active?.images.some((image) => image.blobId === orphan) ||
+    unsaved?.images.some((image) => image.blobId === orphan)
+  ) {
+    return;
+  }
+  const stored = await loadAnalysis(record.analysisId).catch(() => undefined);
+  if (stored?.images.some((image) => image.blobId === orphan)) return;
+  await deleteImage(orphan).catch(() => undefined);
 };
 
 const imageRecordExists = async (blobId: string): Promise<boolean> => !!(await getImage(blobId));
@@ -1449,9 +1463,15 @@ export const useAnalysisStore = create<AnalysisState>()(
 
       get().patch((draft) => {
         if (before.image) {
-          draft.images = after.image
-            ? draft.images.map((candidate) => (candidate.blobId === after.image!.blobId ? before.image! : candidate))
-            : [...draft.images, before.image];
+          if (after.image) {
+            draft.images = draft.images.some((candidate) => candidate.blobId === after.image!.blobId)
+              ? draft.images.map((candidate) => (candidate.blobId === after.image!.blobId ? before.image! : candidate))
+              : draft.images.some((candidate) => candidate.blobId === before.image!.blobId)
+                ? draft.images
+                : [...draft.images, before.image];
+          } else if (!draft.images.some((candidate) => candidate.blobId === before.image!.blobId)) {
+            draft.images = [...draft.images, before.image];
+          }
         } else {
           draft.images = draft.images.filter((candidate) => candidate.blobId !== after.image?.blobId);
         }
@@ -1461,6 +1481,25 @@ export const useAnalysisStore = create<AnalysisState>()(
         for (const measurement of previousMeasurements) if (!present.has(measurement.id)) draft.measurements.push(measurement);
       });
       const outcome = await get().save();
+
+      // Only settle once storage confirms the restore. Deleting `nowOrphan` before that would leave
+      // a stored record pointing at a deleted blob, while clearing `lastImageChange` / the orphan
+      // list would prevent a retry and lose recovery tracking.
+      if (!outcome.ok) {
+        return {
+          ...outcome,
+          report: {
+            label: `Undid: ${record.label.toLowerCase()}`,
+            view: record.view,
+            replacedImage: !!after.image,
+            empty: !before.image,
+            removedLandmarkPoints: after.landmarkSet ? Object.keys(after.landmarkSet.points).length : 0,
+            removedMeasurements: 0,
+            droppedInterpretations: 0,
+            undoable: true,
+          },
+        };
+      }
 
       // The photograph that the change had put in is now the one nobody points at.
       const nowOrphan = after.image?.blobId ?? null;

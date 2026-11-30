@@ -37,7 +37,8 @@ describe("settings in backups", () => {
     expect(restored?.ai.temperature).toBe(0.9);
     // Fields the file does not know about fall back to defaults instead of becoming undefined.
     expect(restored?.detection.delegate).toBe(DEFAULT_SETTINGS.detection.delegate);
-    expect(restored?.privacy.storeImages).toBe(DEFAULT_SETTINGS.privacy.storeImages);
+    expect(restored?.privacy.rememberChats).toBe(DEFAULT_SETTINGS.privacy.rememberChats);
+    expect(restored?.privacy.retentionDays).toBe(DEFAULT_SETTINGS.privacy.retentionDays);
   });
 
   it("keeps unknown keys out of the way rather than crashing on them", () => {

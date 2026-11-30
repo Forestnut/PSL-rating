@@ -38,6 +38,39 @@ describe("settings migration after the eighth pass", () => {
     expect(merged.ui.reduceMotion).toBe(DEFAULT_SETTINGS.ui.reduceMotion);
   });
 
+  it("drops dead analysis.showConfidence and privacy.storeImages keys from older blobs and backups", () => {
+    const merged = mergeSettings({
+      version: 2,
+      analysis: { showConfidence: false, targetSex: "female", autoDetectOnUpload: false },
+      privacy: { storeImages: false, retentionDays: 14, rememberChats: false },
+    });
+    expect("showConfidence" in merged.analysis).toBe(false);
+    expect("storeImages" in merged.privacy).toBe(false);
+    expect(merged.analysis.targetSex).toBe("female");
+    expect(merged.analysis.autoDetectOnUpload).toBe(false);
+    expect(merged.privacy.retentionDays).toBe(14);
+    expect(merged.privacy.rememberChats).toBe(false);
+
+    const restored = settingsFromRecords([
+      {
+        key: SETTINGS_BACKUP_KEY,
+        value: {
+          version: 1,
+          analysis: { showConfidence: false, autoSnapshotOnSave: false },
+          privacy: { storeImages: false, rememberChats: false },
+        },
+        scope: "app",
+        ownerId: null,
+        updatedAt: 1,
+      },
+    ]);
+    expect(restored).not.toBeNull();
+    expect("showConfidence" in restored!.analysis).toBe(false);
+    expect("storeImages" in restored!.privacy).toBe(false);
+    expect(restored!.analysis.autoSnapshotOnSave).toBe(false);
+    expect(restored!.privacy.rememberChats).toBe(false);
+  });
+
   it("keeps a timeout inside the bounds the UI offers", () => {
     expect(clampTimeoutMs(30_000)).toBe(30_000);
     expect(clampTimeoutMs(1_000)).toBe(TIMEOUT_SECONDS.min * 1000);
