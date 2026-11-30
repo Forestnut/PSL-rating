@@ -34,6 +34,7 @@ import type { ViewType } from "@/domain/landmarks/types";
 
 const pillarLabel = (id: string) =>
   id === "features" ? "Features" : METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id;
+import { Page } from "@/components/layout/Page";
 
 const ImageCard = ({ view }: { view: ViewType }) => {
   const analysis = useActiveAnalysis();
@@ -160,7 +161,7 @@ const OverviewContent = ({ id }: { id: string }) => {
   };
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-5 p-4 lg:p-6">
+    <Page>
       {/* The name keeps a usable width: when the actions do not fit beside it they go underneath. With
           `min-w-0` alone the name field was 10 px wide on a 320 px screen, under the buttons. */}
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -527,7 +528,7 @@ const OverviewContent = ({ id }: { id: string }) => {
           {analysis.snapshots.length === 1 ? "" : "s"} will be deleted.
         </div>
       </Modal>
-    </div>
+    </Page>
   );
 };
 

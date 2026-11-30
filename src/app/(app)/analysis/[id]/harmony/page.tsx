@@ -16,6 +16,7 @@ import { SegmentedControl } from "@/components/ui/Controls";
 import type { ViewType } from "@/domain/landmarks/types";
 
 type Tab = "front" | "side" | "all";
+import { Page } from "@/components/layout/Page";
 
 const HarmonyContent = ({ id }: { id: string }) => {
   const analysis = useActiveAnalysis();
@@ -46,7 +47,7 @@ const HarmonyContent = ({ id }: { id: string }) => {
   const views: ViewType[] = ["front", "side"];
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <SectionHeader
         id={id}
         title="Facial harmony"
@@ -166,7 +167,7 @@ const HarmonyContent = ({ id }: { id: string }) => {
           );
         })}
       </div>
-    </div>
+    </Page>
   );
 };
 

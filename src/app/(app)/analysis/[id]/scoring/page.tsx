@@ -23,6 +23,7 @@ import { CompositionBar, ScoreDial, TrendChart } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
 import { CoverageStats, InputStateBadge, NotScoredPanel, PartialModelNotice, stateOfMissing } from "@/components/scoring/CoverageSummary";
 import { hasModelCoverage, LEGACY_COVERAGE_NOTE } from "@/domain/scoring/describe";
+import { Page } from "@/components/layout/Page";
 
 const ContributionList = ({ contributions, limit = 8 }: { contributions: readonly Contribution[]; limit?: number }) => {
   const [expanded, setExpanded] = React.useState(false);
@@ -179,7 +180,7 @@ const ScoringContent = ({ id }: { id: string }) => {
   const snapshots = [...analysis.snapshots].sort((a, b) => a.createdAt - b.createdAt);
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <SectionHeader
         id={id}
         title="Scoring"
@@ -543,7 +544,7 @@ const ScoringContent = ({ id }: { id: string }) => {
         <RefreshCw className="h-3 w-3" />
         Every value on this page recomputes from the current landmarks — there is no cached score to drift out of date.
       </div>
-    </div>
+    </Page>
   );
 };
 

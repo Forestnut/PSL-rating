@@ -14,6 +14,7 @@ import { Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Badge, ScorePill } from "@/components/ui/Indicators";
 import { RangeBar } from "@/components/ui/DataViz";
 import { Button } from "@/components/ui/Button";
+import { Page } from "@/components/layout/Page";
 
 const KEY_METRICS = [
   { id: "angularity.jawContourAngle", view: "front" as const, label: "Jaw contour angle" },
@@ -41,7 +42,7 @@ const AngularityContent = ({ id }: { id: string }) => {
   const focusResult = computation.scoringResults.find((r) => r.metricId === focus);
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <SectionHeader
         id={id}
         title="Angularity"
@@ -164,7 +165,7 @@ const AngularityContent = ({ id }: { id: string }) => {
           proportional and visually soft, or angular with unusual proportions.
         </span>
       </div>
-    </div>
+    </Page>
   );
 };
 

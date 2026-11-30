@@ -18,6 +18,7 @@ import { Badge, EvidenceBadge } from "@/components/ui/Indicators";
 import { ScoreDial } from "@/components/ui/DataViz";
 import { CoverageNote } from "@/components/scoring/CoverageSummary";
 import { coverageLine } from "@/domain/scoring/describe";
+import { Page } from "@/components/layout/Page";
 
 const Section = ({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) => (
   <section className="break-inside-avoid border-t border-line pt-3">
@@ -95,7 +96,7 @@ const ReportContent = ({ id }: { id: string }) => {
   const evidenceUsed = [...new Set(computation.scoringResults.map((r) => r.reference?.evidence).filter(Boolean))] as string[];
 
   return (
-    <div className="mx-auto max-w-[1000px] space-y-4 p-4 lg:p-6">
+    <Page width="report">
       <div className="no-print flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs text-faint">
@@ -319,7 +320,7 @@ const ReportContent = ({ id }: { id: string }) => {
           model output. Files and measurements stay in this browser unless you export them.
         </footer>
       </article>
-    </div>
+    </Page>
   );
 };
 

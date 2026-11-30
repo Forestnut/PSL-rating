@@ -22,6 +22,7 @@ import { Callout, Panel, PanelHeader, Stat } from "@/components/ui/Surfaces";
 import { Select } from "@/components/ui/Controls";
 import { getImage } from "@/lib/persistence";
 import { decodeBlob, encodeForVision } from "@/lib/image";
+import { Page } from "@/components/layout/Page";
 
 const metricPayload = (result: MetricResult, profileName: string, scaleLabel: string) => {
   const def = ALL_METRICS.find((metric) => metric.id === result.metricId);
@@ -189,7 +190,7 @@ const AIContent = ({ id }: { id: string }) => {
   );
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <SectionHeader
         id={id}
         title="AI analysis"
@@ -473,7 +474,7 @@ const AIContent = ({ id }: { id: string }) => {
         <Stat label="AI outputs stored" value={`${stored.length}`} hint="all labelled with model" />
         <Stat label="Manual inputs" value={`${analysis.featureRatings.filter((r) => r.source === "manual").length}`} hint="human ratings" />
       </div>
-    </div>
+    </Page>
   );
 };
 

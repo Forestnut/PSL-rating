@@ -190,7 +190,7 @@ export default function NewAnalysisPage() {
       </div>
 
       <SectionHeader
-        eyebrow="Step 1 of 2"
+        eyebrow="Step 1 · photographs"
         title="Add photographs"
         description="Use a straight-on front view and, ideally, a true profile. Shoot with the rear camera at arm's length or farther, level with the face, in soft even light. FaceLab measures lens-dependent distortion only indirectly, so a close selfie will skew width ratios."
       />

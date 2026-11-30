@@ -15,6 +15,7 @@ import { Badge, EvidenceBadge } from "@/components/ui/Indicators";
 import { RangeBar } from "@/components/ui/DataViz";
 import { SegmentedControl } from "@/components/ui/Controls";
 import { cn } from "@/lib/utils";
+import { Page } from "@/components/layout/Page";
 
 const DimorphismContent = ({ id }: { id: string }) => {
   const analysis = useActiveAnalysis();
@@ -49,7 +50,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
   const sorted = [...results].sort((a, b) => (a.score ?? 101) - (b.score ?? 101));
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <SectionHeader
         id={id}
         title="Dimorphism"
@@ -182,7 +183,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
           evidence than clinical cephalometric norms. Nothing in this module is a medical or identity assessment.
         </span>
       </div>
-    </div>
+    </Page>
   );
 };
 

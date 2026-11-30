@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge, ProvenanceBadge } from "@/components/ui/Indicators";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { cn, formatRelative } from "@/lib/utils";
+import { Page } from "@/components/layout/Page";
 
 const FeaturesContent = ({ id }: { id: string }) => {
   const analysis = useActiveAnalysis();
@@ -136,7 +137,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
   };
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <SectionHeader
         id={id}
         title="Features"
@@ -302,7 +303,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
         points on skin or under-eye ratings. They are excluded from geometric measurements and only affect the features
         pillar of the score.
       </div>
-    </div>
+    </Page>
   );
 };
 
