@@ -4,6 +4,221 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-26 (eighth pass) — the product pass: dead settings, photographs of an existing analysis, and a look that holds together
+
+A pass over the things a person meets while using the app rather than the things the engine computes.
+Scoring, detection, the landmark model, the stored record shape and the dependencies are untouched;
+nothing merged, no pull request opened.
+
+**What a user sees differently, in one list.** Six settings that wrote a value nothing read now do
+something; a measurement can be photographed again without starting a second analysis; a photograph
+can be added to an analysis that is missing a view; the interface is readable at WCAG AA in both
+themes and has one type scale and one page width; a modal keeps keyboard focus; a phone can switch
+analyses and open the shortcut list; destructive actions ask first and a failed save says so.
+
+### 1. Settings that were only writing a value
+
+`Settings → Analysis` and `→ Privacy` offered switches whose value nothing read back. Each is now
+wired to the behaviour it names, or was removed:
+
+- **Motion** (`ui.reduceMotion`) — applied to the document as `data-reduce-motion="true"`, which
+  shortens every transition and animation at once; the operating system's own reduce-motion setting
+  is honoured regardless, so the switch adds to it rather than replacing it.
+- **Overlays** (`ui.showOverlays`) — now read by the screens that draw a construction over a
+  photograph (`OverlayPreview`, `MetricDetail`), which say when overlays are switched off instead of
+  drawing them anyway.
+- **Landmark labels** (`ui.showLandmarkLabels`) — the editor's label toggle starts from it.
+- **Auto-run detection** (`analysis.autoDetectOnUpload`) — decides whether the editor starts detection
+  when an analysis is created: the new-analysis screen already passed `?autodetect=1` and the editor
+  used to detect on arrival, so with the setting off the flag is no longer set.
+- **Include image** (`ai.includeImageInInterpretation`) — decides the *initial* state of the attach
+  switch, and the switch exists only when the chosen provider and model are declared as reading
+  images (`canAttachImage`). Attaching is still a separate, explicit act in the AI screen; nothing is
+  uploaded as a side effect of the setting.
+- **Request timeout** (`ai.requestTimeoutMs`) — passed to the interpretation request and surfaced in
+  the failure message when it expires.
+- **`ui.density`, `analysis.showConfidence`, and `privacy.storeImages` removed from Settings and `AppSettings`.**
+  None of the three had a reader in the UI; keeping a switch for `showConfidence` or unused schema keys would have
+  promised behaviour that is not built. They are dropped from `AppSettings`, ignored when found in an older record or
+  in an imported backup (`LEGACY_UI_KEYS`, `LEGACY_ANALYSIS_KEYS`, `LEGACY_PRIVACY_KEYS` in `src/lib/settings.ts`),
+  and `tests/settings-migration.test.ts` holds both directions. `Analysis.settings.showConfidence` stays on stored
+  analysis records so existing analyses and exports remain unchanged.
+
+### 2. Photographs of an analysis that already exists (B11)
+
+A view could only be chosen while an analysis was being created, so a missing profile meant a second
+analysis that could never be measured together with the first, and replacing a bad photograph meant
+starting over.
+
+- **In place.** The three view cards on the analysis overview now add, replace and remove a
+  photograph; the "profile metrics are waiting for a side view" notice carries the button that ends
+  it (`src/components/analysis/ImageActions.tsx`).
+- **The consequence is the design.** A landmark on a different face silently moves every metric that
+  uses it, so a new photograph clears that view's landmark set (with the custom lines drawn on it),
+  the measurements that use any of those landmarks, and the interpretations written about them. The
+  rule lives once, in `src/lib/imageChange.ts`, and both the confirmation dialog and the store use
+  it — so the counts a person agrees to are the counts acted on.
+- **Undo restores rather than rebuilds.** The displaced blob is kept until the undo can no longer be
+  reached (another image change, or closing the analysis), then deleted. The undo puts back the
+  photograph *and* the landmarks and measurements, read from the old blob rather than recomputed.
+- **Recovery.** The undo offer lives in memory, so the blobs it holds are listed in `sessionStorage`;
+  a start-up in that tab takes back any blob that no stored record points at. A reload cannot leave
+  quota occupied for an offer nobody can see.
+- **Failure.** The new blob is written before anything in memory changes, and the old one is deleted
+  only after the write is stored; a refused write leaves the earlier photograph in place.
+- **Tests.** `tests/image-management.test.ts` (10, real store over fake IndexedDB: add, replace,
+  remove, undo, closed undo, blob cleanup, refused write, missing blob, one blob under two views,
+  reload cleanup) and `tests/image-change.test.ts` (8, the shared rule).
+- **Conflict behaviour** is the existing one, unchanged: an edit made here while another tab holds the
+  record lands in `conflicts` and waits for a person.
+
+### 3. Contrast to WCAG AA (C3), and the look of the app
+
+- **Contrast.** `--faint` measured 3.56:1 on the canvas (3.40 on a panel) against the 4.5:1 the level
+  asks for, and it is the colour of labels, hints and metadata — read, not decorative. It is now
+  124 134 148: **5.37 / 5.13 / 4.83** on canvas / panel / raised. `--muted` moved slightly so the three
+  text levels stay apart (ink 17.17, muted 7.59, faint 5.37). Every `text-faint/80`, `/70`, `/60`
+  (13 places) became solid `text-faint`: alpha on a text colour is what took those under.
+- **Disabled.** Controls were dimmed with `opacity-50`/`40` — about 2.6:1, in the state where knowing
+  what is unavailable matters most. Each variant now names a disabled colour pair above AA; inputs and
+  the switch keep their colour and only lose the pointer.
+- **Type scale.** Seventeen ad-hoc `text-[Npx]` sizes (548 uses) became a seven-step scale plus a
+  section size and four display sizes, each utility holding the pixel value it replaced. Then a
+  correction: `text-xs/sm/lg/xl` already existed before the scale and the scale *redefined* them, so
+  the handful that set an element's own size (button labels, callout, panel subtitle, `Stat`'s
+  hierarchy, empty states) were put back to what they were.
+- **One page frame.** `mx-auto max-w-[1240px]` (and 1000/1180/1100) with three different paddings
+  became `Page` with three deliberate widths; fourteen screens use it, including the eight analysis
+  sub-pages. The editor keeps its full-height layout on purpose.
+- **`tests/contrast.test.ts` (14)** reads the palette out of `globals.css` and fails under AA; it was
+  proved by temporarily restoring the old value, where it fails as intended. It also refuses alpha on
+  a text colour and `disabled:opacity` on a button, so the two regressions that caused this cannot
+  come back unnoticed.
+
+### 4. Keyboard, touch, and actions that go somewhere
+
+- `Modal`, `Sheet` and the mobile drawer now trap Tab, move focus in on open and give it back to the
+  element that opened them (`useModalFocus` in `src/components/ui/Overlay.tsx`).
+- A phone can switch analyses (the switcher in the drawer) and open the shortcut list (`?`, or
+  *Actions → Keyboard shortcuts*), which is generated from the editor's tool list so it cannot list a
+  key nothing binds (`tests/shortcuts.test.tsx`).
+- The command palette offered destinations only; it now also offers a new analysis, a manual save of
+  the open one (reported the same way the editor's button reports it), its report, and the shortcut
+  list.
+
+### What was verified, and how
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npx vitest run` | **970 tests in 44 files, all passing** (40 files / 933 tests before this pass, plus `contrast` 14, `image-management` 10, `image-change` 8, `shortcuts` 5) |
+| `npm run build` | compiled successfully |
+| Every route served by `next dev` | **all 17 routes** (`/`, `/history`, `/library`, `/profiles`, `/settings`, `/new`, `/compare`, `/facegpt` and the nine analysis screens including the editor) return 200, plus `/nie-ma-takiej-strony` returning the 404 page; no runtime error in the HTML or the server log. Note: `next dev` was restarted once with an empty `.next` after its RSC manifest went stale mid-edit (a bare `__webpack_modules__[moduleId] is not a function` on `/`); the clean build and this sweep are after that restart |
+| Clicked through in a browser | **not done.** No Chromium is available in this environment and network access is limited to the package registries, so the browser harness (`e2e/`, 121 cases) could not run. The behaviours above are held by unit tests over the real store, not by a person clicking |
+
+**Not verified, and named so it is not mistaken for done:** the drag-and-drop of image replacement, the
+visual result of the type-scale correction at each breakpoint, focus trapping with a screen reader, the
+`sessionStorage` cleanup surviving a real reload, and every e2e case.
+
+---
+
+## 2026-11-26 (seventh pass) — stability, data integrity, review before merge
+
+A pass with one reported defect at its centre (a data-loss race in "Keep both"), then an audit of the
+critical paths and a regression review. **What a user sees differently:** nothing in the interface
+changed, except that a failed backup import of the "Keep both" kind now says why, and an export says
+when a change of the last few seconds is not in the file. Scoring, detection, the landmark model,
+stored formats and dependencies are untouched. **Nothing was merged and no pull request was opened**
+during the pass.
+
+### The reported defect: "Keep both" lost edits made while it ran
+
+Reported from a review of `src/store/analysis.ts`: *"If the user continues editing this analysis while
+Keep both awaits image cloning and saving, copy contains only the state captured here. The method later
+discards the original analysis's queued edits and replaces the active state with the stored version,
+silently losing those newer edits."*
+
+- **Reproduced first, as a test.** `tests/keep-both.test.ts`, first case: two tabs, a conflict, a
+  `resolveConflict(id, "keep-both")` started, one `rename` in the same task, then the promise awaited.
+  Before the fix the copy was named `edited in tab B (my version)` — the earlier name — the analysis
+  showed the stored version, `dirty` was `false` and the journal slot was empty: the later edit existed
+  nowhere. The test failed on exactly that assertion.
+- **Why it happened.** The copy was built from `saveQueue.unsavedState(id)` at the moment the choice was
+  clicked (`mine`), the photographs were cloned (several IndexedDB round trips), the copy was stored, and
+  only then was the analysis reset — through `saveQueue.discard(id)`, which drops whatever the queue holds
+  at *that* moment, including anything edited after `mine` was read.
+- **The fix (`src/store/analysis.ts`, `resolveConflict`).**
+  - The copy's content is the newest state the queue holds, re-read after the photographs are cloned and
+    again after the copy is written. Anything newer is copied into the same record (same id).
+  - The decision is closed only when nothing the queue holds is missing from the copy. Removing that
+    state from the queue and showing the stored version happen in **one task, with no `await` between**
+    them, so no edit can slip in between and be replaced (`dropCurrent`, new in `src/lib/autosave.ts`).
+  - `dropCurrent(id, state)` removes a state only when it *is* the queued one and no write is in flight;
+    otherwise it answers `false` and nothing is dropped. When it answers `false` the loop copies the newer
+    state (or waits for the write in flight to land) and tries again.
+  - A failed write of the copy takes back the blobs it wrote for itself and leaves the question open
+    (the change stays queued and journaled). A copy that could not be finished keeps its id in
+    `pendingCopies`, so deciding again rewrites that record instead of leaving a second copy.
+  - "Use the other version", "Overwrite with mine" and the second half of "Keep both" are unchanged:
+    they still drop this tab's change, which is what those words mean and what the confirmation says.
+- **Tests** — `tests/keep-both.test.ts` (20 cases; below), six queue tests in `tests/autosave.test.ts`
+  for `dropCurrent`, and one browser case in `e2e/synthetic/two-tabs.e2e.ts` (written, **not run** here).
+
+### Integrity audit — what else was found
+
+Each item was found by reading the code and, where possible, held by a test. Classification is the one
+asked for: Critical (possible loss or corruption), High, Medium, Low.
+
+1. **Critical — the "Keep both" race above.** Fixed.
+2. **High — an export could leave out the last changes without a word.** "Export everything" reads
+   storage directly; a change still waiting for its quiet period, or held because a write failed, was not
+   in the file and nothing said so. Fixed: `beforeExport` (new store action) writes pending changes first
+   and returns the names of the analyses whose newest change could not be written; Settings warns with
+   those names. A conflict is not written by the export either (it is another tab's record), so it is
+   named in the same warning. Held by three tests.
+3. **Medium — orphaned blobs when a copy fails.** `cloneImages` writes the new blobs one by one; if a
+   later one threw, the earlier ones stayed behind with nothing referring to them. `createAnalysis`
+   (from an analysis), `duplicateAnalysis` and "Keep both" also left the blobs of a copy that could not
+   be stored. Fixed: `cloneImages` and `discardClones` take back what a failed copy wrote. Held by one
+   test.
+4. **Suspect, then checked and sound — a detection run that lands after the page changed view or analysis.**
+   The run's result and its quality report are both guarded by `detectionStillApplies` before either is
+   written, and the report is written into the image the run was started on (found by its id), not into the
+   view on screen. A view switch within one analysis therefore writes the right photograph's figures, and a
+   switch of analysis discards the run. No defect.
+5. **Examined — a delete-all while another tab has an unsaved change.** `wipeLocalData` waits for its own
+   writes and clears the journal after them, and a waiting tab then finds an empty journal. No reachable
+   loss was found; nothing was changed.
+6. **Low — "Keep mine" on a deleted analysis** (L8) still brings the record back without photographs, and
+   the confirmation says so. Unchanged. Not a defect: the person has been told.
+
+What was checked and found sound (beyond items 4 and 5): the import transaction (validated and decoded before a single write,
+one readwrite transaction, an explicit abort that leaves nothing half-written, `skip` as the default);
+snapshots (frozen copies inside the record, read by History from the library, kept by recovery); the
+two-tab follow path (`followOnce`: the read is the only await, and from the answer to the update there is
+none); undo/redo (dropped when the open analysis is replaced from storage — `replacedFromStorage`);
+the editor's merged detection; `removeAnalysis` waiting for a write in flight before deleting.
+
+### Regression review
+
+No defect was found in these, and none of them was changed: landmark removal through Detect, manual
+points kept by a detection run, the editor and measurements, scoring and coverage, import and view roles,
+history and snapshots, the responsive layout and touch handling. The suites that hold them all pass
+unchanged (`tests/detection-merge.test.ts`, `tests/landmark-removal.test.ts`, `tests/score-*.test.ts`,
+`tests/metrics.test.ts`, `tests/touch.test.ts`, `tests/viewport.test.ts`).
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | clean |
+| `npx vitest run` | **917 tests / 37 files passed** (891 / 36 at the start of the pass) |
+| `npm run build` | compiled successfully |
+| `npm run test:e2e` | **not run.** This sandbox has no Chrome/Chromium/Edge, and the harness also needs `face_landmarker.task`, which it downloads from `storage.googleapis.com` — unreachable here. The new browser case compiles and is listed by `vitest list`. |
+| Manual browser check | **not done** (no browser in the sandbox) |
+
+Commit: `aca7172` (code, tests, one browser case).
+
 ## 2026-11-26 (sixth pass) — validation before review: pose calibration, a phone checklist, three small questions, the decisions on one page
 
 A pass that measures and writes down. **What a user sees differently: one label in Settings.** Nothing was added to

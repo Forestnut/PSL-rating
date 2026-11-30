@@ -73,7 +73,9 @@ const EditorContent = ({ id }: { id: string }) => {
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState<string[]>([]);
   const [hiddenGroups, setHiddenGroups] = React.useState<Set<LandmarkGroup>>(new Set());
-  const [showLabels, setShowLabels] = React.useState(false);
+  // Settings → Appearance → Landmark labels decides where the editor starts; the toolbar button
+  // overrides it for the session without touching the preference.
+  const [showLabels, setShowLabels] = React.useState(settings.ui.showLandmarkLabels);
   const [drag, setDrag] = React.useState<DragPreview | null>(null);
   const [activeGuides, setActiveGuides] = React.useState<Set<GuideId>>(() => new Set<GuideId>(["thirds", "midline"]));
   const [focusedMeasurementId, setFocusedMeasurementId] = React.useState<string | null>(null);
@@ -565,18 +567,20 @@ const EditorContent = ({ id }: { id: string }) => {
     }
   }, [selfTesting, settings.detection.delegate, settings.detection.modelUrls]);
 
-  // Auto-detect once when arriving from the import flow with ?autodetect=1.
+  // Auto-detect once when arriving from the import flow with ?autodetect=1, or when Settings →
+  // Detection asks for it on every open. Both are automatic runs, so both are refused for a set a
+  // person has already worked on (see the guard below).
   React.useEffect(() => {
     if (autoRan.current || !analysis || !image) return;
-    const wants = new URLSearchParams(window.location.search).get("autodetect") === "1";
-    if (!wants) return;
+    const requested = new URLSearchParams(window.location.search).get("autodetect") === "1";
+    if (!requested && !settings.detection.autoRunOnOpen) return;
     const hasPoints = Object.keys(analysis.landmarkSets[view]?.points ?? {}).length > 0;
     // A set with removals has been worked on by a person: an automatic run would only repeat a
     // detection whose points they took away.
     if (hasPoints || removedIds(analysis.landmarkSets[view]).length > 0) return;
     autoRan.current = true;
     void runDetection(true);
-  }, [analysis, image, runDetection, view]);
+  }, [analysis, image, runDetection, settings.detection.autoRunOnOpen, view]);
 
   const recomputeQuality = async () => {
     if (!image) return;
@@ -851,8 +855,8 @@ const EditorContent = ({ id }: { id: string }) => {
             the block let the view buttons onto its row or pushed them off it (375 px), and the canvas
             under the toolbar moved by a row in the middle of a correction. A long name wraps here. */}
         <div className="mr-1 min-w-0 flex-1 basis-48 lg:flex-none lg:basis-auto" data-testid="editor-title">
-          <div className="text-[12.5px] font-medium leading-tight text-ink">Landmark editor</div>
-          <div className="break-words text-[10px] text-faint">
+          <div className="text-base font-medium leading-tight text-ink">Landmark editor</div>
+          <div className="break-words text-xs text-faint">
             {analysis.name} · {formatRelative(analysis.updatedAt)}
           </div>
         </div>
@@ -865,8 +869,8 @@ const EditorContent = ({ id }: { id: string }) => {
                 key={v}
                 onClick={() => setView(v)}
                 className={cn(
-                  "rounded px-2 py-1 text-[11px] transition-colors",
-                  view === v ? "bg-raised text-ink" : has ? "text-muted hover:text-ink" : "text-faint/60"
+                  "rounded px-2 py-1 text-sm transition-colors",
+                  view === v ? "bg-raised text-ink" : has ? "text-muted hover:text-ink" : "text-faint"
                 )}
                 title={has ? VIEW_LABEL[v] : `No ${VIEW_LABEL[v].toLowerCase()} image`}
               >
@@ -890,7 +894,7 @@ const EditorContent = ({ id }: { id: string }) => {
               }}
               title={`${toolDef.label}${toolDef.hotkey ? ` (${toolDef.hotkey})` : ""} — ${toolDef.hint}`}
               className={cn(
-                "rounded px-1.5 py-1 text-[10.5px] transition-colors",
+                "rounded px-1.5 py-1 text-xs transition-colors",
                 tool === toolDef.id ? "bg-accent/15 text-accent" : "text-muted hover:text-ink"
               )}
             >
@@ -902,7 +906,7 @@ const EditorContent = ({ id }: { id: string }) => {
             onClick={() => setTab("measure")}
             title="Measurement tools (1–8) — distance, angle, ratio, reference line, parallelism, perpendicularity, midpoint, symmetry"
             className={cn(
-              "flex items-center gap-1 rounded px-1.5 py-1 text-[10.5px] transition-colors",
+              "flex items-center gap-1 rounded px-1.5 py-1 text-xs transition-colors",
               TOOL_BY_ID[tool].group === "measure" ? "bg-accent/15 text-accent" : "text-muted hover:text-ink"
             )}
           >
@@ -935,7 +939,19 @@ const EditorContent = ({ id }: { id: string }) => {
           >
             Detect
           </Button>
-          <Button size="sm" variant="primary" onClick={() => void save().then(() => toast.success("Saved"))}>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={async () => {
+              // `save()` reports what happened: an emptied queue is not proof of a write. Saying
+              // "Saved" over a failed or refused write is how a person loses work believing it is safe.
+              const outcome = await save();
+              if (outcome.ok) toast.success("Saved", "Every change is in local storage.");
+              else if (outcome.reason === "conflict")
+                toast.warn("Not saved yet", "Another tab changed this analysis. Choose which version to keep in the notice above.");
+              else toast.error("Could not save", outcome.message ?? "Storage refused the write. Nothing was discarded — try again.");
+            }}
+          >
             Save
           </Button>
         </div>
@@ -943,7 +959,7 @@ const EditorContent = ({ id }: { id: string }) => {
 
       {placingAs && (
         <div
-          className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-[11px] lg:flex-nowrap"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-sm lg:flex-nowrap"
           data-testid="guided-placement"
           data-landmark-id={placingAs}
           data-remaining={placingQueue.length}
@@ -994,12 +1010,12 @@ const EditorContent = ({ id }: { id: string }) => {
               title={title}
               aria-pressed={active && ready}
               className={cn(
-                "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px] transition-colors",
+                "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs transition-colors",
                 active && ready
                   ? "border-accent/50 bg-accent/10 text-accent"
                   : ready
                     ? "border-line text-muted hover:border-faint/60 hover:text-ink"
-                    : "cursor-not-allowed border-line/60 text-faint/60"
+                    : "cursor-not-allowed border-line/60 text-faint"
               )}
             >
               <StatusDot tone={active && ready ? "good" : ready ? "neutral" : "warn"} />
@@ -1013,10 +1029,10 @@ const EditorContent = ({ id }: { id: string }) => {
           aria-pressed={annotateGuides}
           title="Show or hide values and names drawn on guides and the focused construction"
           className={cn(
-            "rounded border px-1.5 py-0.5 text-[10.5px] transition-colors",
+            "rounded border px-1.5 py-0.5 text-xs transition-colors",
             annotateGuides
               ? "border-line text-muted hover:text-ink"
-              : "border-line/60 text-faint/70 hover:text-muted"
+              : "border-line/60 text-faint hover:text-muted"
           )}
         >
           {annotateGuides ? "Values on" : "Values off"}
@@ -1024,11 +1040,11 @@ const EditorContent = ({ id }: { id: string }) => {
 
         <div className="ml-auto flex items-center gap-1.5">
           {/* At every width: without it a phone showed a field that said "None", and not of what. */}
-          <span className="text-[10px] text-faint" data-testid="metric-focus-label">Metric focus</span>
+          <span className="text-xs text-faint" data-testid="metric-focus-label">Metric focus</span>
           <Select
             value={focusedMetricId ?? ""}
             onChange={(event) => setFocusedMetricId(event.target.value || null)}
-            className="h-7 w-[190px] text-[10.5px]"
+            className="h-7 w-[190px] text-xs"
             aria-label="Focus a metric construction"
           >
             <option value="">None</option>
@@ -1038,7 +1054,7 @@ const EditorContent = ({ id }: { id: string }) => {
               </option>
             ))}
           </Select>
-          <span className="hidden text-[10px] text-faint lg:inline">
+          <span className="hidden text-xs text-faint lg:inline">
             {measurementPrimitives.length > 0
               ? `${measurementPrimitives.length} annotation${measurementPrimitives.length === 1 ? "" : "s"}`
               : "No measurements yet"}
@@ -1063,7 +1079,7 @@ const EditorContent = ({ id }: { id: string }) => {
           {!image ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line text-center">
               <Layers className="h-5 w-5 text-faint" />
-              <div className="text-[12px] text-muted">No {VIEW_LABEL[view].toLowerCase()} image in this analysis</div>
+              <div className="text-base text-muted">No {VIEW_LABEL[view].toLowerCase()} image in this analysis</div>
               <Link href="/new">
                 <Button size="xs" variant="secondary">
                   Add an image
@@ -1148,7 +1164,7 @@ const EditorContent = ({ id }: { id: string }) => {
           )}
 
           {activeCaptions.length > 0 && (
-            <div className="space-y-0.5 rounded-md border border-line/70 bg-panel/40 px-2 py-1 text-[10px] leading-relaxed text-faint">
+            <div className="space-y-0.5 rounded-md border border-line/70 bg-panel/40 px-2 py-1 text-xs leading-relaxed text-faint">
               {activeCaptions.map((caption) => (
                 // Wraps below `lg`: on one line a phone showed "…max deviation 11.4 pp from e…" and lost the end.
                 <div key={caption} className="lg:truncate" title={caption} data-testid="overlay-caption">
@@ -1158,13 +1174,13 @@ const EditorContent = ({ id }: { id: string }) => {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-panel/60 px-2 py-1.5 text-[10.5px]">
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-panel/60 px-2 py-1.5 text-xs">
             <StatusDot tone={missingCore.length === 0 ? "good" : "warn"} />
             <span className="text-muted">
               {missingCore.length === 0 ? "Core landmarks complete" : `${missingCore.length} core landmarks missing`}
             </span>
             {missingCore.length > 0 && (
-              <button onClick={startGuidedPlacement} className="inline-flex items-center gap-1 text-accent hover:underline">
+              <button onClick={startGuidedPlacement} className="inline-flex items-center gap-1 rounded text-accent transition-colors hover:underline">
                 <Wand2 className="h-3 w-3" /> Place missing
               </button>
             )}
@@ -1189,13 +1205,13 @@ const EditorContent = ({ id }: { id: string }) => {
                 data-panel-tab={item.id}
                 aria-pressed={tab === item.id}
                 className={cn(
-                  "flex-1 border-b-2 px-2 py-2 text-[11px] transition-colors",
+                  "flex-1 border-b-2 px-2 py-2 text-sm transition-colors",
                   tab === item.id ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"
                 )}
               >
                 {item.label}
                 {item.id === "measure" && computation.measurements.filter((m) => m.measurement.view === view).length > 0 && (
-                  <span className="numeric ml-1 text-[9px] text-faint">
+                  <span className="numeric ml-1 text-2xs text-faint">
                     {computation.measurements.filter((m) => m.measurement.view === view).length}
                   </span>
                 )}
@@ -1321,11 +1337,11 @@ const EditorContent = ({ id }: { id: string }) => {
             onChange={(event) => setCustomName(event.target.value)}
             autoFocus
             placeholder="Landmark name"
-            className="w-full rounded border border-line bg-canvas px-2 py-1.5 text-[12px] text-ink outline-none focus:border-accent/60"
+            className="w-full rounded border border-line bg-canvas px-2 py-1.5 text-base text-ink outline-none focus:border-accent/60"
           />
         </Field>
         {customPoint && (
-          <div className="numeric mt-2 text-[10.5px] text-faint">
+          <div className="numeric mt-2 text-xs text-faint">
             x {customPoint.x.toFixed(1)} · y {customPoint.y.toFixed(1)}
           </div>
         )}

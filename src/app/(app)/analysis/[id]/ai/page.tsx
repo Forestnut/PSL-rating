@@ -11,7 +11,7 @@ import { useAI } from "@/hooks/useAI";
 import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
-import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, type AITask } from "@/ai/catalog";
+import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, providerIsLocal, supportsVision, type AITask } from "@/ai/catalog";
 import { interpretMetric, AIError } from "@/ai/client";
 import { ALL_METRICS } from "@/domain/metrics/registry";
 import type { MetricResult } from "@/domain/metrics/types";
@@ -20,6 +20,9 @@ import { Button } from "@/components/ui/Button";
 import { Badge, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
 import { Callout, Panel, PanelHeader, Stat } from "@/components/ui/Surfaces";
 import { Select } from "@/components/ui/Controls";
+import { getImage } from "@/lib/persistence";
+import { decodeBlob, encodeForVision } from "@/lib/image";
+import { Page } from "@/components/layout/Page";
 
 const metricPayload = (result: MetricResult, profileName: string, scaleLabel: string) => {
   const def = ALL_METRICS.find((metric) => metric.id === result.metricId);
@@ -63,10 +66,32 @@ const AIContent = ({ id }: { id: string }) => {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [task, setTask] = React.useState<AITask>("interpretation");
   const [batch, setBatch] = React.useState<{ done: number; total: number } | null>(null);
+  /**
+   * The photograph is attached to a run only when the person ticks this box for that run — the
+   * preference in Settings decides whether the box starts ticked, never whether an image is sent
+   * silently. It is offered only for a bound model the catalogue marks as vision-capable.
+   */
+  const [attachImage, setAttachImage] = React.useState(false);
+  const [attachmentInitialised, setAttachmentInitialised] = React.useState(false);
+  const [sendingImage, setSendingImage] = React.useState(false);
 
   if (!analysis || !computation) return null;
   const { scores, scoringResults } = computation;
   const binding = ai.bindingFor(task);
+
+  /** The photograph a run could carry: the front view, or the first one stored. */
+  const photograph = analysis.images.find((entry) => entry.role === "front") ?? analysis.images[0] ?? null;
+  const modelReadsImages = binding ? supportsVision(binding.providerId, binding.model) : false;
+  const canAttachImage = !!photograph && modelReadsImages;
+  const remoteProvider = binding ? !providerIsLocal(binding.providerId) : false;
+
+  // The preference pre-ticks the box once the panel knows an image can be sent; it never sends one
+  // on its own, and a person can untick it for a single run.
+  React.useEffect(() => {
+    if (attachmentInitialised || !canAttachImage) return;
+    setAttachImage(settings.ai.includeImageInInterpretation);
+    setAttachmentInitialised(true);
+  }, [attachmentInitialised, canAttachImage, settings.ai.includeImageInInterpretation]);
 
   const stored = Object.entries(analysis.interpretations).sort((a, b) => b[1].at - a[1].at);
   const flagged = [...scoringResults]
@@ -80,11 +105,27 @@ const AIContent = ({ id }: { id: string }) => {
     }
     setBusy(target.key);
     try {
+      // Prepared only for this run, and only when the box is ticked. Nothing is read from storage or
+      // encoded otherwise, so a text-only interpretation stays exactly as it was.
+      let image: { mimeType: string; base64: string } | undefined;
+      if (attachImage && canAttachImage) {
+        setSendingImage(true);
+        const record = await getImage(photograph.blobId);
+        if (record) {
+          const bitmap = await decodeBlob(record.blob);
+          const encoded = await encodeForVision(bitmap, 1024, 0.82);
+          bitmap.close?.();
+          image = { mimeType: encoded.mimeType, base64: encoded.data };
+        }
+      }
+      setSendingImage(false);
       const response = await interpretMetric({
         providerId: binding.providerId,
         model: binding.model,
         metric: target.payload,
         temperature: settings.ai.temperature,
+        timeoutMs: settings.ai.requestTimeoutMs,
+        ...(image ? { image, consentExternalImages: settings.ai.consentExternalImages } : {}),
       });
       setInterpretation(target.key, {
         targetId: target.key,
@@ -103,6 +144,7 @@ const AIContent = ({ id }: { id: string }) => {
       toast.error("Interpretation failed", message);
       return false;
     } finally {
+      setSendingImage(false);
       setBusy(null);
     }
   };
@@ -148,7 +190,7 @@ const AIContent = ({ id }: { id: string }) => {
   );
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <SectionHeader
         id={id}
         title="AI analysis"
@@ -165,21 +207,21 @@ const AIContent = ({ id }: { id: string }) => {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         <Panel className="p-2.5">
           <div className="micro-label">Bound model</div>
-          <div className="mt-0.5 truncate text-[12px] text-ink">{binding ? `${binding.label}` : "None"}</div>
-          <div className="truncate text-[10px] text-faint">{binding ? binding.model : "configure in settings"}</div>
+          <div className="mt-0.5 truncate text-base text-ink">{binding ? `${binding.label}` : "None"}</div>
+          <div className="truncate text-xs text-faint">{binding ? binding.model : "configure in settings"}</div>
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">Stored explanations</div>
-          <div className="numeric mt-0.5 text-[18px] text-ink">{stored.length}</div>
+          <div className="numeric mt-0.5 text-2xl text-ink">{stored.length}</div>
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">Providers configured</div>
-          <div className="numeric mt-0.5 text-[18px] text-ink">{ai.configuredCount}</div>
+          <div className="numeric mt-0.5 text-2xl text-ink">{ai.configuredCount}</div>
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">External images</div>
-          <div className="mt-0.5 text-[12px] text-ink">{settings.ai.consentExternalImages ? "allowed" : "blocked"}</div>
-          <div className="text-[10px] text-faint">{settings.ai.consentExternalImages ? "remote vision possible" : "local vision only"}</div>
+          <div className="mt-0.5 text-base text-ink">{settings.ai.consentExternalImages ? "allowed" : "blocked"}</div>
+          <div className="text-xs text-faint">{settings.ai.consentExternalImages ? "remote vision possible" : "local vision only"}</div>
         </Panel>
       </div>
 
@@ -195,7 +237,7 @@ const AIContent = ({ id }: { id: string }) => {
           subtitle="Each AI task can use a different provider and model. Vision tasks need a vision-capable model."
           action={
             <div className="flex items-center gap-1.5">
-              <Select value={task} onChange={(event) => setTask(event.target.value as AITask)} className="h-7 w-[170px] text-[11px]">
+              <Select value={task} onChange={(event) => setTask(event.target.value as AITask)} className="h-7 w-[170px] text-sm">
                 {(Object.keys(AI_TASK_LABEL) as AITask[]).map((key) => (
                   <option key={key} value={key}>
                     {AI_TASK_LABEL[key]}
@@ -208,23 +250,61 @@ const AIContent = ({ id }: { id: string }) => {
         <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
           <div className="rounded border border-line bg-canvas/30 p-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11.5px] text-ink">{AI_TASK_LABEL[task]}</span>
+              <span className="text-sm text-ink">{AI_TASK_LABEL[task]}</span>
               {binding ? <Badge tone="ai">{binding.local ? "local" : "remote"}</Badge> : <Badge tone="warn">unbound</Badge>}
             </div>
-            <p className="mt-1 text-[10px] leading-relaxed text-faint">{AI_TASK_DESCRIPTION[task]}</p>
-            <div className="mt-1.5 text-[10.5px] text-muted">
+            <p className="mt-1 text-xs leading-relaxed text-faint">{AI_TASK_DESCRIPTION[task]}</p>
+            <div className="mt-1.5 text-xs text-muted">
               {binding ? `${PROVIDER_BY_ID[binding.providerId]?.label} · ${binding.model}` : "No provider resolved — the app stays fully usable without one."}
             </div>
           </div>
           <div className="rounded border border-line bg-canvas/30 p-2">
             <div className="micro-label mb-1">Interpretation settings</div>
-            <div className="space-y-0.5 text-[10.5px]">
+            <div className="space-y-0.5 text-xs">
               <div className="flex justify-between"><span className="text-faint">temperature</span><span className="numeric text-muted">{settings.ai.temperature}</span></div>
               <div className="flex justify-between"><span className="text-faint">max tokens</span><span className="numeric text-muted">{settings.ai.maxTokens}</span></div>
               <div className="flex justify-between"><span className="text-faint">timeout</span><span className="numeric text-muted">{Math.round(settings.ai.requestTimeoutMs / 1000)} s</span></div>
-              <div className="flex justify-between"><span className="text-faint">image in prompt</span><span className="numeric text-muted">{settings.ai.includeImageInInterpretation ? "yes" : "no"}</span></div>
+              <div className="flex justify-between">
+                <span className="text-faint">image</span>
+                <span className="numeric text-muted" data-testid="image-attached">
+                  {!canAttachImage ? "not available" : attachImage ? "attached" : "text only"}
+                </span>
+              </div>
             </div>
-            <Link href="/settings#ai" className="mt-1 inline-block text-[10px] text-accent hover:underline tap-link">
+            {/* The photograph is a per-run choice, never something the preference does silently. */}
+            {canAttachImage ? (
+              <label className="mt-2 flex cursor-pointer items-start gap-2 rounded border border-line/70 bg-panel/40 px-2 py-1.5">
+                <input
+                  type="checkbox"
+                  checked={attachImage}
+                  onChange={(event) => setAttachImage(event.target.checked)}
+                  className="mt-0.5 h-3 w-3 shrink-0 accent-[rgb(var(--accent))]"
+                  data-testid="attach-image"
+                />
+                <span className="min-w-0 text-xs leading-snug text-muted">
+                  Attach the photograph to this run
+                  {remoteProvider ? (
+                    <span className="mt-0.5 block text-warn">
+                      {PROVIDER_BY_ID[binding!.providerId]?.label} is remote: the photograph leaves this device and is sent
+                      to that provider
+                      {settings.ai.consentExternalImages ? "." : " — allow it first under Settings → AI → External image processing."}
+                    </span>
+                  ) : (
+                    <span className="mt-0.5 block text-faint">The provider runs on this machine, so nothing leaves it.</span>
+                  )}
+                </span>
+              </label>
+            ) : (
+              <p className="mt-2 text-xs leading-snug text-faint">
+                {!binding
+                  ? "Bind a model to interpret with images."
+                  : !photograph
+                    ? "This analysis has no photograph to attach."
+                    : `${binding.label} is not listed as vision-capable, so only the numbers are sent.`}
+              </p>
+            )}
+            {sendingImage && <p className="mt-1 text-xs text-accent">Preparing the photograph…</p>}
+            <Link href="/settings#ai" className="mt-1 inline-block text-xs text-accent hover:underline tap-link">
               Change in settings
             </Link>
           </div>
@@ -252,24 +332,24 @@ const AIContent = ({ id }: { id: string }) => {
             <div className="p-3">
               {analysis.interpretations.overall ? (
                 <>
-                  <p className="whitespace-pre-wrap text-[11.5px] leading-relaxed text-muted">{analysis.interpretations.overall.text}</p>
-                  <div className="mt-2 flex items-center gap-2 text-[9.5px] text-faint">
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">{analysis.interpretations.overall.text}</p>
+                  <div className="mt-2 flex items-center gap-2 text-2xs text-faint">
                     <ProvenanceBadge provenance="ai" withHint={false} />
                     <span>{analysis.interpretations.overall.provider} · {analysis.interpretations.overall.model}</span>
                     <span>· {formatRelative(analysis.interpretations.overall.at)}</span>
                     <span>· {(analysis.interpretations.overall.durationMs / 1000).toFixed(1)} s</span>
-                    <button onClick={() => setInterpretation("overall", null)} className="ml-auto text-faint hover:text-bad">
+                    <button onClick={() => setInterpretation("overall", null)} className="ml-auto rounded p-0.5 text-faint transition-colors hover:text-bad">
                       <Trash2 className="h-3 w-3" />
                     </button>
                   </div>
                 </>
               ) : (
                 <div className="space-y-1">
-                  <p className="text-[11.5px] text-muted">
+                  <p className="text-sm text-muted">
                     No overall explanation yet. The engine already states how the score was assembled; a model can turn
                     that into readable prose, but the components below are the authoritative account.
                   </p>
-                  <ol className="mt-1 space-y-0.5 text-[10.5px] text-faint">
+                  <ol className="mt-1 space-y-0.5 text-xs text-faint">
                     {scores.explanation.map((line, index) => (
                       <li key={index}>· {line}</li>
                     ))}
@@ -296,8 +376,8 @@ const AIContent = ({ id }: { id: string }) => {
                 return (
                   <div key={result.metricId} className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-[min(100%,9rem)] flex-1 text-[11.5px] text-ink sm:truncate">{result.label}</span>
-                      <span className="numeric text-[10.5px] text-faint">{result.formatted}</span>
+                      <span className="min-w-[min(100%,9rem)] flex-1 text-sm text-ink sm:truncate">{result.label}</span>
+                      <span className="numeric text-xs text-faint">{result.formatted}</span>
                       <ScorePill score={result.score} />
                       <Button
                         size="xs"
@@ -312,12 +392,12 @@ const AIContent = ({ id }: { id: string }) => {
                     </div>
                     {entry && (
                       <div className="mt-1.5 rounded border border-ai/25 bg-ai/[0.04] p-2">
-                        <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-muted">{entry.text}</p>
-                        <div className="mt-1 flex items-center gap-2 text-[9px] text-faint">
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">{entry.text}</p>
+                        <div className="mt-1 flex items-center gap-2 text-2xs text-faint">
                           <ProvenanceBadge provenance="ai" withHint={false} />
                           <span>{entry.provider} · {entry.model}</span>
                           <span>· {formatRelative(entry.at)}</span>
-                          <button onClick={() => setInterpretation(result.metricId, null)} className="ml-auto hover:text-bad">
+                          <button onClick={() => setInterpretation(result.metricId, null)} className="ml-auto rounded p-0.5 text-faint transition-colors hover:text-bad">
                             <Trash2 className="h-3 w-3" />
                           </button>
                         </div>
@@ -327,7 +407,7 @@ const AIContent = ({ id }: { id: string }) => {
                 );
               })}
               {flagged.length === 0 && (
-                <div className="px-3 py-4 text-[11.5px] text-muted">
+                <div className="px-3 py-4 text-sm text-muted">
                   Every scored metric currently sits at or above 75. Nothing needs an explanation.
                 </div>
               )}
@@ -339,7 +419,7 @@ const AIContent = ({ id }: { id: string }) => {
           <Panel>
             <PanelHeader title="Stored explanations" subtitle={`${stored.length} entries attached to this analysis`} dense />
             <div className="max-h-[320px] divide-y divide-line/60 overflow-y-auto">
-              {stored.length === 0 && <div className="px-3 py-4 text-[11px] text-faint">Nothing stored yet.</div>}
+              {stored.length === 0 && <div className="px-3 py-4 text-sm text-faint">Nothing stored yet.</div>}
               {stored.map(([key, entry]) => (
                 <button
                   key={key}
@@ -347,12 +427,12 @@ const AIContent = ({ id }: { id: string }) => {
                     const target = document.getElementById(`metric-${key}`);
                     if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-raised/40"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-raised/40"
                 >
-                  <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted">
                     {key === "overall" ? "Overall explanation" : key}
                   </span>
-                  <span className="text-[9px] text-faint">{entry.model}</span>
+                  <span className="text-2xs text-faint">{entry.model}</span>
                   <ChevronRight className="h-3 w-3 text-faint" />
                 </button>
               ))}
@@ -361,7 +441,7 @@ const AIContent = ({ id }: { id: string }) => {
 
           <Panel className="p-3">
             <div className="micro-label mb-1.5">What the model is told</div>
-            <ul className="space-y-1 text-[10px] leading-relaxed text-faint">
+            <ul className="space-y-1 text-xs leading-relaxed text-faint">
               <li>· Every number, band, score and reliability value is computed locally first and passed in as text.</li>
               <li>· The model is instructed never to recalculate or invent values.</li>
               <li>· No photograph is sent by this screen. Vision tasks are separate and gated by consent.</li>
@@ -371,7 +451,7 @@ const AIContent = ({ id }: { id: string }) => {
 
           <Panel className="p-3">
             <div className="micro-label mb-1.5">Without a model</div>
-            <p className="text-[10px] leading-relaxed text-faint">
+            <p className="text-xs leading-relaxed text-faint">
               Interpretations are optional. The “Interpretation” section of every metric detail panel already contains
               author-written meaning for low, typical and high values, and the scoring page shows the full aggregation
               trail. Nothing is locked behind an AI provider.
@@ -380,7 +460,7 @@ const AIContent = ({ id }: { id: string }) => {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-panel/50 px-3 py-2 text-[10.5px] text-faint">
+      <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-panel/50 px-3 py-2 text-xs text-faint">
         <span>
           {binding
             ? `Requests go to ${binding.label}${binding.local ? " on this machine" : " over the internet"}.`
@@ -394,7 +474,7 @@ const AIContent = ({ id }: { id: string }) => {
         <Stat label="AI outputs stored" value={`${stored.length}`} hint="all labelled with model" />
         <Stat label="Manual inputs" value={`${analysis.featureRatings.filter((r) => r.source === "manual").length}`} hint="human ratings" />
       </div>
-    </div>
+    </Page>
   );
 };
 

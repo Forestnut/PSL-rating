@@ -8,6 +8,7 @@ import type { ViewType } from "@/domain/landmarks/types";
 import type { OverlayPrimitive } from "@/domain/metrics/overlay";
 import { measurementOverlay } from "@/domain/analysis/measurements";
 import { cn } from "@/lib/utils";
+import { useSettingsStore } from "@/store/settings";
 
 /**
  * Renders the deterministic construction of one metric over the source photograph, so a number can
@@ -19,7 +20,7 @@ export const OverlayPreview = ({
   measurementId,
   className,
   caption,
-  showLandmarks = true,
+  showLandmarks,
 }: {
   view: ViewType;
   metricId?: string;
@@ -30,9 +31,12 @@ export const OverlayPreview = ({
 }) => {
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
+  /** Settings → Appearance → Overlays: off means the construction is not drawn on photographs. */
+  const overlaysEnabled = useSettingsStore((s) => s.settings.ui.showOverlays);
   const image = analysis?.images.find((i) => i.role === view);
   const url = useImageUrl(image?.blobId);
   const resolver = computation?.resolvers[view];
+  const drawLandmarks = (showLandmarks ?? true) && overlaysEnabled;
 
   let primitives: OverlayPrimitive[] = [];
   let effectiveCaption = caption ?? null;
@@ -51,7 +55,7 @@ export const OverlayPreview = ({
     }
   }
 
-  const points = showLandmarks && analysis?.landmarkSets[view]
+  const points = drawLandmarks && analysis?.landmarkSets[view]
     ? Object.entries(analysis.landmarkSets[view]!.points).map(([id, point]) => ({
         id,
         point,
@@ -67,14 +71,14 @@ export const OverlayPreview = ({
           width={image.width}
           height={image.height}
           points={points}
-          primitives={primitives}
+          primitives={overlaysEnabled ? primitives : []}
           className="max-h-[320px]"
         />
       ) : (
-        <div className="flex h-[180px] items-center justify-center text-[11px] text-faint">No {view} image</div>
+        <div className="flex h-[180px] items-center justify-center text-sm text-faint">No {view} image</div>
       )}
       {effectiveCaption && (
-        <div className="border-t border-line/70 px-2 py-1 text-[10px] leading-snug text-faint">{effectiveCaption}</div>
+        <div className="border-t border-line/70 px-2 py-1 text-xs leading-snug text-faint">{effectiveCaption}</div>
       )}
     </div>
   );

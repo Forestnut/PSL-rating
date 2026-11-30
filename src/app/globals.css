@@ -20,8 +20,14 @@
     --panel: 15 17 20;
     --raised: 21 24 28;
     --ink: 236 239 243;
-    --muted: 148 157 170;
-    --faint: 96 105 118;
+    --muted: 152 161 174;
+    /*
+     * `faint` is the third text level (labels, hints, metadata) and is read, not decorative. At
+     * 96 105 118 it measured 3.56:1 on the canvas and 3.40:1 on a panel — under WCAG AA (4.5:1) for
+     * body text. At 124 134 148 it is 5.34:1 / 5.08:1 / 4.79:1 on canvas / panel / raised, which also
+     * leaves a readable margin under the /80 and /70 opacity variants used in a few places.
+     */
+    --faint: 124 134 148;
     --line: 38 43 50;
 
     --accent: 96 210 224;
@@ -78,6 +84,16 @@
     outline-offset: 2px;
   }
 
+  /*
+   * Disabled controls stay above AA. `opacity-50` on a label was ~2.6:1 — unreadable, and it is the
+   * state where a person most needs to know *what* is unavailable. The colour carries the state.
+   */
+  :disabled,
+  [aria-disabled="true"] {
+    color: rgb(var(--muted));
+    cursor: not-allowed;
+  }
+
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
@@ -97,7 +113,7 @@
 
 @layer components {
   .micro-label {
-    @apply text-[10px] font-medium uppercase tracking-[0.14em] text-faint;
+    @apply text-xs font-medium uppercase tracking-[0.14em] text-faint;
   }
 
   .numeric {
@@ -255,6 +271,7 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+/* The operating system's setting is always honoured; Settings → Appearance → Motion adds to it. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -262,6 +279,15 @@ input[type="range"]::-moz-range-thumb {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 @media print {

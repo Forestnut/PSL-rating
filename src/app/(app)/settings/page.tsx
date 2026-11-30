@@ -1,5 +1,6 @@
 "use client";
 
+import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import Link from "next/link";
 import { CheckCircle2, Download, HardDrive, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
@@ -17,7 +18,7 @@ import {
   type PortableExport,
   type StorageDescription,
 } from "@/lib/persistence";
-import { SETTINGS_BACKUP_KEY, settingsFromRecords, settingsToRecords } from "@/lib/settings";
+import { SETTINGS_BACKUP_KEY, TIMEOUT_SECONDS, clampTimeoutMs, settingsFromRecords, settingsToRecords } from "@/lib/settings";
 import { ENGINE_VERSION } from "@/domain/analysis/types";
 import { releaseAll } from "@/lib/imageCache";
 import { downloadJson } from "@/lib/export";
@@ -114,14 +115,14 @@ const ProviderCard = ({
         <div>
           <div className="flex items-center gap-1.5">
             <StatusDot tone={isDemo || status?.hasKey || !definition.requiresKey ? "good" : "neutral"} />
-            <span className="text-[12px] text-ink">{definition.label}</span>
+            <span className="text-base text-ink">{definition.label}</span>
             {definition.local && <Badge tone="good">local</Badge>}
             {status?.source === "environment" && <Badge tone="measured">env</Badge>}
             {status?.source === "vault" && <Badge tone="manual">vault</Badge>}
           </div>
-          <p className="mt-0.5 max-w-lg text-[10px] leading-relaxed text-faint">{definition.notes}</p>
+          <p className="mt-0.5 max-w-lg text-xs leading-relaxed text-faint">{definition.notes}</p>
         </div>
-        <a href={definition.docsUrl} target="_blank" rel="noreferrer" className="text-[10px] text-accent hover:underline tap-link">
+        <a href={definition.docsUrl} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline tap-link">
           docs
         </a>
       </div>
@@ -167,14 +168,14 @@ const ProviderCard = ({
           </>
         )}
         {isDemo && <Badge tone="neutral">Always available · no network</Badge>}
-        {status?.updatedAt && <span className="text-[9px] text-faint">updated {formatRelative(status.updatedAt)}</span>}
+        {status?.updatedAt && <span className="text-2xs text-faint">updated {formatRelative(status.updatedAt)}</span>}
       </div>
 
-      {probe && <div className={cn("mt-1.5 rounded border px-2 py-1 text-[10px]", probe.startsWith("Reachable") ? "border-good/30 text-good" : "border-warn/30 text-warn")}>{probe}</div>}
+      {probe && <div className={cn("mt-1.5 rounded border px-2 py-1 text-xs", probe.startsWith("Reachable") ? "border-good/30 text-good" : "border-warn/30 text-warn")}>{probe}</div>}
       {models && models.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {models.map((model) => (
-            <span key={model.id} className="numeric rounded border border-line px-1 py-0.5 text-[9px] text-muted">
+            <span key={model.id} className="numeric rounded border border-line px-1 py-0.5 text-2xs text-muted">
               {model.id}
               {model.vision ? " · vision" : ""}
             </span>
@@ -190,6 +191,7 @@ export default function SettingsPage() {
   const hydrate = useSettingsStore((s) => s.hydrate);
   const refreshProfiles = useAnalysisStore((s) => s.refreshProfiles);
   const beforeStorageChange = useAnalysisStore((s) => s.beforeStorageChange);
+  const beforeExport = useAnalysisStore((s) => s.beforeExport);
   const afterStorageChange = useAnalysisStore((s) => s.afterStorageChange);
   const wipeLocalData = useAnalysisStore((s) => s.wipeLocalData);
   const profiles = useProfiles();
@@ -250,14 +252,14 @@ export default function SettingsPage() {
     return (
       <div key={task} className="rounded border border-line bg-canvas/30 p-2">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-ink">{AI_TASK_LABEL[task]}</span>
+          <span className="text-sm text-ink">{AI_TASK_LABEL[task]}</span>
           {binding && (
             <IconButton label="Clear binding" size="xs" onClick={() => update((draft) => void (draft.ai.taskBindings[task] = null))}>
               <XCircle className="h-3 w-3" />
             </IconButton>
           )}
         </div>
-        <p className="mt-0.5 text-[9.5px] leading-snug text-faint">{AI_TASK_DESCRIPTION[task]}</p>
+        <p className="mt-0.5 text-2xs leading-snug text-faint">{AI_TASK_DESCRIPTION[task]}</p>
         {/* Two equal halves below `sm`: sized by their content, the provider took the room and the model read "first availa". */}
         <div className="mt-1.5 grid grid-cols-2 gap-1 sm:flex" data-testid="task-binding">
           <Select
@@ -269,7 +271,7 @@ export default function SettingsPage() {
               });
               void loadModels(nextProvider);
             }}
-            className="h-7 w-full flex-1 text-[10.5px] sm:w-auto"
+            className="h-7 w-full flex-1 text-xs sm:w-auto"
           >
             <option value="">auto</option>
             {PROVIDERS.filter((provider) => provider.id !== "demo").map((provider) => (
@@ -281,7 +283,7 @@ export default function SettingsPage() {
           <Select
             value={binding?.model ?? ""}
             onChange={(event) => update((draft) => void (draft.ai.taskBindings[task] = { providerId, model: event.target.value }))}
-            className="h-7 w-full flex-1 text-[10.5px] sm:w-auto"
+            className="h-7 w-full flex-1 text-xs sm:w-auto"
             disabled={!providerId}
           >
             <option value="">first available</option>
@@ -297,11 +299,11 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-4 p-4 lg:p-6">
+    <Page width="form">
       <div>
         <div className="micro-label">Configuration</div>
-        <h1 className="text-[19px] font-medium tracking-tight text-ink">Settings</h1>
-        <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+        <h1 className="text-lg font-medium tracking-tight text-ink">Settings</h1>
+        <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
           Preferences are stored in this browser only. Provider credentials are written to a server-side vault and are
           never returned to the browser after saving.
         </p>
@@ -315,7 +317,7 @@ export default function SettingsPage() {
             data-settings-tab={item.id}
             aria-pressed={tab === item.id}
             className={cn(
-              "rounded-md border px-2.5 py-1 text-[11px] transition-colors",
+              "rounded-md border px-2.5 py-1 text-sm transition-colors",
               tab === item.id ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink"
             )}
           >
@@ -333,7 +335,7 @@ export default function SettingsPage() {
           </Callout>
 
           {loadingProviders && (
-            <div className="flex items-center gap-2 text-[11px] text-faint">
+            <div className="flex items-center gap-2 text-sm text-faint">
               <Loader2 className="h-3.5 w-3.5 animate-spin" /> reading provider status…
             </div>
           )}
@@ -373,8 +375,17 @@ export default function SettingsPage() {
               <Field label={`Max tokens ${settings.ai.maxTokens}`}>
                 <Slider value={settings.ai.maxTokens} min={200} max={4000} step={100} onChange={(value) => update((draft) => void (draft.ai.maxTokens = value))} />
               </Field>
-              <Field label={`Request timeout ${Math.round(settings.ai.requestTimeoutMs / 1000)} s`}>
-                <Slider value={settings.ai.requestTimeoutMs / 1000} min={15} max={300} step={5} onChange={(value) => update((draft) => void (draft.ai.requestTimeoutMs = value * 1000))} />
+              <Field
+                label={`Request timeout ${Math.round(settings.ai.requestTimeoutMs / 1000)} s`}
+                hint="How long one interpretation or conversation may wait for the provider before it is abandoned. Applies to interpretation and FaceGPT."
+              >
+                <Slider
+                  value={settings.ai.requestTimeoutMs / 1000}
+                  min={TIMEOUT_SECONDS.min}
+                  max={TIMEOUT_SECONDS.max}
+                  step={TIMEOUT_SECONDS.step}
+                  onChange={(value) => update((draft) => void (draft.ai.requestTimeoutMs = clampTimeoutMs(value * 1000)))}
+                />
               </Field>
               <Field label="External image processing">
                 <Switch
@@ -382,16 +393,19 @@ export default function SettingsPage() {
                   onChange={(checked) => update((draft) => void (draft.ai.consentExternalImages = checked))}
                   label="Allow sending photos to remote providers"
                 />
-                <p className="mt-1 text-[9.5px] leading-snug text-faint">
+                <p className="mt-1 text-2xs leading-snug text-faint">
                   Off by default. Local providers (Ollama, local OpenAI-compatible servers) are exempt because nothing
                   leaves the machine.
                 </p>
               </Field>
-              <Field label="Include image in interpretation">
+              <Field
+                label="Include image in interpretation"
+                hint="Pre-ticks “Attach the photograph” on the AI Analysis panel. It never sends a photograph by itself: each run shows the box, and an image is attached only when it is ticked for that run. Models not listed as vision-capable never receive one."
+              >
                 <Switch
                   checked={settings.ai.includeImageInInterpretation}
                   onChange={(checked) => update((draft) => void (draft.ai.includeImageInInterpretation = checked))}
-                  label="Attach the photo to metric explanations"
+                  label="Offer the photo on metric explanations by default"
                 />
               </Field>
             </div>
@@ -420,9 +434,6 @@ export default function SettingsPage() {
                   <option value="male">men</option>
                 </Select>
               </Field>
-              <Field label="Show confidence">
-                <Switch checked={settings.analysis.showConfidence} onChange={(checked) => update((draft) => void (draft.analysis.showConfidence = checked))} label="Display reliability on every metric" />
-              </Field>
               <Field label="Auto-detect on import">
                 <Switch checked={settings.analysis.autoDetectOnUpload} onChange={(checked) => update((draft) => void (draft.analysis.autoDetectOnUpload = checked))} label="Run landmark detection automatically after import" />
               </Field>
@@ -441,7 +452,7 @@ export default function SettingsPage() {
                     <option value={settings.analysis.defaultProfileId}>Missing profile — {settings.analysis.defaultProfileId}</option>
                   )}
                 </Select>
-                <p className="mt-1 text-[9.5px] text-faint">
+                <p className="mt-1 text-2xs text-faint">
                   Manage profiles in <Link href="/profiles" className="text-accent hover:underline">Scoring profiles</Link>.
                 </p>
               </Field>
@@ -457,8 +468,8 @@ export default function SettingsPage() {
             <div className="space-y-3 p-3">
               <div className="flex items-center gap-2">
                 <HardDrive className="h-3.5 w-3.5 text-faint" />
-                <span className="text-[11px] text-muted">Storage used</span>
-                <span className="numeric text-[11px] text-ink">
+                <span className="text-sm text-muted">Storage used</span>
+                <span className="numeric text-sm text-ink">
                   {usage ? `${(usage.used / 1e6).toFixed(1)} MB of ${(usage.quota / 1e6).toFixed(0)} MB` : "not reported"}
                 </span>
                 {usage && usage.quota > 0 && (
@@ -468,7 +479,7 @@ export default function SettingsPage() {
                 )}
               </div>
               {storage && (
-                <p className="numeric text-[9.5px] text-faint">
+                <p className="numeric text-2xs text-faint">
                   schema v{storage.schemaVersion} · {storage.counts.analyses} analyses · {storage.counts.images} images ·{" "}
                   {storage.counts.profiles} profiles
                   {storage.migratedAt ? ` · migrated ${formatRelative(storage.migratedAt)}` : ""}
@@ -476,8 +487,8 @@ export default function SettingsPage() {
               )}
               <Divider />
               <div className="rounded border border-line/70 bg-canvas/30 px-2 py-1.5">
-                <div className="text-[11px] text-ink">Photographs stay in this browser</div>
-                <p className="mt-0.5 text-[9.5px] leading-relaxed text-faint">
+                <div className="text-sm text-ink">Photographs stay in this browser</div>
+                <p className="mt-0.5 text-2xs leading-relaxed text-faint">
                   Images are stored as local IndexedDB blobs and exposed to the UI only through short-lived object URLs.
                   They are never uploaded by the measurement pipeline; only the vision features can send them, and only
                   with the consent toggle above. Deleting an analysis deletes its images.
@@ -509,6 +520,10 @@ export default function SettingsPage() {
                 leadingIcon={<Download className="h-3.5 w-3.5" />}
                 onClick={async () => {
                   try {
+                    // The file is read from storage, so a change still waiting to be written would be
+                    // missing from it. Pending changes are written first; one that cannot be written
+                    // is named instead of being left out silently.
+                    const pending = await beforeExport();
                     const data = await exportAllData();
                     // Settings live in localStorage (synchronous hydration) but belong in a backup.
                     const payload = {
@@ -523,6 +538,12 @@ export default function SettingsPage() {
                       "Backup exported",
                       `Format v${payload.version} · ${payload.analyses.length} analyses · ${payload.images.length} images`
                     );
+                    if (!pending.stored) {
+                      toast.warn(
+                        "Some changes are not in the file",
+                        `${pending.missing.slice(0, 3).join(", ")}${pending.missing.length > 3 ? "…" : ""} could not be written to local storage before the export, so the file has the last saved version.`
+                      );
+                    }
                     if (payload.skipped.length) {
                       toast.warn(
                         "Some records were not exported",
@@ -536,7 +557,7 @@ export default function SettingsPage() {
               >
                 Export everything
               </Button>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 text-[11px] text-muted hover:text-ink">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 text-sm text-muted hover:text-ink">
                 <Upload className="h-3.5 w-3.5" />
                 {importing ? "Importing…" : "Import backup"}
                 <input
@@ -593,7 +614,7 @@ export default function SettingsPage() {
                   })
                 }
                 placeholder="/models/face_landmarker.task"
-                className="font-mono text-[10.5px]"
+                className="font-mono text-xs"
               />
             </Field>
             <Field
@@ -618,7 +639,7 @@ export default function SettingsPage() {
             <Field label="Auto-run">
               <Switch checked={settings.detection.autoRunOnOpen} onChange={(checked) => update((draft) => void (draft.detection.autoRunOnOpen = checked))} label="Detect automatically when the editor opens" />
             </Field>
-            <p className="text-[10px] leading-relaxed text-faint">
+            <p className="text-xs leading-relaxed text-faint">
               The model file is downloaded once and cached by the browser. Without it, detection fails with an explicit
               message and you can place every landmark manually — measurements work identically either way.
             </p>
@@ -627,50 +648,75 @@ export default function SettingsPage() {
       )}
 
       {tab === "interface" && (
-        <Panel>
-          <PanelHeader title="Appearance" dense />
-          <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
-            <Field label="Density">
-              <Select value={settings.ui.density} onChange={(event) => update((draft) => void (draft.ui.density = event.target.value as "comfortable" | "compact"))}>
-                <option value="comfortable">comfortable</option>
-                <option value="compact">compact</option>
-              </Select>
-            </Field>
-            <Field label="Overlays">
-              <Switch checked={settings.ui.showOverlays} onChange={(checked) => update((draft) => void (draft.ui.showOverlays = checked))} label="Show metric overlays on images" />
-            </Field>
-            <Field label="Landmark labels">
-              <Switch checked={settings.ui.showLandmarkLabels} onChange={(checked) => update((draft) => void (draft.ui.showLandmarkLabels = checked))} label="Label landmarks in the editor by default" />
-            </Field>
-            <Field label="Motion">
-              <Switch checked={settings.ui.reduceMotion} onChange={(checked) => update((draft) => void (draft.ui.reduceMotion = checked))} label="Reduce animations" />
-            </Field>
-            <Field label="Onboarding">
-              <Button size="xs" variant="secondary" onClick={() => update((draft) => void (draft.onboardingDismissed = false))}>
-                Show the guided start again
-              </Button>
-            </Field>
-            <Field label="Reset preferences">
-              <Button size="xs" variant="ghost" onClick={() => { reset(); toast.info("Preferences reset"); }}>
-                Restore defaults
-              </Button>
-            </Field>
-          </div>
-        </Panel>
+        <div className="space-y-3">
+          <Panel>
+            <PanelHeader title="Appearance" dense />
+            <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+              <Field label="Overlays" hint="Guides and metric constructions drawn over photographs outside the editor. The editor always draws them — that is its job.">
+                <Switch
+                  checked={settings.ui.showOverlays}
+                  onChange={(checked) => update((draft) => void (draft.ui.showOverlays = checked))}
+                  label="Show overlays on analysis photographs"
+                />
+              </Field>
+              <Field label="Landmark labels" hint="Takes effect the next time the editor opens; the toolbar's eye button still overrides it for the session.">
+                <Switch
+                  checked={settings.ui.showLandmarkLabels}
+                  onChange={(checked) => update((draft) => void (draft.ui.showLandmarkLabels = checked))}
+                  label="Label landmarks in the editor by default"
+                />
+              </Field>
+              <Field label="Motion" hint="Animations shorten to almost nothing. Your operating system's own reduce-motion setting is always honoured, whatever this says.">
+                <Switch
+                  checked={settings.ui.reduceMotion}
+                  onChange={(checked) => update((draft) => void (draft.ui.reduceMotion = checked))}
+                  label="Reduce animations"
+                />
+              </Field>
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader
+              title="Getting started"
+              subtitle="The guided start appears on the dashboard while no analysis exists."
+              dense
+            />
+            <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+              <Field
+                label="Onboarding"
+                hint={
+                  settings.onboardingDismissed
+                    ? "Hidden. It stays hidden until you open it, even after every analysis is deleted."
+                    : "Shown whenever the library is empty."
+                }
+              >
+                <Button size="xs" variant="secondary" onClick={() => update((draft) => void (draft.onboardingDismissed = false))}>
+                  {settings.onboardingDismissed ? "Show the guided start again" : "Guided start is shown"}
+                </Button>
+              </Field>
+              <Field label="Reset preferences" hint="Every preference on these tabs returns to its default. Analyses, images and profiles are untouched.">
+                <Button size="xs" variant="ghost" onClick={() => { reset(); toast.info("Preferences reset", "Analyses and images were not touched."); }}>
+                  Restore defaults
+                </Button>
+              </Field>
+            </div>
+          </Panel>
+        </div>
       )}
 
       {tab === "about" && (
         <div className="space-y-3">
           <Panel className="p-3">
-            <div className="text-[12px] text-ink">FaceLab</div>
-            <div className="numeric text-[10px] text-faint">app 0.1.0 · engine {ENGINE_VERSION} · Next.js / React / TypeScript</div>
-            <p className="mt-1.5 max-w-2xl text-[10.5px] leading-relaxed text-muted">
+            <div className="text-base text-ink">FaceLab</div>
+            <div className="numeric text-xs text-faint">app 0.1.0 · engine {ENGINE_VERSION} · Next.js / React / TypeScript</div>
+            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted">
               An experimental facial anthropometry workbench. Geometry is computed deterministically from landmarks;
               models only explain what the engine already produced. Reference bands are drawn from clinical
               anthropometry, published aesthetic literature and clearly-labelled heuristics — each metric declares
               which.
             </p>
-            <div className="mt-2 grid grid-cols-1 gap-1 text-[10px] text-faint sm:grid-cols-2">
+            <div className="mt-2 grid grid-cols-1 gap-1 text-xs text-faint sm:grid-cols-2">
               <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Deterministic measurements</div>
               <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Local-first storage</div>
               <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Provenance on every value</div>
@@ -681,7 +727,7 @@ export default function SettingsPage() {
           </Panel>
           <Panel className="p-3">
             <div className="micro-label mb-1">Not medical</div>
-            <p className="text-[10.5px] leading-relaxed text-muted">
+            <p className="text-xs leading-relaxed text-muted">
               FaceLab does not diagnose, does not assess health and does not rate human worth. It is a measurement and
               visualisation tool for aesthetic self-study. Scores express agreement with a declared model, nothing more.
             </p>
@@ -764,7 +810,7 @@ export default function SettingsPage() {
         }
       >
         <div className="space-y-2">
-          <p className="text-[11px] leading-relaxed text-muted">
+          <p className="text-sm leading-relaxed text-muted">
             Some records in this file may share an id with something already in this workspace. Choose what should
             happen:
           </p>
@@ -803,14 +849,14 @@ export default function SettingsPage() {
                     importPolicy === option.id ? "border-accent bg-accent" : "border-line"
                   )}
                 />
-                <span className="text-[11.5px] text-ink">{option.title}</span>
+                <span className="text-sm text-ink">{option.title}</span>
               </div>
-              <p className="mt-1 pl-[18px] text-[10px] leading-relaxed text-faint">{option.detail}</p>
+              <p className="mt-1 pl-[18px] text-xs leading-relaxed text-faint">{option.detail}</p>
             </button>
           ))}
           {!!pendingImport?.payload.skipped.length && (
             <Callout tone="warn" title={`${pendingImport.payload.skipped.length} unreadable record(s) in this file`}>
-              <span className="text-[10.5px]">{pendingImport.payload.skipped[0].reason}</span>
+              <span className="text-xs">{pendingImport.payload.skipped[0].reason}</span>
             </Callout>
           )}
         </div>
@@ -854,11 +900,11 @@ export default function SettingsPage() {
           </>
         }
       >
-        <div className="flex items-center gap-2 text-[11.5px] text-muted">
+        <div className="flex items-center gap-2 text-sm text-muted">
           <ShieldCheck className="h-4 w-4 text-warn" />
           Export a backup first if you might want this data later.
         </div>
       </Modal>
-    </div>
+    </Page>
   );
 }

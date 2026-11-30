@@ -23,7 +23,7 @@ export const SectionHeader = ({
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <div className="mb-1 flex items-center gap-1 text-[10.5px] text-faint">
+        <div className="mb-1 flex items-center gap-1 text-xs text-faint">
           {/* From `sm` up a long name is cut at 240 px and the pointer shows the rest; below, where there
               is no pointer, it wraps. (Cut inside a span: on a touch screen the link is a flex box, and
               a flex box draws no ellipsis for text that is its direct content.) */}
@@ -33,8 +33,8 @@ export const SectionHeader = ({
           <ChevronRight className="h-3 w-3 shrink-0" />
           <span className="text-muted">{title}</span>
         </div>
-        <h1 className="text-[19px] font-medium tracking-tight text-ink">{title}</h1>
-        {description && <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">{description}</p>}
+        <h1 className="text-lg font-medium tracking-tight text-ink">{title}</h1>
+        {description && <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">{description}</p>}
       </div>
       {/* `max-w-full`: without it the row keeps the width of all its controls side by side and
           cannot wrap them — the Scoring page was 422 px wide on a 390 px screen. */}
@@ -48,13 +48,13 @@ const Tile = ({ label, value, hint, tone }: { label: string; value: string; hint
     <div className="micro-label">{label}</div>
     <div
       className={cn(
-        "numeric mt-0.5 text-[16px] leading-none",
+        "numeric mt-0.5 text-section leading-none",
         tone === "good" ? "text-good" : tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-ink"
       )}
     >
       {value}
     </div>
-    {hint && <div className="mt-1 text-[9.5px] text-faint">{hint}</div>}
+    {hint && <div className="mt-1 text-2xs text-faint">{hint}</div>}
   </div>
 );
 
@@ -96,7 +96,7 @@ export const ViewAvailabilityNote = ({ id, view }: { id: string; view: "front" |
   const has = analysis?.images.some((i) => i.role === view);
   if (has) return null;
   return (
-    <div className="flex items-center gap-2 rounded-md border border-dashed border-line bg-panel/40 px-2.5 py-2 text-[11px] text-muted">
+    <div className="flex items-center gap-2 rounded-md border border-dashed border-line bg-panel/40 px-2.5 py-2 text-sm text-muted">
       <Badge tone="warn">no {view} view</Badge>
       <span>
         {view === "side"

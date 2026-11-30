@@ -1,7 +1,9 @@
 "use client";
 
+import { Page } from "@/components/layout/Page";
 import * as React from "react";
-import { Copy, Download, Save, Trash2, Upload } from "lucide-react";
+import { Copy, Download, Save, SlidersVertical, Trash2, Upload } from "lucide-react";
+import Link from "next/link";
 import { useProfiles, useAnalysisStore } from "@/store/analysis";
 import { toast } from "@/store/ui";
 import { cloneProfile } from "@/domain/scoring/profiles";
@@ -11,7 +13,8 @@ import { downloadJson } from "@/lib/export";
 import { cn, formatRelative } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
-import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { Callout, EmptyState, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { Modal } from "@/components/ui/Overlay";
 import { Field, Input, SearchInput, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
 
 const PILLAR_IDS: (keyof typeof METRIC_CATEGORY_LABEL)[] = [
@@ -26,8 +29,13 @@ const PILLAR_IDS: (keyof typeof METRIC_CATEGORY_LABEL)[] = [
 const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: () => void }) => {
   const saveProfile = useAnalysisStore((s) => s.saveProfile);
   const removeProfile = useAnalysisStore((s) => s.removeProfile);
+  const library = useAnalysisStore((s) => s.library);
+  // A profile is copied into every analysis that selected it, so deleting the profile keeps those
+  // scores readable. The confirmation says so instead of letting the removal look destructive.
+  const users = library.filter((analysis) => analysis.profile.id === profile.id);
   const [draft, setDraft] = React.useState<ScoringProfile>(() => structuredClone(profile));
   const [metricQuery, setMetricQuery] = React.useState("");
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   React.useEffect(() => setDraft(structuredClone(profile)), [profile]);
 
@@ -46,8 +54,8 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-[13px] font-medium text-ink">{draft.builtIn ? profile.name : draft.name || "Untitled profile"}</div>
-          <div className="text-[10px] text-faint">
+          <div className="text-md font-medium text-ink">{draft.builtIn ? profile.name : draft.name || "Untitled profile"}</div>
+          <div className="text-xs text-faint">
             v{draft.version} · {draft.builtIn ? "built-in (read-only)" : `edited ${formatRelative(draft.updatedAt)}`} · {draft.isPslStyle ? "PSL-style assessment model" : "custom assessment model"}
           </div>
         </div>
@@ -79,15 +87,7 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
               }}>
                 Save
               </Button>
-              <IconButton
-                label="Delete profile"
-                size="sm"
-                onClick={async () => {
-                  await removeProfile(draft.id);
-                  toast.info("Profile deleted");
-                  onDone();
-                }}
-              >
+              <IconButton label="Delete profile" size="sm" onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="h-3.5 w-3.5" />
               </IconButton>
             </>
@@ -105,7 +105,7 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
         </Callout>
       )}
 
-      <fieldset disabled={draft.builtIn} className="space-y-3 disabled:opacity-60">
+      <fieldset disabled={draft.builtIn} className="space-y-3 disabled:text-muted">
         <Panel>
           <PanelHeader title="Identity & scale" dense />
           <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
@@ -195,7 +195,7 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
           <div className="divide-y divide-line/60">
             {draft.categories.map((category, index) => (
               <div key={category.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <span className="w-40 shrink-0 text-[11px] text-ink">{METRIC_CATEGORY_LABEL[category.id as keyof typeof METRIC_CATEGORY_LABEL] ?? category.id}</span>
+                <span className="w-40 shrink-0 text-sm text-ink">{METRIC_CATEGORY_LABEL[category.id as keyof typeof METRIC_CATEGORY_LABEL] ?? category.id}</span>
                 <div className="w-40">
                   <Slider
                     value={category.weight}
@@ -205,11 +205,11 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
                     onChange={(value) => update((next) => void (next.categories[index].weight = value))}
                   />
                 </div>
-                <span className="numeric w-10 text-[10px] text-faint">×{category.weight.toFixed(2)}</span>
+                <span className="numeric w-10 text-xs text-faint">×{category.weight.toFixed(2)}</span>
                 <Select
                   value={category.aggregation}
                   onChange={(event) => update((next) => void (next.categories[index].aggregation = event.target.value as AggregationMethod))}
-                  className="h-7 w-[130px] text-[10.5px]"
+                  className="h-7 w-[130px] text-xs"
                 >
                   {(Object.keys(AGGREGATION_LABEL) as AggregationMethod[]).map((method) => (
                     <option key={method} value={method}>
@@ -264,8 +264,8 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
             {draft.regions.map((region, index) => (
               <div key={region.id} className="px-3 py-1.5">
                 <div className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-[11px] text-ink">{region.label}</span>
-                  <span className="numeric text-[10px] text-faint">×{region.weight.toFixed(2)}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-ink">{region.label}</span>
+                  <span className="numeric text-xs text-faint">×{region.weight.toFixed(2)}</span>
                   <Switch checked={region.enabled} onChange={(checked) => update((next) => void (next.regions[index].enabled = checked))} label="enabled" />
                 </div>
                 <Slider value={region.weight} min={0} max={2} step={0.05} onChange={(value) => update((next) => void (next.regions[index].weight = value))} />
@@ -291,24 +291,24 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
                       update((next) => void (next.metricWeights[metric.id] = 1));
                       setMetricQuery("");
                     }}
-                    className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-[10.5px] hover:bg-raised/60"
+                    className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-raised/60"
                   >
                     <Badge tone="neutral">+</Badge>
                     <span className="truncate text-muted">{metric.label}</span>
-                    <span className="numeric text-[9px] text-faint">{metric.id}</span>
+                    <span className="numeric text-2xs text-faint">{metric.id}</span>
                   </button>
                 ))}
               </div>
             )}
-            {metricOverrides.length === 0 && <p className="text-[10.5px] text-faint">No overrides. Search above to pin a metric's weight.</p>}
+            {metricOverrides.length === 0 && <p className="text-xs text-faint">No overrides. Search above to pin a metric's weight.</p>}
             <div className="space-y-1">
               {metricOverrides.map(([metricId, weight]) => (
                 <div key={metricId} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-[10.5px] text-muted">{METRIC_BY_ID[metricId]?.label ?? metricId}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted">{METRIC_BY_ID[metricId]?.label ?? metricId}</span>
                   <div className="w-32">
                     <Slider value={weight} min={0} max={2} step={0.05} onChange={(value) => update((next) => void (next.metricWeights[metricId] = value))} />
                   </div>
-                  <span className="numeric w-8 text-right text-[10px] text-ink">×{weight.toFixed(2)}</span>
+                  <span className="numeric w-8 text-right text-xs text-ink">×{weight.toFixed(2)}</span>
                   <IconButton label="Remove override" size="xs" onClick={() => update((next) => void delete next.metricWeights[metricId])}>
                     <Trash2 className="h-3 w-3" />
                   </IconButton>
@@ -332,6 +332,45 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
           </div>
         </Panel>
       )}
+
+      <Modal
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title={`Delete the profile “${draft.name}”?`}
+        description="The profile is removed from this browser. Analyses that already use it keep their scores: every analysis stores a copy of the profile it was scored with."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                setConfirmDelete(false);
+                try {
+                  await removeProfile(draft.id);
+                  toast.info("Profile deleted", users.length ? `${users.length} analyses keep their stored scores.` : undefined);
+                  onDone();
+                } catch (error) {
+                  toast.error("Could not delete the profile", error instanceof Error ? error.message : undefined);
+                }
+              }}
+            >
+              Delete profile
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-relaxed text-muted">
+          {users.length === 0
+            ? "No analysis currently uses it. They fall back to the default profile the next time one is scored."
+            : `${users.length} ${users.length === 1 ? "analysis uses" : "analyses use"} it: ${users
+                .slice(0, 3)
+                .map((analysis) => `“${analysis.name}”`)
+                .join(", ")}${users.length > 3 ? " and others" : ""}. Their snapshots and scores stay exactly as they are; only re-scoring with this profile becomes impossible.`}
+        </p>
+      </Modal>
     </div>
   );
 };
@@ -359,18 +398,18 @@ export default function ProfilesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <div className="micro-label">Configuration</div>
-          <h1 className="text-[19px] font-medium tracking-tight text-ink">Scoring profiles</h1>
-          <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+          <h1 className="text-lg font-medium tracking-tight text-ink">Scoring profiles</h1>
+          <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
             A profile decides how measured values become a score: which metrics count, how much, how steeply scores fall
             away outside a band, and how provenance and missing data are treated. Profiles are data; no profile is a
             scientific standard.
           </p>
         </div>
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 text-[11px] text-muted hover:text-ink">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 text-sm text-muted hover:text-ink">
           <Upload className="h-3.5 w-3.5" />
           Import JSON
           <input
@@ -398,26 +437,41 @@ export default function ProfilesPage() {
               )}
             >
               <div className="flex items-center gap-1.5">
-                <span className="truncate text-[11.5px] text-ink">{profile.name}</span>
+                <span className="truncate text-sm text-ink">{profile.name}</span>
                 {profile.isPslStyle && <Badge tone="accent">PSL-style</Badge>}
               </div>
-              <div className="text-[9.5px] text-faint">
+              <div className="text-2xs text-faint">
                 {profile.builtIn ? "built-in" : "custom"} · v{profile.version} · {profile.scale.min}–{profile.scale.max}
               </div>
             </button>
           ))}
-          <p className="px-1 pt-1 text-[9.5px] leading-relaxed text-faint">
+          <p className="px-1 pt-1 text-2xs leading-relaxed text-faint">
             PSL-style profiles in FaceLab are declared assessment models reconstructed from publicly discussed criteria.
             Different communities use different weightings; there is no single authoritative PSL algorithm.
           </p>
         </div>
 
-        {selected && (
+        {selected ? (
           <div>
             <ProfileEditor profile={selected} onDone={() => setSelectedId(null)} />
           </div>
+        ) : (
+          <Panel>
+            <EmptyState
+              icon={<SlidersVertical className="h-4 w-4" />}
+              title="No scoring profile available"
+              description="Profiles live in this browser. Import one from a JSON file, or restore a backup from Settings — measurements stay readable either way, but nothing can be scored until a profile exists."
+              action={
+                <Link href="/settings">
+                  <Button size="sm" variant="secondary">
+                    Open Settings
+                  </Button>
+                </Link>
+              }
+            />
+          </Panel>
         )}
       </div>
-    </div>
+    </Page>
   );
 }

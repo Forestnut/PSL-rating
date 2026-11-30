@@ -343,7 +343,7 @@ export const ImageWithOverlay = ({
             style={{ opacity }}
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-canvas text-xs text-faint">No image</div>
+          <div className="flex h-full w-full items-center justify-center bg-canvas text-base text-faint">No image</div>
         )}
         <svg
           ref={svgRef}

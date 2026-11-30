@@ -14,12 +14,12 @@ const STEPS = [
   },
   {
     title: "Place and correct landmarks",
-    body: "MediaPipe detects 48 anatomical landmarks in the browser. Every point is draggable, and any point you disagree with can be replaced in the editor.",
+    body: "MediaPipe detects 45 of the 51 catalogue landmarks in the browser; the remaining six are placed by hand. Every point is draggable, and any point you disagree with can be replaced.",
     icon: Crosshair,
   },
   {
     title: "Read the geometry",
-    body: "55 metrics are computed from the landmarks with plain trigonometry — thirds, fifths, canthal tilt, gonial angle, E-line. No model guesses a measurement.",
+    body: "91 metrics are computed from the landmarks with plain trigonometry — thirds, fifths, canthal tilt, gonial angle, E-line. No model guesses a measurement.",
     icon: ScanLine,
   },
   {
@@ -29,12 +29,12 @@ const STEPS = [
   },
 ];
 
-export const Onboarding = () => (
+export const Onboarding = ({ onDismiss }: { onDismiss?: () => void }) => (
   <div className="mx-auto flex max-w-5xl flex-col gap-6">
     <div>
       <Badge tone="accent">Start here</Badge>
       <h1 className="mt-3 text-2xl font-medium tracking-tight text-ink">A measurement workbench for your face</h1>
-      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+      <p className="mt-2 max-w-2xl text-base leading-relaxed text-muted">
         FaceLab separates what can be measured from what can only be judged. Landmarks produce deterministic geometry;
         scoring profiles decide what those numbers mean; AI, when you enable it, only interprets — it never invents a
         measurement.
@@ -51,9 +51,20 @@ export const Onboarding = () => (
           </Button>
         </Link>
       </div>
-      <div className="mt-3 flex items-center gap-1.5 text-[11px] text-faint">
-        <ShieldCheck className="h-3 w-3 text-good" />
-        Photos are stored in this browser only. Nothing is uploaded unless you explicitly send it to a provider.
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-faint">
+        <span className="flex items-center gap-1.5">
+          <ShieldCheck className="h-3 w-3 text-good" />
+          Photos are stored in this browser only. Nothing is uploaded unless you explicitly send it to a provider.
+        </span>
+        {onDismiss && (
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="tap-link rounded text-faint underline decoration-line underline-offset-2 transition-colors hover:text-muted hover:decoration-faint"
+          >
+            Hide this page
+          </button>
+        )}
       </div>
     </div>
 
@@ -62,10 +73,10 @@ export const Onboarding = () => (
         <Panel key={step.title} className="flex flex-col gap-2 p-4">
           <div className="flex items-center justify-between">
             <step.icon className="h-4 w-4 text-accent" strokeWidth={1.6} />
-            <span className="numeric text-[10px] text-faint">0{index + 1}</span>
+            <span className="numeric text-xs text-faint">0{index + 1}</span>
           </div>
-          <div className="text-[13px] font-medium text-ink">{step.title}</div>
-          <p className="text-[11px] leading-relaxed text-muted">{step.body}</p>
+          <div className="text-md font-medium text-ink">{step.title}</div>
+          <p className="text-sm leading-relaxed text-muted">{step.body}</p>
         </Panel>
       ))}
     </div>
@@ -73,21 +84,21 @@ export const Onboarding = () => (
     <Panel className="grid grid-cols-1 gap-4 p-4 md:grid-cols-3">
       <div>
         <div className="micro-label mb-1">Deterministic by design</div>
-        <p className="text-[11.5px] leading-relaxed text-muted">
+        <p className="text-sm leading-relaxed text-muted">
           Every ratio, angle and score is computed from landmark coordinates with unit-tested functions. The same inputs
           always produce the same output, and every metric shows its formula and source points.
         </p>
       </div>
       <div>
         <div className="micro-label mb-1">Honest uncertainty</div>
-        <p className="text-[11.5px] leading-relaxed text-muted">
+        <p className="text-sm leading-relaxed text-muted">
           Camera rotation, focal length and landmark confidence are quantified. Metrics that cannot be trusted are flagged
           or left empty instead of being filled with a plausible-looking guess.
         </p>
       </div>
       <div>
         <div className="micro-label mb-1">Yours to configure</div>
-        <p className="text-[11.5px] leading-relaxed text-muted">
+        <p className="text-sm leading-relaxed text-muted">
           Reference ranges, weights, region models and scales are data, not code. Clone the PSL model, reweight it, or
           build a profile that ignores everything you consider noise.
         </p>
@@ -95,10 +106,10 @@ export const Onboarding = () => (
     </Panel>
 
     <div className="flex items-center justify-between rounded-lg border border-line bg-panel/60 px-4 py-3">
-      <div className="text-[12px] text-muted">
+      <div className="text-base text-muted">
         Already have analyses? They are listed on this dashboard, with the newest first.
       </div>
-      <Link href="/history" className="inline-flex items-center gap-1 text-[12px] text-accent hover:underline">
+      <Link href="/history" className="inline-flex items-center gap-1 text-base text-accent hover:underline">
         Open history <ArrowRight className="h-3 w-3" />
       </Link>
     </div>

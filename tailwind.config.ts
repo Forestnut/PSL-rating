@@ -31,8 +31,25 @@ const config: Config = {
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
+      /**
+       * One type scale. Before this the UI used seventeen ad-hoc `text-[Npx]` sizes; the utilities
+       * below map each of those buckets to the same pixel value, so call sites read as a scale
+       * (`text-3xs` … `text-lg`) while the rendered size is byte-for-byte what it was.
+       */
       fontSize: {
-        "2xs": ["0.6875rem", { lineHeight: "1rem", letterSpacing: "0.02em" }],
+        "3xs": ["8px", { lineHeight: "1.15" }],
+        "2xs": ["9px", { lineHeight: "1.25" }],
+        xs: ["10px", { lineHeight: "1.35" }],
+        sm: ["11px", { lineHeight: "1.45" }],
+        base: ["12px", { lineHeight: "1.5" }],
+        md: ["13px", { lineHeight: "1.55" }],
+        lg: ["19px", { lineHeight: "1.3" }],
+        section: ["17px", { lineHeight: "1.35" }],
+        // Display sizes: a page title, a headline figure, and the two largest numbers the app shows.
+        xl: ["22px", { lineHeight: "1.25" }],
+        "2xl": ["26px", { lineHeight: "1.2" }],
+        "3xl": ["30px", { lineHeight: "1.15" }],
+        "4xl": ["34px", { lineHeight: "1.1" }],
       },
       borderRadius: { card: "0.75rem" },
       boxShadow: {

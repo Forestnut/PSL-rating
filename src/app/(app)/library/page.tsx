@@ -1,8 +1,9 @@
 "use client";
 
+import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, Check, Plus, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, MessageSquare, Plus, Search, Trash2 } from "lucide-react";
 import { useActiveAnalysis, useAnalysisComputation } from "@/hooks/useAnalysisData";
 import { useAnalysisStore } from "@/store/analysis";
 import { toast } from "@/store/ui";
@@ -18,8 +19,9 @@ import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Badge, EvidenceBadge } from "@/components/ui/Indicators";
-import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { Callout, EmptyState, Panel, PanelHeader, Skeleton } from "@/components/ui/Surfaces";
 import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/Controls";
+import { Modal } from "@/components/ui/Overlay";
 import type { CustomMetricDef } from "@/domain/analysis/types";
 import type { ViewType } from "@/domain/landmarks/types";
 
@@ -50,6 +52,8 @@ const CustomMetrics = () => {
   const addCustomMetric = useAnalysisStore((s) => s.addCustomMetric);
   const removeCustomMetric = useAnalysisStore((s) => s.removeCustomMetric);
   const [draft, setDraft] = React.useState(emptyDraft());
+  /** The metric a deletion waits on. Deleting a custom metric cannot be undone, so it asks first. */
+  const [deleting, setDeleting] = React.useState<{ id: string; name: string } | null>(null);
   const [views, setViews] = React.useState<ViewType[]>(["front"]);
   const [reference, setReference] = React.useState({ kind: "band" as "band" | "minimum" | "maximum" | "target", min: "", max: "", target: "", evidence: "heuristic" as EvidenceLevel, source: "" });
 
@@ -104,6 +108,7 @@ const CustomMetrics = () => {
   };
 
   return (
+    <>
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_380px]">
       <div className="space-y-3">
         <Panel>
@@ -128,13 +133,13 @@ const CustomMetrics = () => {
                   onChange={(event) => setDraft({ ...draft, formula: event.target.value })}
                   rows={3}
                   spellCheck={false}
-                  className="font-mono text-[11.5px]"
+                  className="font-mono text-sm"
                   placeholder="dist(zygion.l, zygion.r) / dist(trichion, menton)"
                 />
               </Field>
               <div className="mt-1.5 space-y-1">
                 {compiled.ok ? (
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     <Badge tone="good">compiles</Badge>
                     <span className="text-faint">{compiled.formula.landmarkIds.length} landmarks</span>
                     <span className="text-faint">· {compiled.formula.functions.length} functions</span>
@@ -145,7 +150,7 @@ const CustomMetrics = () => {
                     )}
                   </div>
                 ) : (
-                  <div className="rounded border border-bad/30 bg-bad/[0.06] px-2 py-1 text-[10.5px] text-bad">
+                  <div className="rounded border border-bad/30 bg-bad/[0.06] px-2 py-1 text-xs text-bad">
                     {compiled.error.message}
                     {compiled.error.hint && <span className="mt-0.5 block text-bad/80">{compiled.error.hint}</span>}
                   </div>
@@ -155,7 +160,7 @@ const CustomMetrics = () => {
                     {compiled.formula.landmarkIds.map((id) => {
                       const placed = analysis?.landmarkSets[views[0] ?? "front"]?.points[id];
                       return (
-                        <span key={id} className={cn("numeric rounded border px-1 py-0.5 text-[9px]", placed ? "border-measured/40 text-measured" : "border-warn/40 text-warn")}>
+                        <span key={id} className={cn("numeric rounded border px-1 py-0.5 text-2xs", placed ? "border-measured/40 text-measured" : "border-warn/40 text-warn")}>
                           {id}
                         </span>
                       );
@@ -190,7 +195,7 @@ const CustomMetrics = () => {
                       key={view}
                       onClick={() => setViews((current) => (current.includes(view) ? current.filter((v) => v !== view) : [...current, view]))}
                       className={cn(
-                        "rounded border px-2 py-1 text-[10.5px]",
+                        "rounded border px-2 py-1 text-xs",
                         views.includes(view) ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted"
                       )}
                     >
@@ -225,7 +230,7 @@ const CustomMetrics = () => {
                 ))}
               </Select>
             </div>
-            <p className="mt-1 text-[9.5px] text-faint">
+            <p className="mt-1 text-2xs text-faint">
               {EVIDENCE_HINT[reference.evidence]} Leave the reference empty to keep the metric informational (no score).
             </p>
           </div>
@@ -244,7 +249,25 @@ const CustomMetrics = () => {
           />
           <div className="divide-y divide-line/60">
             {(analysis?.customMetrics ?? []).length === 0 && (
-              <div className="px-3 py-4 text-[11px] text-faint">None yet. Custom metrics stay with the analysis they were created in.</div>
+              <EmptyState
+                icon={<Plus className="h-4 w-4" />}
+                title={analysis ? "No custom metrics in this analysis" : "No analysis is open"}
+                description={
+                  analysis
+                    ? "Write one with the form beside this panel: a name, a formula over landmark ids, and an optional reference band. It stays with this analysis and cannot change a score."
+                    : "Custom metrics belong to the analysis they were created in. Open one to see and add them."
+                }
+                action={
+                  analysis ? undefined : (
+                    <Link href="/">
+                      <Button size="sm" variant="secondary">
+                        Go to the library
+                      </Button>
+                    </Link>
+                  )
+                }
+                className="py-8"
+              />
             )}
             {(analysis?.customMetrics ?? []).map((metric) => {
               const result = computation?.customResults.find((item) => item.metricId === metric.id);
@@ -252,15 +275,15 @@ const CustomMetrics = () => {
                 <div key={metric.id} className="flex items-start gap-2 px-3 py-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-[11.5px] text-ink">{metric.name}</span>
+                      <span className="truncate text-sm text-ink">{metric.name}</span>
                       <Badge tone="manual">custom</Badge>
                       <Badge tone="neutral" title="No profile gives a custom metric weight, so it cannot change a score.">
                         not scored
                       </Badge>
                       {metric.reference && <EvidenceBadge level={metric.reference.evidence} />}
                     </div>
-                    <code className="mt-0.5 block truncate text-[9.5px] text-faint">{metric.formula}</code>
-                    <div className="mt-0.5 flex items-center gap-2 text-[9.5px]">
+                    <code className="mt-0.5 block truncate text-2xs text-faint">{metric.formula}</code>
+                    <div className="mt-0.5 flex items-center gap-2 text-2xs">
                       <span className={cn("numeric", result?.value === null || !result ? "text-warn" : "text-measured")}>
                         {result ? result.formatted : "not evaluated"}
                       </span>
@@ -268,7 +291,7 @@ const CustomMetrics = () => {
                       <span className="text-faint">{metric.views.join(", ")}</span>
                     </div>
                   </div>
-                  <IconButton label="Delete custom metric" size="xs" onClick={() => removeCustomMetric(metric.id)}>
+                  <IconButton label="Delete custom metric" size="xs" onClick={() => setDeleting({ id: metric.id, name: metric.name })}>
                     <Trash2 className="h-3 w-3" />
                   </IconButton>
                 </div>
@@ -285,11 +308,11 @@ const CustomMetrics = () => {
             {FUNCTIONS.map((fn) => (
               <div key={fn.name} className="border-b border-line/50 py-1 last:border-0">
                 <div className="flex items-center gap-1.5">
-                  <code className="text-[10.5px] text-accent">{fn.name}({fn.args.join(", ")})</code>
-                  <span className="text-[9px] text-faint">→ {fn.returns}</span>
+                  <code className="text-xs text-accent">{fn.name}({fn.args.join(", ")})</code>
+                  <span className="text-2xs text-faint">→ {fn.returns}</span>
                 </div>
-                <p className="text-[9.5px] leading-snug text-faint">{fn.description}</p>
-                <code className="text-[9px] text-faint/80">{fn.example}</code>
+                <p className="text-2xs leading-snug text-faint">{fn.description}</p>
+                <code className="text-2xs text-faint">{fn.example}</code>
               </div>
             ))}
           </div>
@@ -304,7 +327,7 @@ const CustomMetrics = () => {
                   value={landmark.id}
                   label={`Copy ${landmark.id}`}
                   title={landmark.description}
-                  className="numeric rounded border border-line px-1 py-0.5 text-[9px] text-muted transition-colors hover:border-accent/40 hover:text-ink"
+                  className="numeric rounded border border-line px-1 py-0.5 text-2xs text-muted transition-colors hover:border-accent/40 hover:text-ink"
                 >
                   {landmark.id}
                 </CopyButton>
@@ -314,6 +337,37 @@ const CustomMetrics = () => {
         </Panel>
       </div>
     </div>
+
+      <Modal
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        title={deleting ? `Delete “${deleting.name}”?` : "Delete metric?"}
+        description="The formula and its reference band go with it. Values already stored stay in their analyses, but the metric can no longer be recomputed or edited."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                if (!deleting) return;
+                removeCustomMetric(deleting.id);
+                toast.info("Custom metric deleted", deleting.name);
+                setDeleting(null);
+              }}
+            >
+              Delete metric
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-relaxed text-muted">
+          This removes the metric from the analysis it belongs to. Nothing else in the library is touched.
+        </p>
+      </Modal>
+    </>
   );
 };
 
@@ -338,7 +392,7 @@ const Catalogue = () => {
         action={
           <div className="flex gap-1.5">
             <SearchInput value={query} onChange={setQuery} placeholder="Search metrics" className="w-40" />
-            <Select value={category} onChange={(event) => setCategory(event.target.value)} className="h-7 w-[150px] text-[11px]">
+            <Select value={category} onChange={(event) => setCategory(event.target.value)} className="h-7 w-[150px] text-sm">
               <option value="all">All categories</option>
               {categories.map((value) => (
                 <option key={value} value={value}>
@@ -354,18 +408,18 @@ const Catalogue = () => {
           <div key={metric.id} className="px-3 py-1.5">
             <button onClick={() => setOpen(open === metric.id ? null : metric.id)} className="flex w-full items-center gap-2 text-left">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[11.5px] text-ink">{metric.label}</span>
-                <span className="numeric block text-[9px] text-faint">
+                <span className="block truncate text-sm text-ink">{metric.label}</span>
+                <span className="numeric block text-2xs text-faint">
                   {metric.id} · {metric.group} · {metric.views.join("/")}
                 </span>
               </span>
-              <span className={cn("text-[9px] uppercase tracking-wide", metric.weight > 0 ? "text-measured" : "text-faint")}>
+              <span className={cn("text-2xs uppercase tracking-wide", metric.weight > 0 ? "text-measured" : "text-faint")}>
                 w {metric.weight}
               </span>
               <EvidenceBadge level={metric.evidence} title={metric.source} />
             </button>
             {open === metric.id && (
-              <div className="mt-1 space-y-1 rounded border border-line/60 bg-canvas/30 p-2 text-[10px]">
+              <div className="mt-1 space-y-1 rounded border border-line/60 bg-canvas/30 p-2 text-xs">
                 <p className="leading-relaxed text-muted">{metric.description}</p>
                 <div className="flex items-center gap-1.5">
                   <span className="text-faint">formula</span>
@@ -374,7 +428,7 @@ const Catalogue = () => {
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {metric.sources.map((source) => (
-                    <span key={source} className="numeric rounded border border-line px-1 text-[9px] text-faint">
+                    <span key={source} className="numeric rounded border border-line px-1 text-2xs text-faint">
                       {source}
                     </span>
                   ))}
@@ -390,7 +444,7 @@ const Catalogue = () => {
             )}
           </div>
         ))}
-        {filtered.length === 0 && <div className="px-3 py-6 text-center text-[11px] text-faint">No matching metric.</div>}
+        {filtered.length === 0 && <div className="px-3 py-6 text-center text-sm text-faint">No matching metric.</div>}
       </div>
     </Panel>
   );
@@ -407,14 +461,14 @@ const ReferenceLines = () => (
         <div key={preset.id} className="flex items-start gap-2 px-3 py-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <span className="text-[11.5px] text-ink">{preset.name}</span>
+              <span className="text-sm text-ink">{preset.name}</span>
               <Badge tone="neutral">{preset.view}</Badge>
               <Badge tone="neutral">{preset.kind}</Badge>
             </div>
-            <p className="text-[10px] leading-snug text-faint">{preset.description}</p>
+            <p className="text-xs leading-snug text-faint">{preset.description}</p>
             <div className="mt-0.5 flex flex-wrap gap-1">
               {preset.landmarkIds.map((id) => (
-                <span key={id} className="numeric rounded border border-line px-1 text-[9px] text-faint">
+                <span key={id} className="numeric rounded border border-line px-1 text-2xs text-faint">
                   {id}
                 </span>
               ))}
@@ -427,6 +481,8 @@ const ReferenceLines = () => (
 );
 
 const Prompts = () => {
+  /** The prompt a deletion waits on: a saved question cannot be recovered. */
+  const [deletingPrompt, setDeletingPrompt] = React.useState<{ id: string; title: string } | null>(null);
   const [prompts, setPrompts] = React.useState<SavedPrompt[]>([]);
   const [title, setTitle] = React.useState("");
   const [body, setBody] = React.useState("");
@@ -443,26 +499,36 @@ const Prompts = () => {
   }, [refresh]);
 
   return (
+    <>
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_360px]">
       <Panel>
         <PanelHeader title="Saved prompts" subtitle="Reusable questions for FaceGPT. Stored locally alongside your analyses." dense />
         <div className="divide-y divide-line/60">
-          {!loaded && <div className="px-3 py-4 text-[11px] text-faint">Loading…</div>}
-          {loaded && prompts.length === 0 && <div className="px-3 py-4 text-[11px] text-faint">No saved prompts yet.</div>}
+          {!loaded && (
+            <div className="space-y-2 px-3 py-3">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          )}
+          {loaded && prompts.length === 0 && (
+            <EmptyState
+              icon={<MessageSquare className="h-4 w-4" />}
+              title="No saved prompts yet"
+              description="Save the questions you ask FaceGPT repeatedly. They are stored in this browser beside your analyses and are never sent anywhere until you use one."
+              className="py-8"
+            />
+          )}
           {prompts.map((prompt) => (
             <div key={prompt.id} className="flex items-start gap-2 px-3 py-2">
               <div className="min-w-0 flex-1">
-                <div className="text-[11.5px] text-ink">{prompt.title}</div>
-                <p className="mt-0.5 whitespace-pre-wrap text-[10px] leading-snug text-faint">{prompt.body}</p>
-                <div className="mt-0.5 text-[9px] text-faint/80">{formatRelative(prompt.createdAt)}</div>
+                <div className="text-sm text-ink">{prompt.title}</div>
+                <p className="mt-0.5 whitespace-pre-wrap text-xs leading-snug text-faint">{prompt.body}</p>
+                <div className="mt-0.5 text-2xs text-faint">{formatRelative(prompt.createdAt)}</div>
               </div>
               <IconButton
                 label="Delete prompt"
                 size="xs"
-                onClick={async () => {
-                  await deletePrompt(prompt.id);
-                  await refresh();
-                }}
+                onClick={() => setDeletingPrompt({ id: prompt.id, title: prompt.title })}
               >
                 <Trash2 className="h-3 w-3" />
               </IconButton>
@@ -499,17 +565,54 @@ const Prompts = () => {
         </div>
       </Panel>
     </div>
+
+      <Modal
+        open={!!deletingPrompt}
+        onClose={() => setDeletingPrompt(null)}
+        title={deletingPrompt ? `Delete “${deletingPrompt.title}”?` : "Delete prompt?"}
+        description="Saved prompts are reusable questions for FaceGPT. This one is removed from this browser."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setDeletingPrompt(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                if (!deletingPrompt) return;
+                const removed = deletingPrompt;
+                setDeletingPrompt(null);
+                try {
+                  await deletePrompt(removed.id);
+                  await refresh();
+                  toast.info("Prompt deleted", removed.title);
+                } catch (error) {
+                  toast.error("Could not delete the prompt", error instanceof Error ? error.message : undefined);
+                }
+              }}
+            >
+              Delete prompt
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-relaxed text-muted">
+          Conversations already written with it are not changed.
+        </p>
+      </Modal>
+    </>
   );
 };
 
 export default function LibraryPage() {
   const [tab, setTab] = React.useState<Tab>("custom");
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <div>
         <div className="micro-label">Configuration</div>
-        <h1 className="text-[19px] font-medium tracking-tight text-ink">Metric library</h1>
-        <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+        <h1 className="text-lg font-medium tracking-tight text-ink">Metric library</h1>
+        <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
           The catalogue of everything FaceLab measures, plus your own metrics written in a validated expression language.
           Custom metrics are declarative data: they are stored with the analysis and recomputed from landmarks every time.
         </p>
@@ -521,7 +624,7 @@ export default function LibraryPage() {
             key={item.id}
             onClick={() => setTab(item.id)}
             className={cn(
-              "rounded-md border px-2.5 py-1 text-[11px] transition-colors",
+              "rounded-md border px-2.5 py-1 text-sm transition-colors",
               tab === item.id ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink"
             )}
           >
@@ -535,7 +638,7 @@ export default function LibraryPage() {
       {tab === "lines" && <ReferenceLines />}
       {tab === "prompts" && <Prompts />}
 
-      <div className="flex items-start gap-2 rounded-md border border-line bg-panel/50 px-3 py-2 text-[10px] leading-relaxed text-faint">
+      <div className="flex items-start gap-2 rounded-md border border-line bg-panel/50 px-3 py-2 text-xs leading-relaxed text-faint">
         <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
         <span>
           Formulas never execute arbitrary code: the parser only accepts numbers, landmark ids, the fixed function set and
@@ -547,6 +650,6 @@ export default function LibraryPage() {
           to weight these metrics.
         </span>
       </div>
-    </div>
+    </Page>
   );
 }

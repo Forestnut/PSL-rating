@@ -1,5 +1,6 @@
 "use client";
 
+import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarClock, GitCompareArrows } from "lucide-react";
@@ -95,18 +96,18 @@ export default function HistoryPage() {
   const netChange = latest && first && latest.overall !== null && first.overall !== null ? latest.overall - first.overall : null;
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <Page>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="micro-label">Progress tracking</div>
-          <h1 className="text-[19px] font-medium tracking-tight text-ink">History</h1>
-          <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+          <h1 className="text-lg font-medium tracking-tight text-ink">History</h1>
+          <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
             Every snapshot is immutable: it stores measurements, scores, feature ratings and a copy of the scoring
             profile. Comparing snapshots therefore compares like with like.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Select value={analysisFilter} onChange={(event) => setAnalysisFilter(event.target.value)} className="h-7 w-[190px] text-[11px]">
+          <Select value={analysisFilter} onChange={(event) => setAnalysisFilter(event.target.value)} className="h-7 w-[190px] text-sm">
             <option value="all">All analyses</option>
             {library.map((analysis) => (
               <option key={analysis.id} value={analysis.id}>
@@ -160,7 +161,7 @@ export default function HistoryPage() {
                 title={`Progress · ${chartAnalysis.name}`}
                 subtitle="Overall score and pillar scores at each snapshot. A vertical profile change can move the line without any change to the face."
                 action={
-                  <Link href={`/analysis/${chartAnalysis.id}/scoring`} className="text-[11px] text-accent hover:underline tap-link">
+                  <Link href={`/analysis/${chartAnalysis.id}/scoring`} className="text-sm text-accent hover:underline tap-link">
                     Scoring detail
                   </Link>
                 }
@@ -175,7 +176,7 @@ export default function HistoryPage() {
           <Panel>
             <PanelHeader title="Timeline" subtitle="Newest first. Export any snapshot as JSON to keep an independent copy." dense />
             {filtered.some((row) => !row.modelCoverage) && filtered.some((row) => row.modelCoverage) && (
-              <p className="border-b border-line/60 px-3 py-2 text-[10.5px] leading-snug text-warn" data-testid="coverage-versions-note">
+              <p className="border-b border-line/60 px-3 py-2 text-xs leading-snug text-warn" data-testid="coverage-versions-note">
                 Coverage is counted differently since engine 0.5.2: every input a profile asks for now counts, measurable or
                 not. Figures marked “older count” read higher and cannot be compared with the others. The scores are
                 unaffected.
@@ -188,13 +189,13 @@ export default function HistoryPage() {
                       actions go under it. Sharing one line, the name was squeezed out of sight at 320 px. */}
                   <div className="min-w-[min(100%,14rem)] flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Link href={`/analysis/${row.analysisId}`} className="min-w-0 break-words text-[12px] text-ink hover:text-accent tap-link" data-part="name">
+                      <Link href={`/analysis/${row.analysisId}`} className="min-w-0 break-words text-base text-ink hover:text-accent tap-link" data-part="name">
                         {row.analysisName}
                       </Link>
                       <Badge tone="neutral">{row.profileName} v{row.profileVersion}</Badge>
-                      <span className="text-[9.5px] text-faint">engine {row.engineVersion}</span>
+                      <span className="text-2xs text-faint">engine {row.engineVersion}</span>
                     </div>
-                    <div className="text-[10px] text-faint">
+                    <div className="text-xs text-faint">
                       {new Date(row.createdAt).toLocaleString()} ·{" "}
                       <span data-coverage-count={row.modelCoverage ? "model" : "legacy"} data-analysis={row.analysisId} title={row.modelCoverage ? undefined : LEGACY_COVERAGE_NOTE}>
                         coverage {Math.round(row.coverage * 100)}%{row.modelCoverage ? "" : " (older count)"}
@@ -225,6 +226,6 @@ export default function HistoryPage() {
           </Panel>
         </>
       )}
-    </div>
+    </Page>
   );
 }

@@ -91,14 +91,14 @@ export const MetricExplorer = ({
               label: (
                 <span className="inline-flex items-center gap-1">
                   {f.label}
-                  <span className="numeric text-[9px] text-faint">{counts[f.value]}</span>
+                  <span className="numeric text-2xs text-faint">{counts[f.value]}</span>
                 </span>
               ),
               hint: f.hint,
             }))}
           />
           {showViewFilter && views.length > 1 && (
-            <Select value={view} onChange={(event) => setView(event.target.value as ViewType | "all")} className="h-7 w-[130px] text-[11px]">
+            <Select value={view} onChange={(event) => setView(event.target.value as ViewType | "all")} className="h-7 w-[130px] text-sm">
               <option value="all">All views</option>
               {views.map((v) => (
                 <option key={v} value={v}>
@@ -108,10 +108,10 @@ export const MetricExplorer = ({
             </Select>
           )}
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden items-center gap-1 text-[10px] text-faint sm:inline-flex">
+            <span className="hidden items-center gap-1 text-xs text-faint sm:inline-flex">
               <Filter className="h-3 w-3" /> sort
             </span>
-            <Select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className="h-7 w-[150px] text-[11px]">
+            <Select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className="h-7 w-[150px] text-sm">
               <option value="group">Grouped</option>
               <option value="score-asc">Worst score first</option>
               <option value="score-desc">Best score first</option>
@@ -120,7 +120,7 @@ export const MetricExplorer = ({
           </div>
         </div>
         {(description || filtered.length !== results.length) && (
-          <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-faint">
+          <div className="mt-1.5 flex items-center gap-2 text-xs text-faint">
             {description}
             {filtered.length !== results.length && (
               <Badge tone="neutral">

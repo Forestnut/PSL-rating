@@ -83,6 +83,15 @@ export interface SaveQueue<T extends { id: string }> {
   release(id: string): void;
   /** The newest state of a record that has not been written yet, if any. */
   unsavedState(id: string): T | undefined;
+  /**
+   * Removes a record's unsaved state in the same task as the check, for a state a caller has
+   * already dealt with — a decision by a person, or a copy that now holds it.
+   *
+   * `false` says nothing was removed, and nothing was thrown away either: an edit was tracked after
+   * `state` (it is that edit's, not the caller's, to drop), or a write for the record is in flight
+   * (the caller waits for it with `discard`).
+   */
+  dropCurrent(id: string, state: T): boolean;
   /** Ids of every record with a state that has not been written yet. */
   unsavedIds(): string[];
   /** Forgets a record: queued state, journal entry, and waits for its writes in flight. */
@@ -339,6 +348,17 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
       return newest?.record;
     },
     unsavedIds: () => [...new Set([...pending.keys(), ...[...inFlight].map((flight) => flight.job.record.id)])],
+    dropCurrent: (id, state) => {
+      const job = pending.get(id);
+      if (!job || job.record !== state) return false;
+      if ([...inFlight].some((flight) => flight.job.record.id === id)) return false;
+      pending.delete(id);
+      held.delete(id);
+      journaled.delete(id);
+      options.journal?.clear(id);
+      notify();
+      return true;
+    },
     discard,
     discardAll,
     status,

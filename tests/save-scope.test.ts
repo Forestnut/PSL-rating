@@ -77,12 +77,12 @@ describe("two tabs, as it is today: what the conflict check does not cover", () 
     expect(first.storedSettings().analysis.autoSnapshotOnSave).toBe(false);
 
     // In the second tab, which was open before that: another setting.
-    const shown = second.settings().settings.analysis.showConfidence;
-    second.settings().update((draft) => void (draft.analysis.showConfidence = !shown));
+    const autoDetect = second.settings().settings.analysis.autoDetectOnUpload;
+    second.settings().update((draft) => void (draft.analysis.autoDetectOnUpload = !autoDetect));
 
     // What is stored now: the second tab's change — and automatic snapshots on again.
     const stored = first.storedSettings();
-    expect(stored.analysis.showConfidence).toBe(!shown);
+    expect(stored.analysis.autoDetectOnUpload).toBe(!autoDetect);
     expect(stored.analysis.autoSnapshotOnSave).toBe(true);
     // The first tab does not know: it still shows the switch as off.
     expect(first.settings().settings.analysis.autoSnapshotOnSave).toBe(false);
@@ -140,7 +140,7 @@ describe("two tabs, as it is today: what the conflict check does not cover", () 
     const profile = first.cloneBuiltIn(first.builtIn[0].id, "a profile");
     await first.analyses().saveProfile(profile);
     await first.persistence.saveChat({ id: "chat-2", title: "t", createdAt: 1, updatedAt: 1, analysisId: null, provider: null, model: null, messages: [] });
-    first.settings().update((draft) => void (draft.analysis.showConfidence = !draft.analysis.showConfidence));
+    first.settings().update((draft) => void (draft.analysis.autoDetectOnUpload = !draft.analysis.autoDetectOnUpload));
     const storage = (globalThis as unknown as { localStorage: ReturnType<typeof memoryStorage> }).localStorage;
     expect([...storage.data.keys()].filter((key) => key.startsWith("facelab.unsaved."))).toEqual([]);
     // Settings live in `localStorage` themselves, written in the same task as the change.

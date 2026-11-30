@@ -29,7 +29,7 @@ const SECTIONS: Record<string, string> = {
   new: "New analysis",
 };
 
-export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
+export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; mobileNavOpen?: boolean }) => {
   const pathname = usePathname();
   const active = useAnalysisStore((s) => s.active);
   const dirty = useAnalysisStore((s) => s.dirty);
@@ -44,11 +44,19 @@ export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
 
   return (
     <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/85 px-3 backdrop-blur-md supports-[backdrop-filter]:bg-canvas/70 lg:px-5">
-      <IconButton label="Open navigation" onClick={onMenu} className="lg:hidden" size="sm">
+      <IconButton
+        label="Open navigation"
+        onClick={onMenu}
+        className="lg:hidden"
+        size="sm"
+        aria-expanded={mobileNavOpen}
+        aria-controls="mobile-navigation"
+        data-testid="open-navigation"
+      >
         <Menu className="h-4 w-4" />
       </IconButton>
 
-      <div className="flex min-w-0 items-center gap-1.5 text-[11.5px]">
+      <div className="flex min-w-0 items-center gap-1.5 text-sm">
         <Link href="/" className="hidden shrink-0 text-faint hover:text-muted sm:block">
           FaceLab
         </Link>
@@ -74,7 +82,7 @@ export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
             and it keeps its width. From `md` it gives way as it always did: between 768 and about
             1100 px the bar is full, the two words go onto two lines, and nothing is pushed off the edge. */}
         <div
-          className="flex shrink-0 items-center gap-1.5 text-[10px] uppercase tracking-wider text-faint md:shrink"
+          className="flex shrink-0 items-center gap-1.5 text-xs uppercase tracking-wider text-faint md:shrink"
           data-testid="save-status"
           data-state={conflict ? "conflict" : saveError ? "error" : dirty ? "saving" : active ? "saved" : "idle"}
           data-analysis-id={active?.id ?? ""}
@@ -100,11 +108,11 @@ export const TopBar = ({ onMenu }: { onMenu: () => void }) => {
         </IconButton>
         <button
           onClick={() => setPaletteOpen(true)}
-          className="hidden h-8 items-center gap-2 rounded-md border border-line bg-canvas/70 px-2.5 text-[11.5px] text-faint transition-colors hover:border-faint/60 hover:text-muted md:flex"
+          className="hidden h-8 items-center gap-2 rounded-md border border-line bg-canvas/70 px-2.5 text-sm text-faint transition-colors hover:border-faint/60 hover:text-muted md:flex"
         >
           <Search className="h-3 w-3" />
           <span>Search metrics…</span>
-          <span className="ml-4 inline-flex items-center gap-0.5 rounded border border-line px-1 py-0.5 text-[9px]">
+          <span className="ml-4 inline-flex items-center gap-0.5 rounded border border-line px-1 py-0.5 text-2xs">
             <Command className="h-2.5 w-2.5" />K
           </span>
         </button>

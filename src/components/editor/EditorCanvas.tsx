@@ -590,7 +590,7 @@ export const EditorCanvas = ({
         // With a mouse: a note over the lower edge of the photograph. On a touch screen: a line above
         // it — over a canvas a few hundred pixels high it lay on the chin it asked to be marked.
         <div
-          className="pointer-events-none absolute bottom-2 left-1/2 z-10 max-w-[70%] -translate-x-1/2 rounded-md border border-accent/40 bg-panel/95 px-2.5 py-1 text-center text-[10.5px] leading-snug text-ink shadow-lg backdrop-blur coarse:static coarse:order-first coarse:max-w-none coarse:translate-x-0 coarse:rounded-none coarse:border-x-0 coarse:border-t-0 coarse:py-1.5 coarse:shadow-none"
+          className="pointer-events-none absolute bottom-2 left-1/2 z-10 max-w-[70%] -translate-x-1/2 rounded-md border border-accent/40 bg-panel/95 px-2.5 py-1 text-center text-xs leading-snug text-ink shadow-lg backdrop-blur coarse:static coarse:order-first coarse:max-w-none coarse:translate-x-0 coarse:rounded-none coarse:border-x-0 coarse:border-t-0 coarse:py-1.5 coarse:shadow-none"
           data-testid="canvas-hint"
         >
           {hint}
@@ -598,7 +598,7 @@ export const EditorCanvas = ({
       )}
       {!hint && touchHint && (
         <div
-          className="pointer-events-none order-first hidden border-b border-line/70 bg-panel/60 px-2.5 py-1.5 text-center text-[10.5px] leading-snug text-muted coarse:block"
+          className="pointer-events-none order-first hidden border-b border-line/70 bg-panel/60 px-2.5 py-1.5 text-center text-xs leading-snug text-muted coarse:block"
           data-testid="canvas-touch-hint"
         >
           {touchHint}
@@ -676,7 +676,7 @@ export const EditorCanvas = ({
               <div className="absolute top-1/2 left-0 h-px w-full -translate-y-1/2 bg-accent/60" />
               <div className="absolute inset-0 m-auto h-[3px] w-[3px] rounded-full bg-accent" />
             </div>
-            <div className="flex items-center justify-between px-1.5 py-0.5 text-[9px] text-faint">
+            <div className="flex items-center justify-between px-1.5 py-0.5 text-2xs text-faint">
               <span>{LOUPE_ZOOM}× loupe</span>
               <span className="numeric">
                 {Math.round(activePoint.x)}, {Math.round(activePoint.y)} px
@@ -695,7 +695,7 @@ export const EditorCanvas = ({
         data-testid="canvas-bar"
       >
         <div
-          className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-line bg-panel/90 px-2 py-1 text-[10px] text-faint backdrop-blur coarse:border-0 coarse:bg-transparent coarse:px-1 coarse:backdrop-blur-none"
+          className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-line bg-panel/90 px-2 py-1 text-xs text-faint backdrop-blur coarse:border-0 coarse:bg-transparent coarse:px-1 coarse:backdrop-blur-none"
           data-testid="canvas-readout"
         >
           <Crosshair className="h-3 w-3 shrink-0" />

@@ -27,6 +27,7 @@ import {
   createUnsavedJournal,
   createWriteIds,
   deleteAnalysis,
+  deleteImage,
   getImage,
   guardOf,
   listAnalyses,
@@ -41,6 +42,7 @@ import {
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
   writeToken,
+  type SaveOutcome,
   type UnsavedEntry,
 } from "../lib/persistence";
 import { createSaveQueue, onPageHide, onPageLeaving, onPageShow, type LeaveGuard, type PageLifecycle } from "../lib/autosave";
@@ -51,6 +53,7 @@ import {
   type Analysis,
   type AnalysisImage,
   type CustomMetricDef,
+  type ImageQualityReport,
   type Measurement,
 } from "../domain/analysis/types";
 import { placeLandmarkInSet, removeLandmarkFromSet } from "../domain/landmarks/removal";
@@ -62,6 +65,7 @@ import { BUILT_IN_PROFILES, cloneProfile, profileById } from "../domain/scoring/
 import type { ScoringProfile } from "../domain/scoring/types";
 import { createSnapshot, computeAnalysis } from "../domain/analysis/compute";
 import { readSettings } from "../lib/settings";
+import { imageChangeImpact, interpretationsOfView, viewLabel } from "../lib/imageChange";
 import { uid } from "../lib/utils";
 
 /**
@@ -90,6 +94,13 @@ export interface SaveConflict {
  *  - `take-theirs` — this tab's unsaved change is dropped and the stored version is shown (a deleted
  *                    analysis stays deleted);
  *  - `keep-both`   — this tab's version is stored as a new analysis, then as `take-theirs`.
+ *
+ * A choice is never made for the user and never decided by age. It is also not a fixed moment: the
+ * analysis can be edited while a choice is carried out (copying photographs, writing the stored
+ * version), and `resolveConflict` reads the newest state before it lets go of anything — see
+ * "Keep both" below. A change that is not in the copy and not in storage is never dropped; if it
+ * cannot be copied (`keep-both`) or written (`keep-mine`), it stays queued and the question is asked
+ * again.
  */
 export type ConflictChoice = "keep-mine" | "take-theirs" | "keep-both";
 
@@ -110,6 +121,11 @@ interface AnalysisState {
    */
   recovered: string[];
   /**
+   * Analyses removed by the retention window at start-up (`Settings → Privacy → Retention`), with the
+   * names they had. Announced, because the removal is irreversible and used to happen silently.
+   */
+  pruned: { id: string; name: string }[];
+  /**
    * What start-up found in the unsaved-change journal, by what it means for the user:
    *  - `restored`: a change no living page was going to store; stored now (the same list as `recovered`);
    *  - `alreadyStored`: the store had the change already — nothing was at risk and nothing was done;
@@ -129,6 +145,12 @@ interface AnalysisState {
    * other tab's work without anybody having asked for that.
    */
   replacedFromStorage: number;
+  /**
+   * What the last photograph change in this analysis took out, held only until the user is offered
+   * the undo or the next change replaces it. A replaced photograph's blob is still in storage while
+   * this is non-null — see `undoImageChange`.
+   */
+  lastImageChange: ImageChangeRecord | null;
   error: string | null;
 
   hydrate: () => Promise<void>;
@@ -141,7 +163,12 @@ interface AnalysisState {
    * Writes every pending change now. Resolves when nothing is waiting, a write has failed
    * (`saveError`) or what is left conflicts with another tab (`conflicts`).
    */
-  save: () => Promise<void>;
+  /**
+   * Writes what is pending and reports what happened: `stored` (everything is in storage),
+   * `error` (a write failed; the message is the queue's) or `conflict` (another tab holds the record).
+   * A caller that shows "Saved" must read this, because an empty queue is not proof of a write.
+   */
+  save: () => Promise<{ ok: boolean; reason: "stored" | "error" | "conflict"; message: string | null }>;
   /** Settles a conflict the way a person chose. Never called by the app on its own. */
   resolveConflict: (id: string, choice: ConflictChoice) => Promise<void>;
   /**
@@ -160,9 +187,28 @@ interface AnalysisState {
   beforeStorageChange: () => Promise<void>;
   /** Call afterwards: the in-memory analysis is released, so the next screen reads what is stored. */
   afterStorageChange: () => Promise<void>;
+  /**
+   * Call before a backup is exported: pending changes are written first, so the file holds what the
+   * user sees. Unlike `beforeStorageChange` this never refuses the export — a change that cannot be
+   * written, or that conflicts with another tab, is reported back so the caller can say that the
+   * file does not contain it. Nothing is changed here either way.
+   */
+  beforeExport: () => Promise<{ stored: boolean; missing: string[] }>;
   /** Deletes every local record. Pending saves are dropped first, so nothing is written back. */
   wipeLocalData: () => Promise<void>;
   duplicateAnalysis: (id: string) => Promise<string | null>;
+  /**
+   * Puts a photograph into the open analysis, under a view. A view holds one photograph, so an
+   * occupied one is replaced, and everything derived from the old photograph is dropped: its
+   * landmark set, the custom lines drawn on it, the measurements that used them and the
+   * interpretations that described them. What the replacement could not take back from the old
+   * photograph is left in storage — see `undoImageChange`.
+   */
+  setImage: (change: { view: ViewType; image: AnalysisImage; quality?: ImageQualityReport; analysisId?: string }) => Promise<ImageChangeResult>;
+  /** Takes a photograph out of the open analysis, with the same consequences for what used it. */
+  removeImage: (view: ViewType, options?: { analysisId?: string }) => Promise<ImageChangeResult>;
+  /** Puts back what the last `setImage`/`removeImage` of this analysis took out. */
+  undoImageChange: (analysisId?: string) => Promise<ImageChangeResult>;
   rename: (name: string) => void;
 
   setLandmarkSet: (view: ViewType, set: LandmarkSet) => void;
@@ -238,6 +284,13 @@ const dropAdopted = (id: string): void => {
 
 /** Per analysis: tokens of the stored states the copy in this tab was made from. */
 const knownWrites = new Map<string, string[]>();
+
+/**
+ * Per analysis: the id of the copy "Keep both" already wrote for it, when the decision could not be
+ * closed in one go (storage failed while a newer edit was copied in). A second attempt writes that
+ * same record instead of leaving a second copy beside it.
+ */
+const pendingCopies = new Map<string, string>();
 
 /** The copy in this tab is now `record` as it was read from storage. */
 const basedOn = (record: Analysis): void => {
@@ -542,18 +595,182 @@ export const installAutosaveGuards = (lifecycle?: PageLifecycle): (() => void) =
  */
 const cloneImages = async (analysis: Analysis): Promise<AnalysisImage[]> => {
   const images: AnalysisImage[] = [];
-  for (const image of analysis.images) {
-    const source = await getImage(image.blobId);
-    if (!source) {
-      images.push(image);
-      continue;
+  /** Blobs written here that nothing has pointed at yet, so a failure can take them back. */
+  const written: string[] = [];
+  try {
+    for (const image of analysis.images) {
+      const source = await getImage(image.blobId);
+      if (!source) {
+        images.push(image);
+        continue;
+      }
+      const blobId = uid("img");
+      await putImage({ ...source, id: blobId });
+      written.push(blobId);
+      images.push({ ...image, blobId });
     }
-    const blobId = uid("img");
-    await putImage({ ...source, id: blobId });
-    images.push({ ...image, blobId });
+    return images;
+  } catch (error) {
+    // A copy that could not be completed leaves nothing behind: an unreferenced blob occupies quota
+    // and can never be found again from the interface.
+    await Promise.all(written.map((blobId) => deleteImage(blobId).catch(() => undefined)));
+    throw error;
   }
-  return images;
 };
+
+/**
+ * Takes back the blobs a copy wrote for itself when the copy cannot be stored: a blob that no record
+ * points at can never be reached again from the interface, and it occupies quota for good.
+ */
+const discardClones = async (source: Analysis, images: AnalysisImage[]): Promise<void> => {
+  const kept = new Set(source.images.map((image) => image.blobId));
+  await Promise.all(
+    images.filter((image) => !kept.has(image.blobId)).map((image) => deleteImage(image.blobId).catch(() => undefined))
+  );
+};
+
+/**
+ * Enough of the state before an image change to be able to put it back: the photograph (its blob is
+ * still in storage, because a replacement is only allowed once the new blob is written), the
+ * landmark set drawn on it, and the measurements that referred to it.
+ */
+export interface ImageChangeRecord {
+  /** The analysis this belongs to; an undo is refused once another analysis is open. */
+  analysisId: string;
+  /** What the change described itself as, for the notice that offers the undo. */
+  label: string;
+  before: { image: AnalysisImage | null; landmarkSet: LandmarkSet | null };
+  after: { image: AnalysisImage | null; landmarkSet: LandmarkSet | null };
+  /** Measurements of that view that were in the analysis before the change (one of them replaced). */
+  previousMeasurements: Measurement[];
+  view: ViewType;
+  /** Blob of the replaced photograph, still in storage, to be deleted once the undo is no longer possible. */
+  orphanBlobId: string | null;
+  /** How many interpretations were about the view that changed; they are gone for good. */
+  droppedInterpretations: number;
+  /** Quality of the photograph that was put in, measured when it arrived. */
+  quality?: ImageQualityReport;
+}
+
+/** What a screen says about an image change — counted, so it can be specific rather than vague. */
+export interface ImageChangeReport {
+  label: string;
+  view: ViewType;
+  /** True when an earlier photograph of that view was taken out. */
+  replacedImage: boolean;
+  /** The view now has no photograph. */
+  empty: boolean;
+  removedLandmarkPoints: number;
+  removedMeasurements: number;
+  droppedInterpretations: number;
+  /** Whether the previous state can still be put back (`undoImageChange`). */
+  undoable: boolean;
+}
+
+export interface ImageChangeResult {
+  ok: boolean;
+  reason: "stored" | "error" | "conflict";
+  message: string | null;
+  /** `null` when the change was refused before it began. */
+  report: ImageChangeReport | null;
+}
+
+/** Id of the analysis whose undo is still offered; the record itself lives in the store. */
+let nextImageChange: string | null = null;
+
+/**
+ * Photographs set aside for an undo that this tab is still offering.
+ *
+ * The record of an undo lives in memory, because it is offered for the change just made and nothing
+ * else may depend on it. The photograph it holds, though, is a stored blob, and a page that is
+ * reloaded would forget the offer while the blob stayed — occupying quota for good and pointing
+ * nowhere. The list below is written to `sessionStorage` (this tab only, no schema change), so the
+ * next start can recognise exactly those blobs and take them back. Scoped to the tab because that is
+ * how long the offer lasts: a second tab did not make this change and has nothing to undo.
+ */
+const PENDING_ORPHANS_KEY = "facelab.image-orphans";
+
+const readPendingOrphans = (): { analysisId: string; blobId: string }[] => {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(PENDING_ORPHANS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (entry): entry is { analysisId: string; blobId: string } =>
+            !!entry && typeof entry.analysisId === "string" && typeof entry.blobId === "string"
+        )
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const writePendingOrphans = (entries: { analysisId: string; blobId: string }[]): void => {
+  try {
+    if (entries.length === 0) globalThis.sessionStorage?.removeItem(PENDING_ORPHANS_KEY);
+    else globalThis.sessionStorage?.setItem(PENDING_ORPHANS_KEY, JSON.stringify(entries));
+  } catch {
+    // A browser that refuses session storage only loses the cleanup, not the change.
+  }
+};
+
+const rememberOrphan = (analysisId: string, blobId: string | null): void => {
+  if (!blobId) return;
+  const entries = readPendingOrphans().filter((entry) => entry.blobId !== blobId);
+  writePendingOrphans([...entries, { analysisId, blobId }]);
+};
+
+const forgetOrphan = (blobId: string | null): void => {
+  if (!blobId) return;
+  writePendingOrphans(readPendingOrphans().filter((entry) => entry.blobId !== blobId));
+};
+
+/**
+ * At start-up: a photograph that was set aside for an undo, in a tab that is gone, and that no
+ * stored analysis points at any more, is nothing but occupied quota.
+ */
+const discardUntakenUndoBlobs = async (): Promise<void> => {
+  const entries = readPendingOrphans();
+  if (entries.length === 0) return;
+  for (const entry of entries) {
+    const analysis = await loadAnalysis(entry.analysisId).catch(() => undefined);
+    // A blob a stored analysis still points at is not an orphan, whatever this list believes.
+    const referenced = !!analysis?.images.some((image) => image.blobId === entry.blobId);
+    if (!referenced) await deleteImage(entry.blobId).catch(() => undefined);
+    forgetOrphan(entry.blobId);
+  }
+};
+
+/**
+ * Closes the undo that is still open: the replaced photograph's blob is deleted, because nothing will
+ * point at it again. Called when another image change begins and when the analysis is closed — an
+ * undo is offered for the change just made, not for a change from last week.
+ */
+const settlePreviousImageChange = async (): Promise<void> => {
+  const record = useAnalysisStore.getState().lastImageChange;
+  if (!record) return;
+  nextImageChange = null;
+  useAnalysisStore.setState({ lastImageChange: null });
+  forgetOrphan(record.orphanBlobId);
+  const orphan = record.orphanBlobId;
+  if (!orphan) return;
+  // An undo that failed to save leaves `active` / the queue pointing at `orphan` again, while
+  // `lastImageChange` stayed open for a retry. Never delete a blob that is still referenced.
+  const active = useAnalysisStore.getState().active;
+  const unsaved = saveQueue.unsavedState(record.analysisId);
+  if (
+    active?.images.some((image) => image.blobId === orphan) ||
+    unsaved?.images.some((image) => image.blobId === orphan)
+  ) {
+    return;
+  }
+  const stored = await loadAnalysis(record.analysisId).catch(() => undefined);
+  if (stored?.images.some((image) => image.blobId === orphan)) return;
+  await deleteImage(orphan).catch(() => undefined);
+};
+
+const imageRecordExists = async (blobId: string): Promise<boolean> => !!(await getImage(blobId));
+
 
 export const useAnalysisStore = create<AnalysisState>()(
   immer((set, get) => ({
@@ -565,9 +782,11 @@ export const useAnalysisStore = create<AnalysisState>()(
     dirty: false,
     saveError: null,
     recovered: [],
+    pruned: [],
     recovery: null,
     conflicts: [],
     replacedFromStorage: 0,
+    lastImageChange: null,
     error: null,
 
     hydrate: async () => {
@@ -601,6 +820,7 @@ export const useAnalysisStore = create<AnalysisState>()(
         }
         // Retention policy: prune analyses untouched for longer than the configured window.
         const retentionDays = readSettings().privacy.retentionDays;
+        let prunedNow: { id: string; name: string }[] = [];
         let analyses = storedAnalyses;
         if (retentionDays && retentionDays > 0) {
           const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
@@ -609,6 +829,10 @@ export const useAnalysisStore = create<AnalysisState>()(
             await saveQueue.discard(analysis.id);
             await deleteAnalysis(analysis.id);
             announce({ kind: "deleted", id: analysis.id });
+          }
+          // Reported, not silent: this deletes work nothing can bring back.
+          if (expired.length > 0) {
+            prunedNow = expired.map((analysis) => ({ id: analysis.id, name: analysis.name }));
           }
           analyses = analyses.filter((analysis) => analysis.updatedAt >= cutoff);
         }
@@ -640,7 +864,9 @@ export const useAnalysisStore = create<AnalysisState>()(
           profiles: [...BUILT_IN_PROFILES, ...customProfiles.filter((p) => !p.builtIn)],
           hydrated: true,
           loading: false,
+          ...(prunedNow.length > 0 ? { pruned: prunedNow } : {}),
         });
+        void discardUntakenUndoBlobs();
       } catch (error) {
         set({ error: error instanceof Error ? error.message : "Could not read local storage", loading: false, hydrated: true });
       }
@@ -696,6 +922,10 @@ export const useAnalysisStore = create<AnalysisState>()(
         analysis.writeId = outcome.writeId;
         knownWrites.set(analysis.id, [outcome.token]);
         announce({ kind: "written", id: analysis.id, token: outcome.token });
+      } else if (options?.fromId) {
+        // The copy could not be stored: the blobs written for it point at nothing, so they go. The
+        // source record is not needed for that — every blob in `analysis` belongs to the copy.
+        await discardClones({ ...analysis, images: [] }, analysis.images);
       }
       set((state) => {
         state.library.unshift(analysis);
@@ -736,6 +966,9 @@ export const useAnalysisStore = create<AnalysisState>()(
     closeAnalysis: () => {
       // The queue holds its own reference to the unsaved state, so releasing `active` loses nothing.
       void saveQueue.flush();
+      // The undo is offered for the change just made, in the analysis just edited. Once another
+      // analysis is opened it is unreachable, and the blob it was keeping alive must go with it.
+      void settlePreviousImageChange();
       set({ active: null });
     },
 
@@ -773,7 +1006,13 @@ export const useAnalysisStore = create<AnalysisState>()(
 
     save: async () => {
       // Resolves once the queue is idle; an automatic snapshot taken by a write is part of that.
+      // The caller gets the outcome, because "the queue emptied" is not the same as "the change was
+      // stored": a write can have failed or been refused in favour of another tab.
       await saveQueue.flush();
+      const status = saveQueue.status();
+      if (status.error) return { ok: false, reason: "error" as const, message: status.error };
+      if (get().conflicts.length > 0) return { ok: false, reason: "conflict" as const, message: null };
+      return { ok: true, reason: "stored" as const, message: null };
     },
 
     resolveConflict: async (id, choice) => {
@@ -807,42 +1046,158 @@ export const useAnalysisStore = create<AnalysisState>()(
       }
 
       if (choice === "keep-both" && mine) {
-        // This tab's version becomes an analysis of its own — with its own copies of the
-        // photographs, because two analyses must never share a stored image.
-        const copy = structuredClone(mine) as Analysis;
-        copy.id = uid("analysis");
-        copy.name = `${mine.name} (my version)`;
-        copy.updatedAt = Date.now();
-        delete copy.revision;
-        delete copy.writeId;
-        copy.images = await cloneImages(mine);
-        const outcome = await saveAnalysis(copy);
-        if (outcome.status === "saved") {
-          copy.revision = outcome.revision;
-          copy.writeId = outcome.writeId;
-          announce({ kind: "written", id: copy.id, token: outcome.token });
+        // This tab's version becomes an analysis of its own — with its own copies of the photographs,
+        // because two analyses must never share a stored image (deleting one would destroy the
+        // other's photograph).
+        //
+        // What the copy holds is not fixed when the notice appeared: a person can go on editing this
+        // analysis while the photographs are copied and while the copy is written, and an edit made
+        // in that time has to end up somewhere. `mine` (what the notice describes) is the starting
+        // point; the loop below rewrites the copy with anything newer, and the decision is only
+        // closed once the queue holds nothing that is not in the copy. The photographs are copied
+        // once, and every rewritten state reuses them.
+        let source = mine;
+        const images = await cloneImages(source);
+        const copyId = pendingCopies.get(id) ?? uid("analysis");
+        /** The copy, with `state` as its content: one write of the copy, whichever state it holds. */
+        const copyOfState = (state: Analysis): Analysis => {
+          const next: Analysis = {
+            ...(structuredClone(state) as Analysis),
+            id: copyId,
+            name: `${state.name} (my version)`,
+            images,
+            updatedAt: Date.now(),
+          };
+          delete next.revision;
+          delete next.writeId;
+          return next;
+        };
+        let copy: Analysis = copyOfState(source);
+        /** Writes the copy; `false` when storage refused or failed (the error is not raised here). */
+        let writeError: unknown = null;
+        const writeCopy = async (state: Analysis): Promise<boolean> => {
+          try {
+            const outcome = await saveAnalysis(state);
+            if (outcome.status !== "saved") return false;
+            copy = state;
+            copy.revision = outcome.revision;
+            copy.writeId = outcome.writeId;
+            announce({ kind: "written", id: copy.id, token: outcome.token });
+            return true;
+          } catch (error) {
+            writeError = error;
+            return false;
+          }
+        };
+        if (!(await writeCopy(copy))) {
+          // A new id cannot conflict, so this is storage failing or refusing a write. Nothing of the
+          // change was discarded: it stays queued, still journaled, and the question can be answered
+          // again. The blobs written for the copy point at nothing now, so they are taken back.
+          await discardClones(source, images);
+          throw new Error(
+            `Your version could not be saved as a new analysis (${copy.name})${writeError instanceof Error ? `: ${writeError.message}` : ""}. Nothing was changed.`
+          );
         }
-        set({ library: withLibraryEntry(get().library, copy) });
+        pendingCopies.set(id, copyId);
+
+        // Close the decision only when nothing the queue holds is missing from the copy. `taken` is
+        // `true` once the state the copy was made from (or a later one, now in the copy as well) has
+        // left the queue — then the analysis shows the stored version, in the same task, with no
+        // await between, so an edit cannot slip in and be replaced.
+        //
+        // It is `false` while an edit arrived and was not in the copy yet (the loop rewrites the copy
+        // with it) or while a write is in flight (the loop waits for it to land, since nothing can be
+        // dropped under it). Neither is ever thrown away: the loop ends either with the queue empty of
+        // that state, or with the copy holding everything and the state dropped in one step.
+        let taken = false;
+        /** A later write of the copy failed: the copy exists, but not with everything yet. */
+        let incomplete = false;
+        for (;;) {
+          if (saveQueue.dropCurrent(id, source)) {
+            taken = true;
+            break;
+          }
+          const newest = saveQueue.unsavedState(id);
+          if (newest && newest !== source) {
+            source = newest;
+            if (!(await writeCopy(copyOfState(source)))) {
+              incomplete = true;
+              break;
+            }
+            continue;
+          }
+          // Nothing newer is waiting, so a write is in flight. Let it land and look again: it carries
+          // a state at least as new as the copy's content.
+          await saveQueue.flush();
+          const after = saveQueue.unsavedState(id);
+          if (!after) {
+            taken = true; // everything this tab had is stored, and the copy holds it
+            break;
+          }
+          source = after;
+          if (!(await writeCopy(copyOfState(source)))) {
+            incomplete = true;
+            break;
+          }
+        }
+
+        const current = get();
+        let library = withLibraryEntry(taken ? current.library.filter((entry) => entry.id !== id) : current.library, copy);
+        if (taken && stored) library = withLibraryEntry(library, stored);
+        set({
+          library,
+          ...(taken
+            ? {
+                ...(current.active?.id === id
+                  ? { active: stored ?? null, replacedFromStorage: current.replacedFromStorage + 1 }
+                  : {}),
+                conflicts: current.conflicts.filter((conflict) => conflict.id !== id),
+                dirty: saveQueue.status().unsaved,
+              }
+            : {}),
+        });
+        if (taken) {
+          pendingCopies.delete(id);
+          if (stored) basedOn(stored);
+          else {
+            knownWrites.delete(id);
+            deletedElsewhere.add(id);
+            if (current.active?.id === id) set({ error: DELETED_ELSEWHERE });
+          }
+          return; // settled: nothing is left to discard
+        }
+        if (incomplete) {
+          // The copy holds what it could be written with; the newest edit is still in the queue, and
+          // the question is still open. Dropping it here (as the steps below would) would lose it, so
+          // the analysis stays as it is and a person is asked again.
+          throw new Error(
+            `“${copy.name}” was saved without the newest change: storage could not be written. Nothing was discarded — decide again once saving works.`
+          );
+        }
       }
 
       // `take-theirs`, the second half of `keep-both`, and `keep-mine` with nothing left to keep:
       // drop what is unsaved here (and its journal entry) and show what is stored.
+      //
+      // A copy left half-finished by an earlier "keep both" is not this decision's copy any more: the
+      // next "keep both" starts a new record instead of rewriting that one.
+      pendingCopies.delete(id);
       await saveQueue.discard(id);
       clearConflict(id);
-      const current = get();
-      const isActive = current.active?.id === id;
+      const settled = get();
+      const isActive = settled.active?.id === id;
       if (stored) {
         if (isActive) basedOn(stored);
         else knownWrites.delete(id);
         set({
-          library: withLibraryEntry(current.library, stored),
-          ...(isActive ? { active: stored, replacedFromStorage: current.replacedFromStorage + 1 } : {}),
+          library: withLibraryEntry(settled.library, stored),
+          ...(isActive ? { active: stored, replacedFromStorage: settled.replacedFromStorage + 1 } : {}),
         });
       } else {
         knownWrites.delete(id);
         deletedElsewhere.add(id);
         set({
-          library: current.library.filter((entry) => entry.id !== id),
+          library: settled.library.filter((entry) => entry.id !== id),
           ...(isActive ? { active: null, error: DELETED_ELSEWHERE } : {}),
         });
       }
@@ -862,6 +1217,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       await saveQueue.discard(id);
       await deleteAnalysis(id);
       knownWrites.delete(id);
+      pendingCopies.delete(id);
       clearConflict(id);
       announce({ kind: "deleted", id });
       set((state) => {
@@ -888,6 +1244,25 @@ export const useAnalysisStore = create<AnalysisState>()(
       }
     },
 
+    beforeExport: async () => {
+      await saveQueue.flush();
+      const status = saveQueue.status();
+      if (!status.unsaved) return { stored: true, missing: [] };
+      // A write failed (`status.error`) or was refused because another tab changed the record
+      // (`conflicts`). Either way the stored record is older than this tab's copy, and the names are
+      // what the user needs in order to decide what to do about it.
+      const unsaved = saveQueue.unsavedIds();
+      const conflicts = new Set(get().conflicts.map((conflict) => conflict.id));
+      const missing = [
+        ...new Set(
+          unsaved.map(
+            (id) => saveQueue.unsavedState(id)?.name ?? get().library.find((entry) => entry.id === id)?.name ?? id
+          )
+        ),
+      ];
+      return { stored: !status.error && unsaved.every((id) => !conflicts.has(id)), missing };
+    },
+
     afterStorageChange: async () => {
       // Anything still held in memory may now be older than what is stored; writing it back would
       // undo the change. Nothing is pending (see `beforeStorageChange`), so releasing is safe.
@@ -908,7 +1283,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       adopted.clear();
       knownWrites.clear();
       deletedElsewhere.clear();
-      set({ library: [], recovered: [], recovery: null, conflicts: [], saveError: null });
+      set({ library: [], recovered: [], pruned: [], recovery: null, conflicts: [], saveError: null });
       announce({ kind: "changed" });
       await get().refreshProfiles();
     },
@@ -931,11 +1306,237 @@ export const useAnalysisStore = create<AnalysisState>()(
         copy.revision = outcome.revision;
         copy.writeId = outcome.writeId;
         announce({ kind: "written", id: copy.id, token: outcome.token });
+      } else {
+        // Not stored, so nothing will ever point at the blobs written for it.
+        await discardClones(source, copy.images);
       }
       set((state) => {
         state.library.unshift(copy);
       });
       return copy.id;
+    },
+
+    /**
+     * Puts a photograph in, or replaces the one under that view.
+     *
+     * Everything derived from the photograph that leaves is dropped in the same `patch`: its landmark
+     * set (including the custom lines drawn on it), the measurements that used those landmarks, and
+     * the interpretations that described them. Keeping any of it would present measurements taken on
+     * a face that is no longer there as measurements of this one — the failure the whole change is
+     * built to avoid.
+     *
+     * The new blob is written before anything in memory changes, and the old blob is deleted only
+     * after the change is stored, so a failure at either end leaves a consistent analysis rather than
+     * an image the record points at and storage does not hold.
+     */
+    setImage: async ({ view, image, quality, analysisId }) => {
+      const initial = get().active;
+      const refused = (message: string): ImageChangeResult => ({ ok: false, reason: "error", message, report: null });
+      if (!initial) return refused("No analysis is open.");
+      if (analysisId && initial.id !== analysisId) return refused("That analysis is no longer open.");
+      const targetId = analysisId ?? initial.id;
+      if (nextImageChange !== null) await settlePreviousImageChange();
+      // Written first: the record must never point at a blob that is not there.
+      if (!(await imageRecordExists(image.blobId))) return refused("The photograph is no longer in local storage.");
+      const active = get().active;
+      if (!active || active.id !== targetId) return refused("That analysis is no longer open.");
+      if (active.images.some((other) => other.blobId === image.blobId)) {
+        return refused("That photograph is already in this analysis.");
+      }
+
+      const nextImage: AnalysisImage = image.role === view ? image : { ...image, role: view };
+      const previous = active.images.find((candidate) => candidate.role === view) ?? null;
+      const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
+      // One rule for what belongs to the view, shared with the dialog that asks for permission.
+      const impact = imageChangeImpact(active, view);
+      const droppedInterpretations = previousSet ? interpretationsOfView(active, view) : [];
+
+      const freshSet: LandmarkSet = {
+        view,
+        points: {},
+        customDefs: [],
+        // A new photograph was not seen by any detector. The old provenance would describe another image.
+      };
+      const label = previous ? `Replaced the ${viewLabel(view)}` : `Added the ${viewLabel(view)}`;
+
+      get().patch((draft) => {
+        draft.images = previous
+          ? draft.images.map((candidate) => (candidate.blobId === previous.blobId ? nextImage : candidate))
+          : [...draft.images, nextImage];
+        draft.landmarkSets[view] = freshSet;
+        draft.measurements = impact.keptMeasurements;
+        for (const key of droppedInterpretations) delete draft.interpretations[key];
+      });
+      const outcome = await get().save();
+
+      set({
+        lastImageChange: {
+          analysisId: active.id,
+          label,
+          view,
+          before: { image: previous, landmarkSet: previousSet },
+          after: { image: nextImage, landmarkSet: freshSet },
+          previousMeasurements: impact.droppedMeasurements,
+          orphanBlobId: previous ? previous.blobId : null,
+          droppedInterpretations: droppedInterpretations.length,
+          quality,
+        },
+      });
+      nextImageChange = active.id;
+      rememberOrphan(active.id, previous ? previous.blobId : null);
+
+      return {
+        ...outcome,
+        report: {
+          label,
+          view,
+          replacedImage: !!previous,
+          empty: false,
+          removedLandmarkPoints: impact.landmarks,
+          removedMeasurements: impact.droppedMeasurements.length,
+          droppedInterpretations: droppedInterpretations.length,
+          undoable: true,
+        },
+      };
+    },
+
+    removeImage: async (view, options) => {
+      const initial = get().active;
+      const refused = (message: string): ImageChangeResult => ({ ok: false, reason: "error", message, report: null });
+      if (!initial) return refused("No analysis is open.");
+      if (options?.analysisId && initial.id !== options.analysisId) return refused("That analysis is no longer open.");
+      const targetId = options?.analysisId ?? initial.id;
+      if (!initial.images.some((candidate) => candidate.role === view)) return refused("That view has no photograph.");
+      if (nextImageChange !== null) await settlePreviousImageChange();
+
+      const active = get().active;
+      if (!active || active.id !== targetId) return refused("That analysis is no longer open.");
+      const previous = active.images.find((candidate) => candidate.role === view);
+      if (!previous) return refused("That view has no photograph.");
+
+      const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
+      const impact = imageChangeImpact(active, view);
+      const droppedInterpretations = previousSet ? interpretationsOfView(active, view) : [];
+      const label = `Removed the ${viewLabel(view)}`;
+
+      get().patch((draft) => {
+        draft.images = draft.images.filter((candidate) => candidate.blobId !== previous.blobId);
+        delete draft.landmarkSets[view];
+        draft.measurements = impact.keptMeasurements;
+        for (const key of droppedInterpretations) delete draft.interpretations[key];
+      });
+      const outcome = await get().save();
+
+      set({
+        lastImageChange: {
+          analysisId: active.id,
+          label,
+          view,
+          before: { image: previous, landmarkSet: previousSet },
+          after: { image: null, landmarkSet: null },
+          previousMeasurements: impact.droppedMeasurements,
+          orphanBlobId: previous.blobId,
+          droppedInterpretations: droppedInterpretations.length,
+        },
+      });
+      nextImageChange = active.id;
+      rememberOrphan(active.id, previous.blobId);
+
+      return {
+        ...outcome,
+        report: {
+          label,
+          view,
+          replacedImage: true,
+          empty: true,
+          removedLandmarkPoints: impact.landmarks,
+          removedMeasurements: impact.droppedMeasurements.length,
+          droppedInterpretations: droppedInterpretations.length,
+          undoable: true,
+        },
+      };
+    },
+
+    /**
+     * Puts the photograph and everything that was measured on it back. The blob of a replaced or
+     * removed photograph has been kept in storage until now, precisely so this can be honest: the
+     * undo restores the record it was, not an empty frame.
+     */
+    undoImageChange: async (analysisId) => {
+      const initial = get().active;
+      const record = get().lastImageChange;
+      if (!initial || !record || record.analysisId !== initial.id || (analysisId && initial.id !== analysisId)) {
+        return { ok: false, reason: "error" as const, message: "There is nothing to undo.", report: null };
+      }
+      const { before, after, previousMeasurements, orphanBlobId } = record;
+      if (before.image && !(await imageRecordExists(before.image.blobId))) {
+        return { ok: false, reason: "error" as const, message: "The earlier photograph is no longer in local storage.", report: null };
+      }
+      const active = get().active;
+      if (!active || active.id !== initial.id) {
+        return { ok: false, reason: "error" as const, message: "That analysis is no longer open.", report: null };
+      }
+
+      get().patch((draft) => {
+        if (before.image) {
+          if (after.image) {
+            draft.images = draft.images.some((candidate) => candidate.blobId === after.image!.blobId)
+              ? draft.images.map((candidate) => (candidate.blobId === after.image!.blobId ? before.image! : candidate))
+              : draft.images.some((candidate) => candidate.blobId === before.image!.blobId)
+                ? draft.images
+                : [...draft.images, before.image];
+          } else if (!draft.images.some((candidate) => candidate.blobId === before.image!.blobId)) {
+            draft.images = [...draft.images, before.image];
+          }
+        } else {
+          draft.images = draft.images.filter((candidate) => candidate.blobId !== after.image?.blobId);
+        }
+        if (before.landmarkSet) draft.landmarkSets[record.view] = before.landmarkSet;
+        else delete draft.landmarkSets[record.view];
+        const present = new Set(draft.measurements.map((measurement) => measurement.id));
+        for (const measurement of previousMeasurements) if (!present.has(measurement.id)) draft.measurements.push(measurement);
+      });
+      const outcome = await get().save();
+
+      // Only settle once storage confirms the restore. Deleting `nowOrphan` before that would leave
+      // a stored record pointing at a deleted blob, while clearing `lastImageChange` / the orphan
+      // list would prevent a retry and lose recovery tracking.
+      if (!outcome.ok) {
+        return {
+          ...outcome,
+          report: {
+            label: `Undid: ${record.label.toLowerCase()}`,
+            view: record.view,
+            replacedImage: !!after.image,
+            empty: !before.image,
+            removedLandmarkPoints: after.landmarkSet ? Object.keys(after.landmarkSet.points).length : 0,
+            removedMeasurements: 0,
+            droppedInterpretations: 0,
+            undoable: true,
+          },
+        };
+      }
+
+      // The photograph that the change had put in is now the one nobody points at.
+      const nowOrphan = after.image?.blobId ?? null;
+      set({ lastImageChange: null });
+      nextImageChange = null;
+      forgetOrphan(orphanBlobId);
+      if (nowOrphan && nowOrphan !== orphanBlobId) await deleteImage(nowOrphan).catch(() => undefined);
+
+      return {
+        ...outcome,
+        report: {
+          label: `Undid: ${record.label.toLowerCase()}`,
+          view: record.view,
+          replacedImage: !!after.image,
+          empty: !before.image,
+          removedLandmarkPoints: after.landmarkSet ? Object.keys(after.landmarkSet.points).length : 0,
+          removedMeasurements: 0,
+          droppedInterpretations: 0,
+          undoable: false,
+        },
+      };
     },
 
     rename: (name) => {
