@@ -25,9 +25,9 @@ const VARIANTS: Record<Variant, string> = {
 
 const SIZES: Record<Size, string> = {
   xs: "h-6 px-2 text-sm gap-1 rounded-md",
-  sm: "h-8 px-3 text-xs gap-1.5 rounded-md",
+  sm: "h-8 px-3 text-base gap-1.5 rounded-md",
   md: "h-9 px-3.5 text-md gap-2 rounded-md",
-  lg: "h-11 px-5 text-sm gap-2 rounded-lg",
+  lg: "h-11 px-5 text-md gap-2 rounded-lg",
 };
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {

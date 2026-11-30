@@ -154,7 +154,7 @@ export const MetricTable = ({
   }, [results, groupBy]);
 
   if (results.length === 0) {
-    return <div className="px-3 py-8 text-center text-xs text-faint">{emptyMessage}</div>;
+    return <div className="px-3 py-8 text-center text-base text-faint">{emptyMessage}</div>;
   }
 
   return (

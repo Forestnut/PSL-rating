@@ -192,7 +192,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
         </div>
         <div className="max-h-[52vh] overflow-y-auto py-1">
           {items.length === 0 && (
-            <div className="px-3 py-6 text-center text-xs text-faint">
+            <div className="px-3 py-6 text-center text-base text-faint">
               {query ? `Nothing matches “${query}”` : "Type to search, or pick a destination"}
             </div>
           )}

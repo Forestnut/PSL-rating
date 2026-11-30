@@ -139,8 +139,8 @@ export const Modal = ({
         {(title || dismissible) && (
           <div className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
             <div>
-              {title && <div className="text-sm font-medium text-ink">{title}</div>}
-              {description && <div className="mt-0.5 text-xs leading-relaxed text-muted">{description}</div>}
+              {title && <div className="text-md font-medium text-ink">{title}</div>}
+              {description && <div className="mt-0.5 text-base leading-relaxed text-muted">{description}</div>}
             </div>
             {dismissible && (
               <IconButton label="Close" onClick={onClose} size="xs">
@@ -197,7 +197,7 @@ export const Sheet = ({
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
             {/* Wraps: a metric name longer than a phone is wide was cut with an ellipsis, in the one place that explains the metric. */}
-            {title && <div className="break-words text-sm font-medium text-ink">{title}</div>}
+            {title && <div className="break-words text-md font-medium text-ink">{title}</div>}
             {subtitle && <div className="mt-0.5 text-sm text-muted">{subtitle}</div>}
           </div>
           <IconButton label="Close panel" onClick={onClose} size="xs" className="shrink-0">

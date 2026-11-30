@@ -49,7 +49,7 @@ export const PanelHeader = ({
       <div className="break-words text-md font-medium text-ink" data-panel-title>
         {title}
       </div>
-      {subtitle && <div className="mt-0.5 text-xs leading-snug text-muted">{subtitle}</div>}
+      {subtitle && <div className="mt-0.5 text-base leading-snug text-muted">{subtitle}</div>}
     </div>
     {action && <div className="max-w-full shrink-0">{action}</div>}
   </div>
@@ -71,7 +71,7 @@ export const SectionHeader = ({
   <div className={cn("flex flex-wrap items-end justify-between gap-4", className)}>
     <div className="max-w-2xl">
       {eyebrow && <div className="micro-label mb-1.5">{eyebrow}</div>}
-      <h2 className="text-lg font-medium tracking-tight text-ink">{title}</h2>
+      <h2 className="text-section font-medium tracking-tight text-ink">{title}</h2>
       {description && <p className="mt-1 text-md leading-relaxed text-muted">{description}</p>}
     </div>
     {action && <div className="flex items-center gap-2">{action}</div>}
@@ -98,8 +98,8 @@ export const EmptyState = ({
   <div className={cn("flex flex-col items-center justify-center gap-3 px-6 py-14 text-center", className)}>
     {icon && <div className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-raised text-muted">{icon}</div>}
     <div>
-      <div className="text-sm font-medium text-ink">{title}</div>
-      {description && <div className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted">{description}</div>}
+      <div className="text-md font-medium text-ink">{title}</div>
+      {description && <div className="mx-auto mt-1 max-w-md text-base leading-relaxed text-muted">{description}</div>}
     </div>
     {action}
   </div>
@@ -129,7 +129,7 @@ export const Callout = ({
   icon?: React.ReactNode;
   className?: string;
 }) => (
-  <div className={cn("flex gap-3 rounded-lg border px-3.5 py-3 text-xs leading-relaxed", CALLOUT_TONE[tone], className)}>
+  <div className={cn("flex gap-3 rounded-lg border px-3.5 py-3 text-base leading-relaxed", CALLOUT_TONE[tone], className)}>
     {icon && <div className="mt-0.5 shrink-0 text-muted">{icon}</div>}
     <div className="min-w-0">
       {title && <div className="mb-0.5 text-md font-medium text-ink">{title}</div>}
@@ -160,10 +160,10 @@ export const Stat = ({
   <div className={cn("flex flex-col gap-1", className)}>
     <div className="micro-label">{label}</div>
     <div className="flex items-baseline gap-2">
-      <div className="numeric text-xl font-medium text-ink">{value}</div>
+      <div className="numeric text-lg font-medium text-ink">{value}</div>
       {action}
     </div>
-    {hint && <div className="text-sm leading-snug text-faint">{hint}</div>}
+    {hint && <div className="text-base leading-snug text-faint">{hint}</div>}
   </div>
 );
 

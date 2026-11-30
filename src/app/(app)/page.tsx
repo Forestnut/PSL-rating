@@ -177,7 +177,7 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="micro-label mb-1">Workspace</div>
-          <h1 className="text-lg font-medium tracking-tight text-ink">Analysis library</h1>
+          <h1 className="text-xl font-medium tracking-tight text-ink">Analysis library</h1>
           <p className="mt-0.5 text-base text-muted">
             {stats.analyses} analyses · {stats.images} images · {stats.snapshots} snapshots stored locally
           </p>

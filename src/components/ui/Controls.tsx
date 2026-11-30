@@ -262,7 +262,7 @@ export const SegmentedControl = <T extends string>({
           onClick={() => onChange(option.value)}
           className={cn(
             "rounded px-2.5 font-medium transition-colors focusring",
-            size === "sm" ? "h-6 text-sm" : "h-7 text-xs",
+            size === "sm" ? "h-6 text-sm" : "h-7 text-base",
             fullWidth && "flex-1",
             wrap && "flex-auto whitespace-nowrap",
             active ? "bg-raised text-ink shadow-sm" : "text-faint hover:text-muted"
@@ -326,7 +326,7 @@ export const SearchInput = ({
   onSubmit?: () => void;
 }) => (
   <div className={cn("relative", className)}>
-    <span aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-faint">
+    <span aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-base text-faint">
       ⌕
     </span>
     <input

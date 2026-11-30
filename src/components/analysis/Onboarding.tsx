@@ -34,7 +34,7 @@ export const Onboarding = ({ onDismiss }: { onDismiss?: () => void }) => (
     <div>
       <Badge tone="accent">Start here</Badge>
       <h1 className="mt-3 text-2xl font-medium tracking-tight text-ink">A measurement workbench for your face</h1>
-      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+      <p className="mt-2 max-w-2xl text-base leading-relaxed text-muted">
         FaceLab separates what can be measured from what can only be judged. Landmarks produce deterministic geometry;
         scoring profiles decide what those numbers mean; AI, when you enable it, only interprets — it never invents a
         measurement.

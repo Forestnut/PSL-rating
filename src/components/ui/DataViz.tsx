@@ -417,7 +417,7 @@ export const TrendChart = ({
 
   if (allPoints.length === 0) {
     return (
-      <div ref={ref} className="flex h-[140px] items-center justify-center text-xs text-faint">
+      <div ref={ref} className="flex h-[140px] items-center justify-center text-base text-faint">
         No stored snapshots yet
       </div>
     );

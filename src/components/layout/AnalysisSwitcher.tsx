@@ -30,7 +30,7 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
       <button
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex h-8 w-full items-center gap-2 rounded-md border border-line bg-canvas/70 px-2.5 text-left text-xs text-ink transition-colors hover:border-faint/60 focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/30",
+          "flex h-8 w-full items-center gap-2 rounded-md border border-line bg-canvas/70 px-2.5 text-left text-base text-ink transition-colors hover:border-faint/60 focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/30",
           compact ? "max-w-none" : "max-w-[240px]"
         )}
         aria-haspopup="listbox"
@@ -49,7 +49,7 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
           )}
         >
           <div className="max-h-[320px] overflow-y-auto py-1">
-            {library.length === 0 && <div className="px-3 py-4 text-center text-xs text-faint">No analyses yet</div>}
+            {library.length === 0 && <div className="px-3 py-4 text-center text-base text-faint">No analyses yet</div>}
             {library.slice(0, 12).map((analysis) => (
               <button
                 key={analysis.id}
