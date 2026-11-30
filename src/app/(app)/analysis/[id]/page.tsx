@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
+import { ImageActions } from "@/components/analysis/ImageActions";
 import { useAnalysisStore } from "@/store/analysis";
 import { CORE_LANDMARKS_BY_VIEW } from "@/domain/landmarks/catalog";
 import { METRIC_CATEGORY_LABEL, sharedLabels } from "@/domain/scoring/types";
@@ -53,11 +54,7 @@ const ImageCard = ({ view }: { view: ViewType }) => {
             ? "A true profile unlocks convexity, gonial angle, E-line and submental metrics."
             : "Add this view to broaden metric coverage."}
         </p>
-        <Link href="/new">
-          <Button size="xs" variant="secondary">
-            Add image
-          </Button>
-        </Link>
+        <ImageActions view={view} />
       </div>
     );
   }
@@ -96,16 +93,12 @@ const ImageCard = ({ view }: { view: ViewType }) => {
         </div>
         <ConfidenceBar value={coverage} />
         <div className="flex gap-1">
-          <Link href={`/analysis/${analysis!.id}/editor`} className="flex-1">
+          <Link href={`/analysis/${analysis!.id}/editor?view=${view}`} className="flex-1">
             <Button size="xs" variant="secondary" className="w-full" leadingIcon={<Crosshair className="h-3 w-3" />}>
               Landmarks
             </Button>
           </Link>
-          <Link href={`/analysis/${analysis!.id}/editor?view=${view}`}>
-            <IconButton label="Open in editor" size="xs">
-              <Crosshair className="h-3.5 w-3.5" />
-            </IconButton>
-          </Link>
+          <ImageActions view={view} />
         </div>
       </div>
     </div>
@@ -238,7 +231,17 @@ const OverviewContent = ({ id }: { id: string }) => {
           <span data-testid="side-view-waiting" data-count={sideMetrics}>
             {sideMetrics > 0 ? `${sideMetrics} side-view metrics cannot be evaluated.` : "Side-view metrics cannot be evaluated."}
           </span>{" "}
-          Gonial angle, facial convexity, E-line and submental analysis all require a true profile.
+          Gonial angle, facial convexity, E-line and submental analysis all require a true profile.{" "}
+          {/* Adding it here, not in another analysis: the whole point of the profile is to be measured together with the front view. */}
+          <Button
+            size="xs"
+            variant="secondary"
+            className="mt-1.5"
+            data-testid="add-side-photo"
+            onClick={() => document.querySelector<HTMLInputElement>('[data-testid="image-input-side"]')?.click()}
+          >
+            Add a profile photograph
+          </Button>
         </Callout>
       )}
 

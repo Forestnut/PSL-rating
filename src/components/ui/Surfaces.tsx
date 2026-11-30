@@ -6,13 +6,20 @@ export const Panel = ({
   className,
   children,
   as = "section",
+  id,
 }: {
   className?: string;
   children: React.ReactNode;
   as?: "section" | "div" | "article" | "aside";
+  /** So a link or a button elsewhere on the page can bring it into view. */
+  id?: string;
 }) => {
   const Component = as;
-  return <Component className={cn("panel", className)}>{children}</Component>;
+  return (
+    <Component className={cn("panel", className)} id={id}>
+      {children}
+    </Component>
+  );
 };
 
 export const PanelHeader = ({

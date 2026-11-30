@@ -53,6 +53,7 @@ import {
   type Analysis,
   type AnalysisImage,
   type CustomMetricDef,
+  type ImageQualityReport,
   type Measurement,
 } from "../domain/analysis/types";
 import { placeLandmarkInSet, removeLandmarkFromSet } from "../domain/landmarks/removal";
@@ -143,6 +144,12 @@ interface AnalysisState {
    * other tab's work without anybody having asked for that.
    */
   replacedFromStorage: number;
+  /**
+   * What the last photograph change in this analysis took out, held only until the user is offered
+   * the undo or the next change replaces it. A replaced photograph's blob is still in storage while
+   * this is non-null — see `undoImageChange`.
+   */
+  lastImageChange: ImageChangeRecord | null;
   error: string | null;
 
   hydrate: () => Promise<void>;
@@ -189,6 +196,18 @@ interface AnalysisState {
   /** Deletes every local record. Pending saves are dropped first, so nothing is written back. */
   wipeLocalData: () => Promise<void>;
   duplicateAnalysis: (id: string) => Promise<string | null>;
+  /**
+   * Puts a photograph into the open analysis, under a view. A view holds one photograph, so an
+   * occupied one is replaced, and everything derived from the old photograph is dropped: its
+   * landmark set, the custom lines drawn on it, the measurements that used them and the
+   * interpretations that described them. What the replacement could not take back from the old
+   * photograph is left in storage — see `undoImageChange`.
+   */
+  setImage: (change: { view: ViewType; image: AnalysisImage; quality?: ImageQualityReport }) => Promise<ImageChangeResult>;
+  /** Takes a photograph out of the open analysis, with the same consequences for what used it. */
+  removeImage: (view: ViewType) => Promise<ImageChangeResult>;
+  /** Puts back what the last `setImage`/`removeImage` of this analysis took out. */
+  undoImageChange: () => Promise<ImageChangeResult>;
   rename: (name: string) => void;
 
   setLandmarkSet: (view: ViewType, set: LandmarkSet) => void;
@@ -609,6 +628,169 @@ const discardClones = async (source: Analysis, images: AnalysisImage[]): Promise
   );
 };
 
+/**
+ * Enough of the state before an image change to be able to put it back: the photograph (its blob is
+ * still in storage, because a replacement is only allowed once the new blob is written), the
+ * landmark set drawn on it, and the measurements that referred to it.
+ */
+export interface ImageChangeRecord {
+  /** The analysis this belongs to; an undo is refused once another analysis is open. */
+  analysisId: string;
+  /** What the change described itself as, for the notice that offers the undo. */
+  label: string;
+  before: { image: AnalysisImage | null; landmarkSet: LandmarkSet | null };
+  after: { image: AnalysisImage | null; landmarkSet: LandmarkSet | null };
+  /** Measurements of that view that were in the analysis before the change (one of them replaced). */
+  previousMeasurements: Measurement[];
+  view: ViewType;
+  /** Blob of the replaced photograph, still in storage, to be deleted once the undo is no longer possible. */
+  orphanBlobId: string | null;
+  /** How many interpretations were about the view that changed; they are gone for good. */
+  droppedInterpretations: number;
+  /** Quality of the photograph that was put in, measured when it arrived. */
+  quality?: ImageQualityReport;
+}
+
+/** What a screen says about an image change — counted, so it can be specific rather than vague. */
+export interface ImageChangeReport {
+  label: string;
+  view: ViewType;
+  /** True when an earlier photograph of that view was taken out. */
+  replacedImage: boolean;
+  /** The view now has no photograph. */
+  empty: boolean;
+  removedLandmarkPoints: number;
+  removedMeasurements: number;
+  droppedInterpretations: number;
+  /** Whether the previous state can still be put back (`undoImageChange`). */
+  undoable: boolean;
+}
+
+export interface ImageChangeResult {
+  ok: boolean;
+  reason: "stored" | "error" | "conflict";
+  message: string | null;
+  /** `null` when the change was refused before it began. */
+  report: ImageChangeReport | null;
+}
+
+const VIEW_LABEL: Record<ViewType, string> = {
+  front: "front view",
+  side: "profile view",
+  threeQuarter: "three-quarter view",
+};
+
+/** Id of the analysis whose undo is still offered; the record itself lives in the store. */
+let nextImageChange: string | null = null;
+
+/**
+ * Photographs set aside for an undo that this tab is still offering.
+ *
+ * The record of an undo lives in memory, because it is offered for the change just made and nothing
+ * else may depend on it. The photograph it holds, though, is a stored blob, and a page that is
+ * reloaded would forget the offer while the blob stayed — occupying quota for good and pointing
+ * nowhere. The list below is written to `sessionStorage` (this tab only, no schema change), so the
+ * next start can recognise exactly those blobs and take them back. Scoped to the tab because that is
+ * how long the offer lasts: a second tab did not make this change and has nothing to undo.
+ */
+const PENDING_ORPHANS_KEY = "facelab.image-orphans";
+
+const readPendingOrphans = (): { analysisId: string; blobId: string }[] => {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(PENDING_ORPHANS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (entry): entry is { analysisId: string; blobId: string } =>
+            !!entry && typeof entry.analysisId === "string" && typeof entry.blobId === "string"
+        )
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const writePendingOrphans = (entries: { analysisId: string; blobId: string }[]): void => {
+  try {
+    if (entries.length === 0) globalThis.sessionStorage?.removeItem(PENDING_ORPHANS_KEY);
+    else globalThis.sessionStorage?.setItem(PENDING_ORPHANS_KEY, JSON.stringify(entries));
+  } catch {
+    // A browser that refuses session storage only loses the cleanup, not the change.
+  }
+};
+
+const rememberOrphan = (analysisId: string, blobId: string | null): void => {
+  if (!blobId) return;
+  const entries = readPendingOrphans().filter((entry) => entry.blobId !== blobId);
+  writePendingOrphans([...entries, { analysisId, blobId }]);
+};
+
+const forgetOrphan = (blobId: string | null): void => {
+  if (!blobId) return;
+  writePendingOrphans(readPendingOrphans().filter((entry) => entry.blobId !== blobId));
+};
+
+/**
+ * At start-up: a photograph that was set aside for an undo, in a tab that is gone, and that no
+ * stored analysis points at any more, is nothing but occupied quota.
+ */
+const discardUntakenUndoBlobs = async (): Promise<void> => {
+  const entries = readPendingOrphans();
+  if (entries.length === 0) return;
+  for (const entry of entries) {
+    const analysis = await loadAnalysis(entry.analysisId).catch(() => undefined);
+    // A blob a stored analysis still points at is not an orphan, whatever this list believes.
+    const referenced = !!analysis?.images.some((image) => image.blobId === entry.blobId);
+    if (!referenced) await deleteImage(entry.blobId).catch(() => undefined);
+    forgetOrphan(entry.blobId);
+  }
+};
+
+/**
+ * Closes the undo that is still open: the replaced photograph's blob is deleted, because nothing will
+ * point at it again. Called when another image change begins and when the analysis is closed — an
+ * undo is offered for the change just made, not for a change from last week.
+ */
+const settlePreviousImageChange = async (): Promise<void> => {
+  const record = useAnalysisStore.getState().lastImageChange;
+  if (!record) return;
+  nextImageChange = null;
+  useAnalysisStore.setState({ lastImageChange: null });
+  forgetOrphan(record.orphanBlobId);
+  if (record.orphanBlobId) await deleteImage(record.orphanBlobId).catch(() => undefined);
+};
+
+const imageRecordExists = async (blobId: string): Promise<boolean> => !!(await getImage(blobId));
+
+const MEASUREMENT_LANDMARK_IDS = (measurement: Measurement): string[] => [
+  ...measurement.landmarkIds,
+  ...(measurement.secondaryIds ?? []),
+];
+
+/**
+ * The view a measurement draws on, when it can be known: the view of the landmarks it uses. A
+ * measurement spanning two views (there are none today, but nothing forbids one) belongs to neither
+ * and survives an image change with its landmarks intact.
+ */
+const measurementView = (measurement: Measurement, analysis: Analysis): ViewType | null => {
+  const ids = MEASUREMENT_LANDMARK_IDS(measurement);
+  if (ids.length === 0) return null;
+  const views = Object.entries(analysis.landmarkSets).filter(([, set]) =>
+    set ? ids.some((id) => !!set.points[id]) : false
+  );
+  if (views.length > 0) return views[0][0] as ViewType;
+  // Landmarks not placed anywhere: the stored view of the measurement is the only hint there is.
+  return measurement.view;
+};
+
+/** Ids of the interpretations that were about `view`. */
+const interpretationsOfView = (analysis: Analysis, view: ViewType, landmarkIds: string[]): string[] => {
+  const ids = new Set(landmarkIds);
+  return Object.keys(analysis.interpretations).filter(
+    (key) => key === `view:${view}` || key === view || ids.has(key)
+  );
+};
+
 export const useAnalysisStore = create<AnalysisState>()(
   immer((set, get) => ({
     library: [],
@@ -623,6 +805,7 @@ export const useAnalysisStore = create<AnalysisState>()(
     recovery: null,
     conflicts: [],
     replacedFromStorage: 0,
+    lastImageChange: null,
     error: null,
 
     hydrate: async () => {
@@ -702,6 +885,7 @@ export const useAnalysisStore = create<AnalysisState>()(
           loading: false,
           ...(prunedNow.length > 0 ? { pruned: prunedNow } : {}),
         });
+        void discardUntakenUndoBlobs();
       } catch (error) {
         set({ error: error instanceof Error ? error.message : "Could not read local storage", loading: false, hydrated: true });
       }
@@ -801,6 +985,9 @@ export const useAnalysisStore = create<AnalysisState>()(
     closeAnalysis: () => {
       // The queue holds its own reference to the unsaved state, so releasing `active` loses nothing.
       void saveQueue.flush();
+      // The undo is offered for the change just made, in the analysis just edited. Once another
+      // analysis is opened it is unreachable, and the blob it was keeping alive must go with it.
+      void settlePreviousImageChange();
       set({ active: null });
     },
 
@@ -1146,6 +1333,205 @@ export const useAnalysisStore = create<AnalysisState>()(
         state.library.unshift(copy);
       });
       return copy.id;
+    },
+
+    /**
+     * Puts a photograph in, or replaces the one under that view.
+     *
+     * Everything derived from the photograph that leaves is dropped in the same `patch`: its landmark
+     * set (including the custom lines drawn on it), the measurements that used those landmarks, and
+     * the interpretations that described them. Keeping any of it would present measurements taken on
+     * a face that is no longer there as measurements of this one — the failure the whole change is
+     * built to avoid.
+     *
+     * The new blob is written before anything in memory changes, and the old blob is deleted only
+     * after the change is stored, so a failure at either end leaves a consistent analysis rather than
+     * an image the record points at and storage does not hold.
+     */
+    setImage: async ({ view, image, quality }) => {
+      const state = get();
+      const active = state.active;
+      const refused = (message: string): ImageChangeResult => ({ ok: false, reason: "error", message, report: null });
+      if (!active) return refused("No analysis is open.");
+      if (nextImageChange !== null) await settlePreviousImageChange();
+      // Written first: the record must never point at a blob that is not there.
+      if (!(await imageRecordExists(image.blobId))) return refused("The photograph is no longer in local storage.");
+      if (active.images.some((other) => other.blobId === image.blobId)) {
+        return refused("That photograph is already in this analysis.");
+      }
+
+      const previous = active.images.find((candidate) => candidate.role === view) ?? null;
+      const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
+      const removedLandmarkPoints = previousSet ? Object.keys(previousSet.points).length : 0;
+      const previousLandmarkIds = previousSet ? Object.keys(previousSet.points) : [];
+      const keptMeasurements: Measurement[] = [];
+      const droppedMeasurements: Measurement[] = [];
+      for (const measurement of active.measurements as Measurement[]) {
+        const fits = previousSet
+          ? MEASUREMENT_LANDMARK_IDS(measurement).every((id) => !!previousSet.points[id])
+          : false;
+        if (fits) droppedMeasurements.push(measurement);
+        else keptMeasurements.push(measurement);
+      }
+      const droppedInterpretations = previousSet ? interpretationsOfView(active, view, previousLandmarkIds) : [];
+
+      const freshSet: LandmarkSet = {
+        view,
+        points: {},
+        customDefs: [],
+        // A new photograph was not seen by any detector. The old provenance would describe another image.
+      };
+      const label = previous ? `Replaced the ${VIEW_LABEL[view]} view` : `Added the ${VIEW_LABEL[view]} view`;
+
+      get().patch((draft) => {
+        draft.images = previous ? draft.images.map((candidate) => (candidate.blobId === previous.blobId ? image : candidate)) : [...draft.images, image];
+        draft.landmarkSets[view] = freshSet;
+        draft.measurements = keptMeasurements;
+        for (const key of droppedInterpretations) delete draft.interpretations[key];
+      });
+      const outcome = await get().save();
+
+      set({
+        lastImageChange: {
+          analysisId: active.id,
+          label,
+          view,
+          before: { image: previous, landmarkSet: previousSet },
+          after: { image, landmarkSet: freshSet },
+          previousMeasurements: droppedMeasurements,
+          orphanBlobId: previous ? previous.blobId : null,
+          droppedInterpretations: droppedInterpretations.length,
+          quality,
+        },
+      });
+      nextImageChange = active.id;
+      rememberOrphan(active.id, previous ? previous.blobId : null);
+
+      return {
+        ...outcome,
+        report: {
+          label,
+          view,
+          replacedImage: !!previous,
+          empty: false,
+          removedLandmarkPoints,
+          removedMeasurements: droppedMeasurements.length,
+          droppedInterpretations: droppedInterpretations.length,
+          undoable: true,
+        },
+      };
+    },
+
+    removeImage: async (view) => {
+      const active = get().active;
+      const refused = (message: string): ImageChangeResult => ({ ok: false, reason: "error", message, report: null });
+      if (!active) return refused("No analysis is open.");
+      const previous = active.images.find((candidate) => candidate.role === view);
+      if (!previous) return refused("That view has no photograph.");
+      if (nextImageChange !== null) await settlePreviousImageChange();
+
+      const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
+      const removedLandmarkPoints = previousSet ? Object.keys(previousSet.points).length : 0;
+      const previousLandmarkIds = previousSet ? Object.keys(previousSet.points) : [];
+      const keptMeasurements: Measurement[] = [];
+      const droppedMeasurements: Measurement[] = [];
+      for (const measurement of active.measurements as Measurement[]) {
+        const fits = previousSet ? MEASUREMENT_LANDMARK_IDS(measurement).every((id) => !!previousSet.points[id]) : false;
+        if (fits) droppedMeasurements.push(measurement);
+        else keptMeasurements.push(measurement);
+      }
+      const droppedInterpretations = previousSet ? interpretationsOfView(active, view, previousLandmarkIds) : [];
+      const label = `Removed the ${VIEW_LABEL[view]} view`;
+
+      get().patch((draft) => {
+        draft.images = draft.images.filter((candidate) => candidate.blobId !== previous.blobId);
+        delete draft.landmarkSets[view];
+        draft.measurements = keptMeasurements;
+        for (const key of droppedInterpretations) delete draft.interpretations[key];
+      });
+      const outcome = await get().save();
+
+      set({
+        lastImageChange: {
+          analysisId: active.id,
+          label,
+          view,
+          before: { image: previous, landmarkSet: previousSet },
+          after: { image: null, landmarkSet: null },
+          previousMeasurements: droppedMeasurements,
+          orphanBlobId: previous.blobId,
+          droppedInterpretations: droppedInterpretations.length,
+        },
+      });
+      nextImageChange = active.id;
+      rememberOrphan(active.id, previous.blobId);
+
+      return {
+        ...outcome,
+        report: {
+          label,
+          view,
+          replacedImage: true,
+          empty: true,
+          removedLandmarkPoints,
+          removedMeasurements: droppedMeasurements.length,
+          droppedInterpretations: droppedInterpretations.length,
+          undoable: true,
+        },
+      };
+    },
+
+    /**
+     * Puts the photograph and everything that was measured on it back. The blob of a replaced or
+     * removed photograph has been kept in storage until now, precisely so this can be honest: the
+     * undo restores the record it was, not an empty frame.
+     */
+    undoImageChange: async () => {
+      const active = get().active;
+      const record = get().lastImageChange;
+      if (!active || !record || record.analysisId !== active.id) {
+        return { ok: false, reason: "error" as const, message: "There is nothing to undo.", report: null };
+      }
+      const { before, after, previousMeasurements, orphanBlobId } = record;
+      if (before.image && !(await imageRecordExists(before.image.blobId))) {
+        return { ok: false, reason: "error" as const, message: "The earlier photograph is no longer in local storage.", report: null };
+      }
+
+      get().patch((draft) => {
+        if (before.image) {
+          draft.images = after.image
+            ? draft.images.map((candidate) => (candidate.blobId === after.image!.blobId ? before.image! : candidate))
+            : [...draft.images, before.image];
+        } else {
+          draft.images = draft.images.filter((candidate) => candidate.blobId !== after.image?.blobId);
+        }
+        if (before.landmarkSet) draft.landmarkSets[record.view] = before.landmarkSet;
+        else delete draft.landmarkSets[record.view];
+        const present = new Set(draft.measurements.map((measurement) => measurement.id));
+        for (const measurement of previousMeasurements) if (!present.has(measurement.id)) draft.measurements.push(measurement);
+      });
+      const outcome = await get().save();
+
+      // The photograph that the change had put in is now the one nobody points at.
+      const nowOrphan = after.image?.blobId ?? null;
+      set({ lastImageChange: null });
+      nextImageChange = null;
+      forgetOrphan(orphanBlobId);
+      if (nowOrphan && nowOrphan !== orphanBlobId) await deleteImage(nowOrphan).catch(() => undefined);
+
+      return {
+        ...outcome,
+        report: {
+          label: `Undid: ${record.label.toLowerCase()}`,
+          view: record.view,
+          replacedImage: !!after.image,
+          empty: !before.image,
+          removedLandmarkPoints: after.landmarkSet ? Object.keys(after.landmarkSet.points).length : 0,
+          removedMeasurements: 0,
+          droppedInterpretations: 0,
+          undoable: false,
+        },
+      };
     },
 
     rename: (name) => {
