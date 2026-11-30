@@ -200,6 +200,12 @@ Goal: use the solid transport layer for more than single-shot chat.
    guard on delete, settings carried in backups
 ◐ Cloud-readiness (architecture only): repositories/contracts in place; auth, storage namespacing and
    multi-owner merge remain deliberately undecided
+☑ **Product polish (eighth pass)** — settings that wrote a value nothing read are wired or removed; photographs of
+   an existing analysis can be added, replaced and removed in place, with what depends on them cleared and an undo
+   that restores it; text meets WCAG AA on every surface in both themes (`tests/contrast.test.ts`); one type scale
+   and one page frame; modals and the drawer trap focus; the command palette runs actions, not only navigation
+☐ **Settings still inert** — `analysis.showConfidence` and `privacy.storeImages` are offered but not acted on; each
+   needs a decision (what confidence would be shown, what storing images would change) before it becomes a switch
 ☑ **MediaPipe usage metrics** — `@mediapipe/tasks-vision` 1.x reports to Google while a detector is alive. Pinned to
    exactly 0.10.35, which does not (`tests/dependency-pin.test.ts`, `e2e/synthetic/third-party.e2e.ts`). An upgrade
    needs the benchmark again.

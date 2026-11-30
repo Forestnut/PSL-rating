@@ -4,6 +4,126 @@ Concise, factual record of what changed, why, and what was actually verified. Ne
 
 ---
 
+## 2026-11-26 (eighth pass) — the product pass: dead settings, photographs of an existing analysis, and a look that holds together
+
+A pass over the things a person meets while using the app rather than the things the engine computes.
+Scoring, detection, the landmark model, the stored record shape and the dependencies are untouched;
+nothing merged, no pull request opened.
+
+**What a user sees differently, in one list.** Six settings that wrote a value nothing read now do
+something; a measurement can be photographed again without starting a second analysis; a photograph
+can be added to an analysis that is missing a view; the interface is readable at WCAG AA in both
+themes and has one type scale and one page width; a modal keeps keyboard focus; a phone can switch
+analyses and open the shortcut list; destructive actions ask first and a failed save says so.
+
+### 1. Settings that were only writing a value
+
+`Settings → Analysis` and `→ Privacy` offered switches whose value nothing read back. Each is now
+wired to the behaviour it names, or was removed:
+
+- **Motion** (`ui.reduceMotion`) — applied to the document as `data-reduce-motion="true"`, which
+  shortens every transition and animation at once; the operating system's own reduce-motion setting
+  is honoured regardless, so the switch adds to it rather than replacing it.
+- **Overlays** (`ui.showOverlays`) — now read by the screens that draw a construction over a
+  photograph (`OverlayPreview`, `MetricDetail`), which say when overlays are switched off instead of
+  drawing them anyway.
+- **Landmark labels** (`ui.showLandmarkLabels`) — the editor's label toggle starts from it.
+- **Auto-run detection** (`analysis.autoDetectOnUpload`) — decides whether the editor starts detection
+  when an analysis is created: the new-analysis screen already passed `?autodetect=1` and the editor
+  used to detect on arrival, so with the setting off the flag is no longer set.
+- **Include image** (`ai.includeImageInInterpretation`) — decides the *initial* state of the attach
+  switch, and the switch exists only when the chosen provider and model are declared as reading
+  images (`canAttachImage`). Attaching is still a separate, explicit act in the AI screen; nothing is
+  uploaded as a side effect of the setting.
+- **Request timeout** (`ai.requestTimeoutMs`) — passed to the interpretation request and surfaced in
+  the failure message when it expires.
+- **`ui.density` removed.** The setting wrote a value no screen read; keeping it would have been a
+  promise about a layout that is not built. It is dropped from the settings shape, ignored when found
+  in an older record or in an imported backup (`LEGACY_UI_KEYS` in `src/lib/settings.ts`), and
+  `tests/settings-migration.test.ts` holds both directions.
+
+Still deliberately inert, and now *shown* as such rather than offered as a switch: `analysis.showConfidence`
+and `privacy.storeImages`. Both are listed in §7 of `docs/PROJECT_STATE.md` with what would have to be
+built for them to mean something.
+
+### 2. Photographs of an analysis that already exists (B11)
+
+A view could only be chosen while an analysis was being created, so a missing profile meant a second
+analysis that could never be measured together with the first, and replacing a bad photograph meant
+starting over.
+
+- **In place.** The three view cards on the analysis overview now add, replace and remove a
+  photograph; the "profile metrics are waiting for a side view" notice carries the button that ends
+  it (`src/components/analysis/ImageActions.tsx`).
+- **The consequence is the design.** A landmark on a different face silently moves every metric that
+  uses it, so a new photograph clears that view's landmark set (with the custom lines drawn on it),
+  the measurements that use any of those landmarks, and the interpretations written about them. The
+  rule lives once, in `src/lib/imageChange.ts`, and both the confirmation dialog and the store use
+  it — so the counts a person agrees to are the counts acted on.
+- **Undo restores rather than rebuilds.** The displaced blob is kept until the undo can no longer be
+  reached (another image change, or closing the analysis), then deleted. The undo puts back the
+  photograph *and* the landmarks and measurements, read from the old blob rather than recomputed.
+- **Recovery.** The undo offer lives in memory, so the blobs it holds are listed in `sessionStorage`;
+  a start-up in that tab takes back any blob that no stored record points at. A reload cannot leave
+  quota occupied for an offer nobody can see.
+- **Failure.** The new blob is written before anything in memory changes, and the old one is deleted
+  only after the write is stored; a refused write leaves the earlier photograph in place.
+- **Tests.** `tests/image-management.test.ts` (10, real store over fake IndexedDB: add, replace,
+  remove, undo, closed undo, blob cleanup, refused write, missing blob, one blob under two views,
+  reload cleanup) and `tests/image-change.test.ts` (8, the shared rule).
+- **Conflict behaviour** is the existing one, unchanged: an edit made here while another tab holds the
+  record lands in `conflicts` and waits for a person.
+
+### 3. Contrast to WCAG AA (C3), and the look of the app
+
+- **Contrast.** `--faint` measured 3.56:1 on the canvas (3.40 on a panel) against the 4.5:1 the level
+  asks for, and it is the colour of labels, hints and metadata — read, not decorative. It is now
+  124 134 148: **5.37 / 5.13 / 4.83** on canvas / panel / raised. `--muted` moved slightly so the three
+  text levels stay apart (ink 17.17, muted 7.59, faint 5.37). Every `text-faint/80`, `/70`, `/60`
+  (13 places) became solid `text-faint`: alpha on a text colour is what took those under.
+- **Disabled.** Controls were dimmed with `opacity-50`/`40` — about 2.6:1, in the state where knowing
+  what is unavailable matters most. Each variant now names a disabled colour pair above AA; inputs and
+  the switch keep their colour and only lose the pointer.
+- **Type scale.** Seventeen ad-hoc `text-[Npx]` sizes (548 uses) became a seven-step scale plus a
+  section size and four display sizes, each utility holding the pixel value it replaced. Then a
+  correction: `text-xs/sm/lg/xl` already existed before the scale and the scale *redefined* them, so
+  the handful that set an element's own size (button labels, callout, panel subtitle, `Stat`'s
+  hierarchy, empty states) were put back to what they were.
+- **One page frame.** `mx-auto max-w-[1240px]` (and 1000/1180/1100) with three different paddings
+  became `Page` with three deliberate widths; fourteen screens use it, including the eight analysis
+  sub-pages. The editor keeps its full-height layout on purpose.
+- **`tests/contrast.test.ts` (14)** reads the palette out of `globals.css` and fails under AA; it was
+  proved by temporarily restoring the old value, where it fails as intended. It also refuses alpha on
+  a text colour and `disabled:opacity` on a button, so the two regressions that caused this cannot
+  come back unnoticed.
+
+### 4. Keyboard, touch, and actions that go somewhere
+
+- `Modal`, `Sheet` and the mobile drawer now trap Tab, move focus in on open and give it back to the
+  element that opened them (`useModalFocus` in `src/components/ui/Overlay.tsx`).
+- A phone can switch analyses (the switcher in the drawer) and open the shortcut list (`?`, or
+  *Actions → Keyboard shortcuts*), which is generated from the editor's tool list so it cannot list a
+  key nothing binds (`tests/shortcuts.test.tsx`).
+- The command palette offered destinations only; it now also offers a new analysis, a manual save of
+  the open one (reported the same way the editor's button reports it), its report, and the shortcut
+  list.
+
+### What was verified, and how
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npx vitest run` | **970 tests in 44 files, all passing** (40 files / 933 tests before this pass, plus `contrast` 14, `image-management` 10, `image-change` 8, `shortcuts` 5) |
+| `npm run build` | compiled successfully |
+| Every route served by `next dev` | **all 17 routes** (`/`, `/history`, `/library`, `/profiles`, `/settings`, `/new`, `/compare`, `/facegpt` and the nine analysis screens including the editor) return 200, plus `/nie-ma-takiej-strony` returning the 404 page; no runtime error in the HTML or the server log. Note: `next dev` was restarted once with an empty `.next` after its RSC manifest went stale mid-edit (a bare `__webpack_modules__[moduleId] is not a function` on `/`); the clean build and this sweep are after that restart |
+| Clicked through in a browser | **not done.** No Chromium is available in this environment and network access is limited to the package registries, so the browser harness (`e2e/`, 121 cases) could not run. The behaviours above are held by unit tests over the real store, not by a person clicking |
+
+**Not verified, and named so it is not mistaken for done:** the drag-and-drop of image replacement, the
+visual result of the type-scale correction at each breakpoint, focus trapping with a screen reader, the
+`sessionStorage` cleanup surviving a real reload, and every e2e case.
+
+---
+
 ## 2026-11-26 (seventh pass) — stability, data integrity, review before merge
 
 A pass with one reported defect at its centre (a data-loss race in "Keep both"), then an audit of the

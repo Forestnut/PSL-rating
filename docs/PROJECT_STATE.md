@@ -1,19 +1,20 @@
 # FaceLab — project state
 
 Handover document. A new session should be able to continue from this file plus the repository alone.
-Last updated: 2026-11-26 (seventh pass — **stability and data integrity before merge**: a reported data-loss
-race in "Keep both" reproduced by a test and fixed, an export that could omit the newest changes fixed, orphaned
-photographs after a failed copy cleaned up, and a pass over every critical path. Scoring, detection, the landmark
-model, stored formats and dependencies untouched; nothing merged, no pull request opened. §6, "Seventh pass".
-Sixth pass before it, 2026-11-26: validation before review — the pose calibration measured in the harness, a
-checklist for a real phone written and not run, `hiddenInProfile` examined, every limit of saving listed in one
-place, the six open decisions gathered with what each answer does (one label in Settings changed). Fifth pass
-before it, 2026-11-22: every view usable on a phone, with touch handling in the editor; the false "Unsaved change
-restored" notice fixed; the removal model checked; D2, D5 and the "partial" label worked through with numbers, the
-first automatic snapshot reproduced with variants, sources of visibility information analysed — all four analysis
-only, each waiting for a decision. Fourth pass before it: detection measured against hand-placed landmarks on the
-MUCT photographs; a landmark a person removed stays removed through Detect; every change is journaled when it is
-made, one journal slot per tab.
+Last updated: 2026-11-26 (eighth pass — **the product pass**: six settings that wrote a value nothing read are now
+wired or removed, photographs of an existing analysis can be added, replaced and removed in place with everything
+that depended on them cleared and an undo that restores it, text meets WCAG AA on every surface, one type scale and
+one page frame, focus stays inside a modal, and the command palette runs actions. Scoring, detection, the landmark
+model, stored record shapes and dependencies untouched; nothing merged, no pull request opened. §6, "Eighth pass".
+Seventh pass before it, 2026-11-26: stability and data integrity — a reported data-loss race in "Keep both"
+reproduced by a test and fixed, an export that could omit the newest changes fixed, orphaned photographs after a
+failed copy cleaned up. Sixth pass before it: validation before review — the pose calibration measured in the
+harness, a checklist for a real phone written and not run, `hiddenInProfile` examined, every limit of saving listed
+in one place, the six open decisions gathered with what each answer does. Fifth pass before it: every view usable on
+a phone, with touch handling in the editor; the false "Unsaved change restored" notice fixed; the removal model
+checked; D2, D5 and the "partial" label worked through with numbers. Fourth pass before it: detection measured
+against hand-placed landmarks on the MUCT photographs; a landmark a person removed stays removed through Detect;
+every change is journaled when it is made, one journal slot per tab.
 
 | Question | Read |
 |---|---|
@@ -136,8 +137,10 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 | AI integration | Solid technically, unverified live | server-side keys, 6 providers, consent gate, strict JSON |
 | FaceGPT | Basic–Solid | grounded context; no streaming, no citations |
 | Compare / History | Basic–Solid | delta tables, snapshot timeline; no visual diff |
-| Library / Profiles / Settings | Solid | formulas, prompt library, provider config, data round-trip |
-| Editor UX | Improving | toolbar decluttered (measurement tools moved to their panel), diagnostics behind a disclosure |
+| Photographs of an existing analysis | Solid | add / replace / remove a view in place, without creating a second analysis; a new photograph clears that view's landmarks, the measurements using any of them and the interpretations about them (one rule, `src/lib/imageChange.ts`); the undo restores photograph and measurements from the blob kept for it, and a start-up takes back a blob a reload left behind (`sessionStorage`). 18 unit tests over the real store |
+| Visual system | Solid by measurement | one type scale (3xs…4xl) and one `Page` frame across 14 screens; text meets WCAG AA on canvas, panel and raised (faint 5.37 / 5.13 / 4.83; muted 7.59 / 7.24 / 6.82); disabled controls keep a legible colour instead of `opacity`; `tests/contrast.test.ts` reads the palette from `globals.css` and fails under AA. Not reviewed on a real screen at every breakpoint |
+| Library / Profiles / Settings | Solid | formulas, prompt library, provider config, data round-trip; every switch in Settings either changes behaviour or was removed (`ui.density`); two remain offered without effect and are listed in §7 |
+| Editor UX | Improving | toolbar decluttered (measurement tools moved to their panel), diagnostics behind a disclosure; overlays and landmark labels open as Settings says |
 | Small screens | Solid in emulation, upright | 17 routes at 320–430 px fit and work by touch; tables as blocks; 99 browser tests. No real device used — a checklist for one is written (`docs/phone-test-checklist.md`). Landscape is untested; one emulated look found the width fitting and the photograph small (§7) |
 
 ## 4. Key decisions
@@ -199,13 +202,23 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 
 ## 5. Branch and commits
 
-Branch of the seventh pass: `arena/1c853844-psl-rating`, branched from `main` at `68906bd`.
+Branch of the eighth pass: `arena/1c853844-psl-rating`, branched from `main` at `68906bd`.
 **Pull request #2 was merged into `main` at `68906bd` on 2026-11-26**, after the sixth pass, at the owner's request;
 its branch `arena/893f138f-psl-rating` (created from `main` at `9306ba8`) is therefore fully contained in `main` and
-is no longer pushed to. `main` itself is not modified directly — the seventh pass works on its own branch and opens
+is no longer pushed to. `main` itself is not modified directly — the eighth pass works on its own branch and opens
 no pull request.
 
 ```
+(eighth pass, newest first — every commit pushed to `arena/1c853844-psl-rating`, none merged)
+079cc49   type: the classes the scale redefined for elements that set their own size are back to what they were
+7d772dd   photographs: one rule for what belongs to a view, shared by the dialog and the store
+8b17dda   layout: the eight analysis screens use the same page frame; the new-analysis header no longer promises a second step
+fe4e62d   photographs: add, replace and remove a view of an existing analysis, with what depends on it cleared and restorable
+3d8a230   palette: three actions beside the destinations
+ceef7ef   visual: AA contrast, one type scale, one page frame, and a test that reads the palette
+9a777d9   keyboard: focus stays inside modals and the drawer; a phone can switch analyses and open the shortcut list
+8f2fb8e   feedback: destructive actions ask first, an empty state says what to do, a save says how it ended
+1571d19   settings: six switches that only wrote a value now do something; `ui.density` removed
 (seventh pass)
 aca7172   fix(store): "Keep both" holds edits made while the decision is carried out; export names changes not yet stored; failed copies leave no blobs
 (sixth pass, newest first; one commit after them notes pull request #2 in this file and in the log)
@@ -252,6 +265,30 @@ f5802e4   fix(scoring): list each missing input once and stop truncating the lis
 Run `git log --oneline -15` for the authoritative list.
 
 ## 6. Completed in the last iteration
+
+### Eighth pass (2026-11-26) — the product pass
+
+1. **Settings that wrote a value nothing read.** Motion is applied to the document (`data-reduce-motion`), Overlays is
+   read by the screens that draw a construction over a photograph, Landmark labels seeds the editor's toggle, Auto-run
+   detection decides whether the editor detects on arrival, Include image decides the initial state of the AI screen's
+   attach switch (offered only for a provider and model declared as reading images; attaching stays a separate,
+   explicit act), and Request timeout reaches the request. `ui.density` is removed, with older records and imported
+   backups ignoring it (`tests/settings-migration.test.ts`). `analysis.showConfidence` and `privacy.storeImages` stay
+   offered and have no effect yet — §7.
+2. **Photographs of an existing analysis (B11).** Add, replace and remove a view in place. The consequences are one
+   rule (`src/lib/imageChange.ts`) used by both the confirmation dialog and the store: the view's landmark set, every
+   measurement that uses any of its landmarks, and every interpretation about them. The undo restores the photograph
+   and what was measured on it from the blob kept for exactly that; the blob is deleted once the undo is out of reach,
+   and a start-up takes back a blob a reload stranded. 18 tests over the real store.
+3. **Contrast and visual consistency.** `--faint` from 3.56:1 to 5.37:1 on the canvas (AA met on every surface, in
+   both themes); every faded text colour made solid; disabled controls no longer dimmed with `opacity`; one type scale
+   replacing 17 ad-hoc pixel sizes, with the handful of elements that set their own size kept at it; one `Page` frame
+   across 14 screens. `tests/contrast.test.ts` holds the palette to AA.
+4. **Keyboard and feedback.** Tab stays inside modals, sheets and the mobile drawer, and focus returns to whatever
+   opened them; a phone can switch analyses and open the shortcut list (`?`); the command palette performs actions;
+   destructive actions ask first; a save reports `stored` / `error` / `conflict` instead of an emptied queue.
+
+### Earlier iterations
 
 1. **Clipboard** — `lib/clipboard.ts` never rejects (async API → `execCommand` → resolved failure, guarded against a
    throwing `navigator.clipboard` getter and synchronous throws); `CopyButton` falls back to a manual-copy dialog.
@@ -506,6 +543,20 @@ browser case compiles and is listed by `vitest list`. **Not done:** any manual b
 [`saving-limits.md`](./saving-limits.md). The entries on those subjects further down are kept, and that list is the
 complete one.
 
+- **Two settings are still offered without an effect:** `analysis.showConfidence` (nothing in the analysis screens
+  reads it) and `privacy.storeImages` (photographs are always stored; the switch describes a choice the app does not
+  offer). Removing them would be a product decision — they are named here rather than silently switched off.
+- **The eighth pass was not clicked through.** No Chromium is available in this environment, so `e2e/` (121 cases)
+  could not run and nothing in this pass was confirmed by a person using it. What *is* held: `tsc`, 970 unit tests
+  (18 of them over the real store for the photograph changes, 14 for the palette's contrast), a production build,
+  and all 17 routes served by `next dev` without a runtime error. **Unverified by eye:** the replacement flow
+  (file picker → dialog → undo) on a real screen, the type scale at each breakpoint, focus trapping with a screen
+  reader, and the `sessionStorage` cleanup across a real reload.
+- **A photograph change is a single write, not a transaction.** Clearing a view's landmarks and writing the record
+  happen in this tab, and the record is written by the existing queue: a crash between the two leaves the change in
+  the journal like any other edit, and the blob the undo would have restored is taken back at the next start. No new
+  class of loss, but not atomic either.
+
 - **The head angles the app shows are rough, and now measured — on one rendered head.** The stored yaw reads 17 %
   to 26 % too little; the warning for a turned head therefore starts at a true turn of 14° to 16°, not 12°. The
   stored roll is the tilt of the line through the pupils: right within 1.3° on a head that is not turned; on a head
@@ -639,6 +690,12 @@ complete one.
 Finish the core product properly, one module at a time; UX is part of each task, not a later phase. Everything in this
 list is still inside "the instrument" — no new modules.
 
+**State after the eighth pass:** the audit list behind this iteration is closed — every setting that wrote an
+unread value is wired or gone, photographs of an existing analysis can be managed, text meets AA, one type scale and
+one page frame, focus stays in modals, a phone can switch analyses, destructive actions ask first and a save reports
+its outcome, and the command palette performs actions. What is left below is the owner's decisions, plus the visual
+review the environment could not do (§7).
+
 1. **Owner decisions** (nothing below proceeds without them). All six on one page, with what each answer does and
    what stays while there is none: `docs/decisions-before-release.md`. Each has a paper with variants, numbers where
    they apply, a recommendation and its reason:
@@ -682,9 +739,12 @@ list is still inside "the instrument" — no new modules.
 | the first snapshot | the rule in `considerAutoSnapshot` and the tests listed in `docs/design/first-snapshot.md` §6, which name the "today" tests they replace |
 | COFW | `e2e/datasets/cofw.ts` beside `muct.ts`, on a machine that reaches CaltechDATA; steps in `docs/design/landmark-visibility-sources.md` §3.4 |
 
-What can be done without any of them:
+What the eighth pass leaves open, in the order it would be worth doing:
 
-1. *A real phone* — the owner's, with `docs/phone-test-checklist.md`. Everything about phones was verified in an
+1. **Look at it.** The pass changed colour, type and spacing across every screen and could not be seen on a screen.
+   A run of `npm run dev` through the 17 routes in both themes, with a photograph added, replaced and undone, is the
+   cheapest way to find what a measurement cannot (`docs/development-log.md`, eighth pass, "What was verified").
+2. *A real phone* — the owner's, with `docs/phone-test-checklist.md`. Everything about phones was verified in an
    emulator, upright. The steps nobody has any evidence about are named at the end of the checklist; the whole of
    its section H (the phone on its side) is among them.
 2. *Nothing else that is known.* The pose calibration, which stood here, is done (`docs/pose-calibration.md`). Do
