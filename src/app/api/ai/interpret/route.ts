@@ -41,7 +41,9 @@ const fingerprint = (parts: (string | number | null | undefined)[]): string => {
 
 export async function POST(request: Request) {
   try {
-    await assertBodySize(request, 512_000);
+    // Allow base64-encoded vision images up to 10 MB (matching `/api/ai/features`), while keeping
+    // text-only interpretation requests bounded to 512 KB below.
+    await assertBodySize(request, 10_000_000);
     const body = await readJson<InterpretBody>(request);
     if (!body.providerId || !body.model) return jsonError("providerId and model are required", 400);
     if (!body.metric?.metricId) return jsonError("metric payload is required", 400);
@@ -50,6 +52,9 @@ export async function POST(request: Request) {
     // what is sent, and this route never adds an image of its own. A remote provider additionally
     // needs consent, and the model has to be one the catalogue lists as vision-capable.
     const wantsImage = !!body.image?.base64 && !!body.image.mimeType;
+    if (!wantsImage && Number(request.headers.get("content-length") ?? 0) > 512_000) {
+      return jsonError("Request body is larger than 512 KB.", 413);
+    }
     if (wantsImage) {
       const mimeType = body.image!.mimeType!;
       if (!/^image\/(jpeg|png|webp)$/.test(mimeType)) return jsonError("Unsupported image type", 400);

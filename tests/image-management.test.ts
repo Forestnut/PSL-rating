@@ -90,13 +90,13 @@ describe("photographs of an existing analysis", () => {
           updatedAt: 1,
         },
         {
-          // A line whose landmarks are not on the front photograph (its profile is not placed yet):
-          // nothing it uses can be taken away by a new front view.
+          // A line on another view (three-quarter): replacing the front view or adding a side view
+          // must leave it untouched.
           id: "measure-unrelated",
           name: "Gonial",
           kind: "angle",
           landmarkIds: ["gonion", "tragion", "gonion"],
-          view: "side",
+          view: "threeQuarter",
           visible: true,
           createdAt: 1,
           updatedAt: 1,
@@ -253,6 +253,37 @@ describe("photographs of an existing analysis", () => {
     expect(result.ok).toBe(false);
     expect(store().active!.images).toHaveLength(1);
     expect(await persistence.loadAnalysis(store().active!.id)).toBeTruthy();
+  });
+
+  it("normalises the stored image role to the target view and refuses stale analysis edits", async () => {
+    const { store, persistence, id: firstId } = await withFrontView();
+    await persistence.putImage({ id: "blob-side", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    // Even if a caller passes a record whose role defaults to "front", storing under "side" records role "side".
+    const sideResult = await store().setImage({ view: "side", image: image("blob-side", "front"), analysisId: firstId });
+    expect(sideResult.ok).toBe(true);
+    expect(store().active!.images.find((entry) => entry.blobId === "blob-side")?.role).toBe("side");
+
+    // Switching to another analysis invalidates actions started for the first analysis.
+    const secondId = await store().createAnalysis({ name: "Second" });
+    await persistence.putImage({ id: "blob-second", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await store().setImage({ view: "front", image: image("blob-second", "front"), analysisId: secondId });
+
+    await persistence.putImage({ id: "blob-stale", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    const staleSet = await store().setImage({ view: "front", image: image("blob-stale", "front"), analysisId: firstId });
+    expect(staleSet.ok).toBe(false);
+    expect(staleSet.report).toBeNull();
+
+    const staleRemove = await store().removeImage("front", { analysisId: firstId });
+    expect(staleRemove.ok).toBe(false);
+    expect(staleRemove.report).toBeNull();
+
+    const staleUndo = await store().undoImageChange(firstId);
+    expect(staleUndo.ok).toBe(false);
+    expect(staleUndo.report).toBeNull();
+
+    // The newly opened analysis stays completely untouched.
+    expect(store().active!.id).toBe(secondId);
+    expect(store().active!.images.map((entry) => entry.blobId)).toEqual(["blob-second"]);
   });
 
   it("reports a failed write without pretending the photograph is stored", async () => {

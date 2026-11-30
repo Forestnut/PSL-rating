@@ -204,11 +204,11 @@ interface AnalysisState {
    * interpretations that described them. What the replacement could not take back from the old
    * photograph is left in storage — see `undoImageChange`.
    */
-  setImage: (change: { view: ViewType; image: AnalysisImage; quality?: ImageQualityReport }) => Promise<ImageChangeResult>;
+  setImage: (change: { view: ViewType; image: AnalysisImage; quality?: ImageQualityReport; analysisId?: string }) => Promise<ImageChangeResult>;
   /** Takes a photograph out of the open analysis, with the same consequences for what used it. */
-  removeImage: (view: ViewType) => Promise<ImageChangeResult>;
+  removeImage: (view: ViewType, options?: { analysisId?: string }) => Promise<ImageChangeResult>;
   /** Puts back what the last `setImage`/`removeImage` of this analysis took out. */
-  undoImageChange: () => Promise<ImageChangeResult>;
+  undoImageChange: (analysisId?: string) => Promise<ImageChangeResult>;
   rename: (name: string) => void;
 
   setLandmarkSet: (view: ViewType, set: LandmarkSet) => void;
@@ -1329,18 +1329,22 @@ export const useAnalysisStore = create<AnalysisState>()(
      * after the change is stored, so a failure at either end leaves a consistent analysis rather than
      * an image the record points at and storage does not hold.
      */
-    setImage: async ({ view, image, quality }) => {
-      const state = get();
-      const active = state.active;
+    setImage: async ({ view, image, quality, analysisId }) => {
+      const initial = get().active;
       const refused = (message: string): ImageChangeResult => ({ ok: false, reason: "error", message, report: null });
-      if (!active) return refused("No analysis is open.");
+      if (!initial) return refused("No analysis is open.");
+      if (analysisId && initial.id !== analysisId) return refused("That analysis is no longer open.");
+      const targetId = analysisId ?? initial.id;
       if (nextImageChange !== null) await settlePreviousImageChange();
       // Written first: the record must never point at a blob that is not there.
       if (!(await imageRecordExists(image.blobId))) return refused("The photograph is no longer in local storage.");
+      const active = get().active;
+      if (!active || active.id !== targetId) return refused("That analysis is no longer open.");
       if (active.images.some((other) => other.blobId === image.blobId)) {
         return refused("That photograph is already in this analysis.");
       }
 
+      const nextImage: AnalysisImage = image.role === view ? image : { ...image, role: view };
       const previous = active.images.find((candidate) => candidate.role === view) ?? null;
       const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
       // One rule for what belongs to the view, shared with the dialog that asks for permission.
@@ -1356,7 +1360,9 @@ export const useAnalysisStore = create<AnalysisState>()(
       const label = previous ? `Replaced the ${viewLabel(view)}` : `Added the ${viewLabel(view)}`;
 
       get().patch((draft) => {
-        draft.images = previous ? draft.images.map((candidate) => (candidate.blobId === previous.blobId ? image : candidate)) : [...draft.images, image];
+        draft.images = previous
+          ? draft.images.map((candidate) => (candidate.blobId === previous.blobId ? nextImage : candidate))
+          : [...draft.images, nextImage];
         draft.landmarkSets[view] = freshSet;
         draft.measurements = impact.keptMeasurements;
         for (const key of droppedInterpretations) delete draft.interpretations[key];
@@ -1369,7 +1375,7 @@ export const useAnalysisStore = create<AnalysisState>()(
           label,
           view,
           before: { image: previous, landmarkSet: previousSet },
-          after: { image, landmarkSet: freshSet },
+          after: { image: nextImage, landmarkSet: freshSet },
           previousMeasurements: impact.droppedMeasurements,
           orphanBlobId: previous ? previous.blobId : null,
           droppedInterpretations: droppedInterpretations.length,
@@ -1394,13 +1400,19 @@ export const useAnalysisStore = create<AnalysisState>()(
       };
     },
 
-    removeImage: async (view) => {
-      const active = get().active;
+    removeImage: async (view, options) => {
+      const initial = get().active;
       const refused = (message: string): ImageChangeResult => ({ ok: false, reason: "error", message, report: null });
-      if (!active) return refused("No analysis is open.");
+      if (!initial) return refused("No analysis is open.");
+      if (options?.analysisId && initial.id !== options.analysisId) return refused("That analysis is no longer open.");
+      const targetId = options?.analysisId ?? initial.id;
+      if (!initial.images.some((candidate) => candidate.role === view)) return refused("That view has no photograph.");
+      if (nextImageChange !== null) await settlePreviousImageChange();
+
+      const active = get().active;
+      if (!active || active.id !== targetId) return refused("That analysis is no longer open.");
       const previous = active.images.find((candidate) => candidate.role === view);
       if (!previous) return refused("That view has no photograph.");
-      if (nextImageChange !== null) await settlePreviousImageChange();
 
       const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
       const impact = imageChangeImpact(active, view);
@@ -1450,15 +1462,19 @@ export const useAnalysisStore = create<AnalysisState>()(
      * removed photograph has been kept in storage until now, precisely so this can be honest: the
      * undo restores the record it was, not an empty frame.
      */
-    undoImageChange: async () => {
-      const active = get().active;
+    undoImageChange: async (analysisId) => {
+      const initial = get().active;
       const record = get().lastImageChange;
-      if (!active || !record || record.analysisId !== active.id) {
+      if (!initial || !record || record.analysisId !== initial.id || (analysisId && initial.id !== analysisId)) {
         return { ok: false, reason: "error" as const, message: "There is nothing to undo.", report: null };
       }
       const { before, after, previousMeasurements, orphanBlobId } = record;
       if (before.image && !(await imageRecordExists(before.image.blobId))) {
         return { ok: false, reason: "error" as const, message: "The earlier photograph is no longer in local storage.", report: null };
+      }
+      const active = get().active;
+      if (!active || active.id !== initial.id) {
+        return { ok: false, reason: "error" as const, message: "That analysis is no longer open.", report: null };
       }
 
       get().patch((draft) => {

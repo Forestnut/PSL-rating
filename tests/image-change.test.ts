@@ -35,13 +35,13 @@ const front = (draft: Analysis) => {
   };
 };
 
-const measurement = (id: string, landmarkIds: string[], secondaryIds?: string[]) => ({
+const measurement = (id: string, landmarkIds: string[], secondaryIds?: string[], view: "front" | "side" | "threeQuarter" = "front") => ({
   id,
   name: id,
   kind: "distance" as const,
   landmarkIds,
   secondaryIds,
-  view: "front" as const,
+  view,
   visible: true,
   createdAt: 1,
   updatedAt: 1,
@@ -53,38 +53,30 @@ describe("what a new photograph takes with it", () => {
     expect(impact.landmarks).toBe(2);
   });
 
-  it("takes a measurement that uses even one landmark of the view", () => {
+  it("takes measurements belonging to the replaced view and keeps measurements of other views", () => {
     const impact = imageChangeImpact(
       analysis((draft) => {
         front(draft);
-        draft.measurements = [measurement("mixed", ["nasion", "tragion"]), measurement("profile-only", ["tragion"])];
+        draft.measurements = [
+          measurement("front-line", ["nasion", "menton"], undefined, "front"),
+          measurement("profile-shared-id", ["nasion", "tragion"], undefined, "side"),
+        ];
       }),
       "front"
     );
-    expect(impact.droppedMeasurements.map((entry) => entry.id)).toEqual(["mixed"]);
-    expect(impact.keptMeasurements.map((entry) => entry.id)).toEqual(["profile-only"]);
+    expect(impact.droppedMeasurements.map((entry) => entry.id)).toEqual(["front-line"]);
+    expect(impact.keptMeasurements.map((entry) => entry.id)).toEqual(["profile-shared-id"]);
   });
 
-  it("takes a measurement that names a landmark of the view as its second group", () => {
+  it("drops a measurement of the replaced view even when its landmarks were already removed from points", () => {
     const impact = imageChangeImpact(
       analysis((draft) => {
         front(draft);
-        draft.measurements = [measurement("ratio", ["tragion"], ["menton"])];
+        draft.measurements = [measurement("removed-landmark-line", ["gonion", "menton"], undefined, "front")];
       }),
       "front"
     );
-    expect(impact.droppedMeasurements).toHaveLength(1);
-  });
-
-  it("leaves a measurement with no landmarks of the view, even where it claims to belong to it", () => {
-    const impact = imageChangeImpact(
-      analysis((draft) => {
-        front(draft);
-        draft.measurements = [measurement("not-placed", ["gonion"])];
-      }),
-      "front"
-    );
-    expect(impact.keptMeasurements.map((entry) => entry.id)).toEqual(["not-placed"]);
+    expect(impact.droppedMeasurements.map((entry) => entry.id)).toEqual(["removed-landmark-line"]);
   });
 
   it("takes the interpretations about the view and about its landmarks, and no others", () => {

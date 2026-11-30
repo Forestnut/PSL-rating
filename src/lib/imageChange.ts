@@ -35,8 +35,11 @@ export interface ImageChangeImpact {
 /**
  * The whole impact of replacing or removing the photograph of `view`.
  *
- * A measurement that uses no landmark of this view is not about this photograph, whoever drew it; one
- * that uses even a single landmark of this view is, because that landmark is about to disappear.
+ * Every measurement is evaluated strictly on `measurement.view` (`evaluateAnalysis`), and views
+ * share landmark IDs (such as `nasion` or `menton` between front and profile). Scoping cleanup by
+ * `measurement.view === view` ensures a front-view change never drops a profile measurement that
+ * happens to share a landmark ID, while still clearing same-view measurements whose landmarks were
+ * temporarily moved into `removed`.
  */
 export const imageChangeImpact = (analysis: Analysis, view: ViewType): ImageChangeImpact => {
   const set = analysis.landmarkSets[view];
@@ -46,8 +49,7 @@ export const imageChangeImpact = (analysis: Analysis, view: ViewType): ImageChan
   const droppedMeasurements: Measurement[] = [];
   const keptMeasurements: Measurement[] = [];
   for (const measurement of analysis.measurements) {
-    const usesThisView = measurementLandmarkIds(measurement).some((id) => onView.has(id));
-    if (usesThisView) droppedMeasurements.push(measurement);
+    if (measurement.view === view) droppedMeasurements.push(measurement);
     else keptMeasurements.push(measurement);
   }
 

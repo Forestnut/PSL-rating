@@ -24,7 +24,7 @@ import { decodeFile, pixelStats, prepareStorageBlob } from "@/lib/image";
 import { primeImageUrl, getImageUrl } from "@/lib/imageCache";
 import { composeQuality } from "@/domain/analysis/quality";
 import { imageChangeImpact, impactSummary, viewLabel } from "@/lib/imageChange";
-import { putImage } from "@/lib/persistence";
+import { putImage, deleteImage } from "@/lib/persistence";
 import { uid } from "@/lib/utils";
 import type { ViewType } from "@/domain/landmarks/types";
 import type { AnalysisImage } from "@/domain/analysis/types";
@@ -32,7 +32,7 @@ import type { AnalysisImage } from "@/domain/analysis/types";
 const label = viewLabel;
 
 /** Reads a file the way the new-analysis screen does, and stores it under a fresh blob id. */
-const storeFile = async (file: File): Promise<{ image: AnalysisImage; quality: ReturnType<typeof composeQuality> }> => {
+const storeFile = async (file: File, view: ViewType): Promise<{ image: AnalysisImage; quality: ReturnType<typeof composeQuality> }> => {
   const decoded = await decodeFile(file);
   const stats = pixelStats(decoded.bitmap);
   const quality = composeQuality({ stats, set: null, imageWidth: decoded.width, imageHeight: decoded.height });
@@ -53,7 +53,7 @@ const storeFile = async (file: File): Promise<{ image: AnalysisImage; quality: R
   const image: AnalysisImage = {
     id: uid("im"),
     blobId,
-    role: "front",
+    role: view,
     width: stored.width,
     height: stored.height,
     fileName: decoded.fileName,
@@ -66,7 +66,7 @@ const storeFile = async (file: File): Promise<{ image: AnalysisImage; quality: R
   return { image, quality };
 };
 
-type Pending = { view: ViewType; file: File } | { view: ViewType; remove: true };
+type Pending = { analysisId: string; view: ViewType; file: File } | { analysisId: string; view: ViewType; remove: true };
 
 const consequence = (counts: { landmarks: number; measurements: number; interpretations: number }): string =>
   impactSummary({ landmarks: counts.landmarks, dropped: counts.measurements, interpretations: counts.interpretations });
@@ -88,15 +88,18 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
   const run = async (change: Pending) => {
     setPending(null);
     setBusy(true);
+    let createdBlobId: string | null = null;
     try {
       let result: ImageChangeResult;
       if ("remove" in change) {
-        result = await removeImage(change.view);
+        result = await removeImage(change.view, { analysisId: change.analysisId });
       } else {
-        const { image: stored, quality } = await storeFile(change.file);
-        result = await setImage({ view: change.view, image: stored, quality });
+        const { image: stored, quality } = await storeFile(change.file, change.view);
+        createdBlobId = stored.blobId;
+        result = await setImage({ view: change.view, image: stored, quality, analysisId: change.analysisId });
       }
       if (!result.report) {
+        if (createdBlobId) await deleteImage(createdBlobId).catch(() => undefined);
         toast.error("Nothing was changed", result.message ?? undefined);
       } else if (result.ok) {
         toast.success(
@@ -109,6 +112,7 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
         toast.error("Could not save the change", result.message ?? "Storage refused the write. The change is in this tab and will be retried.");
       }
     } catch (error) {
+      if (createdBlobId) await deleteImage(createdBlobId).catch(() => undefined);
       toast.error("Could not read that file", error instanceof Error ? error.message : "The image could not be decoded.");
     } finally {
       setBusy(false);
@@ -116,9 +120,10 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
   };
 
   const undo = async () => {
+    const targetAnalysisId = analysis.id;
     setBusy(true);
     try {
-      const result = await undoImageChange();
+      const result = await undoImageChange(targetAnalysisId);
       if (!result.report) toast.error("Nothing to undo", result.message ?? undefined);
       else if (result.ok) toast.success("Undone", "The photograph and everything measured on it are back.");
       else if (result.reason === "conflict") toast.warn("Restored here, not stored yet", "Another tab changed this analysis.");
@@ -146,7 +151,7 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
             toast.warn("That is not an image", "JPEG, PNG, WebP, and anything else this browser decodes.");
             return;
           }
-          setPending({ view, file });
+          setPending({ analysisId: analysis.id, view, file });
         }}
       />
 
@@ -161,7 +166,7 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
           >
             Replace
           </Button>
-          <IconButton label={`Remove the ${label(view)}`} size="xs" disabled={busy} onClick={() => setPending({ view, remove: true })}>
+          <IconButton label={`Remove the ${label(view)}`} size="xs" disabled={busy} onClick={() => setPending({ analysisId: analysis.id, view, remove: true })}>
             <Trash2 className="h-3.5 w-3.5" />
           </IconButton>
         </div>

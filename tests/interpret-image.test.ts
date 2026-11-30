@@ -3,8 +3,10 @@
  * photograph by itself. The route is the enforcement point, so it is tested directly: the client
  * cannot attach an image to a model that cannot read one, and a remote provider needs consent.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { supportsVision, providerIsLocal } from "../src/ai/catalog";
+import { POST as interpretPost } from "../src/app/api/ai/interpret/route";
+import * as providers from "../src/server/providers";
 
 describe("which interpretation runs may carry a photograph", () => {
   it("recognises the vision models the catalogue lists", () => {
@@ -66,5 +68,51 @@ describe("image consent rules", () => {
 
   it("lets a local provider keep the photograph on the machine without consent", () => {
     expect(maySendImage({ providerId: "ollama", model: "llava:latest", hasImage: true, consent: false })).toEqual({ ok: true });
+  });
+});
+
+describe("interpret route body limits for images", () => {
+  it("accepts encoded photographs larger than 512 KB and forwards them to chat()", async () => {
+    const spy = vi.spyOn(providers, "chat").mockResolvedValue({
+      text: "Looks balanced.",
+      providerId: "ollama",
+      model: "llava:latest",
+      durationMs: 12,
+    });
+    try {
+      const largeBase64 = "A".repeat(750_000);
+      const body = JSON.stringify({
+        providerId: "ollama",
+        model: "llava:latest",
+        metric: { metricId: "fwhr", name: "fWHR", value: 1.9, score: 80 },
+        image: { mimeType: "image/jpeg", base64: largeBase64 },
+      });
+      const request = new Request("http://localhost/api/ai/interpret", {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": String(body.length) },
+        body,
+      });
+      const response = await interpretPost(request);
+      expect(response.status).toBe(200);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls[0][1].messages[1].images?.[0].base64).toBe(largeBase64);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("still rejects oversized text-only payloads above 512 KB", async () => {
+    const body = JSON.stringify({
+      providerId: "ollama",
+      model: "llama3.2",
+      metric: { metricId: "fwhr", name: "N".repeat(600_000), value: 1.9, score: 80 },
+    });
+    const request = new Request("http://localhost/api/ai/interpret", {
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": String(body.length) },
+      body,
+    });
+    const response = await interpretPost(request);
+    expect(response.status).toBe(413);
   });
 });
