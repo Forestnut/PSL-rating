@@ -65,6 +65,7 @@ import { BUILT_IN_PROFILES, cloneProfile, profileById } from "../domain/scoring/
 import type { ScoringProfile } from "../domain/scoring/types";
 import { createSnapshot, computeAnalysis } from "../domain/analysis/compute";
 import { readSettings } from "../lib/settings";
+import { imageChangeImpact, interpretationsOfView, viewLabel } from "../lib/imageChange";
 import { uid } from "../lib/utils";
 
 /**
@@ -674,12 +675,6 @@ export interface ImageChangeResult {
   report: ImageChangeReport | null;
 }
 
-const VIEW_LABEL: Record<ViewType, string> = {
-  front: "front view",
-  side: "profile view",
-  threeQuarter: "three-quarter view",
-};
-
 /** Id of the analysis whose undo is still offered; the record itself lives in the store. */
 let nextImageChange: string | null = null;
 
@@ -762,34 +757,6 @@ const settlePreviousImageChange = async (): Promise<void> => {
 
 const imageRecordExists = async (blobId: string): Promise<boolean> => !!(await getImage(blobId));
 
-const MEASUREMENT_LANDMARK_IDS = (measurement: Measurement): string[] => [
-  ...measurement.landmarkIds,
-  ...(measurement.secondaryIds ?? []),
-];
-
-/**
- * The view a measurement draws on, when it can be known: the view of the landmarks it uses. A
- * measurement spanning two views (there are none today, but nothing forbids one) belongs to neither
- * and survives an image change with its landmarks intact.
- */
-const measurementView = (measurement: Measurement, analysis: Analysis): ViewType | null => {
-  const ids = MEASUREMENT_LANDMARK_IDS(measurement);
-  if (ids.length === 0) return null;
-  const views = Object.entries(analysis.landmarkSets).filter(([, set]) =>
-    set ? ids.some((id) => !!set.points[id]) : false
-  );
-  if (views.length > 0) return views[0][0] as ViewType;
-  // Landmarks not placed anywhere: the stored view of the measurement is the only hint there is.
-  return measurement.view;
-};
-
-/** Ids of the interpretations that were about `view`. */
-const interpretationsOfView = (analysis: Analysis, view: ViewType, landmarkIds: string[]): string[] => {
-  const ids = new Set(landmarkIds);
-  return Object.keys(analysis.interpretations).filter(
-    (key) => key === `view:${view}` || key === view || ids.has(key)
-  );
-};
 
 export const useAnalysisStore = create<AnalysisState>()(
   immer((set, get) => ({
@@ -1362,18 +1329,9 @@ export const useAnalysisStore = create<AnalysisState>()(
 
       const previous = active.images.find((candidate) => candidate.role === view) ?? null;
       const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
-      const removedLandmarkPoints = previousSet ? Object.keys(previousSet.points).length : 0;
-      const previousLandmarkIds = previousSet ? Object.keys(previousSet.points) : [];
-      const keptMeasurements: Measurement[] = [];
-      const droppedMeasurements: Measurement[] = [];
-      for (const measurement of active.measurements as Measurement[]) {
-        const fits = previousSet
-          ? MEASUREMENT_LANDMARK_IDS(measurement).every((id) => !!previousSet.points[id])
-          : false;
-        if (fits) droppedMeasurements.push(measurement);
-        else keptMeasurements.push(measurement);
-      }
-      const droppedInterpretations = previousSet ? interpretationsOfView(active, view, previousLandmarkIds) : [];
+      // One rule for what belongs to the view, shared with the dialog that asks for permission.
+      const impact = imageChangeImpact(active, view);
+      const droppedInterpretations = previousSet ? interpretationsOfView(active, view) : [];
 
       const freshSet: LandmarkSet = {
         view,
@@ -1381,12 +1339,12 @@ export const useAnalysisStore = create<AnalysisState>()(
         customDefs: [],
         // A new photograph was not seen by any detector. The old provenance would describe another image.
       };
-      const label = previous ? `Replaced the ${VIEW_LABEL[view]} view` : `Added the ${VIEW_LABEL[view]} view`;
+      const label = previous ? `Replaced the ${viewLabel(view)}` : `Added the ${viewLabel(view)}`;
 
       get().patch((draft) => {
         draft.images = previous ? draft.images.map((candidate) => (candidate.blobId === previous.blobId ? image : candidate)) : [...draft.images, image];
         draft.landmarkSets[view] = freshSet;
-        draft.measurements = keptMeasurements;
+        draft.measurements = impact.keptMeasurements;
         for (const key of droppedInterpretations) delete draft.interpretations[key];
       });
       const outcome = await get().save();
@@ -1398,7 +1356,7 @@ export const useAnalysisStore = create<AnalysisState>()(
           view,
           before: { image: previous, landmarkSet: previousSet },
           after: { image, landmarkSet: freshSet },
-          previousMeasurements: droppedMeasurements,
+          previousMeasurements: impact.droppedMeasurements,
           orphanBlobId: previous ? previous.blobId : null,
           droppedInterpretations: droppedInterpretations.length,
           quality,
@@ -1414,8 +1372,8 @@ export const useAnalysisStore = create<AnalysisState>()(
           view,
           replacedImage: !!previous,
           empty: false,
-          removedLandmarkPoints,
-          removedMeasurements: droppedMeasurements.length,
+          removedLandmarkPoints: impact.landmarks,
+          removedMeasurements: impact.droppedMeasurements.length,
           droppedInterpretations: droppedInterpretations.length,
           undoable: true,
         },
@@ -1431,22 +1389,14 @@ export const useAnalysisStore = create<AnalysisState>()(
       if (nextImageChange !== null) await settlePreviousImageChange();
 
       const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
-      const removedLandmarkPoints = previousSet ? Object.keys(previousSet.points).length : 0;
-      const previousLandmarkIds = previousSet ? Object.keys(previousSet.points) : [];
-      const keptMeasurements: Measurement[] = [];
-      const droppedMeasurements: Measurement[] = [];
-      for (const measurement of active.measurements as Measurement[]) {
-        const fits = previousSet ? MEASUREMENT_LANDMARK_IDS(measurement).every((id) => !!previousSet.points[id]) : false;
-        if (fits) droppedMeasurements.push(measurement);
-        else keptMeasurements.push(measurement);
-      }
-      const droppedInterpretations = previousSet ? interpretationsOfView(active, view, previousLandmarkIds) : [];
-      const label = `Removed the ${VIEW_LABEL[view]} view`;
+      const impact = imageChangeImpact(active, view);
+      const droppedInterpretations = previousSet ? interpretationsOfView(active, view) : [];
+      const label = `Removed the ${viewLabel(view)}`;
 
       get().patch((draft) => {
         draft.images = draft.images.filter((candidate) => candidate.blobId !== previous.blobId);
         delete draft.landmarkSets[view];
-        draft.measurements = keptMeasurements;
+        draft.measurements = impact.keptMeasurements;
         for (const key of droppedInterpretations) delete draft.interpretations[key];
       });
       const outcome = await get().save();
@@ -1458,7 +1408,7 @@ export const useAnalysisStore = create<AnalysisState>()(
           view,
           before: { image: previous, landmarkSet: previousSet },
           after: { image: null, landmarkSet: null },
-          previousMeasurements: droppedMeasurements,
+          previousMeasurements: impact.droppedMeasurements,
           orphanBlobId: previous.blobId,
           droppedInterpretations: droppedInterpretations.length,
         },
@@ -1473,8 +1423,8 @@ export const useAnalysisStore = create<AnalysisState>()(
           view,
           replacedImage: true,
           empty: true,
-          removedLandmarkPoints,
-          removedMeasurements: droppedMeasurements.length,
+          removedLandmarkPoints: impact.landmarks,
+          removedMeasurements: impact.droppedMeasurements.length,
           droppedInterpretations: droppedInterpretations.length,
           undoable: true,
         },

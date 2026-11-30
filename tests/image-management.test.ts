@@ -90,11 +90,12 @@ describe("photographs of an existing analysis", () => {
           updatedAt: 1,
         },
         {
-          // A side-view measurement that never had anything to do with the front photograph.
+          // A line whose landmarks are not on the front photograph (its profile is not placed yet):
+          // nothing it uses can be taken away by a new front view.
           id: "measure-unrelated",
           name: "Gonial",
           kind: "angle",
-          landmarkIds: ["gonion", "menton", "gonion"],
+          landmarkIds: ["gonion", "tragion", "gonion"],
           view: "side",
           visible: true,
           createdAt: 1,

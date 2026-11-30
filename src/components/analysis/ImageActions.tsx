@@ -23,13 +23,13 @@ import { toast } from "@/store/ui";
 import { decodeFile, pixelStats, prepareStorageBlob } from "@/lib/image";
 import { primeImageUrl, getImageUrl } from "@/lib/imageCache";
 import { composeQuality } from "@/domain/analysis/quality";
+import { imageChangeImpact, impactSummary, viewLabel } from "@/lib/imageChange";
 import { putImage } from "@/lib/persistence";
 import { uid } from "@/lib/utils";
 import type { ViewType } from "@/domain/landmarks/types";
 import type { AnalysisImage } from "@/domain/analysis/types";
 
-const label = (view: ViewType): string =>
-  view === "front" ? "front view" : view === "side" ? "profile view" : "three-quarter view";
+const label = viewLabel;
 
 /** Reads a file the way the new-analysis screen does, and stores it under a fresh blob id. */
 const storeFile = async (file: File): Promise<{ image: AnalysisImage; quality: ReturnType<typeof composeQuality> }> => {
@@ -68,15 +68,8 @@ const storeFile = async (file: File): Promise<{ image: AnalysisImage; quality: R
 
 type Pending = { view: ViewType; file: File } | { view: ViewType; remove: true };
 
-/** What a change will take out, said in one clause. */
-const consequence = (parts: { landmarks: number; measurements: number; interpretations: number }): string => {
-  const items: string[] = [];
-  if (parts.landmarks > 0) items.push(`${parts.landmarks} landmark${parts.landmarks === 1 ? "" : "s"}`);
-  if (parts.measurements > 0) items.push(`${parts.measurements} line measurement${parts.measurements === 1 ? "" : "s"}`);
-  if (parts.interpretations > 0)
-    items.push(`${parts.interpretations} AI interpretation${parts.interpretations === 1 ? "" : "s"}`);
-  return items.join(", ");
-};
+const consequence = (counts: { landmarks: number; measurements: number; interpretations: number }): string =>
+  impactSummary({ landmarks: counts.landmarks, dropped: counts.measurements, interpretations: counts.interpretations });
 
 export const ImageActions = ({ view }: { view: ViewType }) => {
   const analysis = useActiveAnalysis();
@@ -228,16 +221,13 @@ const ConfirmChange = ({
     setCounts(null);
     setThumbnail(null);
     if (!pending || !analysis) return;
-    // The same figures the store will act on, not a guess from the file.
-    const set = analysis.landmarkSets[pending.view];
-    const landmarkIds = set ? Object.keys(set.points) : [];
-    const measurements = analysis.measurements.filter(
-      (measurement) => set && [...measurement.landmarkIds, ...(measurement.secondaryIds ?? [])].every((id) => !!set.points[id])
-    ).length;
-    const interpretations = Object.keys(analysis.interpretations).filter(
-      (key) => key === pending.view || key === `view:${pending.view}` || landmarkIds.includes(key)
-    ).length;
-    setCounts({ landmarks: landmarkIds.length, measurements, interpretations });
+    // The same rule the store will act on — not a second opinion about what belongs to the view.
+    const impact = imageChangeImpact(analysis, pending.view);
+    setCounts({
+      landmarks: impact.landmarks,
+      measurements: impact.droppedMeasurements.length,
+      interpretations: impact.interpretations,
+    });
     if (existingBlobId) {
       void getImageUrl(existingBlobId).then((url) => {
         if (!cancelled) setThumbnail(url);
