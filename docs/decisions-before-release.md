@@ -162,7 +162,7 @@ minutes"). Text only.
 
 Analyses: [`design/landmark-visibility.md`](./design/landmark-visibility.md) (the design, and question 6 of its
 §14), [`design/landmark-visibility-sources.md`](./design/landmark-visibility-sources.md) (the sources, §4),
-[`mesh-visibility-experiment.md`](./mesh-visibility-experiment.md), [`pose-calibration.md`](./pose-calibration.md).
+[`mesh-visibility-experiment.md`](./research/mesh-visibility-experiment.md), [`pose-calibration.md`](./research/pose-calibration.md).
 
 **The question.** The detector returns every point of its mesh whatever the camera sees. A point behind the nose or
 on the far side of the face is stored as `detected`, with the ordinary confidence, and measured. Which direction is
@@ -201,7 +201,7 @@ declared and unset (`audit.md`, 2026-11-26): it should go when this is decided, 
 
 ## 6. Datasets — MUCT and COFW
 
-Analysis: [`real-photo-evaluation.md`](./real-photo-evaluation.md) §1 and §6. Nothing here is legal advice.
+Analysis: [`real-photo-evaluation.md`](./research/real-photo-evaluation.md) §1 and §6. Nothing here is legal advice.
 
 ### MUCT — may its figures stay?
 

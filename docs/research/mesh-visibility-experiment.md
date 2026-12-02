@@ -1,7 +1,7 @@
 # Mesh visibility experiment
 
 **2026-11-22. An experiment in the browser harness — nothing under `src/` changed and nothing a user sees changed.**
-It is step 1 of the plan in [`design/landmark-visibility.md`](./design/landmark-visibility.md) (§13) and answers the
+It is step 1 of the plan in [`design/landmark-visibility.md`](../design/landmark-visibility.md) (§13) and answers the
 question §5.2 of that design left open: can the mesh the detector returns tell which of its own points the camera
 sees?
 
@@ -92,7 +92,7 @@ That leaves 466 vertices and 43 landmarks in 31 poses: 14 446 vertex readings an
 - Traced back into the frontal picture, every spot lands within 0.05 px of the pixel it came from and is seen there
   (asserted in the run).
 - The number of hidden landmarks per pose is close to that of the earlier sweep, which was made another way — by
-  rotating the frontal detection, without the scan (`docs/audit.md`, notes of 2026-11-11): 3 at 10°, 10 at 40°, 10
+  rotating the frontal detection, without the scan (`docs/archive/audit.md`, notes of 2026-11-11): 3 at 10°, 10 at 40°, 10
   to 12 at 50°, 14 to 15 at 60°, 20 at 70° of 45 here; "4 from 10°, 11 of 44 at 40–50°, 14 at 60°, 18 at 70°" there.
 - Left and right turns give mirror-image results (§4.1).
 - Repeated CPU runs gave identical counts.
@@ -365,4 +365,4 @@ real person and stay out of the repository, like every render.
 | `e2e/visibility/mesh-visibility.exp.ts` | the experiment and the report |
 | `e2e/support/detector/detect.html` | runs the detector on a picture and returns the raw mesh (was `e2e/visibility/detect.html` until 2026-11-22; moved so that `e2e/datasets/` can use the same page — the experiment was run again afterwards and reports the same figures) |
 | `e2e/support/render/render.html` | the renderer; it now also answers where a spot of the scan is and whether the camera sees it |
-| `e2e/visibility/pose-calibration.exp.ts` | the other experiment of the same command, added 2026-11-26: the pose readings against the rotation applied — `docs/pose-calibration.md` |
+| `e2e/visibility/pose-calibration.exp.ts` | the other experiment of the same command, added 2026-11-26: the pose readings against the rotation applied — `docs/research/pose-calibration.md` |

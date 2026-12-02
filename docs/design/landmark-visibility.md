@@ -3,13 +3,13 @@
 **Status: proposal. Nothing in this document is implemented.** It changes which inputs exist and therefore scores, so
 it waits for the owner's decision. Companion: [`scoring-semantics.md`](./scoring-semantics.md).
 
-**Step 1 of the plan (§13) has been run — 2026-11-22, [`../mesh-visibility-experiment.md`](../mesh-visibility-experiment.md).**
+**Step 1 of the plan (§13) has been run — 2026-11-22, [`../mesh-visibility-experiment.md`](../research/mesh-visibility-experiment.md).**
 The mesh test of §5.2 does not meet the acceptance check of §12, alone or together with the pose table. What was
 measured is marked *Measured* in §1, §5.1, §5.2, §12 and §13, and question 6 was added to §14. The proposal itself is
 as it was written: no threshold and no rule below has been changed on the strength of one scan.
 
 **The other half of step 1, the pose calibration, has been run as well — 2026-11-26,
-[`../pose-calibration.md`](../pose-calibration.md).** 372 pictures of the same scan; every head angle the app reads,
+[`../pose-calibration.md`](../research/pose-calibration.md).** 372 pictures of the same scan; every head angle the app reads,
 and the canthal angle proposed in §4, against the rotation the harness applied. What was measured is marked
 *Measured, 2026-11-26* in §4.1, §4.2, §4.3, §12 and §13. Again nothing below was changed because of it. It says how
 far a pose reading is from the turn of one rendered head. It does not say whether a landmark is visible: given the
@@ -21,7 +21,7 @@ cannot tell, under which terms, and how any of them would be validated before us
 [`landmark-visibility-sources.md`](./landmark-visibility-sources.md) — an analysis, also not implemented. A landmark
 returned by MediaPipe is not evidence that it was visible.
 
-What is measured below was measured on **renders of one 3D head scan** (35 poses, see `docs/audit.md`, notes of
+What is measured below was measured on **renders of one 3D head scan** (35 poses, see `docs/archive/audit.md`, notes of
 2026-11-11). Thresholds derived from that are starting values to be calibrated, not findings about faces in general.
 
 ---
@@ -100,7 +100,7 @@ is listed as "placed on a hidden surface": allowed, visible, and excluded from m
 | Nose-bridge to face-centre offset (2D, pronasale relative to the canthal midpoint, scaled by face width) | same | sensitive to nose shape; useful as an independent check |
 | No face found | — | on the scan this meant \|yaw\| ≳ 70°; it is also what a non-face image returns |
 
-*Measured, 2026-11-26* — [`../pose-calibration.md`](../pose-calibration.md): one scan, library 0.10.35, CPU delegate,
+*Measured, 2026-11-26* — [`../pose-calibration.md`](../research/pose-calibration.md): one scan, library 0.10.35, CPU delegate,
 turns in steps of 1°. Figures per range of the turn, 0–15° / 16–35° / 36–55° / 56° and more. The table above is the
 proposal as written; where a row and a measurement disagree, the measurement is this:
 

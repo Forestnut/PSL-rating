@@ -5,7 +5,7 @@ run on the poses it lists, and the code that analyses a run, with its unit tests
 first run. The results follow the protocol. What was corrected, added or done differently after a result had been seen
 is listed under [After the first run](#after-the-first-run), and nowhere else.
 
-It is the second half of step 1 of the plan in [`design/landmark-visibility.md`](./design/landmark-visibility.md)
+It is the second half of step 1 of the plan in [`design/landmark-visibility.md`](../design/landmark-visibility.md)
 (§13): the first half, the mesh test, is [`mesh-visibility-experiment.md`](./mesh-visibility-experiment.md).
 
 **Nothing under `src/` is changed by this work.** No pose logic is added to the app, no threshold of the app or of

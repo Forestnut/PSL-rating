@@ -29,7 +29,7 @@
  *  - The CPU delegate is the default (`DEFAULT_DELEGATE`): the same arithmetic on every device. The
  *    GPU delegate computes in the graphics driver; in the benchmark (software WebGL, synthetic
  *    renders of 1024 px) its landmarks lay 1.2–3.0 px from the CPU's on average and up to 8.9 px at
- *    one landmark for head turns up to 45°, more at 60° (`docs/mediapipe-benchmark.md` §4), and a
+ *    one landmark for head turns up to 45°, more at 60° (`docs/research/mediapipe-benchmark.md` §4), and a
  *    real GPU will differ again. The GPU stays available as an explicit choice, and the delegate that
  *    produced a result is recorded with it (`LandmarkSet.detection`).
  *  - Detection replaces detector output only. Points a person placed, corrected or defined survive

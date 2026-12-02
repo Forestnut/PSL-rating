@@ -2,8 +2,8 @@
 
 This document is the contract for how FaceLab is built. Read it before making a significant change, and update it
 when an architectural decision changes. It describes *intent and rules*, not an inventory of finished features —
-see `README.md` for the product tour, **`docs/PROJECT_STATE.md` for the current state and the exact next task**,
-and `docs/development-log.md` for what was built when and what is verified.
+see `README.md` for the product tour, **`docs/roadmap.md` for direction and the next steps**, and `docs/README.md` for
+a map of every other document (research, design papers, and the archived development log of the first passes).
 
 ---
 
@@ -215,7 +215,7 @@ Conventions that must not drift:
   recognised — stays an error. Never silence the runtime, never downgrade an unknown line, keep the lines for the
   diagnostics report, and do not replace `console.error` outside the routing window.
 - **The CPU is the default delegate**; the GPU is a choice made in Settings → Detection. The CPU gives the same
-  landmarks on every device, the GPU does not (`docs/mediapipe-benchmark.md` §4). With the CPU requested no GPU
+  landmarks on every device, the GPU does not (`docs/research/mediapipe-benchmark.md` §4). With the CPU requested no GPU
   instance is created; with the GPU requested it is tried first and the CPU answers when it fails.
 - **The delegate that produced a landmark set is stored with it** (`LandmarkSet.detection.delegate`, and
   `requestedDelegate`) and shown in the editor's Quality tab. Records without it read "delegate not recorded" — never
@@ -404,7 +404,7 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   https://odml.pa.googleapis.com/v1/log` a minute after a detector is created and when it is closed: library version,
   task type, counts and timings; no image, no landmark — and its public API has no switch for it. 0.10.35 is the last
   release without that logger. In the benchmark it returned bit-identical landmarks and was not slower
-  (`docs/mediapipe-benchmark.md`), so nothing was given up for it.
+  (`docs/research/mediapipe-benchmark.md`), so nothing was given up for it.
   - What supports "sends nothing": the 0.10.35 code does not contain the endpoint; two benchmark runs watched an idle
     detector for 130 s per configuration and the browser suite watches for 80 s and across leaving the page — no
     request to any foreign host. That is evidence for the paths that were exercised, not a proof for every path.
@@ -468,7 +468,7 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   `e2e/README.md` describes what it needs (a browser; the model; nothing else is committed).
 - **Synthetic is not validation.** The suite's images are renders of one 3D head scan. A pass means the pipeline
   *runs*. Accuracy is said only from hand-placed reference landmarks on real photographs kept outside the
-  repository: `npm run eval:muct` (the MUCT database, measured once — `docs/real-photo-evaluation.md`; **not to be
+  repository: `npm run eval:muct` (the MUCT database, measured once — `docs/research/real-photo-evaluation.md`; **not to be
   run again while its terms for this project are unresolved**) and `npm run test:photos` (photographs you supply).
   Each says something about its photographs and nothing beyond them.
   Every claim states what it rests on, and names what was not measured: at the time of writing, head turns beyond
@@ -478,13 +478,13 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   result, no picture drawn from one; not in a commit, not in a fixture, not in a document. The harness reads a
   dataset from a directory named by an environment variable and writes under `e2e/.artifacts/`. What is committed is
   the format reader, the arithmetic, and aggregate figures over hundreds of photographs. A dataset's terms are
-  recorded as its authors state them (`docs/real-photo-evaluation.md` §1) before it is used, and "found on a mirror"
+  recorded as its authors state them (`docs/research/real-photo-evaluation.md` §1) before it is used, and "found on a mirror"
   is not a licence.
 - **An experiment reports; it does not gate.** `npm run exp:visibility` and `npm run bench:mediapipe` measure
   something on the synthetic subject and write a report. Nothing passes or fails on the outcome — on how large an
   error or a rate turned out — and nothing under `src/` reads their figures. What is to be compared is written down
   before the first run, and committed before it where the order matters (the protocol of
-  `docs/pose-calibration.md`); anything added after results were seen is named as such in the write-up, and a
+  `docs/research/pose-calibration.md`); anything added after results were seen is named as such in the write-up, and a
   threshold picked from the results is called what it is: fitted to one head.
   *One thing an experiment may fail on:* not reproducing its own committed record. The pose calibration compares a
   fresh run with `e2e/visibility/pose-calibration.record.json` and fails when, with the same library version, model
@@ -560,29 +560,38 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 - No placeholder text, no fake numbers, no "coming soon" dressed as functionality.
 - Every new overlay primitive carries a label where a number is drawn, and the label is visible in the renderer,
   not only in a panel.
-- `README.md`, this file and `docs/development-log.md` describe the state accurately — including what is unverified.
+- `README.md`, this file and `docs/roadmap.md` describe the state accurately — including what is unverified. Long
+  experiment write-ups go to `docs/research/`, not into the README.
 
 ---
 
 ## 15. Known gaps (keep this list honest)
 
+- **The headline score is not calibrated against real faces.** A metric inside its reference band scores 100 and
+  falls off a Gaussian outside it, and the 0–100 aggregate maps linearly onto the 1–10 scale. Scores therefore sit
+  high (a rendered head scan with 55 % model coverage reads 7.38 "High"), and a PSL number does not yet mean a
+  position in any population. Calibration is stage 1 of `docs/roadmap.md`.
+- **`/api/ai/*` has no authentication.** Anyone who can reach the server can read provider status, replace keys and
+  point the OpenAI-compatible provider at any URL. Fine on `localhost`; it must be gated before the app is reachable
+  by anyone else (stage 0 of the roadmap).
+- Two files far exceed the ~300-line rule of §4: `src/store/analysis.ts` (~1700 lines) and the editor page (~1360).
 - The browser suite (`npm run test:e2e`) is repeatable but not automatic: there is no CI, it covers Chromium only,
   and visual QA is otherwise manual.
 - **There is no linter.** `npm run lint` is `next lint` with no ESLint configuration and no ESLint installed — it
   stops at a set-up question — and the build is told to skip linting. The only static check is the type check.
   Setting one up adds dependencies and a rule set: a decision, not a fix.
 - Every browser test of MediaPipe detection uses renders of one 3D head scan. On real photographs its accuracy was
-  measured once, on one studio dataset (MUCT, head turns up to about 21°; `docs/real-photo-evaluation.md`) whose
+  measured once, on one studio dataset (MUCT, head turns up to about 21°; `docs/research/real-photo-evaluation.md`) whose
   terms for this project are unresolved — and on nothing else: no large turn, no real occlusion, no photograph from
   outside a studio. The manual path is first-class.
 - **Detection is not trustworthy away from the frontal view.** The mesh carries no visibility information, so points
   hidden by the head's own rotation are emitted as `detected` with normal confidence; the yaw read from the
   transformation matrix under-reads (on the scan it is 0.83 of the turn up to 35° and 0.74 beyond 55° — a 40° turn
-  reads about 32°; `docs/pose-calibration.md`); at about 60° of turn the face is lost (the edge is ragged and moves
+  reads about 32°; `docs/research/pose-calibration.md`); at about 60° of turn the face is lost (the edge is ragged and moves
   with the delegate), so a true profile is never detected and is placed by hand. Nothing in the code handles this
-  yet — see `docs/audit.md`, notes of 2026-11-11. Asking the detector's own mesh which points are hidden was
+  yet — see `docs/archive/audit.md`, notes of 2026-11-11. Asking the detector's own mesh which points are hidden was
   measured on the scan and is not enough: it stops most hidden points and lets some through
-  (`docs/mesh-visibility-experiment.md`). A corrected pose would not be enough either: a fitted correction holds for
+  (`docs/research/mesh-visibility-experiment.md`). A corrected pose would not be enough either: a fitted correction holds for
   a pure turn and not once the head is also pitched or rolled, and where the head points does not say what the
   camera sees.
 - **The head angles shown with a photograph are rough** (same document): the roll is the tilt of the line through

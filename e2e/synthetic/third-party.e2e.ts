@@ -7,7 +7,7 @@
  *
  * Why it watches for more than a minute: `@mediapipe/tasks-vision` 1.x reports usage metrics to
  * Google about 60 s after a detector was created and again when it is closed
- * (`docs/mediapipe-benchmark.md`). The project is pinned to 0.10.35, which has no such logger. If
+ * (`docs/research/mediapipe-benchmark.md`). The project is pinned to 0.10.35, which has no such logger. If
  * this spec starts failing after a version change, that is the reason — do not relax it, re-run
  * `npm run bench:mediapipe` and decide again.
  *

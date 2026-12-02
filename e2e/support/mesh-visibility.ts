@@ -7,7 +7,7 @@
  *
  * NOT part of the product. Nothing under `src/` imports this file, and it decides nothing a user
  * sees. `e2e/visibility/mesh-visibility.exp.ts` compares its answers with the occlusion the renderer
- * knows; `docs/mesh-visibility-experiment.md` has the outcome. Pure functions, unit-tested on meshes
+ * knows; `docs/research/mesh-visibility-experiment.md` has the outcome. Pure functions, unit-tested on meshes
  * whose visibility is known exactly (`tests/mesh-visibility.test.ts`).
  */
 export interface MeshVertex {

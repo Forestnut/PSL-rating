@@ -4,7 +4,7 @@
  *   FACELAB_MUCT_DIR=/folder npm run eval:muct
  *
  * NOT TO BE RUN FOR NOW. MUCT is "freely available for academic use"; whether this project's use is
- * covered is unresolved (docs/real-photo-evaluation.md, §1). The file is kept so the figures in that
+ * covered is unresolved (docs/research/real-photo-evaluation.md, §1). The file is kept so the figures in that
  * document can be traced. It is not to be extended — no new condition, landmark or output.
  *
  * The folder holds `jpg/` (the 3755 photographs) and `muct-landmarks/muct76-opencv.csv`, unpacked
@@ -16,7 +16,7 @@
  * (`e2e/support/detector/detect.html`) and the app's own mapping from mesh to landmarks
  * (`mapMeshToLandmarks`). The app itself is not driven — that would take hours for a few thousand
  * photographs — so `npm run test:photos` on a handful of the same files is the check that both
- * paths give the same points (see docs/real-photo-evaluation.md).
+ * paths give the same points (see docs/research/real-photo-evaluation.md).
  *
  * An experiment, not a test: nothing passes or fails on the size of an error.
  *
@@ -150,7 +150,7 @@ interface DetectorWindow {
 // No picture of a photograph is drawn or written, for anybody. The README of the dataset asks that
 // the images are not reproduced in any publicly available document, and lets eight named people be
 // shown "in academic papers" — which this project is not. Until 2026-11-22 the run wrote overlay
-// pictures of those eight to the artifacts directory; that was removed (docs/real-photo-evaluation.md, §1).
+// pictures of those eight to the artifacts directory; that was removed (docs/research/real-photo-evaluation.md, §1).
 
 // ---------------------------------------------------------------------------------- results
 
@@ -597,7 +597,7 @@ if (!available) {
     it.skip(
       settings.folder
         ? `skipped: ${csvFile} or ${imageFolder} does not exist`
-        : "skipped: set FACELAB_MUCT_DIR to the unpacked MUCT database (see docs/real-photo-evaluation.md)",
+        : "skipped: set FACELAB_MUCT_DIR to the unpacked MUCT database (see docs/research/real-photo-evaluation.md)",
       () => undefined
     );
   });

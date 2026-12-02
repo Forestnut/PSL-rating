@@ -214,7 +214,7 @@ square render.
 - The dialog that asks for a landmark's name is 291 px high there and fitted without a keyboard — on the lowest
   screen with 4 px to spare. With a keyboard up it was not looked at; it cannot be, in the emulation.
 
-None of this was changed. It is listed with the remaining problems in `docs/PROJECT_STATE.md` §7.
+None of this was changed. It is listed with the remaining problems in `docs/archive/PROJECT_STATE.md` §7.
 
 | # | Do | Expected | Emulated | Result |
 | --- | --- | --- | --- | --- |
