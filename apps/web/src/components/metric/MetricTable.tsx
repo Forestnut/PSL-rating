@@ -1,3 +1,4 @@
+import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { Info } from "lucide-react";
 import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";
@@ -10,7 +11,7 @@ import { useUIStore } from "@/store/ui";
 
 const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) => void }) => {
   const def = METRIC_BY_ID[result.metricId];
-  const lowReliability = result.reliability < 0.55;
+  const lowReliability = result.reliability < LOW_RELIABILITY_THRESHOLD;
   return (
     <tr
       className="group cursor-pointer border-b border-line/60 transition-colors last:border-0 hover:bg-raised/40"
@@ -84,7 +85,7 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
  */
 const Block = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) => void }) => {
   const def = METRIC_BY_ID[result.metricId];
-  const lowReliability = result.reliability < 0.55;
+  const lowReliability = result.reliability < LOW_RELIABILITY_THRESHOLD;
   return (
     <li className="border-b border-line/60 last:border-0" data-metric-block={result.metricId} data-view={result.view}>
       <button
@@ -229,7 +230,7 @@ export const scoreSummary = (results: readonly MetricResult[]) => {
   if (scored.length === 0) return { mean: null as number | null, outside: 0, total: results.length, lowConfidence: 0 };
   const mean = scored.reduce((acc, r) => acc + (r.score ?? 0), 0) / scored.length;
   const outside = scored.filter((r) => (r.score ?? 100) < 70).length;
-  const lowConfidence = results.filter((r) => r.value !== null && r.reliability < 0.55).length;
+  const lowConfidence = results.filter((r) => r.value !== null && r.reliability < LOW_RELIABILITY_THRESHOLD).length;
   return { mean, outside, total: results.length, lowConfidence };
 };
 

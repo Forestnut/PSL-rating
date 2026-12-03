@@ -1,3 +1,4 @@
+import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
@@ -76,7 +77,7 @@ export const MetricSummaryStrip = ({ results }: { results: readonly MetricResult
   const scored = withValues.filter((r) => r.score !== null);
   const mean = scored.length ? scored.reduce((acc, r) => acc + (r.score ?? 0), 0) / scored.length : null;
   const below = scored.filter((r) => (r.score ?? 100) < 70).length;
-  const lowConfidence = withValues.filter((r) => r.reliability < 0.55).length;
+  const lowConfidence = withValues.filter((r) => r.reliability < LOW_RELIABILITY_THRESHOLD).length;
   const missing = results.filter((r) => r.value === null).length;
 
   return (
@@ -97,7 +98,7 @@ export const MetricSummaryStrip = ({ results }: { results: readonly MetricResult
         label="Low confidence"
         value={`${lowConfidence}`}
         tone={lowConfidence > 3 ? "warn" : undefined}
-        hint="Reliability < 55%"
+        hint="Reliability < 70%"
       />
     </div>
   );

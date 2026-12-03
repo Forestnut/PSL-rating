@@ -1,3 +1,4 @@
+import { afterCorrection } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { Link } from "react-router";
 import { useParams } from "react-router";
@@ -295,8 +296,7 @@ const EditorContent = ({ id }: { id: string }) => {
         ...point,
         x: point.x + dx * step,
         y: point.y + dy * step,
-        source: point.source === "detected" ? "adjusted" : point.source,
-        confidence: point.source === "detected" ? point.confidence : point.confidence,
+        ...afterCorrection(point),
       };
     });
   };
@@ -373,7 +373,7 @@ const EditorContent = ({ id }: { id: string }) => {
       draft.points[drag.id] = {
         ...point,
         ...finalPoint,
-        source: point.source === "detected" ? "adjusted" : point.source,
+        ...afterCorrection(point),
       };
     });
     setDrag(null);

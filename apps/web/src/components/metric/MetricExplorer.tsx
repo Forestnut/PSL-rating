@@ -1,3 +1,4 @@
+import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { Filter } from "lucide-react";
 import type { MetricResult } from "@facelab/domain/metrics/types";
@@ -13,7 +14,7 @@ type SortKey = "group" | "score-asc" | "score-desc" | "name";
 const FILTERS: { value: FilterKey; label: string; hint: string }[] = [
   { value: "all", label: "All", hint: "Every metric evaluated for this view" },
   { value: "flagged", label: "Outside range", hint: "Metrics scoring below 70" },
-  { value: "low", label: "Low confidence", hint: "Reliability below 55% — check landmarks" },
+  { value: "low", label: "Low confidence", hint: "Reliability below 70% — check landmarks" },
   { value: "missing", label: "No value", hint: "Missing landmarks or unsupported view" },
 ];
 
@@ -37,7 +38,7 @@ export const MetricExplorer = ({
     () => ({
       all: results.length,
       flagged: results.filter((r) => r.score !== null && r.score < 70).length,
-      low: results.filter((r) => r.value !== null && r.reliability < 0.55).length,
+      low: results.filter((r) => r.value !== null && r.reliability < LOW_RELIABILITY_THRESHOLD).length,
       missing: results.filter((r) => r.value === null).length,
     }),
     [results],
@@ -48,7 +49,7 @@ export const MetricExplorer = ({
     let list = results.filter((result) => {
       if (view !== "all" && result.view !== view) return false;
       if (filter === "flagged" && !(result.score !== null && result.score < 70)) return false;
-      if (filter === "low" && !(result.value !== null && result.reliability < 0.55)) return false;
+      if (filter === "low" && !(result.value !== null && result.reliability < LOW_RELIABILITY_THRESHOLD)) return false;
       if (filter === "missing" && result.value !== null) return false;
       if (!q) return true;
       return (

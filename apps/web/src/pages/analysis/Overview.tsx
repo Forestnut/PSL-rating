@@ -1,3 +1,4 @@
+import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { Link } from "react-router";
 import { useNavigate, useParams } from "react-router";
@@ -110,7 +111,9 @@ const OverviewContent = ({ id }: { id: string }) => {
   const { scores, scoringResults } = computation;
   const ambiguousMissingLabels = sharedLabels(scores.missing);
   const scoredCount = scoringResults.filter((r) => r.score !== null).length;
-  const lowConfidence = scoringResults.filter((r) => r.value !== null && r.reliability < 0.55).length;
+  const lowConfidence = scoringResults.filter(
+    (r) => r.value !== null && r.reliability < LOW_RELIABILITY_THRESHOLD,
+  ).length;
   const needsSide = !analysis.images.some((i) => i.role === "side");
   // The inputs that wait for a side photograph, as the score report counts them. (Counting results
   // filed under the side view gave 0 here: without a side photograph there are no such results.)

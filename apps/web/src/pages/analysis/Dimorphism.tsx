@@ -1,3 +1,4 @@
+import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { useParams } from "react-router";
 import { Link } from "react-router";
@@ -169,7 +170,12 @@ const DimorphismContent = ({ id }: { id: string }) => {
               ) : (
                 <div className="text-2xs text-faint">no reference</div>
               )}
-              <div className={cn("mt-0.5 text-2xs", result.reliability < 0.55 ? "text-warn" : "text-faint")}>
+              <div
+                className={cn(
+                  "mt-0.5 text-2xs",
+                  result.reliability < LOW_RELIABILITY_THRESHOLD ? "text-warn" : "text-faint",
+                )}
+              >
                 reliability {Math.round(result.reliability * 100)}% · {result.reference?.evidence ?? "heuristic"}
               </div>
             </div>
