@@ -435,8 +435,14 @@ export default function SettingsPage() {
               className="flex flex-wrap items-center gap-2 p-3"
               onSubmit={(event) => {
                 event.preventDefault();
-                writeApiPassword(apiPassword.trim());
-                toast.success(apiPassword.trim() ? "Password saved in this browser" : "Password removed");
+                const remembered = writeApiPassword(apiPassword.trim());
+                if (!apiPassword.trim()) toast.success("Password removed");
+                else if (remembered) toast.success("Password saved in this browser");
+                else
+                  toast.warn(
+                    "Not saved in this browser",
+                    "Storage is blocked, so the password lasts until you close this page.",
+                  );
                 void refreshProviders();
               }}
             >

@@ -55,8 +55,8 @@ Settings → AI.
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev` | Web (`0.0.0.0:3000`) and API (`127.0.0.1:3001`) together; `dev:web` / `dev:api` for one |
-| `pnpm build` / `pnpm start` | Production build and server |
+| `pnpm dev` | Web (`127.0.0.1:3000`, or `FACELAB_WEB_HOST`) and API (`127.0.0.1:3001`) together; `dev:web` / `dev:api` for one |
+| `pnpm build` / `pnpm start` | Production build; `start` runs the web server and the API together (`start:web` for the web alone) |
 | `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm test` | Unit tests (Vitest, no browser) |
 | `pnpm test:e2e` | Builds the app and drives it in Chrome on renders of a 3D head scan — [`apps/web/e2e/README.md`](./apps/web/e2e/README.md) |
