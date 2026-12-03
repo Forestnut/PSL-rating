@@ -86,7 +86,11 @@
       const framedContext = framed.getContext("2d");
       framedContext.fillStyle = transform.canvas.colour ?? "#808080";
       framedContext.fillRect(0, 0, framed.width, framed.height);
-      framedContext.drawImage(canvas, Math.round((framed.width - canvas.width) / 2), Math.round((framed.height - canvas.height) / 2));
+      framedContext.drawImage(
+        canvas,
+        Math.round((framed.width - canvas.width) / 2),
+        Math.round((framed.height - canvas.height) / 2),
+      );
       canvas = framed;
     }
     if (transform.jpeg !== undefined) {
@@ -150,7 +154,10 @@
           minFacePresenceConfidence: 0.4,
           minTrackingConfidence: 0.4,
         });
-        return { ok: true, connections: state.module.FaceLandmarker.FACE_LANDMARKS_TESSELATION.map(({ start, end }) => [start, end]) };
+        return {
+          ok: true,
+          connections: state.module.FaceLandmarker.FACE_LANDMARKS_TESSELATION.map(({ start, end }) => [start, end]),
+        };
       } catch (error) {
         return { ok: false, error: message(error) };
       }
@@ -180,7 +187,9 @@
         preparedHeight: canvas.height,
         faces: result.faceLandmarks?.length ?? 0,
         landmarks: face ? face.flatMap((point) => [point.x, point.y, point.z]) : null,
-        matrix: result.facialTransformationMatrixes?.[0]?.data ? Array.from(result.facialTransformationMatrixes[0].data) : null,
+        matrix: result.facialTransformationMatrixes?.[0]?.data
+          ? Array.from(result.facialTransformationMatrixes[0].data)
+          : null,
         milliseconds: performance.now() - started,
         luma,
       };

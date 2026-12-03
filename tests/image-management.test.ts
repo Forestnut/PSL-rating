@@ -66,7 +66,14 @@ describe("photographs of an existing analysis", () => {
   const withFrontView = async () => {
     const { store, persistence } = await page();
     const id = await store().createAnalysis({ name: "With a front view" });
-    await persistence.putImage({ id: "blob-front", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await persistence.putImage({
+      id: "blob-front",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
     store().patch((draft) => {
       draft.images.push(image("blob-front", "front"));
       draft.landmarkSets.front = {
@@ -100,7 +107,7 @@ describe("photographs of an existing analysis", () => {
           visible: true,
           createdAt: 1,
           updatedAt: 1,
-        }
+        },
       );
       draft.interpretations = {
         overall: { targetId: "overall", text: "Overall", model: "m", provider: "p", at: 1, durationMs: 1 },
@@ -127,7 +134,14 @@ describe("photographs of an existing analysis", () => {
 
   it("adds a missing view without touching what the other views measured", async () => {
     const { store, persistence } = await withFrontView();
-    await persistence.putImage({ id: "blob-side", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await persistence.putImage({
+      id: "blob-side",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
 
     const result = await store().setImage({ view: "side", image: image("blob-side", "side") });
 
@@ -150,7 +164,14 @@ describe("photographs of an existing analysis", () => {
 
   it("replaces the photograph and clears what was measured on the old one", async () => {
     const { store, persistence, id } = await withFrontView();
-    await persistence.putImage({ id: "blob-front-2", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await persistence.putImage({
+      id: "blob-front-2",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
 
     const result = await store().setImage({ view: "front", image: image("blob-front-2", "front") });
 
@@ -164,7 +185,9 @@ describe("photographs of an existing analysis", () => {
       undoable: true,
     });
     const active = store().active!;
-    expect(active.images.filter((entry) => entry.role === "front").map((entry) => entry.blobId)).toEqual(["blob-front-2"]);
+    expect(active.images.filter((entry) => entry.role === "front").map((entry) => entry.blobId)).toEqual([
+      "blob-front-2",
+    ]);
     // No landmark survives: the same id would sit on a different face without anybody noticing.
     expect(active.landmarkSets.front).toEqual({ view: "front", points: {}, customDefs: [] });
     expect(active.landmarkSets.front!.detection).toBeUndefined();
@@ -183,7 +206,14 @@ describe("photographs of an existing analysis", () => {
 
   it("undoes a replacement completely — photograph, landmarks and the measurement", async () => {
     const { store, persistence, id } = await withFrontView();
-    await persistence.putImage({ id: "blob-front-2", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await persistence.putImage({
+      id: "blob-front-2",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
     await store().setImage({ view: "front", image: image("blob-front-2", "front") });
     expect(store().lastImageChange).not.toBeNull();
 
@@ -193,7 +223,10 @@ describe("photographs of an existing analysis", () => {
     const active = store().active!;
     expect(active.images.map((entry) => entry.blobId)).toEqual(["blob-front"]);
     expect(Object.keys(active.landmarkSets.front!.points).sort()).toEqual(["menton", "nasion", "pronasale"]);
-    expect(active.measurements.map((measurement) => measurement.id).sort()).toEqual(["measure-on-front", "measure-unrelated"]);
+    expect(active.measurements.map((measurement) => measurement.id).sort()).toEqual([
+      "measure-on-front",
+      "measure-unrelated",
+    ]);
     expect(store().lastImageChange).toBeNull();
 
     const stored = await persistence.loadAnalysis(id);
@@ -257,19 +290,48 @@ describe("photographs of an existing analysis", () => {
 
   it("normalises the stored image role to the target view and refuses stale analysis edits", async () => {
     const { store, persistence, id: firstId } = await withFrontView();
-    await persistence.putImage({ id: "blob-side", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await persistence.putImage({
+      id: "blob-side",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
     // Even if a caller passes a record whose role defaults to "front", storing under "side" records role "side".
-    const sideResult = await store().setImage({ view: "side", image: image("blob-side", "front"), analysisId: firstId });
+    const sideResult = await store().setImage({
+      view: "side",
+      image: image("blob-side", "front"),
+      analysisId: firstId,
+    });
     expect(sideResult.ok).toBe(true);
     expect(store().active!.images.find((entry) => entry.blobId === "blob-side")?.role).toBe("side");
 
     // Switching to another analysis invalidates actions started for the first analysis.
     const secondId = await store().createAnalysis({ name: "Second" });
-    await persistence.putImage({ id: "blob-second", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await persistence.putImage({
+      id: "blob-second",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
     await store().setImage({ view: "front", image: image("blob-second", "front"), analysisId: secondId });
 
-    await persistence.putImage({ id: "blob-stale", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
-    const staleSet = await store().setImage({ view: "front", image: image("blob-stale", "front"), analysisId: firstId });
+    await persistence.putImage({
+      id: "blob-stale",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
+    const staleSet = await store().setImage({
+      view: "front",
+      image: image("blob-stale", "front"),
+      analysisId: firstId,
+    });
     expect(staleSet.ok).toBe(false);
     expect(staleSet.report).toBeNull();
 
@@ -288,7 +350,14 @@ describe("photographs of an existing analysis", () => {
 
   it("reports a failed write without pretending the photograph is stored", async () => {
     const { store, persistence } = await withFrontView();
-    await persistence.putImage({ id: "blob-front-2", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await persistence.putImage({
+      id: "blob-front-2",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
     const spy = vi.spyOn(persistence, "saveAnalysis").mockRejectedValue(new Error("QuotaExceededError"));
     try {
       const result = await store().setImage({ view: "front", image: image("blob-front-2", "front") });
@@ -305,7 +374,14 @@ describe("photographs of an existing analysis", () => {
 
   it("closes the undo when the analysis is closed, and deletes the photograph it was holding", async () => {
     const { store, persistence } = await withFrontView();
-    await persistence.putImage({ id: "blob-front-2", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await persistence.putImage({
+      id: "blob-front-2",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
     await store().setImage({ view: "front", image: image("blob-front-2", "front") });
 
     store().closeAnalysis();
@@ -322,7 +398,14 @@ describe("photographs of an existing analysis", () => {
   describe("an undo that cannot be stored", () => {
     const replaced = async () => {
       const setup = await withFrontView();
-      await setup.persistence.putImage({ id: "blob-front-2", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+      await setup.persistence.putImage({
+        id: "blob-front-2",
+        blob: png(),
+        mimeType: "image/png",
+        width: 20,
+        height: 20,
+        createdAt: 1,
+      });
       await setup.store().setImage({ view: "front", image: image("blob-front-2", "front") });
       return setup;
     };
@@ -369,7 +452,10 @@ describe("photographs of an existing analysis", () => {
       const active = store().active!;
       expect(active.images.map((entry) => entry.blobId)).toEqual(["blob-front"]);
       expect(Object.keys(active.landmarkSets.front!.points).sort()).toEqual(["menton", "nasion", "pronasale"]);
-      expect(active.measurements.map((measurement) => measurement.id).sort()).toEqual(["measure-on-front", "measure-unrelated"]);
+      expect(active.measurements.map((measurement) => measurement.id).sort()).toEqual([
+        "measure-on-front",
+        "measure-unrelated",
+      ]);
       expect(store().lastImageChange).toBeNull();
 
       const stored = (await persistence.loadAnalysis(id))!;
@@ -434,11 +520,21 @@ describe("photographs of an existing analysis", () => {
 
   it("takes back a photograph a reload left set aside for an undo nobody can reach", async () => {
     const { store, persistence, id } = await withFrontView();
-    await persistence.putImage({ id: "blob-set-aside", blob: png(), mimeType: "image/png", width: 20, height: 20, createdAt: 1 });
+    await persistence.putImage({
+      id: "blob-set-aside",
+      blob: png(),
+      mimeType: "image/png",
+      width: 20,
+      height: 20,
+      createdAt: 1,
+    });
     // What a tab that was reloaded mid-change leaves behind: the photograph is no longer in the record.
     session.setItem(
       "facelab.image-orphans",
-      JSON.stringify([{ analysisId: id, blobId: "blob-set-aside" }, { analysisId: id, blobId: "blob-front" }])
+      JSON.stringify([
+        { analysisId: id, blobId: "blob-set-aside" },
+        { analysisId: id, blobId: "blob-front" },
+      ]),
     );
 
     const next = await page();

@@ -4,7 +4,13 @@ import { computeAnalysis } from "../src/domain/analysis/compute";
 import { emptyAnalysis, type Analysis } from "../src/domain/analysis/types";
 import { collectMissingInputs, computeScores } from "../src/domain/scoring/engine";
 import { BUILT_IN_PROFILES, cloneProfile } from "../src/domain/scoring/profiles";
-import { sharedLabels, type Contribution, type PillarScore, type RegionScore, type ScoreReport } from "../src/domain/scoring/types";
+import {
+  sharedLabels,
+  type Contribution,
+  type PillarScore,
+  type RegionScore,
+  type ScoreReport,
+} from "../src/domain/scoring/types";
 import { frontSet, sideSet } from "./fixtures";
 
 /**
@@ -39,7 +45,9 @@ const legacyAbsentRows = (analysis: Analysis) => {
   const evaluated = new Set(computation.scoringResults.map((result) => result.metricId));
   const report = computation.scores;
   return [
-    ...report.pillars.flatMap((pillar) => pillar.contributions.filter((c) => !c.present && (c.kind !== "metric" || evaluated.has(c.id)))),
+    ...report.pillars.flatMap((pillar) =>
+      pillar.contributions.filter((c) => !c.present && (c.kind !== "metric" || evaluated.has(c.id))),
+    ),
     ...report.regions.flatMap((region) => region.contributions.filter((c) => !c.present)),
   ];
 };
@@ -89,10 +97,14 @@ describe("missing inputs are listed once per input", () => {
     for (const item of scores.missing) {
       const expected = [
         ...scores.pillars.flatMap((pillar) =>
-          pillar.contributions.filter((c) => !c.present && c.kind === item.kind && c.id === item.id).map((c) => ({ layer: "pillar", id: pillar.id, label: pillar.label, weight: c.weight }))
+          pillar.contributions
+            .filter((c) => !c.present && c.kind === item.kind && c.id === item.id)
+            .map((c) => ({ layer: "pillar", id: pillar.id, label: pillar.label, weight: c.weight })),
         ),
         ...scores.regions.flatMap((region) =>
-          region.contributions.filter((c) => !c.present && c.kind === item.kind && c.id === item.id).map((c) => ({ layer: "region", id: region.id, label: region.label, weight: c.weight }))
+          region.contributions
+            .filter((c) => !c.present && c.kind === item.kind && c.id === item.id)
+            .map((c) => ({ layer: "region", id: region.id, label: region.label, weight: c.weight })),
         ),
       ];
       expect(item.usedBy).toEqual(expected);
@@ -173,7 +185,7 @@ describe("collectMissingInputs", () => {
     const missing = collectMissingInputs(
       [pillar("p", [contribution("x", "feature", false, 0.5), contribution("present", "metric", true)])],
       [region("r1", [contribution("x", "feature", false, 2)]), region("r2", [contribution("x", "feature", false, 1)])],
-      () => "reason"
+      () => "reason",
     );
     expect(missing).toEqual([
       {
@@ -192,12 +204,25 @@ describe("collectMissingInputs", () => {
   });
 
   it("keeps a metric and a feature apart even if they share an id", () => {
-    const missing = collectMissingInputs([pillar("p", [contribution("same", "metric", false), contribution("same", "feature", false)])], [], (c) => c.kind);
-    expect(missing.map((item) => `${item.kind}:${item.id}:${item.reason}`).sort()).toEqual(["feature:same:feature", "metric:same:metric"]);
+    const missing = collectMissingInputs(
+      [pillar("p", [contribution("same", "metric", false), contribution("same", "feature", false)])],
+      [],
+      (c) => c.kind,
+    );
+    expect(missing.map((item) => `${item.kind}:${item.id}:${item.reason}`).sort()).toEqual([
+      "feature:same:feature",
+      "metric:same:metric",
+    ]);
   });
 
   it("returns nothing when everything is present", () => {
-    expect(collectMissingInputs([pillar("p", [contribution("a", "metric", true)])], [region("r", [contribution("a", "metric", true)])], () => "x")).toEqual([]);
+    expect(
+      collectMissingInputs(
+        [pillar("p", [contribution("a", "metric", true)])],
+        [region("r", [contribution("a", "metric", true)])],
+        () => "x",
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -217,7 +242,11 @@ describe("score explanation", () => {
   it("describes the missing-data policy the profile actually uses", () => {
     const renormalise = computeScores({ profile: { ...psl(), missingData: "renormalize" }, results: [], features: [] });
     expect(renormalise.explanation.join(" ")).toContain("renormalised away");
-    const penalise = computeScores({ profile: { ...psl(), missingData: "penalize", missingPenalty: 30 }, results: [], features: [] });
+    const penalise = computeScores({
+      profile: { ...psl(), missingData: "penalize", missingPenalty: 30 },
+      results: [],
+      features: [],
+    });
     expect(penalise.explanation.join(" ")).toContain("score 30/100");
     expect(penalise.explanation.join(" ")).not.toContain("renormalised away");
   });

@@ -23,9 +23,7 @@ export const GLOBAL_SHORTCUTS: Shortcut[] = [
 ];
 
 /** Tool keys, one row each: a range would claim binds it does not prove. */
-export const editorToolShortcuts = (
-  tools: readonly { id: string; label: string; hotkey?: string }[]
-): Shortcut[] =>
+export const editorToolShortcuts = (tools: readonly { id: string; label: string; hotkey?: string }[]): Shortcut[] =>
   tools
     .filter((tool) => tool.hotkey)
     .map((tool) => ({

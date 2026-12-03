@@ -24,7 +24,8 @@ export const distanceToPolyline = (point: Point, line: readonly Point[]): number
 };
 
 /** `exocanthion.r` ↔ `exocanthion.l`; a midline landmark keeps its name. */
-export const otherSide = (id: string): string => (id.endsWith(".r") ? `${id.slice(0, -2)}.l` : id.endsWith(".l") ? `${id.slice(0, -2)}.r` : id);
+export const otherSide = (id: string): string =>
+  id.endsWith(".r") ? `${id.slice(0, -2)}.l` : id.endsWith(".l") ? `${id.slice(0, -2)}.r` : id;
 
 // ------------------------------------------------------------------------------------ conditions
 
@@ -59,7 +60,10 @@ export interface Size {
  * pixel is afterwards. Mirrors the page's order: mirror, (cover, blur, exposure: no movement),
  * rotate, scale, canvas, (JPEG: no movement).
  */
-export const transformGeometry = (transform: PictureTransform, size: Size): { map: (point: Point) => Point; size: Size; scale: number } => {
+export const transformGeometry = (
+  transform: PictureTransform,
+  size: Size,
+): { map: (point: Point) => Point; size: Size; scale: number } => {
   const steps: ((point: Point) => Point)[] = [];
   let width = size.width;
   let height = size.height;
@@ -107,7 +111,9 @@ export const transformGeometry = (transform: PictureTransform, size: Size): { ma
 
 /** True when a point of the original photograph lies under one of the covering rectangles. */
 export const isCovered = (point: Point, boxes: readonly CoverBox[] | undefined): boolean =>
-  (boxes ?? []).some((box) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height);
+  (boxes ?? []).some(
+    (box) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height,
+  );
 
 // ------------------------------------------------------------------------------------ statistics
 
@@ -140,7 +146,8 @@ export const summarise = (values: readonly number[]): Summary | null => {
 };
 
 /** Share of values above a limit, 0…1; `null` for an empty list. */
-export const shareAbove = (values: readonly number[], limit: number): number | null => (values.length ? values.filter((value) => value > limit).length / values.length : null);
+export const shareAbove = (values: readonly number[], limit: number): number | null =>
+  values.length ? values.filter((value) => value > limit).length / values.length : null;
 
 export interface Offset {
   dx: number;
@@ -153,12 +160,16 @@ export interface Offset {
  * distance from that mean. A large bias with a small scatter means the detector — or the two
  * definitions of the landmark — is consistently somewhere else; the reverse means it is unsure.
  */
-export const biasAndScatter = (offsets: readonly Offset[]): { n: number; biasX: number; biasY: number; bias: number; scatter: number; rms: number } | null => {
+export const biasAndScatter = (
+  offsets: readonly Offset[],
+): { n: number; biasX: number; biasY: number; bias: number; scatter: number; rms: number } | null => {
   if (offsets.length === 0) return null;
   const n = offsets.length;
   const biasX = offsets.reduce((sum, offset) => sum + offset.dx, 0) / n;
   const biasY = offsets.reduce((sum, offset) => sum + offset.dy, 0) / n;
-  const scatter = Math.sqrt(offsets.reduce((sum, offset) => sum + (offset.dx - biasX) ** 2 + (offset.dy - biasY) ** 2, 0) / n);
+  const scatter = Math.sqrt(
+    offsets.reduce((sum, offset) => sum + (offset.dx - biasX) ** 2 + (offset.dy - biasY) ** 2, 0) / n,
+  );
   const rms = Math.sqrt(offsets.reduce((sum, offset) => sum + offset.dx ** 2 + offset.dy ** 2, 0) / n);
   return { n, biasX, biasY, bias: Math.hypot(biasX, biasY), scatter, rms };
 };

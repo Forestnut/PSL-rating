@@ -43,7 +43,11 @@ const image = (role: ViewType): Analysis["images"][number] => ({
   transform: { rotation: 0 },
 });
 
-const analysisWith = (sets: Analysis["landmarkSets"], images?: ViewType[], profile: ScoringProfile = psl()): Analysis => {
+const analysisWith = (
+  sets: Analysis["landmarkSets"],
+  images?: ViewType[],
+  profile: ScoringProfile = psl(),
+): Analysis => {
   const analysis = emptyAnalysis("input-states", profile);
   analysis.landmarkSets = sets;
   analysis.images = (images ?? (Object.keys(sets) as ViewType[])).map(image);
@@ -55,10 +59,14 @@ const without = (set: LandmarkSet, ids: string[]): LandmarkSet => ({
   points: Object.fromEntries(Object.entries(set.points).filter(([id]) => !ids.includes(id))),
 });
 
-const everyContribution = (report: ScoreReport): Contribution[] => [...report.pillars, ...report.regions].flatMap((owner) => owner.contributions);
+const everyContribution = (report: ScoreReport): Contribution[] =>
+  [...report.pillars, ...report.regions].flatMap((owner) => owner.contributions);
 const pillarOf = (report: ScoreReport, id: string) => report.pillars.find((pillar) => pillar.id === id)!;
 const statesOf = (contributions: readonly Contribution[]): Record<string, number> =>
-  contributions.reduce<Record<string, number>>((count, c) => ({ ...count, [c.state ?? "none"]: (count[c.state ?? "none"] ?? 0) + 1 }), {});
+  contributions.reduce<Record<string, number>>(
+    (count, c) => ({ ...count, [c.state ?? "none"]: (count[c.state ?? "none"] ?? 0) + 1 }),
+    {},
+  );
 
 const scoresOf = (analysis: Analysis) => computeAnalysis(analysis).scores;
 
@@ -69,7 +77,10 @@ describe("every input is in exactly one state", () => {
     ["no landmarks", analysisWith({})],
     ["front only", analysisWith({ front: frontSet() })],
     ["front and side", analysisWith({ front: frontSet(), side: sideSet() })],
-    ["half of the front points", analysisWith({ front: frontSet(Object.keys(frontSet().points).filter((_, index) => index % 2 === 0)) })],
+    [
+      "half of the front points",
+      analysisWith({ front: frontSet(Object.keys(frontSet().points).filter((_, index) => index % 2 === 0)) }),
+    ],
   ];
 
   it.each(cases)("%s: a state on every contribution, and it agrees with `present`", (_name, analysis) => {
@@ -108,8 +119,16 @@ describe("every input is in exactly one state", () => {
     }
     // With nothing at all, a metric that can be read from two views names both.
     const nothing = scoresOf(analysisWith({}));
-    const reasons = new Set(everyContribution(nothing).filter((c) => c.state === "no-view").map((c) => c.reason));
-    expect([...reasons].sort()).toEqual(["Needs a front or three-quarter photograph.", "Needs a front photograph.", "Needs a side photograph."]);
+    const reasons = new Set(
+      everyContribution(nothing)
+        .filter((c) => c.state === "no-view")
+        .map((c) => c.reason),
+    );
+    expect([...reasons].sort()).toEqual([
+      "Needs a front or three-quarter photograph.",
+      "Needs a front photograph.",
+      "Needs a side photograph.",
+    ]);
   });
 
   it("says missing-landmark — not no-view — for a photograph nobody has marked yet", () => {
@@ -118,10 +137,14 @@ describe("every input is in exactly one state", () => {
     expect(statesOf(pillarOf(marked, "harmony.side").contributions)).toEqual({ "no-view": 19 });
     const side = pillarOf(unmarked, "harmony.side");
     expect(statesOf(side.contributions)).toEqual({ "missing-landmark": 19 });
-    expect(new Set(side.contributions.map((c) => c.reason))).toEqual(new Set(["No landmarks on the side photograph yet."]));
+    expect(new Set(side.contributions.map((c) => c.reason))).toEqual(
+      new Set(["No landmarks on the side photograph yet."]),
+    );
     // The advice differs; the score does not.
     expect(unmarked.raw).toBe(marked.raw);
-    expect(unmarked.gaps!.map((gap) => gap.action)).toContain("Place the missing landmarks: 30 inputs have no value yet.");
+    expect(unmarked.gaps!.map((gap) => gap.action)).toContain(
+      "Place the missing landmarks: 30 inputs have no value yet.",
+    );
     expect(marked.gaps!.map((gap) => gap.action)).toContain("Add a side photograph: 30 inputs need one.");
   });
 
@@ -142,32 +165,62 @@ describe("every input is in exactly one state", () => {
   it("on a profile, does not ask for the side of the face that is not in view", () => {
     // One gonion is placed, the condylion is not: only the condylion is asked for.
     const def = METRIC_BY_ID["profile.gonialAngle"];
-    const oneSide = evaluateMetric(def, new LandmarkResolver(without(sideSet(), ["gonion.r", "condylion"]), { width: 1000, height: 1200 }), { view: "side" });
+    const oneSide = evaluateMetric(
+      def,
+      new LandmarkResolver(without(sideSet(), ["gonion.r", "condylion"]), { width: 1000, height: 1200 }),
+      { view: "side" },
+    );
     expect(oneSide.value).toBeNull();
     expect(oneSide.missingSources).toEqual(["condylion"]);
     expect(missingLandmarkNames(oneSide.missingSources!, "side")).toEqual(["Condylion"]);
 
     // Neither gonion: the pair is named once, without a side.
-    const neither = evaluateMetric(def, new LandmarkResolver(without(sideSet(), ["gonion.l", "gonion.r"]), { width: 1000, height: 1200 }), { view: "side" });
+    const neither = evaluateMetric(
+      def,
+      new LandmarkResolver(without(sideSet(), ["gonion.l", "gonion.r"]), { width: 1000, height: 1200 }),
+      { view: "side" },
+    );
     expect(neither.missingSources).toEqual(["gonion.l", "gonion.r"]);
     expect(missingLandmarkNames(neither.missingSources!, "side")).toEqual(["Gonion"]);
 
     // On a front photograph both sides are in view, and both are named.
-    expect(missingLandmarkNames(["gonion.l", "gonion.r", "menton"], "front")).toEqual(["Left gonion", "Right gonion", "Menton"]);
-    expect(missingLandmarkNames(["gonion.l", "gonion.r", "menton"], "threeQuarter")).toEqual(["Left gonion", "Right gonion", "Menton"]);
+    expect(missingLandmarkNames(["gonion.l", "gonion.r", "menton"], "front")).toEqual([
+      "Left gonion",
+      "Right gonion",
+      "Menton",
+    ]);
+    expect(missingLandmarkNames(["gonion.l", "gonion.r", "menton"], "threeQuarter")).toEqual([
+      "Left gonion",
+      "Right gonion",
+      "Menton",
+    ]);
   });
 
   it("holds for the whole registry that a side metric reads whichever side is placed", () => {
     // The sentence above is only true if no side metric needs both halves of a pair.
-    const paired = ALL_METRICS.filter((def) => def.views.includes("side") && def.sources.some((id) => /\.[lr]$/.test(id)));
+    const paired = ALL_METRICS.filter(
+      (def) => def.views.includes("side") && def.sources.some((id) => /\.[lr]$/.test(id)),
+    );
     expect(paired.length).toBeGreaterThan(10);
-    const bases = [...new Set(paired.flatMap((def) => def.sources.filter((id) => /\.[lr]$/.test(id)).map((id) => id.replace(/\.[lr]$/, ""))))];
+    const bases = [
+      ...new Set(
+        paired.flatMap((def) => def.sources.filter((id) => /\.[lr]$/.test(id)).map((id) => id.replace(/\.[lr]$/, ""))),
+      ),
+    ];
     const whole = new LandmarkResolver(sideSet(), { width: 1000, height: 1200 });
     const measurable = paired.filter((def) => evaluateMetric(def, whole, { view: "side" }).value !== null);
     expect(measurable.length).toBe(paired.length);
     for (const dropped of ["l", "r"]) {
-      const oneSided = new LandmarkResolver(without(sideSet(), bases.map((base) => `${base}.${dropped}`)), { width: 1000, height: 1200 });
-      const lost = measurable.filter((def) => evaluateMetric(def, oneSided, { view: "side" }).value === null).map((def) => def.id);
+      const oneSided = new LandmarkResolver(
+        without(
+          sideSet(),
+          bases.map((base) => `${base}.${dropped}`),
+        ),
+        { width: 1000, height: 1200 },
+      );
+      const lost = measurable
+        .filter((def) => evaluateMetric(def, oneSided, { view: "side" }).value === null)
+        .map((def) => def.id);
       expect(lost, `without the .${dropped} side`).toEqual([]);
     }
   });
@@ -237,7 +290,9 @@ describe("a pillar lists every input the profile asks for", () => {
     expect(count("angularity")).toEqual([7, 13]); // was 7 / 7 and "100 %"
     expect(count("dimorphism")).toEqual([5, 10]); // was 5 / 5 and "100 %"
     // Every metric of the registry is in exactly one pillar of the PSL profile.
-    const metrics = report.pillars.flatMap((pillar) => pillar.contributions.filter((c) => c.kind === "metric").map((c) => c.id));
+    const metrics = report.pillars.flatMap((pillar) =>
+      pillar.contributions.filter((c) => c.kind === "metric").map((c) => c.id),
+    );
     expect(metrics.sort()).toEqual(ALL_METRICS.map((metric) => metric.id).sort());
   });
 
@@ -254,7 +309,9 @@ describe("a pillar lists every input the profile asks for", () => {
   it("does not list a metric the profile gives no weight, nor the metrics of a category it has switched off", () => {
     const profile = psl();
     profile.metricWeights = { "harmony.intercanthalEyeWidth": 0 };
-    profile.categories = profile.categories.map((category) => (category.id === "dimorphism" ? { ...category, enabled: false } : category));
+    profile.categories = profile.categories.map((category) =>
+      category.id === "dimorphism" ? { ...category, enabled: false } : category,
+    );
     for (const region of profile.regions) delete region.metrics["harmony.intercanthalEyeWidth"];
     const report = scoresOf(analysisWith({ front: frontSet() }, undefined, profile));
     expect(report.pillars.map((pillar) => pillar.id)).not.toContain("dimorphism");
@@ -264,7 +321,9 @@ describe("a pillar lists every input the profile asks for", () => {
 
   it("keeps the evaluated metrics first and in their old order; what it adds comes after them", () => {
     const computation = computeAnalysis(analysisWith({ front: frontSet() }));
-    const evaluated = computation.scoringResults.filter((result) => result.category === "angularity").map((result) => result.metricId);
+    const evaluated = computation.scoringResults
+      .filter((result) => result.category === "angularity")
+      .map((result) => result.metricId);
     const listed = pillarOf(computation.scores, "angularity").contributions.map((c) => c.id);
     expect(listed.slice(0, evaluated.length)).toEqual(evaluated);
     expect(listed.slice(evaluated.length).every((id) => !evaluated.includes(id))).toBe(true);
@@ -316,7 +375,9 @@ describe("penalize: what a pillar penalises is what it penalised before", () => 
 
   it("says in the explanation which absent inputs the policy does not reach", () => {
     const report = scoresOf(analysisWith({ front: frontSet() }, undefined, penalising(40)));
-    expect(report.explanation.join(" ")).toContain("metrics of a view that has no landmarks at all, which are listed and not penalised");
+    expect(report.explanation.join(" ")).toContain(
+      "metrics of a view that has no landmarks at all, which are listed and not penalised",
+    );
   });
 });
 
@@ -343,7 +404,9 @@ const smallProfile = (): ScoringProfile => ({
   ],
   metricWeights: { ...Object.fromEntries(ALL_METRICS.map((metric) => [metric.id, 0])), [A]: 1, [B]: 3, [S]: 2 },
   featureWeights: {},
-  regions: [{ id: "r", label: "R", description: "", metrics: { [A]: 1, [S]: 3 }, features: {}, weight: 1, enabled: true }],
+  regions: [
+    { id: "r", label: "R", description: "", metrics: { [A]: 1, [S]: 3 }, features: {}, weight: 1, enabled: true },
+  ],
   layers: { pillars: 0.25, regions: 0.75 },
   trustWeights: DEFAULT_TRUST,
   reliabilityWeighting: false,
@@ -364,7 +427,8 @@ const result = (id: string, score: number | null): MetricResult => ({
   provenance: "measured",
 });
 
-const smallReport = (profile = smallProfile()) => computeScores({ profile, results: [result(A, 80), result(B, null)], features: [], availableViews: ["front"] });
+const smallReport = (profile = smallProfile()) =>
+  computeScores({ profile, results: [result(A, 80), result(B, null)], features: [], availableViews: ["front"] });
 
 describe("coverage is computed the way the score is", () => {
   it("model coverage: each pillar and region by its own inputs, weighted and blended like their scores", () => {
@@ -419,12 +483,21 @@ describe("coverage is computed the way the score is", () => {
     empty.metricWeights = Object.fromEntries(ALL_METRICS.map((metric) => [metric.id, 0]));
     empty.regions = [];
     const report = smallReport(empty);
-    expect([report.coverage, report.photoCoverage, report.layerCoverage]).toEqual([0, 0, { pillars: null, regions: null }]);
+    expect([report.coverage, report.photoCoverage, report.layerCoverage]).toEqual([
+      0,
+      0,
+      { pillars: null, regions: null },
+    ]);
   });
 
   it("is 1 when everything the profile asks for has a score, and both figures agree when every view is there", () => {
     const profile = smallProfile();
-    const full = computeScores({ profile, results: [result(A, 80), result(B, 60), result(S, 70)], features: [], availableViews: ["front", "side"] });
+    const full = computeScores({
+      profile,
+      results: [result(A, 80), result(B, 60), result(S, 70)],
+      features: [],
+      availableViews: ["front", "side"],
+    });
     expect([full.coverage, full.photoCoverage, full.partial]).toEqual([1, 1, false]);
     expect(full.gaps).toEqual([]);
     const both = scoresOf(analysisWith({ front: frontSet(), side: sideSet() }));
@@ -450,7 +523,9 @@ describe("a score that rests on part of the model says so", () => {
     expect(report.partial).toBe(true);
     expect(report.raw).toBeCloseTo(92.73, 2);
     expect(report.display).toBe(9.35);
-    expect(describeCoverage(report).note).toBe("Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated.");
+    expect(describeCoverage(report).note).toBe(
+      "Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated.",
+    );
     expect(coverageLine(report)).toBe("55% of the model · 71% of the supplied photographs");
   });
 
@@ -489,12 +564,14 @@ describe("a score that rests on part of the model says so", () => {
       "Place the missing landmarks: 1 input has no value yet.",
       "Rate the features: 1 feature is not rated.",
     ]);
-    expect(describeGaps(gaps)).toBe("1 input needs a side photograph, 1 input is missing landmarks, 1 feature is not rated");
-    expect([viewList(["side"]), viewList(["front", "threeQuarter"]), viewList(["front", "threeQuarter", "side"])]).toEqual([
-      "side",
-      "front or three-quarter",
-      "front, three-quarter or side",
-    ]);
+    expect(describeGaps(gaps)).toBe(
+      "1 input needs a side photograph, 1 input is missing landmarks, 1 feature is not rated",
+    );
+    expect([
+      viewList(["side"]),
+      viewList(["front", "threeQuarter"]),
+      viewList(["front", "threeQuarter", "side"]),
+    ]).toEqual(["side", "front or three-quarter", "front, three-quarter or side"]);
   });
 
   it("reads a report stored before 0.5.2 without inventing what it does not hold", () => {
@@ -504,18 +581,24 @@ describe("a score that rests on part of the model says so", () => {
     expect(described).toMatchObject({ model: "61%", photo: null, partial: true, actions: [] });
     expect(described.note).toBe("Partial model: 61% of it was evaluated.");
     expect(coverageLine(stored)).toBe("61% of the model");
-    expect(summariseGaps([{ id: "x", label: "X", weight: 1, reason: "Missing landmarks", kind: "metric" }])[0].state).toBe("missing-landmark");
+    expect(
+      summariseGaps([{ id: "x", label: "X", weight: 1, reason: "Missing landmarks", kind: "metric" }])[0].state,
+    ).toBe("missing-landmark");
   });
 
   it("says it in the explanation, the AI grounding and the Markdown export — in the same words", () => {
     const analysis = analysisWith({ front: frontSet() });
     const computation = computeAnalysis(analysis);
     const sentence = "30 inputs need a side photograph, 32 features are not rated";
-    expect(computation.scores.explanation.join("\n")).toContain(`Partial model: the score rests on less than 80% of it. Not evaluated: ${sentence}.`);
+    expect(computation.scores.explanation.join("\n")).toContain(
+      `Partial model: the score rests on less than 80% of it. Not evaluated: ${sentence}.`,
+    );
 
     const grounding = buildGrounding(analysis, computation);
     expect(grounding).toContain("model coverage 55%; photo coverage 71%.");
-    expect(grounding).toContain(`Partial model: 55% of it was evaluated — ${sentence}. Say so whenever you quote the overall score`);
+    expect(grounding).toContain(
+      `Partial model: 55% of it was evaluated — ${sentence}. Say so whenever you quote the overall score`,
+    );
     expect(grounding).toContain("  * Add a side photograph: 30 inputs need one.");
     expect(grounding).toMatch(/- Gonial angle \[[a-zA-Z.]+\]: Needs a side photograph\./);
 
@@ -581,7 +664,8 @@ describe("custom metrics are shown and not scored — and say so", () => {
     const computation = computeAnalysis(withCustom());
     const listed = computation.scores.notScored!;
     expect(listed.map((item) => item.id)).toEqual(["custom.band", "custom.plain", "custom.broken"]);
-    for (const item of listed) expect(item.reason).toContain("No profile gives them weight, so they cannot change a score");
+    for (const item of listed)
+      expect(item.reason).toContain("No profile gives them weight, so they cannot change a score");
     expect(listed[0].formattedValue).toMatch(/^\d/);
     expect(listed[1].formattedValue).toMatch(/^\d/);
     expect(listed[2].formattedValue).toBeUndefined(); // no value to show; still listed, still not scored
@@ -604,7 +688,9 @@ describe("custom metrics are shown and not scored — and say so", () => {
     const computation = computeAnalysis(analysis);
     const grounding = buildGrounding(analysis, computation);
     expect(grounding).toContain("COMPUTED BUT NOT SCORED (these cannot have influenced any score)");
-    expect(grounding).toMatch(/- Face width to height \[custom\.band\] = [\d.]+: Custom metrics are shown for reference\./);
+    expect(grounding).toMatch(
+      /- Face width to height \[custom\.band\] = [\d.]+: Custom metrics are shown for reference\./,
+    );
     expect(analysisToMarkdown(analysis, computation)).toContain("## Computed, not scored");
     const csv = metricsToCsv(analysis, computation).split("\n");
     const header = csv.find((line) => line.startsWith("metric_id"))!.split(",");
@@ -629,7 +715,11 @@ describe("a result keeps the photograph it was measured on", () => {
       expect(METRIC_BY_ID[scored.metricId].views).toContain("threeQuarter");
     }
     // The per-view results are untouched: they were always filed under the image they came from.
-    expect(computation.resultsByView.threeQuarter.every((perView) => perView.view === "threeQuarter" && perView.sourceView === undefined)).toBe(true);
+    expect(
+      computation.resultsByView.threeQuarter.every(
+        (perView) => perView.view === "threeQuarter" && perView.sourceView === undefined,
+      ),
+    ).toBe(true);
   });
 
   it("leaves the field out when the value came from the metric's own view", () => {
@@ -643,7 +733,9 @@ describe("a result keeps the photograph it was measured on", () => {
   it("tells the assistant and the CSV which image a value came from", () => {
     const analysis = analysisWith({ threeQuarter: threeQuarter() });
     const computation = computeAnalysis(analysis);
-    expect(buildGrounding(analysis, computation)).toContain("measured on the three-quarter image (a front-view metric)");
+    expect(buildGrounding(analysis, computation)).toContain(
+      "measured on the three-quarter image (a front-view metric)",
+    );
     const csv = metricsToCsv(analysis, computation).split("\n");
     const header = csv.find((line) => line.startsWith("metric_id"))!.split(",");
     const row = csv.find((line) => line.startsWith("harmony.intercanthalEyeWidth"))!.split(",");
@@ -653,7 +745,9 @@ describe("a result keeps the photograph it was measured on", () => {
   });
 
   it("names the image in the sentence about a missing landmark", () => {
-    const report = scoresOf(analysisWith({ threeQuarter: without(threeQuarter(), ["endocanthion.l", "endocanthion.r"]) }));
+    const report = scoresOf(
+      analysisWith({ threeQuarter: without(threeQuarter(), ["endocanthion.l", "endocanthion.r"]) }),
+    );
     const reasons = report.missing.filter((item) => item.state === "missing-landmark").map((item) => item.reason);
     expect(reasons.length).toBeGreaterThan(0);
     expect(reasons.every((reason) => reason.startsWith("Not placed on the three-quarter image: "))).toBe(true);
@@ -663,7 +757,15 @@ describe("a result keeps the photograph it was measured on", () => {
 describe("engine version", () => {
   it("is 0.5.2: states, listed inputs and coverage changed; no score did", () => {
     expect(ENGINE_VERSION).toBe("0.5.2");
-    const states: InputState[] = ["measured", "overridden", "rated", "missing-landmark", "no-view", "unrated", "not-scored"];
+    const states: InputState[] = [
+      "measured",
+      "overridden",
+      "rated",
+      "missing-landmark",
+      "no-view",
+      "unrated",
+      "not-scored",
+    ];
     expect(states.filter(isPresentState)).toEqual(["measured", "overridden", "rated"]);
   });
 });

@@ -51,7 +51,10 @@ export const useUIStore = create<UIState>((set) => ({
 
 export const toast = {
   info: (title: string, description?: string) => useUIStore.getState().pushToast({ title, description, tone: "info" }),
-  success: (title: string, description?: string) => useUIStore.getState().pushToast({ title, description, tone: "success" }),
-  warn: (title: string, description?: string) => useUIStore.getState().pushToast({ title, description, tone: "warn", duration: 7000 }),
-  error: (title: string, description?: string) => useUIStore.getState().pushToast({ title, description, tone: "error", duration: 9000 }),
+  success: (title: string, description?: string) =>
+    useUIStore.getState().pushToast({ title, description, tone: "success" }),
+  warn: (title: string, description?: string) =>
+    useUIStore.getState().pushToast({ title, description, tone: "warn", duration: 7000 }),
+  error: (title: string, description?: string) =>
+    useUIStore.getState().pushToast({ title, description, tone: "error", duration: 9000 }),
 };

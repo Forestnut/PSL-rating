@@ -3,7 +3,20 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Command, Eye, EyeOff, Layers, Redo2, Ruler, ScanFace, Sparkles, Undo2, Wand2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Command,
+  Eye,
+  EyeOff,
+  Layers,
+  Redo2,
+  Ruler,
+  ScanFace,
+  Sparkles,
+  Undo2,
+  Wand2,
+  X,
+} from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { EditorCanvas, type DragPreview } from "@/components/editor/EditorCanvas";
 import { LandmarkPanel } from "@/components/editor/LandmarkPanel";
@@ -16,10 +29,21 @@ import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
 import { CORE_LANDMARKS_BY_VIEW, LANDMARK_BY_ID, LANDMARK_CATALOG } from "@/domain/landmarks/catalog";
-import { forgetRemoval, placeLandmarkInSet, removeLandmarkFromSet, removedIds, restoreRemovedLandmark } from "@/domain/landmarks/removal";
+import {
+  forgetRemoval,
+  placeLandmarkInSet,
+  removeLandmarkFromSet,
+  removedIds,
+  restoreRemovedLandmark,
+} from "@/domain/landmarks/removal";
 import { LandmarkResolver } from "@/domain/landmarks/resolver";
 import { VIEW_LABEL } from "@/domain/landmarks/types";
-import { MEASUREMENT_ARITY, REFERENCE_LINE_PRESETS, evaluateMeasurement, measurementOverlay } from "@/domain/analysis/measurements";
+import {
+  MEASUREMENT_ARITY,
+  REFERENCE_LINE_PRESETS,
+  evaluateMeasurement,
+  measurementOverlay,
+} from "@/domain/analysis/measurements";
 import { guidesForView, type GuideId } from "@/domain/analysis/guides";
 import { composeQuality } from "@/domain/analysis/quality";
 import type { LandmarkGroup, LandmarkPoint, LandmarkSet, ViewType } from "@/domain/landmarks/types";
@@ -102,7 +126,7 @@ const EditorContent = ({ id }: { id: string }) => {
   } | null>(null);
   const [snapKind, setSnapKind] = React.useState<"axis" | "vertical" | "horizontal" | "corner" | null>(null);
   const [focusRequest, setFocusRequest] = React.useState<{ x: number; y: number; zoom?: number; nonce: number } | null>(
-    null
+    null,
   );
   const focusNonce = React.useRef(0);
   const [selfTesting, setSelfTesting] = React.useState(false);
@@ -133,9 +157,10 @@ const EditorContent = ({ id }: { id: string }) => {
   // point while it is being dragged instead of snapping into place only after the drop is committed.
   const liveResolver = React.useMemo(() => {
     if (!set || !image) return null;
-    const points = drag && set.points[drag.id]
-      ? { ...set.points, [drag.id]: { ...set.points[drag.id], x: drag.x, y: drag.y } }
-      : set.points;
+    const points =
+      drag && set.points[drag.id]
+        ? { ...set.points, [drag.id]: { ...set.points[drag.id], x: drag.x, y: drag.y } }
+        : set.points;
     return new LandmarkResolver({ ...set, points }, { width: image.width, height: image.height });
   }, [set, image, drag]);
 
@@ -179,7 +204,7 @@ const EditorContent = ({ id }: { id: string }) => {
       recipe(next);
       setLandmarkSet(view, next);
     },
-    [setLandmarkSet, view]
+    [setLandmarkSet, view],
   );
 
   /**
@@ -196,7 +221,7 @@ const EditorContent = ({ id }: { id: string }) => {
       setFuture([]);
       setLandmarkSet(view, next);
     },
-    [setLandmarkSet, view]
+    [setLandmarkSet, view],
   );
 
   const undo = React.useCallback(() => {
@@ -239,7 +264,7 @@ const EditorContent = ({ id }: { id: string }) => {
       "Landmark removed",
       wasCustom
         ? "Dependent metrics now report a missing input."
-        : "Detect will not put it back. Place it again, press Undo, or use “Put back” in the landmark list. Dependent metrics now report a missing input."
+        : "Detect will not put it back. Place it again, press Undo, or use “Put back” in the landmark list. Dependent metrics now report a missing input.",
     );
   };
 
@@ -284,7 +309,7 @@ const EditorContent = ({ id }: { id: string }) => {
    */
   const committedResolver = React.useMemo(
     () => (set && image ? new LandmarkResolver(set, { width: image.width, height: image.height }) : null),
-    [set, image]
+    [set, image],
   );
   const symmetryAxisX = React.useMemo(() => {
     if (view === "side" || !committedResolver) return null;
@@ -313,13 +338,13 @@ const EditorContent = ({ id }: { id: string }) => {
           // close together on screen that the 7 px pull of one neighbour or another reaches
           // everywhere — the point could only be put on a grid of other points' coordinates.
           disabled: modifiers.altKey || modifiers.touch,
-        }
+        },
       );
       setDrag((current) => (current ? { ...current, x: result.point.x, y: result.point.y } : current));
       setSnapGuides(result.guides);
       setSnapKind(result.kind);
     },
-    [drag?.id, set, symmetryAxisX, viewInfo.screenPxPerImagePx]
+    [drag?.id, set, symmetryAxisX, viewInfo.screenPxPerImagePx],
   );
 
   const centreOn = React.useCallback(
@@ -330,7 +355,7 @@ const EditorContent = ({ id }: { id: string }) => {
       setFocusRequest({ x: point.x, y: point.y, zoom: Math.max(viewInfo.scale, 2.5), nonce: focusNonce.current });
       setSelectedId(landmarkId);
     },
-    [view, viewInfo.scale]
+    [view, viewInfo.scale],
   );
 
   const commitDrag = () => {
@@ -393,9 +418,14 @@ const EditorContent = ({ id }: { id: string }) => {
   const addPreset = (presetId: string) => {
     const preset = REFERENCE_LINE_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
-    const missing = [...preset.landmarkIds, ...(preset.secondaryIds ?? [])].filter((landmarkId) => !set?.points[landmarkId]);
+    const missing = [...preset.landmarkIds, ...(preset.secondaryIds ?? [])].filter(
+      (landmarkId) => !set?.points[landmarkId],
+    );
     if (missing.length) {
-      toast.warn("Landmarks missing", `Place ${missing.map((landmarkId) => LANDMARK_BY_ID[landmarkId]?.name ?? landmarkId).join(", ")} first.`);
+      toast.warn(
+        "Landmarks missing",
+        `Place ${missing.map((landmarkId) => LANDMARK_BY_ID[landmarkId]?.name ?? landmarkId).join(", ")} first.`,
+      );
       return;
     }
     const targetView = preset.view === "side" && analysis?.landmarkSets.side ? "side" : view;
@@ -465,7 +495,7 @@ const EditorContent = ({ id }: { id: string }) => {
           // for will not appear, and the reason is not visible anywhere else.
           toast.info(
             "Detection result discarded",
-            "The photograph it was started on is no longer the one on screen. Open that analysis and run Detect again."
+            "The photograph it was started on is no longer the one on screen. Open that analysis and run Detect again.",
           );
           return;
         }
@@ -502,7 +532,10 @@ const EditorContent = ({ id }: { id: string }) => {
             ? ` · ${merge.withheld.length} you removed ${merge.withheld.length === 1 ? "was" : "were"} left out`
             : "";
           if (merge.kept.total === 0) {
-            toast.success("Landmarks detected", `${Object.keys(result.points).length - merge.withheld.length} points in ${run}${withheld}`);
+            toast.success(
+              "Landmarks detected",
+              `${Object.keys(result.points).length - merge.withheld.length} points in ${run}${withheld}`,
+            );
           } else {
             const kinds = [
               merge.kept.manual ? `${merge.kept.manual} placed by hand` : "",
@@ -512,7 +545,7 @@ const EditorContent = ({ id }: { id: string }) => {
             ].filter(Boolean);
             toast.success(
               "Landmarks detected",
-              `${Object.keys(result.points).length - merge.superseded.length - merge.withheld.length} detector points replaced; ${merge.kept.total} of yours kept (${kinds.join(", ")}) · ${run}${withheld}`
+              `${Object.keys(result.points).length - merge.superseded.length - merge.withheld.length} detector points replaced; ${merge.kept.total} of yours kept (${kinds.join(", ")}) · ${run}${withheld}`,
             );
           }
           for (const warning of result.warnings.slice(0, 2)) toast.warn("Detector note", warning);
@@ -533,7 +566,8 @@ const EditorContent = ({ id }: { id: string }) => {
           setDetectReport(formatDetectionReport(error.diagnostics));
         }
         if (!silent) {
-          if (kind === "no-face") toast.warn("No face detected", "Place the landmarks manually, or try a clearer photograph.");
+          if (kind === "no-face")
+            toast.warn("No face detected", "Place the landmarks manually, or try a clearer photograph.");
           else if (kind === "unavailable") toast.warn("Detection unavailable", message);
           else toast.error("Detection failed", message);
         }
@@ -545,7 +579,7 @@ const EditorContent = ({ id }: { id: string }) => {
         setDetectRuns((runs) => runs + 1);
       }
     },
-    [image, patch, setLandmarkSet, settings.detection.delegate, settings.detection.modelUrls, view]
+    [image, patch, setLandmarkSet, settings.detection.delegate, settings.detection.modelUrls, view],
   );
 
   /**
@@ -613,7 +647,8 @@ const EditorContent = ({ id }: { id: string }) => {
   const rotate = (delta: number) => {
     patch((draft) => {
       const target = draft.images.find((i) => i.role === view);
-      if (target) target.transform = { ...target.transform, rotation: ((target.transform.rotation ?? 0) + delta) % 360 };
+      if (target)
+        target.transform = { ...target.transform, rotation: ((target.transform.rotation ?? 0) + delta) % 360 };
     });
   };
 
@@ -724,7 +759,7 @@ const EditorContent = ({ id }: { id: string }) => {
   }
 
   const visibleIds = new Set<string>(
-    LANDMARK_CATALOG.filter((def) => def.views.includes(view) && !hiddenGroups.has(def.group)).map((def) => def.id)
+    LANDMARK_CATALOG.filter((def) => def.views.includes(view) && !hiddenGroups.has(def.group)).map((def) => def.id),
   );
   for (const def of set?.customDefs ?? []) if (!hiddenGroups.has("custom")) visibleIds.add(def.id);
 
@@ -746,9 +781,7 @@ const EditorContent = ({ id }: { id: string }) => {
       if (!focusedMeasurementId || result.measurement.id === focusedMeasurementId) return overlay;
       // Isolating one measurement dims the others: geometry stays visible for context, values do not compete.
       return overlay.flatMap((primitive) =>
-        primitive.kind === "label"
-          ? []
-          : ([{ ...primitive, tone: "muted", label: undefined }] as OverlayPrimitive[])
+        primitive.kind === "label" ? [] : ([{ ...primitive, tone: "muted", label: undefined }] as OverlayPrimitive[]),
       );
     });
 
@@ -769,12 +802,14 @@ const EditorContent = ({ id }: { id: string }) => {
     .map((state) => state.result.caption as string);
 
   // Metric focus: draw the construction the selected metric actually uses, against the live resolver.
-  const focusDef = focusedMetricId ? METRIC_BY_ID[focusedMetricId] ?? null : null;
+  const focusDef = focusedMetricId ? (METRIC_BY_ID[focusedMetricId] ?? null) : null;
   const focusResult = focusDef
     ? (computation.resultsByView[view].find((result) => result.metricId === focusDef.id) ??
-        [...computation.resultsByView.front, ...computation.resultsByView.side, ...computation.resultsByView.threeQuarter].find(
-          (result) => result.metricId === focusDef.id
-        ))
+      [
+        ...computation.resultsByView.front,
+        ...computation.resultsByView.side,
+        ...computation.resultsByView.threeQuarter,
+      ].find((result) => result.metricId === focusDef.id))
     : undefined;
   let focusPrimitives: OverlayPrimitive[] = [];
   let focusHasConstruction = false;
@@ -814,7 +849,7 @@ const EditorContent = ({ id }: { id: string }) => {
   /** Removes every text element and label from a primitive list (geometry only). */
   const withoutAnnotations = (primitives: OverlayPrimitive[]): OverlayPrimitive[] =>
     primitives.flatMap((primitive) =>
-      primitive.kind === "label" ? [] : ([{ ...primitive, label: undefined }] as OverlayPrimitive[])
+      primitive.kind === "label" ? [] : ([{ ...primitive, label: undefined }] as OverlayPrimitive[]),
     );
 
   const toggleGuide = (guideId: GuideId) =>
@@ -838,7 +873,7 @@ const EditorContent = ({ id }: { id: string }) => {
       className="flex min-h-0 flex-col lg:h-[calc(100vh-56px)]"
       data-testid="landmark-editor"
       data-view={view}
-      data-detection={detecting ? "running" : detectRuns === 0 ? "idle" : detectKind ?? "ok"}
+      data-detection={detecting ? "running" : detectRuns === 0 ? "idle" : (detectKind ?? "ok")}
       data-detection-runs={detectRuns}
       data-detection-delegate={set?.detection?.delegate ?? ""}
       data-can-undo={past.length > 0}
@@ -847,7 +882,11 @@ const EditorContent = ({ id }: { id: string }) => {
     >
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
-        <Link href={`/analysis/${id}`} className="tap-link text-faint transition-colors hover:text-ink" aria-label="Back to overview">
+        <Link
+          href={`/analysis/${id}`}
+          className="tap-link text-faint transition-colors hover:text-ink"
+          aria-label="Back to overview"
+        >
           <ArrowLeft className="h-4 w-4" />
         </Link>
         {/* Below `lg` the title takes what is left of the first row, whatever its text says, so the rows
@@ -870,7 +909,7 @@ const EditorContent = ({ id }: { id: string }) => {
                 onClick={() => setView(v)}
                 className={cn(
                   "rounded px-2 py-1 text-sm transition-colors",
-                  view === v ? "bg-raised text-ink" : has ? "text-muted hover:text-ink" : "text-faint"
+                  view === v ? "bg-raised text-ink" : has ? "text-muted hover:text-ink" : "text-faint",
                 )}
                 title={has ? VIEW_LABEL[v] : `No ${VIEW_LABEL[v].toLowerCase()} image`}
               >
@@ -895,7 +934,7 @@ const EditorContent = ({ id }: { id: string }) => {
               title={`${toolDef.label}${toolDef.hotkey ? ` (${toolDef.hotkey})` : ""} — ${toolDef.hint}`}
               className={cn(
                 "rounded px-1.5 py-1 text-xs transition-colors",
-                tool === toolDef.id ? "bg-accent/15 text-accent" : "text-muted hover:text-ink"
+                tool === toolDef.id ? "bg-accent/15 text-accent" : "text-muted hover:text-ink",
               )}
             >
               {toolDef.short}
@@ -907,7 +946,7 @@ const EditorContent = ({ id }: { id: string }) => {
             title="Measurement tools (1–8) — distance, angle, ratio, reference line, parallelism, perpendicularity, midpoint, symmetry"
             className={cn(
               "flex items-center gap-1 rounded px-1.5 py-1 text-xs transition-colors",
-              TOOL_BY_ID[tool].group === "measure" ? "bg-accent/15 text-accent" : "text-muted hover:text-ink"
+              TOOL_BY_ID[tool].group === "measure" ? "bg-accent/15 text-accent" : "text-muted hover:text-ink",
             )}
           >
             <Ruler className="h-3 w-3" />
@@ -948,8 +987,15 @@ const EditorContent = ({ id }: { id: string }) => {
               const outcome = await save();
               if (outcome.ok) toast.success("Saved", "Every change is in local storage.");
               else if (outcome.reason === "conflict")
-                toast.warn("Not saved yet", "Another tab changed this analysis. Choose which version to keep in the notice above.");
-              else toast.error("Could not save", outcome.message ?? "Storage refused the write. Nothing was discarded — try again.");
+                toast.warn(
+                  "Not saved yet",
+                  "Another tab changed this analysis. Choose which version to keep in the notice above.",
+                );
+              else
+                toast.error(
+                  "Could not save",
+                  outcome.message ?? "Storage refused the write. Nothing was discarded — try again.",
+                );
             }}
           >
             Save
@@ -973,7 +1019,10 @@ const EditorContent = ({ id }: { id: string }) => {
               wide — and cut all the same. There it is a line of its own, whole: it is the instruction. */}
           {placingDescription && (
             <>
-              <span className="order-last basis-full leading-snug text-faint lg:hidden" data-testid="guided-placement-description">
+              <span
+                className="order-last basis-full leading-snug text-faint lg:hidden"
+                data-testid="guided-placement-description"
+              >
                 {placingDescription}
               </span>
               <span className="hidden text-faint lg:inline">
@@ -995,7 +1044,9 @@ const EditorContent = ({ id }: { id: string }) => {
         {guideStates.map(({ guide, result }) => {
           const active = activeGuides.has(guide.id);
           const ready = result.primitives.length > 0;
-          const missingLabel = result.missing.map((landmarkId) => LANDMARK_BY_ID[landmarkId]?.name ?? landmarkId).join(", ");
+          const missingLabel = result.missing
+            .map((landmarkId) => LANDMARK_BY_ID[landmarkId]?.name ?? landmarkId)
+            .join(", ");
           const title = ready
             ? `${guide.label} — ${guide.description}`
             : missingLabel
@@ -1015,7 +1066,7 @@ const EditorContent = ({ id }: { id: string }) => {
                   ? "border-accent/50 bg-accent/10 text-accent"
                   : ready
                     ? "border-line text-muted hover:border-faint/60 hover:text-ink"
-                    : "cursor-not-allowed border-line/60 text-faint"
+                    : "cursor-not-allowed border-line/60 text-faint",
               )}
             >
               <StatusDot tone={active && ready ? "good" : ready ? "neutral" : "warn"} />
@@ -1030,9 +1081,7 @@ const EditorContent = ({ id }: { id: string }) => {
           title="Show or hide values and names drawn on guides and the focused construction"
           className={cn(
             "rounded border px-1.5 py-0.5 text-xs transition-colors",
-            annotateGuides
-              ? "border-line text-muted hover:text-ink"
-              : "border-line/60 text-faint hover:text-muted"
+            annotateGuides ? "border-line text-muted hover:text-ink" : "border-line/60 text-faint hover:text-muted",
           )}
         >
           {annotateGuides ? "Values on" : "Values off"}
@@ -1040,7 +1089,9 @@ const EditorContent = ({ id }: { id: string }) => {
 
         <div className="ml-auto flex items-center gap-1.5">
           {/* At every width: without it a phone showed a field that said "None", and not of what. */}
-          <span className="text-xs text-faint" data-testid="metric-focus-label">Metric focus</span>
+          <span className="text-xs text-faint" data-testid="metric-focus-label">
+            Metric focus
+          </span>
           <Select
             value={focusedMetricId ?? ""}
             onChange={(event) => setFocusedMetricId(event.target.value || null)}
@@ -1180,7 +1231,10 @@ const EditorContent = ({ id }: { id: string }) => {
               {missingCore.length === 0 ? "Core landmarks complete" : `${missingCore.length} core landmarks missing`}
             </span>
             {missingCore.length > 0 && (
-              <button onClick={startGuidedPlacement} className="inline-flex items-center gap-1 rounded text-accent transition-colors hover:underline">
+              <button
+                onClick={startGuidedPlacement}
+                className="inline-flex items-center gap-1 rounded text-accent transition-colors hover:underline"
+              >
                 <Wand2 className="h-3 w-3" /> Place missing
               </button>
             )}
@@ -1206,15 +1260,16 @@ const EditorContent = ({ id }: { id: string }) => {
                 aria-pressed={tab === item.id}
                 className={cn(
                   "flex-1 border-b-2 px-2 py-2 text-sm transition-colors",
-                  tab === item.id ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"
+                  tab === item.id ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink",
                 )}
               >
                 {item.label}
-                {item.id === "measure" && computation.measurements.filter((m) => m.measurement.view === view).length > 0 && (
-                  <span className="numeric ml-1 text-2xs text-faint">
-                    {computation.measurements.filter((m) => m.measurement.view === view).length}
-                  </span>
-                )}
+                {item.id === "measure" &&
+                  computation.measurements.filter((m) => m.measurement.view === view).length > 0 && (
+                    <span className="numeric ml-1 text-2xs text-faint">
+                      {computation.measurements.filter((m) => m.measurement.view === view).length}
+                    </span>
+                  )}
               </button>
             ))}
           </div>
@@ -1310,7 +1365,11 @@ const EditorContent = ({ id }: { id: string }) => {
                 if (!customPoint) return;
                 const label = customName.trim();
                 const landmarkId = `custom.${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${uid("x").slice(-4)}`;
-                const current = useAnalysisStore.getState().active?.landmarkSets[view] ?? { view, points: {}, customDefs: [] };
+                const current = useAnalysisStore.getState().active?.landmarkSets[view] ?? {
+                  view,
+                  points: {},
+                  customDefs: [],
+                };
                 setPast((p) => [...p.slice(-49), current]);
                 setFuture([]);
                 setLandmarkSet(view, {

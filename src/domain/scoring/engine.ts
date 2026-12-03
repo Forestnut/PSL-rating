@@ -54,7 +54,7 @@ const provenanceOfFeature = (rating: FeatureRating): MetricProvenance => (rating
  */
 const aggregationInputs = (
   contributions: readonly Contribution[],
-  profile: ScoringProfile
+  profile: ScoringProfile,
 ): { score: number; weight: number }[] => {
   const out: { score: number; weight: number }[] = [];
   for (const c of contributions) {
@@ -90,7 +90,7 @@ const plural = (count: number, one: string, many: string): string => `${count} $
 const describeAbsentMetric = (
   views: readonly ViewType[],
   result: MetricResult | undefined,
-  availableViews: ReadonlySet<ViewType> | null
+  availableViews: ReadonlySet<ViewType> | null,
 ): { state: InputState; reason: string } => {
   if (!result) {
     const there = availableViews ? views.filter((view) => availableViews.has(view)) : [];
@@ -104,8 +104,14 @@ const describeAbsentMetric = (
     const measuredOn = result.sourceView ?? result.view;
     const missing = missingLandmarkNames(result.missingSources ?? [], measuredOn);
     const where = `the ${VIEW_NAME[measuredOn]} image`;
-    if (missing.length > 0) return { state: "missing-landmark", reason: `Not placed on ${where}: ${nameList(missing)}.` };
-    return { state: "missing-landmark", reason: result.error ? `No value on ${where}: ${result.error}.` : `No value on ${where}: a landmark it reads is not placed.` };
+    if (missing.length > 0)
+      return { state: "missing-landmark", reason: `Not placed on ${where}: ${nameList(missing)}.` };
+    return {
+      state: "missing-landmark",
+      reason: result.error
+        ? `No value on ${where}: ${result.error}.`
+        : `No value on ${where}: a landmark it reads is not placed.`,
+    };
   }
   return { state: "not-scored", reason: "Has a value, but no reference to score it against." };
 };
@@ -254,16 +260,18 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
   // ---------------------------------------------------------------- layers
   const pillarLayer = aggregateScores(
     pillars.filter((p) => p.score !== null).map((p) => ({ score: p.score as number, weight: p.weight })),
-    profile.aggregation
+    profile.aggregation,
   );
   const regionLayer = aggregateScores(
     regions.filter((r) => r.score !== null).map((r) => ({ score: r.score as number, weight: r.weight })),
-    profile.aggregation
+    profile.aggregation,
   );
 
   const layerItems: { score: number; weight: number }[] = [];
-  if (pillarLayer !== null && profile.layers.pillars > 0) layerItems.push({ score: pillarLayer, weight: profile.layers.pillars });
-  if (regionLayer !== null && profile.layers.regions > 0) layerItems.push({ score: regionLayer, weight: profile.layers.regions });
+  if (pillarLayer !== null && profile.layers.pillars > 0)
+    layerItems.push({ score: pillarLayer, weight: profile.layers.pillars });
+  if (regionLayer !== null && profile.layers.regions > 0)
+    layerItems.push({ score: regionLayer, weight: profile.layers.regions });
   const overall = aggregateScores(layerItems, profile.aggregation);
 
   // ---------------------------------------------------------------- provenance + coverage
@@ -283,7 +291,11 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
   const coverage = blendCoverage(modelLayers, profile);
   const photoCoverage = blendCoverage(photoLayers, profile);
 
-  const missing = collectMissingInputs(pillars, regions, (c) => c.reason ?? (c.kind === "feature" ? "Not rated." : "No value."));
+  const missing = collectMissingInputs(
+    pillars,
+    regions,
+    (c) => c.reason ?? (c.kind === "feature" ? "Not rated." : "No value."),
+  );
   const gaps = summariseGaps(missing);
   const partial = overall !== null && coverage < PARTIAL_MODEL_THRESHOLD;
 
@@ -300,7 +312,16 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
           : "Not part of this scoring model.",
     }));
 
-  const explanation = buildExplanation(profile, pillars, regions, pillarLayer, regionLayer, overall, { model: coverage, photo: photoCoverage, partial, gaps }, normalizeMix(mix));
+  const explanation = buildExplanation(
+    profile,
+    pillars,
+    regions,
+    pillarLayer,
+    regionLayer,
+    overall,
+    { model: coverage, photo: photoCoverage, partial, gaps },
+    normalizeMix(mix),
+  );
 
   return {
     profileId: profile.id,
@@ -330,9 +351,11 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
 // ----------------------------------------------------------------------------------- coverage
 
 /** The inputs whose photograph exists: everything except `no-view`. */
-const suppliedOnly = (contributions: readonly Contribution[]): Contribution[] => contributions.filter((c) => c.state !== "no-view");
+const suppliedOnly = (contributions: readonly Contribution[]): Contribution[] =>
+  contributions.filter((c) => c.state !== "no-view");
 
-const positiveWeight = (contributions: readonly Contribution[]): number => contributions.reduce((sum, c) => sum + (c.weight > 0 ? c.weight : 0), 0);
+const positiveWeight = (contributions: readonly Contribution[]): number =>
+  contributions.reduce((sum, c) => sum + (c.weight > 0 ? c.weight : 0), 0);
 
 /**
  * Coverage of one layer: the coverage of each pillar (or region), weighted by the weight the layer
@@ -341,7 +364,7 @@ const positiveWeight = (contributions: readonly Contribution[]): number => contr
  */
 const layerCoverage = (
   owners: readonly { weight: number; contributions: readonly Contribution[] }[],
-  select: (contributions: readonly Contribution[]) => readonly Contribution[]
+  select: (contributions: readonly Contribution[]) => readonly Contribution[],
 ): number | null => {
   let weighted = 0;
   let total = 0;
@@ -379,7 +402,12 @@ export const summariseGaps = (missing: readonly MissingInput[]): CoverageGap[] =
     const state: InputState = item.state ?? (item.kind === "feature" ? "unrated" : "missing-landmark");
     const views = state === "no-view" ? (item.views ?? []) : [];
     const key = `${state}:${views.join("+")}`;
-    const group = groups.get(key) ?? { state, count: 0, ...(views.length > 0 ? { views: [...views] } : {}), action: "" };
+    const group = groups.get(key) ?? {
+      state,
+      count: 0,
+      ...(views.length > 0 ? { views: [...views] } : {}),
+      action: "",
+    };
     group.count += 1;
     groups.set(key, group);
   }
@@ -394,8 +422,10 @@ const gapAction = (gap: Omit<CoverageGap, "action">): string => {
     const names = viewList(gap.views ?? []);
     return `Add ${article(names)} ${names} photograph: ${plural(gap.count, "input needs", "inputs need")} one.`;
   }
-  if (gap.state === "missing-landmark") return `Place the missing landmarks: ${plural(gap.count, "input has", "inputs have")} no value yet.`;
-  if (gap.state === "unrated") return `Rate the features: ${plural(gap.count, "feature is", "features are")} not rated.`;
+  if (gap.state === "missing-landmark")
+    return `Place the missing landmarks: ${plural(gap.count, "input has", "inputs have")} no value yet.`;
+  if (gap.state === "unrated")
+    return `Rate the features: ${plural(gap.count, "feature is", "features are")} not rated.`;
   return `${plural(gap.count, "input has", "inputs have")} a value but no reference to score it against.`;
 };
 
@@ -416,7 +446,9 @@ export const describeGaps = (gaps: readonly CoverageGap[]): string =>
 const missingKey = (item: { kind: string; id: string }): string => `${item.kind}:${item.id}`;
 
 const byWeightThenLabel = (a: MissingInput, b: MissingInput): number =>
-  b.weight - a.weight || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  b.weight - a.weight ||
+  (a.label < b.label ? -1 : a.label > b.label ? 1 : 0) ||
+  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
  * Lists every absent input once.
@@ -429,7 +461,7 @@ const byWeightThenLabel = (a: MissingInput, b: MissingInput): number =>
 export const collectMissingInputs = (
   pillars: readonly PillarScore[],
   regions: readonly RegionScore[],
-  reasonFor: (contribution: Contribution) => string
+  reasonFor: (contribution: Contribution) => string,
 ): MissingInput[] => {
   const byKey = new Map<string, MissingInput & { usedBy: MissingUsage[] }>();
   const visit = (layer: MissingUsage["layer"], owner: { id: string; label: string }, contribution: Contribution) => {
@@ -467,18 +499,23 @@ const buildExplanation = (
   regionLayer: number | null,
   overall: number | null,
   coverage: { model: number; photo: number; partial: boolean; gaps: readonly CoverageGap[] },
-  mix: Partial<Record<MetricProvenance, number>>
+  mix: Partial<Record<MetricProvenance, number>>,
 ): string[] => {
   const lines: string[] = [];
   lines.push(
-    `Profile “${profile.name}” v${profile.version}: ${profile.aggregation} aggregation, ${profile.curve.kind} scoring curve, scale ${profile.scale.min}–${profile.scale.max}.`
+    `Profile “${profile.name}” v${profile.version}: ${profile.aggregation} aggregation, ${profile.curve.kind} scoring curve, scale ${profile.scale.min}–${profile.scale.max}.`,
   );
   if (pillars.length) {
     const active = pillars.filter((p) => p.score !== null);
     lines.push(
       `${active.length}/${pillars.length} pillars contributed to the category layer: ` +
         active.map((p) => `${p.label} ${p.score!.toFixed(1)} (w ${p.weight})`).join(", ") +
-        (active.length < pillars.length ? `. Missing: ${pillars.filter((p) => p.score === null).map((p) => p.label).join(", ")}.` : ".")
+        (active.length < pillars.length
+          ? `. Missing: ${pillars
+              .filter((p) => p.score === null)
+              .map((p) => p.label)
+              .join(", ")}.`
+          : "."),
     );
   }
   if (regions.length) {
@@ -486,14 +523,14 @@ const buildExplanation = (
     lines.push(
       `Region layer used ${active.length}/${regions.length} regions: ` +
         active.map((r) => `${r.label} ${r.score!.toFixed(1)}`).join(", ") +
-        "."
+        ".",
     );
   }
   if (pillarLayer !== null || regionLayer !== null) {
     lines.push(
       `Layer blend — categories ${pillarLayer === null ? "n/a" : pillarLayer.toFixed(1)} × ${profile.layers.pillars}, regions ${
         regionLayer === null ? "n/a" : regionLayer.toFixed(1)
-      } × ${profile.layers.regions}.`
+      } × ${profile.layers.regions}.`,
     );
   }
   lines.push(
@@ -501,11 +538,11 @@ const buildExplanation = (
       profile.missingData === "penalize"
         ? `missing inputs keep their weight and score ${profile.missingPenalty}/100, as the profile's penalise policy says — except, in a pillar, metrics of a view that has no landmarks at all, which are listed and not penalised.`
         : "missing inputs are renormalised away, never imputed."
-    }`
+    }`,
   );
   if (coverage.gaps.length > 0) {
     lines.push(
-      `${coverage.partial ? "Partial model: the score rests on less than " + pct(PARTIAL_MODEL_THRESHOLD) + " of it. " : ""}Not evaluated: ${describeGaps(coverage.gaps)}. On the photographs that were supplied, ${pct(coverage.photo)} of the work is done.`
+      `${coverage.partial ? "Partial model: the score rests on less than " + pct(PARTIAL_MODEL_THRESHOLD) + " of it. " : ""}Not evaluated: ${describeGaps(coverage.gaps)}. On the photographs that were supplied, ${pct(coverage.photo)} of the work is done.`,
     );
   }
   const mixParts = (Object.entries(mix) as [MetricProvenance, number][])
@@ -515,7 +552,7 @@ const buildExplanation = (
   lines.push(
     overall === null
       ? "No score could be produced — the profile has no evaluated inputs."
-      : `Overall ${formatScaled(overall, profile.scale)} (${overall.toFixed(1)}/100 internal).`
+      : `Overall ${formatScaled(overall, profile.scale)} (${overall.toFixed(1)}/100 internal).`,
   );
   return lines;
 };

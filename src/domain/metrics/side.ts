@@ -13,8 +13,7 @@ import type { OverlayPrimitive } from "./overlay";
 import { anteriorDir, frankfurtHorizontal, offsetFromLine, verticalExtent } from "./util";
 import { chinProjection, gonialAngle, mandibularPlaneAngle, ramusRatio } from "./computations";
 
-const profileSide = (r: LandmarkResolver, id: "gonion" | "tragion") =>
-  r.pick(`${id}.l`, `${id}.r`);
+const profileSide = (r: LandmarkResolver, id: "gonion" | "tragion") => r.pick(`${id}.l`, `${id}.r`);
 
 /** Unit vector pointing anteriorly (toward the face) in profile. */
 const anterior = (r: LandmarkResolver): Point | null => anteriorDir(r);
@@ -69,7 +68,13 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       const sn = r.get("subnasale");
       const pg = r.get("pogonion");
       if (!g || !sn || !pg) return null;
-      return { primitives: [{ kind: "segment", from: g, to: sn, tone: "muted" }, { kind: "segment", from: sn, to: pg }], caption: "G–Sn–Pg angle" };
+      return {
+        primitives: [
+          { kind: "segment", from: g, to: sn, tone: "muted" },
+          { kind: "segment", from: sn, to: pg },
+        ],
+        caption: "G–Sn–Pg angle",
+      };
     },
   },
   {
@@ -97,7 +102,12 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       const n = r.get("nasion");
       const p = r.get("pronasale");
       if (!g || !n || !p) return null;
-      return { primitives: [{ kind: "segment", from: g, to: n }, { kind: "segment", from: n, to: p }] };
+      return {
+        primitives: [
+          { kind: "segment", from: g, to: n },
+          { kind: "segment", from: n, to: p },
+        ],
+      };
     },
   },
   {
@@ -109,7 +119,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     views: ["side"],
     unit: "deg",
     formula: "angle(pronasale, subnasale, labrale superius)",
-    description: "Angle between the columella and the upper lip. A key determinant of how upturned or drooping the nasal tip appears.",
+    description:
+      "Angle between the columella and the upper lip. A key determinant of how upturned or drooping the nasal tip appears.",
     interpretation: {
       low: "Acute angle — drooping tip, retruded upper lip.",
       typical: "Approximately right-angled to slightly obtuse.",
@@ -117,7 +128,23 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     },
     evidence: "established",
     sources: ["pronasale", "subnasale", "labrale.superius"],
-    reference: { kind: "band", min: 90, max: 110, tolerance: 8, evidence: "established", bySex: { female: { kind: "band", min: 95, max: 115, tolerance: 8, evidence: "established", note: "Reported female means are slightly higher." } } },
+    reference: {
+      kind: "band",
+      min: 90,
+      max: 110,
+      tolerance: 8,
+      evidence: "established",
+      bySex: {
+        female: {
+          kind: "band",
+          min: 95,
+          max: 115,
+          tolerance: 8,
+          evidence: "established",
+          note: "Reported female means are slightly higher.",
+        },
+      },
+    },
     weight: 0.8,
     compute: (r) => r.angle("pronasale", "subnasale", "labrale.superius"),
     overlay: (r) => {
@@ -125,7 +152,12 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       const sn = r.get("subnasale");
       const ls = r.get("labrale.superius");
       if (!p || !sn || !ls) return null;
-      return { primitives: [{ kind: "segment", from: p, to: sn }, { kind: "segment", from: sn, to: ls }] };
+      return {
+        primitives: [
+          { kind: "segment", from: p, to: sn },
+          { kind: "segment", from: sn, to: ls },
+        ],
+      };
     },
   },
   {
@@ -137,7 +169,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     views: ["side"],
     unit: "deg",
     formula: "angle(labrale inferius, mentolabial sulcus, pogonion)",
-    description: "Depth of the groove between the lower lip and the chin. A shallow angle reads as a weak, flat chin-lip transition.",
+    description:
+      "Depth of the groove between the lower lip and the chin. A shallow angle reads as a weak, flat chin-lip transition.",
     interpretation: {
       low: "Deep mentolabial fold / strong chin pad.",
       typical: "Typical chin-lip transition (roughly 115–135°).",
@@ -216,7 +249,14 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     evidence: "established",
     source: "Cephalometric norms; Ricketts, Steiner",
     sources: ["condylion", "gonion.l", "gonion.r", "menton"],
-    reference: { kind: "band", min: 115, max: 130, tolerance: 6, evidence: "established", bySex: { female: { kind: "band", min: 118, max: 133, tolerance: 6, evidence: "established" } } },
+    reference: {
+      kind: "band",
+      min: 115,
+      max: 130,
+      tolerance: 6,
+      evidence: "established",
+      bySex: { female: { kind: "band", min: 118, max: 133, tolerance: 6, evidence: "established" } },
+    },
     weight: 1.1,
     compute: gonialAngle,
     overlay: (r) => {
@@ -245,7 +285,11 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     formula: "angle between (gonion → menton) and the Frankfurt horizontal",
     description:
       "Steepness of the mandibular plane relative to the Frankfurt horizontal. Steeper planes accompany a longer, more downward-growing lower face.",
-    interpretation: { low: "Flat mandibular plane — short lower face.", typical: "Typical 20–30°.", high: "Steep mandibular plane — long lower face." },
+    interpretation: {
+      low: "Flat mandibular plane — short lower face.",
+      typical: "Typical 20–30°.",
+      high: "Steep mandibular plane — long lower face.",
+    },
     evidence: "established",
     sources: ["gonion.l", "gonion.r", "menton", "tragion.l", "tragion.r", "orbitale"],
     reference: { kind: "band", min: 18, max: 30, tolerance: 5, evidence: "established" },
@@ -275,7 +319,11 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     formula: "angle between (nasion → pogonion) and the Frankfurt vertical",
     description:
       "Inclination of the facial plane. Values near zero describe a chin sitting under the nasion; positive values describe a retruded chin relative to the upper face.",
-    interpretation: { low: "Chin forward of the nasion.", typical: "Nearly vertical facial plane.", high: "Retruded chin." },
+    interpretation: {
+      low: "Chin forward of the nasion.",
+      typical: "Nearly vertical facial plane.",
+      high: "Retruded chin.",
+    },
     evidence: "contested",
     sources: ["nasion", "pogonion", "tragion.l", "tragion.r", "orbitale"],
     reference: { kind: "band", min: -2, max: 7, tolerance: 5, evidence: "contested" },
@@ -322,7 +370,15 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       const vertical = { x: -dir.y, y: dir.x };
       return {
         primitives: [
-          { kind: "line", through: { a: { x: sn.x - vertical.x * span, y: sn.y - vertical.y * span }, b: { x: sn.x + vertical.x * span, y: sn.y + vertical.y * span } }, tone: "muted", dashed: true },
+          {
+            kind: "line",
+            through: {
+              a: { x: sn.x - vertical.x * span, y: sn.y - vertical.y * span },
+              b: { x: sn.x + vertical.x * span, y: sn.y + vertical.y * span },
+            },
+            tone: "muted",
+            dashed: true,
+          },
           { kind: "segment", from: sn, to: pg },
           { kind: "line", through: fh, tone: "muted", dashed: true },
         ],
@@ -377,7 +433,11 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(labrale inferius − E-line) · anterior_unit / (pronasale → pogonion)",
     description: "Position of the lower lip relative to Ricketts' aesthetic line.",
-    interpretation: { low: "Lower lip well behind the line.", typical: "Just behind the line.", high: "Lower lip protruding past the line." },
+    interpretation: {
+      low: "Lower lip well behind the line.",
+      typical: "Just behind the line.",
+      high: "Lower lip protruding past the line.",
+    },
     evidence: "established",
     source: "Ricketts E-line",
     sources: ["pronasale", "pogonion", "labrale.inferius"],
@@ -407,7 +467,14 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     },
     evidence: "contested",
     sources: ["menton", "submental", "cervicale"],
-    reference: { kind: "band", min: 90, max: 115, tolerance: 12, evidence: "contested", note: "Soft-tissue dependent and highly sensitive to head posture." },
+    reference: {
+      kind: "band",
+      min: 90,
+      max: 115,
+      tolerance: 12,
+      evidence: "contested",
+      note: "Soft-tissue dependent and highly sensitive to head posture.",
+    },
     weight: 0.8,
     compute: (r) => r.angle("menton", "submental", "cervicale"),
     overlay: (r) => {
@@ -415,7 +482,13 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       const sm = r.get("submental");
       const c = r.get("cervicale");
       if (!m || !sm || !c) return null;
-      return { primitives: [{ kind: "segment", from: m, to: sm }, { kind: "segment", from: sm, to: c }, { kind: "arc", vertex: sm, from: m, to: c }] };
+      return {
+        primitives: [
+          { kind: "segment", from: m, to: sm },
+          { kind: "segment", from: sm, to: c },
+          { kind: "arc", vertex: sm, from: m, to: c },
+        ],
+      };
     },
   },
   {
@@ -427,8 +500,13 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     views: ["side"],
     unit: "ratio",
     formula: "(condylion → gonion) / (gonion → menton)",
-    description: "Vertical ramus length against mandibular body length. A long ramus with a short body reads as a square, tall lower face.",
-    interpretation: { low: "Short ramus relative to the mandibular body.", typical: "Balanced ramus-to-body ratio.", high: "Long ramus, compact body." },
+    description:
+      "Vertical ramus length against mandibular body length. A long ramus with a short body reads as a square, tall lower face.",
+    interpretation: {
+      low: "Short ramus relative to the mandibular body.",
+      typical: "Balanced ramus-to-body ratio.",
+      high: "Long ramus, compact body.",
+    },
     evidence: "contested",
     sources: ["condylion", "gonion.l", "gonion.r", "menton"],
     reference: { kind: "band", min: 0.5, max: 0.72, tolerance: 0.09, evidence: "contested" },
@@ -445,7 +523,11 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(gonion → menton) / (subnasale → menton)",
     description: "Mandibular body length relative to the lower facial third.",
-    interpretation: { low: "Short mandibular body.", typical: "Typical mandibular length.", high: "Long mandibular body." },
+    interpretation: {
+      low: "Short mandibular body.",
+      typical: "Typical mandibular length.",
+      high: "Long mandibular body.",
+    },
     evidence: "heuristic",
     sources: ["gonion.l", "gonion.r", "menton", "subnasale"],
     reference: { kind: "band", min: 0.85, max: 1.12, tolerance: 0.12, evidence: "heuristic" },
@@ -468,7 +550,11 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     unit: "deg",
     formula: "angle between (forehead point → glabella) and the Frankfurt vertical",
     description: "Inclination of the forehead. Larger values describe a more sloped, less vertical forehead.",
-    interpretation: { low: "Vertical forehead.", typical: "Slight posterior slope.", high: "Strongly sloping forehead." },
+    interpretation: {
+      low: "Vertical forehead.",
+      typical: "Slight posterior slope.",
+      high: "Strongly sloping forehead.",
+    },
     evidence: "heuristic",
     sources: ["forehead.side", "glabella", "tragion.l", "tragion.r", "orbitale"],
     reference: { kind: "band", min: 5, max: 20, tolerance: 8, evidence: "heuristic" },
@@ -487,4 +573,3 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     },
   },
 ];
-

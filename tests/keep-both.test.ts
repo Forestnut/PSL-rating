@@ -168,7 +168,14 @@ describe("Keep both while the analysis is being edited", () => {
     const a = await openTab();
     const id = await a.store().createAnalysis({ name: "base" });
     const blob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: "image/png" });
-    await a.persistence.putImage({ id: "blob-original", blob, mimeType: "image/png", width: 2, height: 2, createdAt: 1 });
+    await a.persistence.putImage({
+      id: "blob-original",
+      blob,
+      mimeType: "image/png",
+      width: 2,
+      height: 2,
+      createdAt: 1,
+    });
     a.store().patch((draft) => {
       draft.images.push({
         id: "image-1",
@@ -425,9 +432,18 @@ describe("Keep both while the analysis is being edited", () => {
     await started;
     expect(b.store().replacedFromStorage).toBeGreaterThan(0);
 
-    b.store().setLandmarkSet("front", { view: "front", points: { "brow.glabella": { x: 1, y: 2, confidence: 1, source: "manual" } }, customDefs: [] });
+    b.store().setLandmarkSet("front", {
+      view: "front",
+      points: { "brow.glabella": { x: 1, y: 2, confidence: 1, source: "manual" } },
+      customDefs: [],
+    });
     await b.store().save();
-    expect((await b.stored(id))?.landmarkSets.front?.points["brow.glabella"]).toEqual({ x: 1, y: 2, confidence: 1, source: "manual" });
+    expect((await b.stored(id))?.landmarkSets.front?.points["brow.glabella"]).toEqual({
+      x: 1,
+      y: 2,
+      confidence: 1,
+      source: "manual",
+    });
     const copy = copyOf(b, "edited during the copy (my version)")!;
     expect((await b.stored(copy.id))?.landmarkSets.front ?? null).toEqual(before);
     expect(copy.name).toBe("edited during the copy (my version)");
@@ -461,10 +477,12 @@ describe("Keep both while the analysis is being edited", () => {
     await started;
     await deliver();
 
-    expect(a.store().library.map((entry) => entry.name).sort()).toEqual([
-      "edited during the copy (my version)",
-      "edited in tab A",
-    ]);
+    expect(
+      a
+        .store()
+        .library.map((entry) => entry.name)
+        .sort(),
+    ).toEqual(["edited during the copy (my version)", "edited in tab A"]);
     expect(a.store().active?.name).toBe("edited in tab A");
     expect(a.store().conflicts).toEqual([]);
   });
@@ -555,10 +573,12 @@ describe("Keep both while the analysis is being edited", () => {
     const later = await openTab();
     expect(later.store().conflicts).toEqual([]);
     expect(later.store().recovered).toEqual([]);
-    expect(later.store().library.map((entry) => entry.name).sort()).toEqual([
-      "edited in tab A",
-      "edited in tab B, whose page died (my version)",
-    ]);
+    expect(
+      later
+        .store()
+        .library.map((entry) => entry.name)
+        .sort(),
+    ).toEqual(["edited in tab A", "edited in tab B, whose page died (my version)"]);
   });
 
   // ------------------------------------------------------------------------------ no orphans

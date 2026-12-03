@@ -11,12 +11,7 @@ import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { openDB } from "idb";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BUILT_IN_PROFILES, cloneProfile } from "../src/domain/scoring/profiles";
-import {
-  ANALYSIS_SCHEMA_VERSION,
-  LOCAL_OWNER_ID,
-  emptyAnalysis,
-  type Analysis,
-} from "../src/domain/analysis/types";
+import { ANALYSIS_SCHEMA_VERSION, LOCAL_OWNER_ID, emptyAnalysis, type Analysis } from "../src/domain/analysis/types";
 import {
   MigrationError,
   getDatabase,
@@ -95,9 +90,7 @@ describe("portable export migration", () => {
     chats: [],
     prompts: [],
     settings: { detection: { delegate: "CPU" } },
-    images: [
-      { id: "img-1", mimeType: "image/jpeg", width: 100, height: 120, createdAt: 5, data: "AAAA" },
-    ],
+    images: [{ id: "img-1", mimeType: "image/jpeg", width: 100, height: 120, createdAt: 5, data: "AAAA" }],
   };
 
   it("upgrades a v1 file and describes itself", () => {
@@ -174,9 +167,7 @@ describe("indexeddb adapter", () => {
     expect(await repositories.settings.read<string>("density", "user", "friend")).toBe("comfortable");
     expect(await repositories.settings.read<string>("density", "user", "someone-else")).toBeUndefined();
     const records = await repositories.settings.all();
-    expect(records.map((record) => record.key).sort()).toEqual(
-      ["density", userSettingKey("friend", "density")].sort()
-    );
+    expect(records.map((record) => record.key).sort()).toEqual(["density", userSettingKey("friend", "density")].sort());
   });
 
   it("round-trips a portable backup including images", async () => {
@@ -419,7 +410,7 @@ describe("import conflict handling", () => {
     await repositories.analyses.save(emptyAnalysis("shared-id", profile));
     const summary = await repositories.data.importAll(
       backupWith({ analysisName: "Skipped", imageId: "only-in-backup" }),
-      { onConflict: "skip" }
+      { onConflict: "skip" },
     );
     expect(summary.analyses).toBe(0);
     // The analysis was kept; its photograph must not appear as an orphan.
@@ -430,8 +421,6 @@ describe("import conflict handling", () => {
     const db = await getDatabase();
     await db.put("analyses", { id: "corrupt" } as never);
     const backup = await repositories.data.exportAll();
-    expect(backup.skipped).toEqual([
-      expect.objectContaining({ kind: "analysis", id: "corrupt" }),
-    ]);
+    expect(backup.skipped).toEqual([expect.objectContaining({ kind: "analysis", id: "corrupt" })]);
   });
 });

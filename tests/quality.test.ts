@@ -152,7 +152,14 @@ describe("quality report", () => {
 describe("view role for an imported image", () => {
   const unmeasured = () => composeQuality({ stats: null, set: null, imageWidth: 1024, imageHeight: 1024 });
   const measured = (yaw: number) =>
-    composeQuality({ stats: null, set: null, imageWidth: 1024, imageHeight: 1024, pose: { yaw, pitch: 0, roll: 0 }, poseSource: "mediapipe" });
+    composeQuality({
+      stats: null,
+      set: null,
+      imageWidth: 1024,
+      imageHeight: 1024,
+      pose: { yaw, pitch: 0, roll: 0 },
+      poseSource: "mediapipe",
+    });
 
   it("makes no recommendation when no yaw was measured", () => {
     const report = unmeasured();

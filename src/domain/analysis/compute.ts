@@ -38,8 +38,11 @@ export interface AnalysisComputation {
 const VIEWS: readonly ViewType[] = ["front", "threeQuarter", "side"];
 
 export const buildResolvers = (
-  analysis: Analysis
-): { resolvers: Partial<Record<ViewType, LandmarkResolver>>; imageInfo: Partial<Record<ViewType, ResolverImageInfo>> } => {
+  analysis: Analysis,
+): {
+  resolvers: Partial<Record<ViewType, LandmarkResolver>>;
+  imageInfo: Partial<Record<ViewType, ResolverImageInfo>>;
+} => {
   const resolvers: Partial<Record<ViewType, LandmarkResolver>> = {};
   const imageInfo: Partial<Record<ViewType, ResolverImageInfo>> = {};
   for (const view of VIEWS) {
@@ -57,7 +60,7 @@ const customMetricToResult = (
   def: CustomMetricDef,
   resolver: LandmarkResolver,
   landmarks: ReadonlySet<string>,
-  overrides: Record<string, MetricOverride>
+  overrides: Record<string, MetricOverride>,
 ): MetricResult => {
   const compiled = compileFormula(def.formula, { landmarks });
   let value: number | null = null;
@@ -166,7 +169,9 @@ export const computeAnalysis = (analysis: Analysis): AnalysisComputation => {
 
   // A view exists when it has a photograph or landmarks. The engine uses this only to word an absent
   // input — "add a side photograph" against "no landmarks on the side photograph yet".
-  const existingViews = VIEWS.filter((view) => !!resolvers[view] || analysis.images.some((image) => image.role === view));
+  const existingViews = VIEWS.filter(
+    (view) => !!resolvers[view] || analysis.images.some((image) => image.role === view),
+  );
 
   const scores = computeScores({
     profile: analysis.profile,
@@ -206,7 +211,7 @@ const fileUnderCanonicalView = (result: MetricResult, view: ViewType): MetricRes
 export const createSnapshot = (
   analysis: Analysis,
   computation: AnalysisComputation,
-  profile: ScoringProfile = analysis.profile
+  profile: ScoringProfile = analysis.profile,
 ): AnalysisSnapshot => {
   const pillars = Object.fromEntries(computation.scores.pillars.map((p) => [p.id, p.score]));
   const regions = Object.fromEntries(computation.scores.regions.map((r) => [r.id, r.score]));

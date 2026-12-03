@@ -136,10 +136,21 @@ describe("extended harmony, profile and symmetry registry", () => {
   });
 
   it("computes every definition without throwing on the synthetic faces", () => {
-    const front = evaluateMetrics(frontResolver(), ALL_METRICS.map((m) => m.id), { view: "front" });
-    const side = evaluateMetrics(sideResolver(), ALL_METRICS.map((m) => m.id), { view: "side" });
+    const front = evaluateMetrics(
+      frontResolver(),
+      ALL_METRICS.map((m) => m.id),
+      { view: "front" },
+    );
+    const side = evaluateMetrics(
+      sideResolver(),
+      ALL_METRICS.map((m) => m.id),
+      { view: "side" },
+    );
     for (const result of [...front, ...side]) {
-      expect(result.value === null || Number.isFinite(result.value), `${result.metricId} produced a non-finite value`).toBe(true);
+      expect(
+        result.value === null || Number.isFinite(result.value),
+        `${result.metricId} produced a non-finite value`,
+      ).toBe(true);
     }
     // The synthetic front view is fully populated, so most front metrics must resolve.
     const resolvedFront = front.filter((r) => r.value !== null).length;
@@ -156,7 +167,12 @@ describe("extended harmony, profile and symmetry registry", () => {
   });
 
   it("keeps new proportions in sane ranges", () => {
-    for (const id of ["harmony.thirds.upperToMiddle", "harmony.philtrumShare", "harmony.chinShare", "harmony.noseToMouthWidth"]) {
+    for (const id of [
+      "harmony.thirds.upperToMiddle",
+      "harmony.philtrumShare",
+      "harmony.chinShare",
+      "harmony.noseToMouthWidth",
+    ]) {
       const v = value(id);
       expect(v).not.toBeNull();
       expect(v!).toBeGreaterThan(0);
@@ -179,7 +195,11 @@ describe("degenerate inputs", () => {
   });
 
   it("only evaluates metrics valid for the view", () => {
-    const results = evaluateMetrics(frontResolver(), ALL_METRICS.map((m) => m.id), { view: "front" });
+    const results = evaluateMetrics(
+      frontResolver(),
+      ALL_METRICS.map((m) => m.id),
+      { view: "front" },
+    );
     expect(results.every((r) => r.view === "front")).toBe(true);
     expect(results.find((r) => r.metricId === "profile.gonialAngle")).toBeUndefined();
   });

@@ -16,18 +16,58 @@ export const WORKSPACE_NAV: NavItem[] = [
 
 export const analysisNav = (id: string): NavItem[] => [
   { href: `/analysis/${id}`, label: "Overview", icon: "Gauge", description: "Pillars, key metrics and image previews" },
-  { href: `/analysis/${id}/editor`, label: "Landmark Editor", icon: "Crosshair", description: "Detect, place and correct landmarks" },
-  { href: `/analysis/${id}/harmony`, label: "Harmony", icon: "Ruler", description: "Front and side proportion metrics" },
-  { href: `/analysis/${id}/angularity`, label: "Angularity", icon: "Triangle", description: "Bone structure and jaw geometry" },
-  { href: `/analysis/${id}/dimorphism`, label: "Dimorphism", icon: "Scale", description: "Sex-typical shape descriptors" },
-  { href: `/analysis/${id}/features`, label: "Features", icon: "ScanFace", description: "Skin, features and soft tissue ratings" },
-  { href: `/analysis/${id}/scoring`, label: "Scoring", icon: "SlidersHorizontal", description: "PSL model, regions and profiles" },
-  { href: `/analysis/${id}/ai`, label: "AI Analysis", icon: "Sparkles", description: "Interpretation and recommendations" },
+  {
+    href: `/analysis/${id}/editor`,
+    label: "Landmark Editor",
+    icon: "Crosshair",
+    description: "Detect, place and correct landmarks",
+  },
+  {
+    href: `/analysis/${id}/harmony`,
+    label: "Harmony",
+    icon: "Ruler",
+    description: "Front and side proportion metrics",
+  },
+  {
+    href: `/analysis/${id}/angularity`,
+    label: "Angularity",
+    icon: "Triangle",
+    description: "Bone structure and jaw geometry",
+  },
+  {
+    href: `/analysis/${id}/dimorphism`,
+    label: "Dimorphism",
+    icon: "Scale",
+    description: "Sex-typical shape descriptors",
+  },
+  {
+    href: `/analysis/${id}/features`,
+    label: "Features",
+    icon: "ScanFace",
+    description: "Skin, features and soft tissue ratings",
+  },
+  {
+    href: `/analysis/${id}/scoring`,
+    label: "Scoring",
+    icon: "SlidersHorizontal",
+    description: "PSL model, regions and profiles",
+  },
+  {
+    href: `/analysis/${id}/ai`,
+    label: "AI Analysis",
+    icon: "Sparkles",
+    description: "Interpretation and recommendations",
+  },
 ];
 
 export const CONFIG_NAV: NavItem[] = [
   { href: "/profiles", label: "Scoring Profiles", icon: "SlidersVertical", description: "Weights, curves and scales" },
-  { href: "/library", label: "Metric Library", icon: "Library", description: "Custom metrics, reference lines, prompts" },
+  {
+    href: "/library",
+    label: "Metric Library",
+    icon: "Library",
+    description: "Custom metrics, reference lines, prompts",
+  },
   { href: "/settings", label: "Settings", icon: "Settings", description: "AI providers, privacy and data" },
 ];
 

@@ -68,7 +68,13 @@ export const CopyButton = ({
           <Copy className="h-3 w-3" />
         </IconButton>
       ) : (
-        <Button size={size} variant="secondary" className={className} onClick={() => void copy()} leadingIcon={<Copy className="h-3 w-3" />}>
+        <Button
+          size={size}
+          variant="secondary"
+          className={className}
+          onClick={() => void copy()}
+          leadingIcon={<Copy className="h-3 w-3" />}
+        >
           {label}
         </Button>
       )}
@@ -96,7 +102,7 @@ export const CopyButton = ({
           onFocus={(event) => event.currentTarget.select()}
           className={cn(
             "mt-1 w-full resize-none rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-sm text-ink",
-            "outline-none focus:border-accent/60"
+            "outline-none focus:border-accent/60",
           )}
         />
         {failure && <p className="mt-1.5 text-xs leading-snug text-faint">{failure}</p>}

@@ -92,8 +92,8 @@ export const Onboarding = ({ onDismiss }: { onDismiss?: () => void }) => (
       <div>
         <div className="micro-label mb-1">Honest uncertainty</div>
         <p className="text-sm leading-relaxed text-muted">
-          Camera rotation, focal length and landmark confidence are quantified. Metrics that cannot be trusted are flagged
-          or left empty instead of being filled with a plausible-looking guess.
+          Camera rotation, focal length and landmark confidence are quantified. Metrics that cannot be trusted are
+          flagged or left empty instead of being filled with a plausible-looking guess.
         </p>
       </div>
       <div>

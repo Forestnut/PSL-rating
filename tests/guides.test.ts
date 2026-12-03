@@ -12,9 +12,7 @@ const labelTexts = (primitives: readonly OverlayPrimitive[]): string[] =>
   primitives.flatMap((primitive) => (primitive.kind === "label" ? [primitive.text] : []));
 
 const segmentLabels = (primitives: readonly OverlayPrimitive[]): string[] =>
-  primitives.flatMap((primitive) =>
-    primitive.kind === "segment" && primitive.label ? [primitive.label] : []
-  );
+  primitives.flatMap((primitive) => (primitive.kind === "segment" && primitive.label ? [primitive.label] : []));
 
 describe("facial thirds guide", () => {
   it("recovers equal thirds on the synthetic face", () => {
@@ -51,9 +49,7 @@ describe("facial fifths guide", () => {
     expect(result.primitives.filter((p) => p.kind === "segment").length).toBe(5);
     expect(labelTexts(result.primitives)).toEqual(expect.arrayContaining(["1/5", "2/5", "3/5", "4/5"]));
     expect(result.caption).toContain("96");
-    expect(result.values).toEqual(
-      expect.arrayContaining([{ label: "One fifth", value: "96 px" }])
-    );
+    expect(result.values).toEqual(expect.arrayContaining([{ label: "One fifth", value: "96 px" }]));
   });
 
   it("compares the measured intercanthal span with the canonical fifth", () => {
@@ -89,10 +85,9 @@ describe("symmetry axis guide", () => {
   it("detects an injected asymmetry and labels the pair", () => {
     const set = frontResolver().set;
     set.points["gonion.l"] = { ...set.points["gonion.l"], x: 700 };
-    const resolver = new (frontResolver().constructor as typeof import("../src/domain/landmarks/resolver").LandmarkResolver)(
-      set,
-      { width: 1000, height: 1200 }
-    );
+    const resolver = new (
+      frontResolver().constructor as typeof import("../src/domain/landmarks/resolver").LandmarkResolver
+    )(set, { width: 1000, height: 1200 });
     const result = GUIDE_BY_ID.midline.build({ resolver, width: 1000, height: 1200 });
     expect(segmentLabels(result.primitives).some((label) => label.endsWith("%"))).toBe(true);
     expect(result.caption).not.toContain("0.00%");
@@ -103,7 +98,7 @@ describe("interpupillary line guide", () => {
   it("reports a level eye line with IPD and face-width share", () => {
     const result = GUIDE_BY_ID.eyeLine.build(frontContext());
     const lineLabels = result.primitives.flatMap((primitive) =>
-      primitive.kind === "line" && primitive.label ? [primitive.label] : []
+      primitive.kind === "line" && primitive.label ? [primitive.label] : [],
     );
     expect(lineLabels).toEqual(expect.arrayContaining(["level"]));
     expect(segmentLabels(result.primitives)[0]).toContain("220 px");
@@ -111,7 +106,7 @@ describe("interpupillary line guide", () => {
       expect.arrayContaining([
         { label: "Interpupillary distance", value: "220 px" },
         { label: "Tilt", value: "0.0°" },
-      ])
+      ]),
     );
   });
 });
@@ -123,7 +118,7 @@ describe("profile planes guide", () => {
     const lines = result.primitives.filter((p) => p.kind === "line");
     expect(lines.length).toBe(3);
     expect(result.values.map((value) => value.label)).toEqual(
-      expect.arrayContaining(["Facial plane to FH", "Mandibular plane"])
+      expect.arrayContaining(["Facial plane to FH", "Mandibular plane"]),
     );
     expect(result.primitives.some((p) => p.kind === "arc")).toBe(true);
     expect(result.caption).toContain("mandibular plane");
@@ -162,7 +157,7 @@ describe("annotation placement", () => {
   it("labels the symmetry axis at the frame edge instead of on the face", () => {
     const result = GUIDE_BY_ID.midline.build(frontContext());
     const axisLabel = result.primitives.find(
-      (primitive) => primitive.kind === "label" && primitive.text === "symmetry axis"
+      (primitive) => primitive.kind === "label" && primitive.text === "symmetry axis",
     );
     expect(axisLabel).toBeDefined();
     if (axisLabel && axisLabel.kind === "label") {
@@ -220,7 +215,7 @@ describe("annotated measurement overlays", () => {
 
   it("labels the numerator of a ratio and keeps the denominator muted", () => {
     const primitives = overlayFor(
-      makeMeasurement("ratio", ["endocanthion.l", "endocanthion.r"], ["pupil.l", "pupil.r"])
+      makeMeasurement("ratio", ["endocanthion.l", "endocanthion.r"], ["pupil.l", "pupil.r"]),
     );
     const segments = primitives.filter((primitive) => primitive.kind === "segment");
     expect(segments.length).toBe(2);

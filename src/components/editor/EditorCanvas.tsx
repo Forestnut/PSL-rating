@@ -154,7 +154,9 @@ export const EditorCanvas = ({
   /** Touch contacts currently on the canvas, in client coordinates. */
   const touches = React.useRef(new Map<number, ScreenPoint>());
   /** A two-finger gesture in progress: the two contacts as they started, and the view they started from. */
-  const pinch = React.useRef<{ ids: [number, number]; start: [ScreenPoint, ScreenPoint]; origin: Viewport } | null>(null);
+  const pinch = React.useRef<{ ids: [number, number]; start: [ScreenPoint, ScreenPoint]; origin: Viewport } | null>(
+    null,
+  );
   /** Ends the one-finger gesture in progress without a tap; called when a second finger comes down. */
   const cancelTouchGesture = React.useRef<(() => void) | null>(null);
   /** A touch drag follows one contact and keeps the landmark's distance from it (image pixels). */
@@ -199,7 +201,7 @@ export const EditorCanvas = ({
       }
       applyViewport((current) => zoomViewportAt(current, nextScale, px, py));
     },
-    [applyViewport]
+    [applyViewport],
   );
 
   const resetViewport = React.useCallback(() => setViewport(DEFAULT_VIEWPORT), []);
@@ -247,7 +249,7 @@ export const EditorCanvas = ({
       clampViewport(centreOnOffset(current, { dx, dy }, Math.max(current.scale, focusRequest.zoom ?? current.scale)), {
         containerWidth: rect.width,
         containerHeight: rect.height,
-      })
+      }),
     );
     // `focusNonce` is the trigger: the same point can be re-centred deliberately.
   }, [focusNonce, focusRequest]);
@@ -304,7 +306,7 @@ export const EditorCanvas = ({
           x: Math.max(0, Math.min(imageWidth, mapped.x + dragOffset.current.x)),
           y: Math.max(0, Math.min(imageHeight, mapped.y + dragOffset.current.y)),
         },
-        { altKey: event.altKey, shiftKey: event.shiftKey, touch: event.pointerType === "touch" }
+        { altKey: event.altKey, shiftKey: event.shiftKey, touch: event.pointerType === "touch" },
       );
     };
     const release = () => {
@@ -406,7 +408,8 @@ export const EditorCanvas = ({
     if (!surface) return;
     const noClick = (event: TouchEvent) => {
       const overlay = svgRef.current;
-      if (event.cancelable && overlay && event.target instanceof Node && overlay.contains(event.target)) event.preventDefault();
+      if (event.cancelable && overlay && event.target instanceof Node && overlay.contains(event.target))
+        event.preventDefault();
     };
     surface.addEventListener("touchend", noClick, { passive: false });
     return () => surface.removeEventListener("touchend", noClick);
@@ -488,7 +491,13 @@ export const EditorCanvas = ({
         onPointPointerDown(targetId, event);
         return;
       }
-      if (startOnImage && startOnImage.x >= 0 && startOnImage.x <= imageWidth && startOnImage.y >= 0 && startOnImage.y <= imageHeight) {
+      if (
+        startOnImage &&
+        startOnImage.x >= 0 &&
+        startOnImage.x <= imageWidth &&
+        startOnImage.y >= 0 &&
+        startOnImage.y <= imageHeight
+      ) {
         onSurfaceClick(startOnImage);
       }
     }
@@ -583,7 +592,10 @@ export const EditorCanvas = ({
     // at the width of the screen (`.canvas-surface` in globals.css): in a box of a fixed height a
     // portrait photograph was shown at half the width the screen has.
     <div
-      className={cn("relative flex w-full flex-none flex-col overflow-hidden rounded-lg border border-line bg-[#06070800] lg:min-h-0 lg:flex-1", className)}
+      className={cn(
+        "relative flex w-full flex-none flex-col overflow-hidden rounded-lg border border-line bg-[#06070800] lg:min-h-0 lg:flex-1",
+        className,
+      )}
       data-testid="editor-canvas"
     >
       {hint && (
@@ -653,7 +665,10 @@ export const EditorCanvas = ({
           /* Magnifier: the photograph region around the active point at 4×, with a crosshair. It is a
              background-image sample, so it costs nothing and cannot desynchronise from the geometry. */
           <div
-            className={cn("pointer-events-none absolute top-2 overflow-hidden rounded-md border border-line bg-panel shadow-lg", loupeOnLeft ? "left-2" : "right-2")}
+            className={cn(
+              "pointer-events-none absolute top-2 overflow-hidden rounded-md border border-line bg-panel shadow-lg",
+              loupeOnLeft ? "left-2" : "right-2",
+            )}
             data-testid="loupe"
             data-side={loupeOnLeft ? "left" : "right"}
           >

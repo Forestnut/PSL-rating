@@ -33,7 +33,8 @@ const withRemoved = (set: LandmarkSet, removed: Record<string, RemovedLandmark> 
 };
 
 /** Whether a person removed this landmark and has not placed it again since. */
-export const isRemoved = (set: Pick<LandmarkSet, "removed"> | null | undefined, id: string): boolean => Boolean(set?.removed && id in set.removed);
+export const isRemoved = (set: Pick<LandmarkSet, "removed"> | null | undefined, id: string): boolean =>
+  Boolean(set?.removed && id in set.removed);
 
 /** Ids of the landmarks a person removed, oldest removal first. */
 export const removedIds = (set: Pick<LandmarkSet, "removed"> | null | undefined): string[] =>
@@ -54,9 +55,17 @@ export const removeLandmarkFromSet = (set: LandmarkSet, id: string, at: number =
   if (!point && !custom) return set;
   const { [id]: _taken, ...points } = set.points;
   if (custom) {
-    return { ...withRemoved(set, without(set.removed, id)), points, customDefs: set.customDefs.filter((definition) => definition.id !== id) };
+    return {
+      ...withRemoved(set, without(set.removed, id)),
+      points,
+      customDefs: set.customDefs.filter((definition) => definition.id !== id),
+    };
   }
-  return { ...withRemoved(set, { ...set.removed, [id]: { at, point: point! } }), points, customDefs: [...set.customDefs] };
+  return {
+    ...withRemoved(set, { ...set.removed, [id]: { at, point: point! } }),
+    points,
+    customDefs: [...set.customDefs],
+  };
 };
 
 /**
@@ -87,13 +96,19 @@ export const restoreRemovedLandmark = (set: LandmarkSet, id: string): LandmarkSe
  * Ends a removal without putting a point back: the landmark is "not placed" again, and the next
  * detector run may fill it.
  */
-export const forgetRemoval = (set: LandmarkSet, id: string): LandmarkSet => (isRemoved(set, id) ? { ...withRemoved(set, without(set.removed, id)), points: { ...set.points }, customDefs: [...set.customDefs] } : set);
+export const forgetRemoval = (set: LandmarkSet, id: string): LandmarkSet =>
+  isRemoved(set, id)
+    ? { ...withRemoved(set, without(set.removed, id)), points: { ...set.points }, customDefs: [...set.customDefs] }
+    : set;
 
 /**
  * The removal records as they must be stored next to these points: an id that has a point is not
  * removed. Used where a set is put together from parts (a detector run).
  */
-export const removalsBeside = (points: Record<string, LandmarkPoint>, removed: Record<string, RemovedLandmark> | undefined): Record<string, RemovedLandmark> | undefined => {
+export const removalsBeside = (
+  points: Record<string, LandmarkPoint>,
+  removed: Record<string, RemovedLandmark> | undefined,
+): Record<string, RemovedLandmark> | undefined => {
   const kept = Object.fromEntries(Object.entries(removed ?? {}).filter(([id]) => !(id in points)));
   return Object.keys(kept).length ? kept : undefined;
 };

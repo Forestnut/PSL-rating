@@ -70,7 +70,9 @@ describe("repeated detection (synthetic render)", () => {
   let afterRun: Record<string, Stored>;
 
   const read = async (): Promise<Record<string, Stored>> =>
-    Object.fromEntries((await landmarks(tab.page)).map((point) => [point.id, { x: point.x, y: point.y, source: point.source }]));
+    Object.fromEntries(
+      (await landmarks(tab.page)).map((point) => [point.id, { x: point.x, y: point.y, source: point.source }]),
+    );
 
   const expectMineUntouched = (set: Record<string, Stored>, when: string) => {
     for (const [pointId, point] of Object.entries(mine)) expect(set[pointId], `${pointId} ${when}`).toEqual(point);
@@ -79,7 +81,10 @@ describe("repeated detection (synthetic render)", () => {
   const expectTheRestDetected = (set: Record<string, Stored>, when: string) => {
     const others = Object.entries(set).filter(([pointId]) => !(pointId in mine));
     expect(others.length, when).toBeGreaterThanOrEqual(30);
-    expect(others.filter(([, point]) => point.source !== "detected").map(([pointId]) => pointId), when).toEqual([]);
+    expect(
+      others.filter(([, point]) => point.source !== "detected").map(([pointId]) => pointId),
+      when,
+    ).toEqual([]);
   };
 
   beforeAll(async () => {
@@ -112,12 +117,16 @@ describe("repeated detection (synthetic render)", () => {
     // Placed by hand: removed, then put back through "Place missing" — deliberately not where the detector had it.
     await removeLandmark(tab.page, PLACED_BY_HAND);
     const placed = await placeMissingLandmarks(tab.page, (pointId, index) =>
-      pointId === PLACED_BY_HAND ? { x: first[PLACED_BY_HAND].x + 17, y: first[PLACED_BY_HAND].y - 13 } : { x: 180 + index * 45, y: 140 }
+      pointId === PLACED_BY_HAND
+        ? { x: first[PLACED_BY_HAND].x + 17, y: first[PLACED_BY_HAND].y - 13 }
+        : { x: 180 + index * 45, y: 140 },
     );
     expect(placed.map((point) => point.id)).toContain(PLACED_BY_HAND);
     // The point is stored where the photograph was clicked.
     const byHand = placed.find((point) => point.id === PLACED_BY_HAND)!;
-    expect(Math.hypot(byHand.x - (first[PLACED_BY_HAND].x + 17), byHand.y - (first[PLACED_BY_HAND].y - 13))).toBeLessThan(1.5);
+    expect(
+      Math.hypot(byHand.x - (first[PLACED_BY_HAND].x + 17), byHand.y - (first[PLACED_BY_HAND].y - 13)),
+    ).toBeLessThan(1.5);
 
     // The user's own landmark, on the background, well away from every marker.
     const custom = await addCustomLandmark(tab.page, "redetect probe", { x: 120, y: 900 });
@@ -135,12 +144,19 @@ describe("repeated detection (synthetic render)", () => {
     expect(beforeRun[CORRECTED].source).toBe("adjusted");
     expect(beforeRun[customId].source).toBe("custom");
     for (const point of placed) expect(beforeRun[point.id].source, point.id).toBe("manual");
-    expect(Math.hypot(beforeRun[PLACED_BY_HAND].x - first[PLACED_BY_HAND].x, beforeRun[PLACED_BY_HAND].y - first[PLACED_BY_HAND].y)).toBeGreaterThan(10);
+    expect(
+      Math.hypot(
+        beforeRun[PLACED_BY_HAND].x - first[PLACED_BY_HAND].x,
+        beforeRun[PLACED_BY_HAND].y - first[PLACED_BY_HAND].y,
+      ),
+    ).toBeGreaterThan(10);
     expect(beforeRun[REMOVED]).toBeUndefined();
     expect(beforeRun[RELEASED]).toBeUndefined();
 
     mine = Object.fromEntries(Object.entries(beforeRun).filter(([, point]) => point.source !== "detected"));
-    expect(Object.keys(mine).sort()).toEqual([...new Set([CORRECTED, customId, ...placed.map((point) => point.id)])].sort());
+    expect(Object.keys(mine).sort()).toEqual(
+      [...new Set([CORRECTED, customId, ...placed.map((point) => point.id)])].sort(),
+    );
   });
 
   it("keeps all of them — position and provenance — when Detect is pressed again", async () => {
@@ -255,7 +271,9 @@ describe("a detection that outlives what it was started on (synthetic renders)",
   let secondBefore: Record<string, Stored>;
 
   const read = async (): Promise<Record<string, Stored>> =>
-    Object.fromEntries((await landmarks(tab.page)).map((point) => [point.id, { x: point.x, y: point.y, source: point.source }]));
+    Object.fromEntries(
+      (await landmarks(tab.page)).map((point) => [point.id, { x: point.x, y: point.y, source: point.source }]),
+    );
 
   beforeAll(async () => {
     session = await openSession();
@@ -323,7 +341,9 @@ describe("a detection that outlives what it was started on (synthetic renders)",
     while (tab.network.of("model").length === modelRequests) await sleep(50); // the run is waiting for the model
     release();
 
-    await tab.page.waitForFunction(() => document.body.innerText.includes("Detection result discarded"), { timeout: 120_000 });
+    await tab.page.waitForFunction(() => document.body.innerText.includes("Detection result discarded"), {
+      timeout: 120_000,
+    });
 
     // Neither analysis changed: not the one that is open, not the one the run was started on.
     await openEditor(tab.page, session.baseUrl, second, "front");

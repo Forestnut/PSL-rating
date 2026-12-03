@@ -80,7 +80,8 @@ const browserStorage = (): StorageLike | null => {
 
 const randomSession = (): string => {
   try {
-    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID().replace(/-/g, "");
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+      return crypto.randomUUID().replace(/-/g, "");
   } catch {
     // Not a secure context: fall through.
   }
@@ -89,7 +90,9 @@ const randomSession = (): string => {
 
 /** The key an entry belongs under. An entry found under any other key is not trusted. */
 const keyOfEntry = (entry: Pick<UnsavedEntry, "version" | "id" | "session">): string =>
-  entry.version === 2 ? `${UNSAVED_JOURNAL_PREFIX}${entry.id}${SESSION_SEPARATOR}${entry.session}` : `${LEGACY_JOURNAL_PREFIX}${entry.id}`;
+  entry.version === 2
+    ? `${UNSAVED_JOURNAL_PREFIX}${entry.id}${SESSION_SEPARATOR}${entry.session}`
+    : `${LEGACY_JOURNAL_PREFIX}${entry.id}`;
 
 const isEntry = (value: unknown, key: string): value is UnsavedEntry => {
   if (typeof value !== "object" || value === null) return false;
@@ -115,7 +118,10 @@ const newestFirst = (a: UnsavedEntry, b: UnsavedEntry): number =>
  * `session` names the page session the journal writes for; every instance made without one is a
  * session of its own.
  */
-export const createUnsavedJournal = (resolveStorage: () => StorageLike | null = browserStorage, session: string = randomSession()) => {
+export const createUnsavedJournal = (
+  resolveStorage: () => StorageLike | null = browserStorage,
+  session: string = randomSession(),
+) => {
   const ownKey = (id: string): string => keyOfEntry({ version: 2, id, session });
 
   const keys = (storage: StorageLike): string[] => {
@@ -255,7 +261,10 @@ export interface JournalReplay {
 
 /** The guard an entry carries, or `undefined` when it has none or it is not what it should be. */
 export const guardOf = (entry: UnsavedEntry): RecoveryGuard | undefined =>
-  typeof entry.writeId === "string" && entry.writeId && Array.isArray(entry.expect) && entry.expect.every((value) => typeof value === "string")
+  typeof entry.writeId === "string" &&
+  entry.writeId &&
+  Array.isArray(entry.expect) &&
+  entry.expect.every((value) => typeof value === "string")
     ? { expect: entry.expect, writeId: entry.writeId }
     : undefined;
 
@@ -263,9 +272,17 @@ export const guardOf = (entry: UnsavedEntry): RecoveryGuard | undefined =>
 const applyEntries = async (
   journal: UnsavedJournal,
   recover: (candidate: JournaledAnalysis, guard?: RecoveryGuard) => Promise<RecoveryOutcome>,
-  live: ReadonlySet<string>
+  live: ReadonlySet<string>,
 ): Promise<StartupReplay> => {
-  const replay: StartupReplay = { recovered: [], stale: [], missing: [], conflict: [], failed: [], live: [], conflictEntries: [] };
+  const replay: StartupReplay = {
+    recovered: [],
+    stale: [],
+    missing: [],
+    conflict: [],
+    failed: [],
+    live: [],
+    conflictEntries: [],
+  };
   // Newest change first. Two sessions can each have left a change of the same analysis; the newer
   // one is applied, and the older one then no longer fits what is stored — it is kept and reported
   // as a conflict instead of being lost, which is what one shared slot did to it.
@@ -296,7 +313,7 @@ const applyEntries = async (
  */
 export const replayUnsavedJournal = async (
   journal: UnsavedJournal,
-  recover: (candidate: JournaledAnalysis, guard?: RecoveryGuard) => Promise<RecoveryOutcome>
+  recover: (candidate: JournaledAnalysis, guard?: RecoveryGuard) => Promise<RecoveryOutcome>,
 ): Promise<JournalReplay> => {
   const { recovered, stale, missing, conflict, failed } = await applyEntries(journal, recover, new Set());
   return { recovered, stale, missing, conflict, failed };
@@ -334,15 +351,18 @@ export interface StartupReplay extends JournalReplay {
   conflictEntries: UnsavedEntry[];
 }
 
-const ageOf = (entry: UnsavedEntry, now: number): number => (typeof entry.writtenAt === "number" ? now - entry.writtenAt : Number.POSITIVE_INFINITY);
-const sameState = (a: UnsavedEntry, b: UnsavedEntry): boolean => a.updatedAt === b.updatedAt && a.writeId === b.writeId && a.writtenAt === b.writtenAt;
+const ageOf = (entry: UnsavedEntry, now: number): number =>
+  typeof entry.writtenAt === "number" ? now - entry.writtenAt : Number.POSITIVE_INFINITY;
+const sameState = (a: UnsavedEntry, b: UnsavedEntry): boolean =>
+  a.updatedAt === b.updatedAt && a.writeId === b.writeId && a.writtenAt === b.writtenAt;
 
 /** The slots whose page is open, as far as that can be established. */
 const liveSlots = async (journal: UnsavedJournal, check: OwnerCheck): Promise<Set<string>> => {
   const live = new Set<string>();
   // An entry of an earlier build names no session; nothing can be asked about it, and such a build
   // wrote only when its page was hidden.
-  const foreign = () => journal.entries().filter((entry) => entry.version === 2 && !!entry.session && entry.session !== journal.session);
+  const foreign = () =>
+    journal.entries().filter((entry) => entry.version === 2 && !!entry.session && entry.session !== journal.session);
   const sessionsOf = (entries: UnsavedEntry[]) => [...new Set(entries.map((entry) => entry.session as string))];
 
   let entries = foreign();
@@ -351,7 +371,9 @@ const liveSlots = async (journal: UnsavedJournal, check: OwnerCheck): Promise<Se
 
   if (alive) {
     const known = alive;
-    const youngest = Math.min(...entries.filter((entry) => !known.has(entry.session as string)).map((entry) => ageOf(entry, check.now())));
+    const youngest = Math.min(
+      ...entries.filter((entry) => !known.has(entry.session as string)).map((entry) => ageOf(entry, check.now())),
+    );
     if (youngest < LOCK_GRACE_MS) {
       await check.wait(Math.min(LOCK_GRACE_MS, LOCK_GRACE_MS - youngest));
       entries = foreign();
@@ -364,14 +386,17 @@ const liveSlots = async (journal: UnsavedJournal, check: OwnerCheck): Promise<Se
   // Nobody to ask. A living page clears its slot or rewrites it within its longest save delay; an
   // entry that does neither has been left behind (or its page cannot reach the store, which leaves
   // the change just as unsaved).
-  const watched = new Map(entries.filter((entry) => ageOf(entry, check.now()) < OWNER_SETTLE_MS).map((entry) => [keyOfEntry(entry), entry]));
+  const watched = new Map(
+    entries.filter((entry) => ageOf(entry, check.now()) < OWNER_SETTLE_MS).map((entry) => [keyOfEntry(entry), entry]),
+  );
   for (let waited = 0; watched.size > 0 && waited < OWNER_SETTLE_MS; waited += OWNER_POLL_MS) {
     await check.wait(OWNER_POLL_MS);
     const now = check.now();
     const current = new Map(journal.entries().map((entry) => [keyOfEntry(entry), entry]));
     for (const [slot, seen] of [...watched]) {
       const here = current.get(slot);
-      if (!here) watched.delete(slot); // its page stored the change and cleared the slot
+      if (!here)
+        watched.delete(slot); // its page stored the change and cleared the slot
       else if (!sameState(here, seen)) {
         live.add(slot); // its page journaled a newer state: it is there
         watched.delete(slot);
@@ -391,5 +416,5 @@ const liveSlots = async (journal: UnsavedJournal, check: OwnerCheck): Promise<Se
 export const replayJournalAtStartup = async (
   journal: UnsavedJournal,
   recover: (candidate: JournaledAnalysis, guard?: RecoveryGuard) => Promise<RecoveryOutcome>,
-  check: OwnerCheck
+  check: OwnerCheck,
 ): Promise<StartupReplay> => applyEntries(journal, recover, await liveSlots(journal, check));

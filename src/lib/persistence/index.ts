@@ -15,7 +15,14 @@ import { repositories as indexedDbRepositories } from "./indexeddb";
 export * from "./types";
 export { getDatabase, resetDatabaseConnection, userSettingKey } from "./indexeddb";
 export { migrateAnalysis, migratePortableExport, MigrationError } from "./migrations";
-export { createWriteIds, isLaterWriteOfSameSession, revisionOf, standaloneWriteId, writeToken, type WriteIdSource } from "./write-stamp";
+export {
+  createWriteIds,
+  isLaterWriteOfSameSession,
+  revisionOf,
+  standaloneWriteId,
+  writeToken,
+  type WriteIdSource,
+} from "./write-stamp";
 export {
   LEGACY_JOURNAL_PREFIX,
   LOCK_GRACE_MS,

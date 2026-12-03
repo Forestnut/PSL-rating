@@ -11,12 +11,27 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ARTIFACTS_DIR, env } from "../support/env";
 import { keepEvidenceOnFailure, openSession, type Session, type Tab } from "../support/context";
-import { compareLandmarks, comparisonToMarkdown, parseManifest, scaleReference, type ReferenceManifest } from "../support/landmark-error";
-import { createAnalysis, detect, landmarks, openEditor, photograph, stageImages, waitForPhotograph } from "../support/app";
+import {
+  compareLandmarks,
+  comparisonToMarkdown,
+  parseManifest,
+  scaleReference,
+  type ReferenceManifest,
+} from "../support/landmark-error";
+import {
+  createAnalysis,
+  detect,
+  landmarks,
+  openEditor,
+  photograph,
+  stageImages,
+  waitForPhotograph,
+} from "../support/app";
 
 const folder = env.realPhotos ? path.resolve(env.realPhotos) : null;
 const manifestFile = folder ? path.join(folder, "manifest.json") : null;
-const manifest: ReferenceManifest | null = manifestFile && existsSync(manifestFile) ? parseManifest(JSON.parse(readFileSync(manifestFile, "utf8"))) : null;
+const manifest: ReferenceManifest | null =
+  manifestFile && existsSync(manifestFile) ? parseManifest(JSON.parse(readFileSync(manifestFile, "utf8"))) : null;
 
 const ROLE_LABEL = { front: "Front", side: "Side", threeQuarter: "Three-quarter" } as const;
 
@@ -54,9 +69,15 @@ describe.skipIf(!manifest)("detection against reference landmarks (real photogra
       // A single image is filed as "front"; give it the role the manifest states.
       await tab.page.evaluate((label) => {
         const row = document.querySelector('[data-testid="staged-image"]');
-        [...(row?.querySelectorAll<HTMLElement>('[role="tab"], button') ?? [])].find((element) => element.textContent?.trim() === label)?.click();
+        [...(row?.querySelectorAll<HTMLElement>('[role="tab"], button') ?? [])]
+          .find((element) => element.textContent?.trim() === label)
+          ?.click();
       }, ROLE_LABEL[photo.view]);
-      await tab.page.waitForFunction((role) => document.querySelector<HTMLElement>('[data-testid="staged-image"]')?.dataset.role === role, { timeout: 30_000 }, photo.view);
+      await tab.page.waitForFunction(
+        (role) => document.querySelector<HTMLElement>('[data-testid="staged-image"]')?.dataset.role === role,
+        { timeout: 30_000 },
+        photo.view,
+      );
       const id = await createAnalysis(tab.page);
 
       // Open the view the photograph was filed under (the editor starts on the front view whatever
@@ -73,9 +94,14 @@ describe.skipIf(!manifest)("detection against reference landmarks (real photogra
 
       const stored = await photograph(tab.page);
       // A uniform scale is assumed; a manifest whose width/height do not match the file would silently skew every error.
-      expect(Math.abs(stored.width / stored.height - photo.width / photo.height), "the manifest's width/height do not match the file").toBeLessThan(0.01);
+      expect(
+        Math.abs(stored.width / stored.height - photo.width / photo.height),
+        "the manifest's width/height do not match the file",
+      ).toBeLessThan(0.01);
       const storedWidth = stored.width;
-      const detected = Object.fromEntries((await landmarks(tab.page)).map((point) => [point.id, { x: point.x, y: point.y }]));
+      const detected = Object.fromEntries(
+        (await landmarks(tab.page)).map((point) => [point.id, { x: point.x, y: point.y }]),
+      );
       const comparison = compareLandmarks(detected, scaleReference(photo, storedWidth));
       report.push(comparisonToMarkdown(`${photo.file} (${photo.view})`, outcome, comparison));
 
@@ -93,7 +119,7 @@ if (!manifest) {
       folder
         ? `skipped: ${manifestFile} does not exist`
         : "skipped: set FACELAB_REAL_PHOTOS to a folder with photographs and a manifest.json (see e2e/real/README.md)",
-      () => undefined
+      () => undefined,
     );
   });
 }

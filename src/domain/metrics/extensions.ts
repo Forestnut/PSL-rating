@@ -39,7 +39,8 @@ const ratioOrNull = (numerator: number | null, denominator: number | null): numb
 
 const meanOf = (...values: (number | null)[]): number | null => mean(values);
 
-const eyeWidth = (r: LandmarkResolver, side: "l" | "r"): number | null => r.dist(`endocanthion.${side}`, `exocanthion.${side}`);
+const eyeWidth = (r: LandmarkResolver, side: "l" | "r"): number | null =>
+  r.dist(`endocanthion.${side}`, `exocanthion.${side}`);
 
 /** Mean asymmetry of a set of homologous pairs, normalised by bizygomatic width. */
 const regionalSymmetry = (r: LandmarkResolver, pairs: readonly (readonly [string, string])[]): number | null => {
@@ -85,7 +86,7 @@ const symmetryDef = (
   abbreviation: string,
   pairs: keyof typeof PAIRS,
   description: string,
-  weight: number
+  weight: number,
 ): MetricDef => ({
   id,
   label,
@@ -224,7 +225,16 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
       high: "Wide aperture (visible sclera above the iris is a separate observation).",
     },
     evidence: "contested",
-    sources: ["eyelid.upper.l", "eyelid.lower.l", "eyelid.upper.r", "eyelid.lower.r", "endocanthion.l", "exocanthion.l", "endocanthion.r", "exocanthion.r"],
+    sources: [
+      "eyelid.upper.l",
+      "eyelid.lower.l",
+      "eyelid.upper.r",
+      "eyelid.lower.r",
+      "endocanthion.l",
+      "exocanthion.l",
+      "endocanthion.r",
+      "exocanthion.r",
+    ],
     reference: { kind: "band", min: 0.28, max: 0.42, tolerance: 0.07, evidence: "contested" },
     weight: 0.5,
     compute: (r) => {
@@ -262,7 +272,8 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     views: ["front"],
     unit: "ratio",
     formula: "|alare.l − alare.r| / |chelion.l − chelion.r|",
-    description: "Alar base width against mouth width; the canon expects the nose to be roughly two thirds of the mouth.",
+    description:
+      "Alar base width against mouth width; the canon expects the nose to be roughly two thirds of the mouth.",
     interpretation: {
       low: "Nose narrower than the canon relative to the mouth.",
       typical: "Nose and mouth widths in the usual relationship.",
@@ -273,7 +284,8 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     sources: ["alare.l", "alare.r", "chelion.l", "chelion.r"],
     reference: { kind: "band", min: 0.6, max: 0.78, tolerance: 0.08, evidence: "contested" },
     weight: 0.6,
-    compute: (r) => ratioOrNull(horizontalExtent(r, "alare.l", "alare.r"), horizontalExtent(r, "chelion.l", "chelion.r")),
+    compute: (r) =>
+      ratioOrNull(horizontalExtent(r, "alare.l", "alare.r"), horizontalExtent(r, "chelion.l", "chelion.r")),
   },
   {
     id: "harmony.mouthEyeWidth",
@@ -284,7 +296,8 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     views: ["front"],
     unit: "ratio",
     formula: "|chelion.l − chelion.r| / mean(endocanthion → exocanthion)",
-    description: "Mouth width relative to palpebral width; a common proportion used when comparing lip proportions across faces.",
+    description:
+      "Mouth width relative to palpebral width; a common proportion used when comparing lip proportions across faces.",
     interpretation: {
       low: "Narrow mouth relative to the eyes.",
       typical: "Mouth about one and a half eye widths.",
@@ -294,7 +307,8 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     sources: ["chelion.l", "chelion.r", "endocanthion.l", "exocanthion.l", "endocanthion.r", "exocanthion.r"],
     reference: { kind: "band", min: 1.35, max: 1.7, tolerance: 0.2, evidence: "heuristic" },
     weight: 0.5,
-    compute: (r) => ratioOrNull(horizontalExtent(r, "chelion.l", "chelion.r"), meanOf(eyeWidth(r, "l"), eyeWidth(r, "r"))),
+    compute: (r) =>
+      ratioOrNull(horizontalExtent(r, "chelion.l", "chelion.r"), meanOf(eyeWidth(r, "l"), eyeWidth(r, "r"))),
   },
   {
     id: "harmony.philtrumShare",
@@ -315,7 +329,8 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     sources: ["subnasale", "labrale.superius", "menton"],
     reference: { kind: "band", min: 0.18, max: 0.28, tolerance: 0.05, evidence: "contested" },
     weight: 0.5,
-    compute: (r) => ratioOrNull(verticalExtent(r, "subnasale", "labrale.superius"), verticalExtent(r, "subnasale", "menton")),
+    compute: (r) =>
+      ratioOrNull(verticalExtent(r, "subnasale", "labrale.superius"), verticalExtent(r, "subnasale", "menton")),
   },
   {
     id: "harmony.upperLipShare",
@@ -442,7 +457,14 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     },
     evidence: "heuristic",
     sources: ["brow.medial.l", "brow.peak.l", "brow.lateral.l"],
-    reference: { kind: "band", min: 0.5, max: 0.7, tolerance: 0.1, evidence: "heuristic", note: "Grooming and brow styling dominate this value." },
+    reference: {
+      kind: "band",
+      min: 0.5,
+      max: 0.7,
+      tolerance: 0.1,
+      evidence: "heuristic",
+      note: "Grooming and brow styling dominate this value.",
+    },
     weight: 0.3,
     compute: (r) => {
       const span = r.dist("brow.medial.l", "brow.lateral.l");
@@ -679,7 +701,7 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     "SYM-E",
     "eyes",
     "Asymmetry of the eye region: inner and outer canthi and pupil positions relative to the facial midline. A high value often means the head was rotated or one eye is slightly lower.",
-    0.5
+    0.5,
   ),
   symmetryDef(
     "symmetry.brows",
@@ -687,7 +709,7 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     "SYM-B",
     "brows",
     "Asymmetry of brow position. Grooming and habitual expression move brows far more than bone does.",
-    0.35
+    0.35,
   ),
   symmetryDef(
     "symmetry.nose",
@@ -695,7 +717,7 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     "SYM-N",
     "nose",
     "Asymmetry of the alar base and nostrils about the midline.",
-    0.5
+    0.5,
   ),
   symmetryDef(
     "symmetry.mouth",
@@ -703,7 +725,7 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     "SYM-M",
     "mouth",
     "Asymmetry of the oral commissures; a single pair, so it reflects mouth cant directly.",
-    0.6
+    0.6,
   ),
   symmetryDef(
     "symmetry.jaw",
@@ -711,6 +733,6 @@ export const EXTRA_METRICS: readonly MetricDef[] = [
     "SYM-J",
     "jaw",
     "Asymmetry across the mandibular border and malar eminences — the region most often affected by true skeletal asymmetry.",
-    0.7
+    0.7,
   ),
 ];

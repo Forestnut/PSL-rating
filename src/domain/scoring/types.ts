@@ -113,7 +113,8 @@ export const INPUT_STATE_LABEL: Record<InputState, string> = {
 };
 
 /** True for the states in which an input has a score. */
-export const isPresentState = (state: InputState): boolean => state === "measured" || state === "overridden" || state === "rated";
+export const isPresentState = (state: InputState): boolean =>
+  state === "measured" || state === "overridden" || state === "rated";
 
 export interface Contribution {
   id: string;
@@ -320,7 +321,7 @@ export const METRIC_CATEGORY_LABEL: Record<MetricCategory, string> = {
 
 /** Label of a pillar. The feature layer is a pillar too, but not a metric category. */
 export const pillarLabel = (id: string): string =>
-  id === "features" ? "Features" : METRIC_CATEGORY_LABEL[id as MetricCategory] ?? id;
+  id === "features" ? "Features" : (METRIC_CATEGORY_LABEL[id as MetricCategory] ?? id);
 
 export const ALL_METRIC_CATEGORIES: readonly MetricCategory[] = [
   "harmony.front.balance",

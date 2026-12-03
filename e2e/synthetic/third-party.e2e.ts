@@ -20,7 +20,11 @@ import { REPO_ROOT } from "../support/env";
 import { keepEvidenceOnFailure, openSession, type Session, type Tab } from "../support/context";
 import { createAnalysis, sleep, stageImages, waitForDetection, waitForSaved } from "../support/app";
 
-const installed = (JSON.parse(readFileSync(path.join(REPO_ROOT, "node_modules/@mediapipe/tasks-vision/package.json"), "utf8")) as { version: string }).version;
+const installed = (
+  JSON.parse(readFileSync(path.join(REPO_ROOT, "node_modules/@mediapipe/tasks-vision/package.json"), "utf8")) as {
+    version: string;
+  }
+).version;
 /** The 1.x logger reports every 60 s; allow for a slow machine. */
 const WATCH_MS = 80_000;
 

@@ -45,7 +45,11 @@ export const decodeMessage = (bytes: Uint8Array, depth = 0): ProtoValue[] | null
     } else if (wire === 1 || wire === 5) {
       const size = wire === 1 ? 8 : 4;
       if (index + size > bytes.length) return null;
-      fields.push({ field, kind: wire === 1 ? "fixed64" : "fixed32", hex: Buffer.from(bytes.subarray(index, index + size)).toString("hex") });
+      fields.push({
+        field,
+        kind: wire === 1 ? "fixed64" : "fixed32",
+        hex: Buffer.from(bytes.subarray(index, index + size)).toString("hex"),
+      });
       index += size;
     } else if (wire === 2) {
       const length = readVarint(bytes, index);
@@ -57,9 +61,16 @@ export const decodeMessage = (bytes: Uint8Array, depth = 0): ProtoValue[] | null
       const text = printable(chunk);
       const nested = depth < 8 && chunk.length > 0 ? decodeMessage(chunk, depth + 1) : null;
       // Short printable chunks are strings even when they happen to parse as a message.
-      if (text !== null && (nested === null || chunk.length <= 4 || /^[\w .:/@+-]+$/.test(text))) fields.push({ field, kind: "string", value: text });
+      if (text !== null && (nested === null || chunk.length <= 4 || /^[\w .:/@+-]+$/.test(text)))
+        fields.push({ field, kind: "string", value: text });
       else if (nested !== null) fields.push({ field, kind: "message", fields: nested });
-      else fields.push({ field, kind: "bytes", length: chunk.length, hex: Buffer.from(chunk.subarray(0, 24)).toString("hex") });
+      else
+        fields.push({
+          field,
+          kind: "bytes",
+          length: chunk.length,
+          hex: Buffer.from(chunk.subarray(0, 24)).toString("hex"),
+        });
     } else {
       return null;
     }
@@ -69,9 +80,11 @@ export const decodeMessage = (bytes: Uint8Array, depth = 0): ProtoValue[] | null
 
 export const describeMessage = (fields: ProtoValue[], indent = ""): string[] =>
   fields.flatMap((entry) => {
-    if (entry.kind === "message") return [`${indent}${entry.field}: {`, ...describeMessage(entry.fields, `${indent}  `), `${indent}}`];
+    if (entry.kind === "message")
+      return [`${indent}${entry.field}: {`, ...describeMessage(entry.fields, `${indent}  `), `${indent}}`];
     if (entry.kind === "string") return [`${indent}${entry.field}: "${entry.value}"`];
     if (entry.kind === "varint") return [`${indent}${entry.field}: ${entry.value}`];
-    if (entry.kind === "bytes") return [`${indent}${entry.field}: <${entry.length} bytes ${entry.hex}${entry.length > 24 ? "…" : ""}>`];
+    if (entry.kind === "bytes")
+      return [`${indent}${entry.field}: <${entry.length} bytes ${entry.hex}${entry.length > 24 ? "…" : ""}>`];
     return [`${indent}${entry.field}: ${entry.kind} 0x${entry.hex}`];
   });

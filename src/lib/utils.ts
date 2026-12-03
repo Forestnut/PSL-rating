@@ -75,6 +75,6 @@ export const toCSV = (rows: (string | number | null | undefined)[][]): string =>
           const s = String(cell);
           return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
         })
-        .join(",")
+        .join(","),
     )
     .join("\n");

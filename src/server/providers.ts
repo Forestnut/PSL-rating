@@ -71,13 +71,20 @@ const request = async (url: string, init: RequestInit, providerId: string, timeo
     const aborted = message.toLowerCase().includes("abort") || message.toLowerCase().includes("timeout");
     throw new ProviderError(
       providerId,
-      aborted ? `The ${providerId} endpoint did not respond within ${Math.round(timeoutMs / 1000)} s.` : `Could not reach ${providerId}: ${message}`,
-      aborted ? 504 : 503
+      aborted
+        ? `The ${providerId} endpoint did not respond within ${Math.round(timeoutMs / 1000)} s.`
+        : `Could not reach ${providerId}: ${message}`,
+      aborted ? 504 : 503,
     );
   }
   if (!response.ok) {
     const body = truncate(await response.text().catch(() => ""));
-    throw new ProviderError(providerId, `${providerId} returned ${response.status}`, response.status, body || undefined);
+    throw new ProviderError(
+      providerId,
+      `${providerId} returned ${response.status}`,
+      response.status,
+      body || undefined,
+    );
   }
   return response;
 };
@@ -91,7 +98,11 @@ const mergeSystem = (messages: AIMessage[]) => {
 };
 
 // --------------------------------------------------------------------------------------------- ollama
-const chatOllama = async (creds: Awaited<ReturnType<typeof resolveCredentials>>, options: ChatOptions, timeoutMs: number) => {
+const chatOllama = async (
+  creds: Awaited<ReturnType<typeof resolveCredentials>>,
+  options: ChatOptions,
+  timeoutMs: number,
+) => {
   const started = performance.now();
   const body = {
     model: options.model,
@@ -109,7 +120,12 @@ const chatOllama = async (creds: Awaited<ReturnType<typeof resolveCredentials>>,
   };
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (creds.apiKey) headers.authorization = `Bearer ${creds.apiKey}`;
-  const response = await request(`${creds.baseUrl}/api/chat`, { method: "POST", headers, body: JSON.stringify(body) }, creds.providerId, timeoutMs);
+  const response = await request(
+    `${creds.baseUrl}/api/chat`,
+    { method: "POST", headers, body: JSON.stringify(body) },
+    creds.providerId,
+    timeoutMs,
+  );
   const json = (await response.json()) as {
     message?: { content?: string };
     prompt_eval_count?: number;
@@ -130,7 +146,7 @@ const chatOllama = async (creds: Awaited<ReturnType<typeof resolveCredentials>>,
 const chatOpenAICompatible = async (
   creds: Awaited<ReturnType<typeof resolveCredentials>>,
   options: ChatOptions,
-  timeoutMs: number
+  timeoutMs: number,
 ) => {
   const started = performance.now();
   const { system, rest } = mergeSystem(options.messages);
@@ -163,7 +179,7 @@ const chatOpenAICompatible = async (
       }),
     },
     creds.providerId,
-    timeoutMs
+    timeoutMs,
   );
   const json = (await response.json()) as {
     choices?: { message?: { content?: string }; finish_reason?: string }[];
@@ -181,7 +197,11 @@ const chatOpenAICompatible = async (
 };
 
 // -------------------------------------------------------------------------------------------- anthropic
-const chatAnthropic = async (creds: Awaited<ReturnType<typeof resolveCredentials>>, options: ChatOptions, timeoutMs: number) => {
+const chatAnthropic = async (
+  creds: Awaited<ReturnType<typeof resolveCredentials>>,
+  options: ChatOptions,
+  timeoutMs: number,
+) => {
   const started = performance.now();
   if (!creds.apiKey) throw new ProviderError("anthropic", "No Anthropic API key is configured on the server.", 400);
   const { system, rest } = mergeSystem(options.messages);
@@ -212,7 +232,7 @@ const chatAnthropic = async (creds: Awaited<ReturnType<typeof resolveCredentials
       }),
     },
     creds.providerId,
-    timeoutMs
+    timeoutMs,
   );
   const json = (await response.json()) as {
     content?: { type: string; text?: string }[];
@@ -269,7 +289,11 @@ export const chat = async (providerId: string, options: ChatOptions): Promise<Ch
   if (!definition) throw new ProviderError(providerId, `Unknown provider “${providerId}”.`, 400);
   const creds = await resolveCredentials(providerId as VaultProviderId);
   if (definition.requiresKey && !creds.apiKey) {
-    throw new ProviderError(providerId, `${definition.label} needs an API key. Add it in Settings → AI; it is stored on the server only.`, 400);
+    throw new ProviderError(
+      providerId,
+      `${definition.label} needs an API key. Add it in Settings → AI; it is stored on the server only.`,
+      400,
+    );
   }
   const timeoutMs = options.timeoutMs ?? 120_000;
   switch (definition.kind) {
@@ -296,7 +320,11 @@ export const listModels = async (providerId: string): Promise<ModelListResult> =
   const definition = PROVIDER_BY_ID[providerId];
   if (!definition) throw new ProviderError(providerId, "Unknown provider", 400);
   const catalogue: ModelListResult = {
-    models: definition.suggestedModels.map((id) => ({ id, label: id, vision: definition.visionModels.some((v) => id.includes(v)) })),
+    models: definition.suggestedModels.map((id) => ({
+      id,
+      label: id,
+      vision: definition.visionModels.some((v) => id.includes(v)),
+    })),
     source: "catalogue",
   };
   if (providerId === "demo") return catalogue;
@@ -307,19 +335,31 @@ export const listModels = async (providerId: string): Promise<ModelListResult> =
   try {
     if (definition.kind === "ollama") {
       const response = await request(`${creds.baseUrl}/api/tags`, { headers }, providerId, 8000);
-      const json = (await response.json()) as { models?: { name: string; size?: number; details?: { parameter_size?: string } }[] };
+      const json = (await response.json()) as {
+        models?: { name: string; size?: number; details?: { parameter_size?: string } }[];
+      };
       const models = (json.models ?? []).map((model) => ({
         id: model.name,
         label: model.name,
         vision: /llava|vision|moondream|minicpm|pixtral|gemma3|qwen2\.5-vl|internvl/i.test(model.name),
         size: model.details?.parameter_size ?? (model.size ? `${Math.round(model.size / 1e9)} GB` : undefined),
       }));
-      if (models.length === 0) return { models: catalogue.models, source: "catalogue", detail: "Ollama is reachable but has no models pulled yet." };
+      if (models.length === 0)
+        return {
+          models: catalogue.models,
+          source: "catalogue",
+          detail: "Ollama is reachable but has no models pulled yet.",
+        };
       return { models, source: "api" };
     }
     if (definition.kind === "anthropic") {
       // The Messages API exposes no stable model-list endpoint for keys of all tiers.
-      const response = await request(`${creds.baseUrl}/v1/models`, { headers: { ...headers, "x-api-key": creds.apiKey ?? "", "anthropic-version": "2023-06-01" } }, providerId, 8000);
+      const response = await request(
+        `${creds.baseUrl}/v1/models`,
+        { headers: { ...headers, "x-api-key": creds.apiKey ?? "", "anthropic-version": "2023-06-01" } },
+        providerId,
+        8000,
+      );
       const json = (await response.json()) as { data?: { id: string; display_name?: string }[] };
       return {
         models: (json.data ?? []).map((model) => ({ id: model.id, label: model.display_name ?? model.id })),
@@ -343,7 +383,8 @@ export const listModels = async (providerId: string): Promise<ModelListResult> =
     return {
       models: catalogue.models,
       source: "catalogue",
-      detail: error instanceof ProviderError ? error.message : "Could not reach the endpoint; showing suggested models.",
+      detail:
+        error instanceof ProviderError ? error.message : "Could not reach the endpoint; showing suggested models.",
     };
   }
 };

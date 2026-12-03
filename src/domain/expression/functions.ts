@@ -8,9 +8,7 @@ import { angleAt, distance, midpoint, projectPointOnLine, type Point, mirrorPoin
 import type { ScalarType } from "./ast";
 
 export type RuntimeValue =
-  | { type: "number"; value: number }
-  | { type: "point"; value: Point }
-  | { type: "boolean"; value: boolean };
+  { type: "number"; value: number } | { type: "point"; value: Point } | { type: "boolean"; value: boolean };
 
 export interface FunctionSpec {
   name: string;
@@ -26,7 +24,8 @@ export interface FunctionSpec {
 const n = (value: number): RuntimeValue => ({ type: "number", value: Number.isFinite(value) ? value : NaN });
 const p = (value: Point): RuntimeValue => ({ type: "point", value });
 
-const num = (v: RuntimeValue): number => (v.type === "number" ? v.value : v.type === "boolean" ? (v.value ? 1 : 0) : NaN);
+const num = (v: RuntimeValue): number =>
+  v.type === "number" ? v.value : v.type === "boolean" ? (v.value ? 1 : 0) : NaN;
 const pt = (v: RuntimeValue): Point => (v.type === "point" ? v.value : { x: NaN, y: NaN });
 
 const vector = (a: Point, c: Point): Point => ({ x: c.x - a.x, y: c.y - a.y });
@@ -227,7 +226,7 @@ export const FUNCTIONS: FunctionSpec[] = [
 ];
 
 export const FUNCTION_BY_NAME: Readonly<Record<string, FunctionSpec>> = Object.freeze(
-  Object.fromEntries(FUNCTIONS.map((f) => [f.name, f]))
+  Object.fromEntries(FUNCTIONS.map((f) => [f.name, f])),
 );
 
 export const CONSTANTS: Readonly<Record<string, number>> = Object.freeze({

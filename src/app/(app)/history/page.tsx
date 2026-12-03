@@ -74,7 +74,14 @@ export default function HistoryPage() {
     if (!chartAnalysis) return [];
     const snapshots = [...chartAnalysis.snapshots].sort((a, b) => a.createdAt - b.createdAt);
     const pillarIds = [...new Set(snapshots.flatMap((snapshot) => Object.keys(snapshot.summary.pillars)))];
-    const colors = ["rgb(var(--measured))", "rgb(var(--manual))", "rgb(var(--ai))", "rgb(var(--good))", "rgb(var(--warn))", "rgb(var(--faint))"];
+    const colors = [
+      "rgb(var(--measured))",
+      "rgb(var(--manual))",
+      "rgb(var(--ai))",
+      "rgb(var(--good))",
+      "rgb(var(--warn))",
+      "rgb(var(--faint))",
+    ];
     return [
       {
         id: "overall",
@@ -86,14 +93,18 @@ export default function HistoryPage() {
         id: pillarId,
         label: pillarId,
         color: colors[index % colors.length],
-        points: snapshots.map((snapshot) => ({ t: snapshot.createdAt, value: snapshot.summary.pillars[pillarId] ?? null })),
+        points: snapshots.map((snapshot) => ({
+          t: snapshot.createdAt,
+          value: snapshot.summary.pillars[pillarId] ?? null,
+        })),
       })),
     ];
   }, [chartAnalysis]);
 
   const latest = filtered[0];
   const first = filtered[filtered.length - 1];
-  const netChange = latest && first && latest.overall !== null && first.overall !== null ? latest.overall - first.overall : null;
+  const netChange =
+    latest && first && latest.overall !== null && first.overall !== null ? latest.overall - first.overall : null;
 
   return (
     <Page>
@@ -107,7 +118,11 @@ export default function HistoryPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Select value={analysisFilter} onChange={(event) => setAnalysisFilter(event.target.value)} className="h-7 w-[190px] text-sm">
+          <Select
+            value={analysisFilter}
+            onChange={(event) => setAnalysisFilter(event.target.value)}
+            className="h-7 w-[190px] text-sm"
+          >
             <option value="all">All analyses</option>
             {library.map((analysis) => (
               <option key={analysis.id} value={analysis.id}>
@@ -145,14 +160,26 @@ export default function HistoryPage() {
         <>
           {/* Two by two on a phone: four short figures one under the other pushed the chart off the first screen. */}
           <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 sm:gap-2" data-testid="history-stats">
-            <Stat label="Snapshots" value={`${filtered.length}`} hint={`across ${analysesWithSnapshots.length} analyses`} />
-            <Stat label="Latest score" value={latest?.overall === null || !latest ? "—" : latest.overall.toFixed(0)} hint={latest ? formatRelative(latest.createdAt) : ""} />
+            <Stat
+              label="Snapshots"
+              value={`${filtered.length}`}
+              hint={`across ${analysesWithSnapshots.length} analyses`}
+            />
+            <Stat
+              label="Latest score"
+              value={latest?.overall === null || !latest ? "—" : latest.overall.toFixed(0)}
+              hint={latest ? formatRelative(latest.createdAt) : ""}
+            />
             <Stat
               label="Change since first"
               value={netChange === null ? "—" : `${netChange > 0 ? "+" : ""}${netChange.toFixed(1)}`}
               hint={`Internal 0–100 score${netChange !== null ? ` · ${netChange > 0 ? "improved" : netChange < 0 ? "lower" : "unchanged"}` : ""}`}
             />
-            <Stat label="Profiles used" value={`${new Set(filtered.map((row) => `${row.profileName} v${row.profileVersion}`)).size}`} hint="profile changes split the series" />
+            <Stat
+              label="Profiles used"
+              value={`${new Set(filtered.map((row) => `${row.profileName} v${row.profileVersion}`)).size}`}
+              hint="profile changes split the series"
+            />
           </div>
 
           {chartAnalysis && chartSeries.length > 0 && (
@@ -161,7 +188,10 @@ export default function HistoryPage() {
                 title={`Progress · ${chartAnalysis.name}`}
                 subtitle="Overall score and pillar scores at each snapshot. A vertical profile change can move the line without any change to the face."
                 action={
-                  <Link href={`/analysis/${chartAnalysis.id}/scoring`} className="text-sm text-accent hover:underline tap-link">
+                  <Link
+                    href={`/analysis/${chartAnalysis.id}/scoring`}
+                    className="text-sm text-accent hover:underline tap-link"
+                  >
                     Scoring detail
                   </Link>
                 }
@@ -174,30 +204,52 @@ export default function HistoryPage() {
           )}
 
           <Panel>
-            <PanelHeader title="Timeline" subtitle="Newest first. Export any snapshot as JSON to keep an independent copy." dense />
+            <PanelHeader
+              title="Timeline"
+              subtitle="Newest first. Export any snapshot as JSON to keep an independent copy."
+              dense
+            />
             {filtered.some((row) => !row.modelCoverage) && filtered.some((row) => row.modelCoverage) && (
-              <p className="border-b border-line/60 px-3 py-2 text-xs leading-snug text-warn" data-testid="coverage-versions-note">
-                Coverage is counted differently since engine 0.5.2: every input a profile asks for now counts, measurable or
-                not. Figures marked “older count” read higher and cannot be compared with the others. The scores are
-                unaffected.
+              <p
+                className="border-b border-line/60 px-3 py-2 text-xs leading-snug text-warn"
+                data-testid="coverage-versions-note"
+              >
+                Coverage is counted differently since engine 0.5.2: every input a profile asks for now counts,
+                measurable or not. Figures marked “older count” read higher and cannot be compared with the others. The
+                scores are unaffected.
               </p>
             )}
             <div className="divide-y divide-line/60">
               {filtered.map((row) => (
-                <div key={`${row.analysisId}-${row.snapshotId}`} className="flex flex-wrap items-center gap-2 px-3 py-2" data-testid="history-row" data-snapshot={row.snapshotId}>
+                <div
+                  key={`${row.analysisId}-${row.snapshotId}`}
+                  className="flex flex-wrap items-center gap-2 px-3 py-2"
+                  data-testid="history-row"
+                  data-snapshot={row.snapshotId}
+                >
                   {/* What the snapshot is keeps a line of its own on a narrow screen; the score and the
                       actions go under it. Sharing one line, the name was squeezed out of sight at 320 px. */}
                   <div className="min-w-[min(100%,14rem)] flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Link href={`/analysis/${row.analysisId}`} className="min-w-0 break-words text-base text-ink hover:text-accent tap-link" data-part="name">
+                      <Link
+                        href={`/analysis/${row.analysisId}`}
+                        className="min-w-0 break-words text-base text-ink hover:text-accent tap-link"
+                        data-part="name"
+                      >
                         {row.analysisName}
                       </Link>
-                      <Badge tone="neutral">{row.profileName} v{row.profileVersion}</Badge>
+                      <Badge tone="neutral">
+                        {row.profileName} v{row.profileVersion}
+                      </Badge>
                       <span className="text-2xs text-faint">engine {row.engineVersion}</span>
                     </div>
                     <div className="text-xs text-faint">
                       {new Date(row.createdAt).toLocaleString()} ·{" "}
-                      <span data-coverage-count={row.modelCoverage ? "model" : "legacy"} data-analysis={row.analysisId} title={row.modelCoverage ? undefined : LEGACY_COVERAGE_NOTE}>
+                      <span
+                        data-coverage-count={row.modelCoverage ? "model" : "legacy"}
+                        data-analysis={row.analysisId}
+                        title={row.modelCoverage ? undefined : LEGACY_COVERAGE_NOTE}
+                      >
                         coverage {Math.round(row.coverage * 100)}%{row.modelCoverage ? "" : " (older count)"}
                       </span>
                     </div>

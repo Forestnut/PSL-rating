@@ -11,13 +11,7 @@ import { HOMOLOGOUS_PAIRS } from "../landmarks/catalog";
 import type { MetricDef } from "./types";
 import type { OverlayPrimitive } from "./overlay";
 import { coefficientOfVariation, facialAxisDir, mean, verticalExtent, verticalOffset } from "./util";
-import {
-  bigonialRatio,
-  fwhr,
-  lipFullness,
-  lipVermilionRatio,
-  nasalIndex,
-} from "./computations";
+import { bigonialRatio, fwhr, lipFullness, lipVermilionRatio, nasalIndex } from "./computations";
 
 const PHI = 1.6180339887;
 
@@ -48,7 +42,11 @@ const horizontalLine = (r: LandmarkResolver, y: number): { a: Point; b: Point } 
   return { a: { x: cx - width, y }, b: { x: cx + width, y } };
 };
 
-const linesAt = (r: LandmarkResolver, ids: readonly string[], tone: OverlayPrimitive["tone"] = "accent"): OverlayPrimitive[] => {
+const linesAt = (
+  r: LandmarkResolver,
+  ids: readonly string[],
+  tone: OverlayPrimitive["tone"] = "accent",
+): OverlayPrimitive[] => {
   const out: OverlayPrimitive[] = [];
   for (const id of ids) {
     const p = r.get(id);
@@ -81,7 +79,14 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     evidence: "contested",
     source: "Neoclassical canons of facial proportion; Powell & Humphreys",
     sources: ["trichion", "glabella", "menton"],
-    reference: { kind: "band", min: 0.3, max: 0.37, tolerance: 0.035, evidence: "contested", note: "Equal thirds imply 0.333; small deviations are common and not inherently unattractive." },
+    reference: {
+      kind: "band",
+      min: 0.3,
+      max: 0.37,
+      tolerance: 0.035,
+      evidence: "contested",
+      note: "Equal thirds imply 0.333; small deviations are common and not inherently unattractive.",
+    },
     weight: 0.6,
     compute: (r) => {
       const total = verticalExtent(r, "trichion", "menton");
@@ -160,7 +165,13 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     },
     evidence: "heuristic",
     sources: ["trichion", "glabella", "subnasale", "menton"],
-    reference: { kind: "maximum", max: 0.09, tolerance: 0.05, evidence: "heuristic", note: "Best used to compare your own analyses over time rather than against other people." },
+    reference: {
+      kind: "maximum",
+      max: 0.09,
+      tolerance: 0.05,
+      evidence: "heuristic",
+      note: "Best used to compare your own analyses over time rather than against other people.",
+    },
     weight: 0.9,
     compute: (r) => {
       const total = verticalExtent(r, "trichion", "menton");
@@ -217,7 +228,14 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     evidence: "established",
     source: "Weston et al. 2007; Lefevre et al. 2012",
     sources: ["zygion.l", "zygion.r", "brow.medial.l", "brow.medial.r", "labrale.superius"],
-    reference: { kind: "band", min: 1.75, max: 2.1, tolerance: 0.16, evidence: "established", note: "Reported adult means differ by sex and population; the band is deliberately wide." },
+    reference: {
+      kind: "band",
+      min: 1.75,
+      max: 2.1,
+      tolerance: 0.16,
+      evidence: "established",
+      note: "Reported adult means differ by sex and population; the band is deliberately wide.",
+    },
     weight: 0.8,
     compute: fwhr,
     overlay: (r) => {
@@ -249,7 +267,14 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     },
     evidence: "contested",
     sources: ["pupil.l", "pupil.r", "subnasale"],
-    reference: { kind: "band", min: 0.95, max: 1.15, tolerance: 0.12, evidence: "contested", note: "Popular in looks-analysis communities; normative values are not well standardised." },
+    reference: {
+      kind: "band",
+      min: 0.95,
+      max: 1.15,
+      tolerance: 0.12,
+      evidence: "contested",
+      note: "Popular in looks-analysis communities; normative values are not well standardised.",
+    },
     weight: 0.9,
     compute: (r) => {
       const ipd = r.interpupillaryDistance();
@@ -268,7 +293,8 @@ export const FRONT_METRICS: readonly MetricDef[] = [
       const sn = r.get("subnasale");
       const primitives: OverlayPrimitive[] = [];
       if (pl && pr) primitives.push({ kind: "segment", from: pl, to: pr, label: "IPD" });
-      if (pl && pr && sn) primitives.push({ kind: "segment", from: mid2(pl, pr), to: sn, label: "midface height", tone: "accent" });
+      if (pl && pr && sn)
+        primitives.push({ kind: "segment", from: mid2(pl, pr), to: sn, label: "midface height", tone: "accent" });
       return { primitives };
     },
   },
@@ -329,7 +355,11 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(nasion → subnasale) / (glabella → subnasale)",
     description: "Proportion of the middle third occupied by the nose.",
-    interpretation: { low: "Short nose for the midface.", typical: "Nose fills most of the middle third.", high: "Long nose reaching the full middle third." },
+    interpretation: {
+      low: "Short nose for the midface.",
+      typical: "Nose fills most of the middle third.",
+      high: "Long nose reaching the full middle third.",
+    },
     evidence: "heuristic",
     sources: ["nasion", "subnasale", "glabella"],
     reference: { kind: "band", min: 0.78, max: 0.95, tolerance: 0.08, evidence: "heuristic" },
@@ -439,7 +469,11 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(pupil.l → pupil.r) / (zygion.l → zygion.r)",
     description: "Eye spacing relative to total facial width.",
-    interpretation: { low: "Eyes relatively close for the face width.", typical: "Typical eye spacing.", high: "Eyes relatively far apart for the face width." },
+    interpretation: {
+      low: "Eyes relatively close for the face width.",
+      typical: "Typical eye spacing.",
+      high: "Eyes relatively far apart for the face width.",
+    },
     evidence: "contested",
     sources: ["pupil.l", "pupil.r", "zygion.l", "zygion.r"],
     reference: { kind: "band", min: 0.42, max: 0.49, tolerance: 0.04, evidence: "contested" },
@@ -456,7 +490,11 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "mean(exocanthion → endocanthion) / (zygion.l → zygion.r)",
     description: "Palpebral fissure width relative to bizygomatic width.",
-    interpretation: { low: "Narrow eyes for the face.", typical: "Typical eye width.", high: "Large eyes for the face." },
+    interpretation: {
+      low: "Narrow eyes for the face.",
+      typical: "Typical eye width.",
+      high: "Large eyes for the face.",
+    },
     evidence: "heuristic",
     sources: ["exocanthion.l", "endocanthion.l", "exocanthion.r", "endocanthion.r", "zygion.l", "zygion.r"],
     reference: { kind: "band", min: 0.2, max: 0.245, tolerance: 0.025, evidence: "heuristic" },
@@ -476,9 +514,22 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "mean(upper lid → lower lid) / mean(palpebral fissure width)",
     description: "Aperture of the palpebral fissure. Larger values read as rounder, more open eyes.",
-    interpretation: { low: "Narrow, almond eye aperture.", typical: "Typical aperture.", high: "Round, wide-open eyes." },
+    interpretation: {
+      low: "Narrow, almond eye aperture.",
+      typical: "Typical aperture.",
+      high: "Round, wide-open eyes.",
+    },
     evidence: "heuristic",
-    sources: ["eyelid.upper.l", "eyelid.lower.l", "eyelid.upper.r", "eyelid.lower.r", "exocanthion.l", "endocanthion.l", "exocanthion.r", "endocanthion.r"],
+    sources: [
+      "eyelid.upper.l",
+      "eyelid.lower.l",
+      "eyelid.upper.r",
+      "eyelid.lower.r",
+      "exocanthion.l",
+      "endocanthion.l",
+      "exocanthion.r",
+      "endocanthion.r",
+    ],
     reference: { kind: "band", min: 0.28, max: 0.42, tolerance: 0.07, evidence: "heuristic" },
     weight: 0.3,
     compute: (r) => {
@@ -505,9 +556,20 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     },
     evidence: "contested",
     sources: ["exocanthion.l", "endocanthion.l", "exocanthion.r", "endocanthion.r"],
-    reference: { kind: "band", min: -1, max: 8, tolerance: 3.5, evidence: "contested", note: "Aesthetic communities favour positive tilt; clinical literature treats tilt as a descriptor, not a defect." },
+    reference: {
+      kind: "band",
+      min: -1,
+      max: 8,
+      tolerance: 3.5,
+      evidence: "contested",
+      note: "Aesthetic communities favour positive tilt; clinical literature treats tilt as a descriptor, not a defect.",
+    },
     weight: 0.8,
-    compute: (r) => mean([tiltDeg(r, r.get("endocanthion.l"), r.get("exocanthion.l")), tiltDeg(r, r.get("endocanthion.r"), r.get("exocanthion.r"))]),
+    compute: (r) =>
+      mean([
+        tiltDeg(r, r.get("endocanthion.l"), r.get("exocanthion.l")),
+        tiltDeg(r, r.get("endocanthion.r"), r.get("exocanthion.r")),
+      ]),
     overlay: (r) => {
       const enl = r.get("endocanthion.l");
       const exl = r.get("exocanthion.l");
@@ -549,12 +611,20 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "deg",
     formula: "mean signed angle of brow.medial → brow.lateral from the facial horizontal",
     description: "Slope of the eyebrow. Positive means the brow tail rises toward the temple.",
-    interpretation: { low: "Descending brow tail.", typical: "Nearly level brow.", high: "Strongly ascending brow tail." },
+    interpretation: {
+      low: "Descending brow tail.",
+      typical: "Nearly level brow.",
+      high: "Strongly ascending brow tail.",
+    },
     evidence: "heuristic",
     sources: ["brow.medial.l", "brow.lateral.l", "brow.medial.r", "brow.lateral.r"],
     reference: { kind: "band", min: 0, max: 12, tolerance: 5, evidence: "heuristic" },
     weight: 0.3,
-    compute: (r) => mean([tiltDeg(r, r.get("brow.medial.l"), r.get("brow.lateral.l")), tiltDeg(r, r.get("brow.medial.r"), r.get("brow.lateral.r"))]),
+    compute: (r) =>
+      mean([
+        tiltDeg(r, r.get("brow.medial.l"), r.get("brow.lateral.l")),
+        tiltDeg(r, r.get("brow.medial.r"), r.get("brow.lateral.r")),
+      ]),
   },
   {
     id: "harmony.browEyeHeight",
@@ -567,7 +637,11 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     formula: "mean(brow.lower margin → upper lid) / mean(eye height)",
     description:
       "Vertical gap between the brow and the upper eyelid. Small values read as a low, heavy brow; large values as a high brow or deep-set eyes.",
-    interpretation: { low: "Low brow, compact lid space.", typical: "Typical brow height.", high: "High brow with exposed lid space." },
+    interpretation: {
+      low: "Low brow, compact lid space.",
+      typical: "Typical brow height.",
+      high: "High brow with exposed lid space.",
+    },
     evidence: "heuristic",
     sources: ["brow.medial.l", "brow.medial.r", "eyelid.upper.l", "eyelid.upper.r", "eyelid.lower.l", "eyelid.lower.r"],
     reference: { kind: "band", min: 0.9, max: 1.8, tolerance: 0.45, evidence: "heuristic" },
@@ -607,7 +681,11 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(alare.l → alare.r) / (endocanthion.l → endocanthion.r)",
     description: "The alar base should approximately match the intercanthal distance — a classic proportion.",
-    interpretation: { low: "Narrow nose relative to eye spacing.", typical: "Nasal base matches intercanthal span.", high: "Wide nose relative to eye spacing." },
+    interpretation: {
+      low: "Narrow nose relative to eye spacing.",
+      typical: "Nasal base matches intercanthal span.",
+      high: "Wide nose relative to eye spacing.",
+    },
     evidence: "established",
     sources: ["alare.l", "alare.r", "endocanthion.l", "endocanthion.r"],
     reference: { kind: "band", min: 0.9, max: 1.15, tolerance: 0.14, evidence: "established" },
@@ -642,10 +720,21 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(chelion.l → chelion.r) / (alare.l → alare.r)",
     description: "Classic mouth-to-nose proportion, often cited as approaching the golden ratio.",
-    interpretation: { low: "Narrow mouth relative to the nose.", typical: "Near the classical 1.6 proportion.", high: "Wide mouth relative to the nose." },
+    interpretation: {
+      low: "Narrow mouth relative to the nose.",
+      typical: "Near the classical 1.6 proportion.",
+      high: "Wide mouth relative to the nose.",
+    },
     evidence: "contested",
     sources: ["chelion.l", "chelion.r", "alare.l", "alare.r"],
-    reference: { kind: "band", min: 1.45, max: 1.75, tolerance: 0.2, evidence: "contested", note: `Classical target ${PHI.toFixed(2)}; real faces vary substantially.` },
+    reference: {
+      kind: "band",
+      min: 1.45,
+      max: 1.75,
+      tolerance: 0.2,
+      evidence: "contested",
+      note: `Classical target ${PHI.toFixed(2)}; real faces vary substantially.`,
+    },
     weight: 0.7,
     compute: (r) => r.ratio(r.dist("chelion.l", "chelion.r"), r.dist("alare.l", "alare.r")),
   },
@@ -659,7 +748,11 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(chelion.l → chelion.r) / (zygion.l → zygion.r)",
     description: "Mouth width relative to bizygomatic width.",
-    interpretation: { low: "Small mouth for the face.", typical: "Typical mouth width.", high: "Wide mouth for the face." },
+    interpretation: {
+      low: "Small mouth for the face.",
+      typical: "Typical mouth width.",
+      high: "Wide mouth for the face.",
+    },
     evidence: "heuristic",
     sources: ["chelion.l", "chelion.r", "zygion.l", "zygion.r"],
     reference: { kind: "band", min: 0.34, max: 0.42, tolerance: 0.045, evidence: "heuristic" },
@@ -676,7 +769,11 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(labrale.superius → stomion) / (stomion → labrale.inferius)",
     description: "Vermilion height split between upper and lower lip. The lower lip is typically fuller.",
-    interpretation: { low: "Very thin upper lip relative to the lower.", typical: "Lower lip roughly 1.5× the upper.", high: "Unusually full upper lip." },
+    interpretation: {
+      low: "Very thin upper lip relative to the lower.",
+      typical: "Lower lip roughly 1.5× the upper.",
+      high: "Unusually full upper lip.",
+    },
     evidence: "contested",
     sources: ["labrale.superius", "stomion", "labrale.inferius"],
     reference: { kind: "band", min: 0.5, max: 0.8, tolerance: 0.13, evidence: "contested" },
@@ -705,7 +802,11 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(labrale.superius → labrale.inferius) / (zygion.l → zygion.r)",
     description: "Total vermilion height relative to face width.",
-    interpretation: { low: "Thin lips for the face.", typical: "Typical lip fullness.", high: "Full lips for the face." },
+    interpretation: {
+      low: "Thin lips for the face.",
+      typical: "Typical lip fullness.",
+      high: "Full lips for the face.",
+    },
     evidence: "heuristic",
     sources: ["labrale.superius", "labrale.inferius", "zygion.l", "zygion.r"],
     reference: { kind: "band", min: 0.055, max: 0.085, tolerance: 0.015, evidence: "heuristic" },
@@ -721,7 +822,8 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     views: ["front", "threeQuarter"],
     unit: "ratio",
     formula: "(zygion.l → zygion.r) / (trichion → menton)",
-    description: "Facial width measured at the cheekbones, expressed against face height. The inverse of face height/width, useful in the scoring engine as a width dimension.",
+    description:
+      "Facial width measured at the cheekbones, expressed against face height. The inverse of face height/width, useful in the scoring engine as a width dimension.",
     interpretation: { low: "Narrow face.", typical: "Balanced width.", high: "Broad face." },
     evidence: "heuristic",
     sources: ["zygion.l", "zygion.r", "trichion", "menton"],
@@ -740,7 +842,11 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     formula: "(gonion.l → gonion.r) / (zygion.l → zygion.r)",
     description:
       "How wide the jaw is compared with the cheekbones. Higher values describe a broader, more square lower face.",
-    interpretation: { low: "Narrow jaw relative to cheekbones.", typical: "Typical tapered jaw.", high: "Broad, square jaw." },
+    interpretation: {
+      low: "Narrow jaw relative to cheekbones.",
+      typical: "Typical tapered jaw.",
+      high: "Broad, square jaw.",
+    },
     evidence: "contested",
     sources: ["gonion.l", "gonion.r", "zygion.l", "zygion.r"],
     reference: { kind: "band", min: 0.74, max: 0.9, tolerance: 0.07, evidence: "contested" },
@@ -777,8 +883,27 @@ export const FRONT_METRICS: readonly MetricDef[] = [
       high: "Noticeable asymmetry — check landmark placement and head rotation before trusting the value.",
     },
     evidence: "contested",
-    sources: ["endocanthion.l", "endocanthion.r", "exocanthion.l", "exocanthion.r", "alare.l", "alare.r", "chelion.l", "chelion.r", "gonion.l", "gonion.r", "zygion.l", "zygion.r"],
-    reference: { kind: "maximum", max: 0.012, tolerance: 0.01, evidence: "contested", note: "Head rotation inflates asymmetry; re-shoot straight-on for reliable values." },
+    sources: [
+      "endocanthion.l",
+      "endocanthion.r",
+      "exocanthion.l",
+      "exocanthion.r",
+      "alare.l",
+      "alare.r",
+      "chelion.l",
+      "chelion.r",
+      "gonion.l",
+      "gonion.r",
+      "zygion.l",
+      "zygion.r",
+    ],
+    reference: {
+      kind: "maximum",
+      max: 0.012,
+      tolerance: 0.01,
+      evidence: "contested",
+      note: "Head rotation inflates asymmetry; re-shoot straight-on for reliable values.",
+    },
     weight: 0.9,
     compute: (r) => {
       const axis = r.symmetryAxis();

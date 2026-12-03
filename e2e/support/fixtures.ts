@@ -8,13 +8,28 @@ import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { Browser, Page } from "puppeteer-core";
-import { CACHE_DIR, E2E_ROOT, HEAD_SCAN, MODEL, POSES, RENDER, RENDER_REVISION, REPO_ROOT, THREE_VERSION, env, type Pose, type RemoteFile } from "./env";
+import {
+  CACHE_DIR,
+  E2E_ROOT,
+  HEAD_SCAN,
+  MODEL,
+  POSES,
+  RENDER,
+  RENDER_REVISION,
+  REPO_ROOT,
+  THREE_VERSION,
+  env,
+  type Pose,
+  type RemoteFile,
+} from "./env";
 import { serveStatic } from "./static-server";
 
 const exec = promisify(execFile);
 
 export const sha256Of = async (file: string): Promise<string> =>
-  createHash("sha256").update(await fs.readFile(file)).digest("hex");
+  createHash("sha256")
+    .update(await fs.readFile(file))
+    .digest("hex");
 
 /** One HTTP GET into memory: `fetch` first, then `curl`, which uses the system's certificates and proxy settings. */
 const httpGet = async (url: string): Promise<Buffer> => {
@@ -60,7 +75,7 @@ const download = async (file: RemoteFile, destination: string): Promise<void> =>
   }
   throw new Error(
     `Could not obtain ${file.name} (${file.bytes} bytes, sha256 ${file.sha256}).\n  ${attempts.join("\n  ")}\n` +
-      `  Put the file at ${destination} yourself, or see e2e/README.md for the environment variables.`
+      `  Put the file at ${destination} yourself, or see e2e/README.md for the environment variables.`,
   );
 };
 
@@ -68,11 +83,16 @@ const download = async (file: RemoteFile, destination: string): Promise<void> =>
  * Returns the first candidate that exists and has the pinned content, downloading into the cache when
  * none does. `explicit` is a path the user named: a wrong file there is an error, not something to skip.
  */
-const obtain = async (file: RemoteFile, options: { explicit?: string; candidates?: string[]; cached: string }): Promise<string> => {
+const obtain = async (
+  file: RemoteFile,
+  options: { explicit?: string; candidates?: string[]; cached: string },
+): Promise<string> => {
   if (options.explicit) {
     if (!existsSync(options.explicit)) throw new Error(`${options.explicit} does not exist (${file.name}).`);
     if ((await sha256Of(options.explicit)) !== file.sha256) {
-      throw new Error(`${options.explicit} is not the pinned ${file.name}: the suite is calibrated for sha256 ${file.sha256}.`);
+      throw new Error(
+        `${options.explicit} is not the pinned ${file.name}: the suite is calibrated for sha256 ${file.sha256}.`,
+      );
     }
     return options.explicit;
   }
@@ -93,7 +113,10 @@ export const ensureModel = (): Promise<string> =>
 export const ensureHeadScan = async (): Promise<{ directory: string }> => {
   const directory = env.assetsDir ? path.resolve(env.assetsDir) : path.join(CACHE_DIR, "assets");
   for (const file of [HEAD_SCAN.mesh, HEAD_SCAN.texture]) {
-    await obtain(file, { explicit: env.assetsDir ? path.join(directory, file.name) : undefined, cached: path.join(directory, file.name) });
+    await obtain(file, {
+      explicit: env.assetsDir ? path.join(directory, file.name) : undefined,
+      cached: path.join(directory, file.name),
+    });
   }
   return { directory };
 };
@@ -107,15 +130,33 @@ export const ensureNpmPackage = async (name: string, version: string): Promise<s
   const prefix = path.join(CACHE_DIR, "vendor", `${name.replace(/[@/]/g, "_")}@${version}`);
   const directory = path.join(prefix, "node_modules", ...name.split("/"));
   const manifest = path.join(directory, "package.json");
-  if (existsSync(manifest) && (JSON.parse(await fs.readFile(manifest, "utf8")) as { version?: string }).version === version) return directory;
+  if (
+    existsSync(manifest) &&
+    (JSON.parse(await fs.readFile(manifest, "utf8")) as { version?: string }).version === version
+  )
+    return directory;
   await fs.mkdir(prefix, { recursive: true });
-  const args = ["install", "--prefix", prefix, `${name}@${version}`, "--no-save", "--no-package-lock", "--no-audit", "--no-fund", "--ignore-scripts", "--omit=dev"];
+  const args = [
+    "install",
+    "--prefix",
+    prefix,
+    `${name}@${version}`,
+    "--no-save",
+    "--no-package-lock",
+    "--no-audit",
+    "--no-fund",
+    "--ignore-scripts",
+    "--omit=dev",
+  ];
   const cli = process.env.npm_execpath;
   try {
     if (cli && /npm-cli\.js$/.test(cli)) await exec(process.execPath, [cli, ...args], { maxBuffer: 16 * 1024 * 1024 });
     else await exec("npm", args, { maxBuffer: 16 * 1024 * 1024, shell: process.platform === "win32" });
   } catch (error) {
-    throw new Error(`npm could not install ${name}@${version} into ${prefix}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    throw new Error(
+      `npm could not install ${name}@${version} into ${prefix}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
   }
   if (!existsSync(manifest)) throw new Error(`npm reported success but ${manifest} is missing.`);
   return directory;
@@ -133,7 +174,10 @@ const poseKey = (pose: Pose): string => `y${pose.yaw ?? 0}_p${pose.pitch ?? 0}_r
  * Renders the head scan at the requested poses (cached per pose and render revision).
  * `pitch` is added to the fixed camera pitch in `RENDER`, so `{}` is the frontal reference image.
  */
-export const renderPoses = async (browser: Browser, poses: Record<string, Pose>): Promise<Record<string, RenderedImage>> => {
+export const renderPoses = async (
+  browser: Browser,
+  poses: Record<string, Pose>,
+): Promise<Record<string, RenderedImage>> => {
   const directory = path.join(CACHE_DIR, "renders", `rev${RENDER_REVISION}`);
   await fs.mkdir(directory, { recursive: true });
   const result: Record<string, RenderedImage> = {};
@@ -150,7 +194,7 @@ export const renderPoses = async (browser: Browser, poses: Record<string, Pose>)
     for (const [name, pose] of missing) {
       const dataUrl = (await renderer.page.evaluate(
         (options: object) => (window as unknown as { renderHead(options: object): string }).renderHead(options),
-        renderOptions(pose)
+        renderOptions(pose),
       )) as string;
       await fs.writeFile(result[name].file, Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64"));
     }
@@ -175,7 +219,11 @@ export const renderOptions = (pose: Pose): Record<string, number> => ({
  */
 export const openRenderer = async (browser: Browser): Promise<{ page: Page; close(): Promise<void> }> => {
   const [scan, three] = await Promise.all([ensureHeadScan(), ensureNpmPackage("three", THREE_VERSION)]);
-  const server = await serveStatic({ "/three/": three, "/assets/": scan.directory, "/": path.join(E2E_ROOT, "support", "render") });
+  const server = await serveStatic({
+    "/three/": three,
+    "/assets/": scan.directory,
+    "/": path.join(E2E_ROOT, "support", "render"),
+  });
   const page = await browser.newPage();
   const close = async (): Promise<void> => {
     await page.close().catch(() => undefined);

@@ -17,7 +17,7 @@ import { useImageUrl } from "@/hooks/useAnalysisData";
 import { useSettingsStore } from "@/store/settings";
 
 const pillarLabel = (id: string) =>
-  id === "features" ? "Features" : METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id;
+  id === "features" ? "Features" : (METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id);
 
 const LatestAnalysisPanel = () => {
   const library = useAnalysisLibrary();
@@ -127,7 +127,13 @@ export default function DashboardPage() {
     const coverage = covered.length
       ? covered.reduce((acc, a) => acc + (a.snapshot?.summary.coverage ?? 0), 0) / covered.length
       : null;
-    return { analyses: library.length, images, snapshots, coverage, coverageLeftOut: withCoverage.length - covered.length };
+    return {
+      analyses: library.length,
+      images,
+      snapshots,
+      coverage,
+      coverageLeftOut: withCoverage.length - covered.length,
+    };
   }, [library]);
 
   const trend = React.useMemo(() => {

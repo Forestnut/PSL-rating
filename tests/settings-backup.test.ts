@@ -4,7 +4,13 @@
  * portable format.
  */
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, SETTINGS_BACKUP_KEY, mergeSettings, settingsFromRecords, settingsToRecords } from "../src/lib/settings";
+import {
+  DEFAULT_SETTINGS,
+  SETTINGS_BACKUP_KEY,
+  mergeSettings,
+  settingsFromRecords,
+  settingsToRecords,
+} from "../src/lib/settings";
 
 describe("settings in backups", () => {
   it("round-trips the user's configuration", () => {
@@ -32,7 +38,13 @@ describe("settings in backups", () => {
 
   it("tolerates a partial or older settings blob", () => {
     const restored = settingsFromRecords([
-      { key: SETTINGS_BACKUP_KEY, value: { version: 1, ai: { temperature: 0.9 } }, scope: "app", ownerId: null, updatedAt: 1 },
+      {
+        key: SETTINGS_BACKUP_KEY,
+        value: { version: 1, ai: { temperature: 0.9 } },
+        scope: "app",
+        ownerId: null,
+        updatedAt: 1,
+      },
     ]);
     expect(restored?.ai.temperature).toBe(0.9);
     // Fields the file does not know about fall back to defaults instead of becoming undefined.
@@ -63,7 +75,11 @@ describe("detection delegate default", () => {
   });
 
   it("reads a stored GPU without the marker as the old default, not as a choice", () => {
-    const stored = { version: 2, detection: { modelUrls: ["/m/a.task"], delegate: "GPU", autoRunOnOpen: true }, onboardingDismissed: true };
+    const stored = {
+      version: 2,
+      detection: { modelUrls: ["/m/a.task"], delegate: "GPU", autoRunOnOpen: true },
+      onboardingDismissed: true,
+    };
     const merged = mergeSettings(stored);
     expect(merged.detection.delegate).toBe("CPU");
     expect(merged.detection.delegateChosen).toBeUndefined();
@@ -88,7 +104,12 @@ describe("detection delegate default", () => {
   });
 
   it("falls back to the default for a value the detector does not know, marker or not", () => {
-    for (const detection of [{ delegate: "NPU", delegateChosen: true }, { delegate: 1, delegateChosen: true }, { delegateChosen: true }, { delegate: "GPU", delegateChosen: "yes" }]) {
+    for (const detection of [
+      { delegate: "NPU", delegateChosen: true },
+      { delegate: 1, delegateChosen: true },
+      { delegateChosen: true },
+      { delegate: "GPU", delegateChosen: "yes" },
+    ]) {
       const merged = mergeSettings({ detection });
       expect(merged.detection.delegate).toBe("CPU");
       expect(merged.detection.delegateChosen).toBeUndefined();
@@ -97,7 +118,13 @@ describe("detection delegate default", () => {
 
   it("applies the same rule to a backup made before the change", () => {
     const restored = settingsFromRecords([
-      { key: SETTINGS_BACKUP_KEY, value: { version: 2, detection: { modelUrls: [], delegate: "GPU", autoRunOnOpen: false } }, scope: "app", ownerId: null, updatedAt: 1 },
+      {
+        key: SETTINGS_BACKUP_KEY,
+        value: { version: 2, detection: { modelUrls: [], delegate: "GPU", autoRunOnOpen: false } },
+        scope: "app",
+        ownerId: null,
+        updatedAt: 1,
+      },
     ]);
     expect(restored?.detection.delegate).toBe("CPU");
   });

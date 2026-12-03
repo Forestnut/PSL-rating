@@ -48,15 +48,13 @@ export const drawToCanvas = (source: CanvasImageSource, width: number, height: n
 
 export const canvasToBlob = (canvas: HTMLCanvasElement, type = "image/jpeg", quality = 0.9): Promise<Blob> =>
   new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("Failed to encode image"))),
-      type,
-      quality
-    );
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Failed to encode image"))), type, quality);
   });
 
 /** Downscale for storage. Keeps detail while bounding IndexedDB usage. */
-export const prepareStorageBlob = async (decoded: DecodedImage): Promise<{ blob: Blob; width: number; height: number }> => {
+export const prepareStorageBlob = async (
+  decoded: DecodedImage,
+): Promise<{ blob: Blob; width: number; height: number }> => {
   const { width, height } = fitDimensions(decoded.width, decoded.height, MAX_STORAGE_EDGE);
   if (width === decoded.width && height === decoded.height && decoded.sizeBytes < 1_200_000) {
     const blob = await fetch(decoded.objectUrl).then((r) => r.blob());
@@ -109,7 +107,7 @@ export const encodeForVision = async (bitmap: ImageBitmap, maxEdge = 1024, quali
 export const cropRegion = async (
   bitmap: ImageBitmap,
   region: { x: number; y: number; width: number; height: number },
-  maxEdge = 768
+  maxEdge = 768,
 ): Promise<EncodedImage> => {
   const sx = Math.max(0, Math.round(region.x * bitmap.width));
   const sy = Math.max(0, Math.round(region.y * bitmap.height));
@@ -137,7 +135,7 @@ export const landmarkBounds = (
   points: { x: number; y: number }[],
   imageWidth: number,
   imageHeight: number,
-  padding = 0.08
+  padding = 0.08,
 ): { x: number; y: number; width: number; height: number } | null => {
   if (points.length < 2) return null;
   const xs = points.map((p) => p.x);

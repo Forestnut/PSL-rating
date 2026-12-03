@@ -61,7 +61,10 @@ describe("autosave (synthetic render)", () => {
   it("keeps an edit when the page is reloaded at once", async () => {
     for (let round = 0; round < ROUNDS; round += 1) {
       const { before, after } = await dragLandmark(tab.page, "menton", round % 2 ? -14 : 14, 9);
-      expect({ x: after.x, y: after.y }, "the drag itself must have been applied").not.toEqual({ x: before.x, y: before.y });
+      expect({ x: after.x, y: after.y }, "the drag itself must have been applied").not.toEqual({
+        x: before.x,
+        y: before.y,
+      });
       await tab.page.reload({ waitUntil: "domcontentloaded" }); // no pause: the quiet period has not passed
       await waitForLandmarks(tab.page, 30);
       const stored = await landmark(tab.page, "menton");
@@ -125,15 +128,24 @@ describe("autosave (synthetic render)", () => {
       if (held.__put) IDBObjectStore.prototype.put = held.__put;
     });
   const notSaved = (target: Tab) =>
-    target.page.waitForFunction(() => document.querySelector<HTMLElement>('[data-testid="save-status"]')?.dataset.state === "error", { timeout: 30_000 });
-  const announcesRestore = (target: Tab) => target.page.evaluate(() => document.body.innerText.includes("Unsaved change restored"));
+    target.page.waitForFunction(
+      () => document.querySelector<HTMLElement>('[data-testid="save-status"]')?.dataset.state === "error",
+      { timeout: 30_000 },
+    );
+  const announcesRestore = (target: Tab) =>
+    target.page.evaluate(() => document.body.innerText.includes("Unsaved change restored"));
   /** The locks the browser holds for this origin, by name: a page session holds one while it has a journal entry. */
-  const heldLocks = (target: Tab) => target.page.evaluate(async () => ((await navigator.locks.query()).held ?? []).map((lock) => lock.name ?? "").sort());
+  const heldLocks = (target: Tab) =>
+    target.page.evaluate(async () =>
+      ((await navigator.locks.query()).held ?? []).map((lock) => lock.name ?? "").sort(),
+    );
 
   /** A page of the same origin that does not run the app: storage can be read without anything acting on it. */
   const bystander = async (): Promise<Tab> => {
     const witness = await session.newTab();
-    await witness.page.goto(`${session.baseUrl}/mediapipe/wasm/vision_wasm_internal.js`, { waitUntil: "domcontentloaded" });
+    await witness.page.goto(`${session.baseUrl}/mediapipe/wasm/vision_wasm_internal.js`, {
+      waitUntil: "domcontentloaded",
+    });
     return witness;
   };
 
@@ -165,7 +177,7 @@ describe("autosave (synthetic render)", () => {
     const stored = (await storedAnalysis(witness.page, id))!;
     expect(
       stored.landmarks.front.subnasale,
-      `the store must not have the change for this test to say anything (crash confirmed ${crashedWithin} ms after the drop; the quiet period is 450 ms)`
+      `the store must not have the change for this test to say anything (crash confirmed ${crashedWithin} ms after the drop; the quiet period is 450 ms)`,
     ).toEqual(storedBefore.landmarks.front.subnasale);
     expect(stored.revision).toBe(storedBefore.revision);
     const entries = await journalEntries(witness.page);
@@ -180,7 +192,9 @@ describe("autosave (synthetic render)", () => {
     await tab.page.close().catch(() => undefined);
     tab = witness;
     await tab.page.goto(`${session.baseUrl}/analysis/${id}/editor?view=front`, { waitUntil: "domcontentloaded" });
-    await tab.page.waitForFunction(() => document.body.innerText.includes("Unsaved change restored"), { timeout: 30_000 });
+    await tab.page.waitForFunction(() => document.body.innerText.includes("Unsaved change restored"), {
+      timeout: 30_000,
+    });
     await waitForLandmarks(tab.page, 30);
     const shown = await landmark(tab.page, "subnasale");
     expect({ x: shown.x, y: shown.y, source: shown.source }).toEqual(journaled);
@@ -276,7 +290,10 @@ describe("autosave (synthetic render)", () => {
       expect(await saveState(second.page)).toBe("saved");
       // It shows what is stored — the other tab's change is not stored — and has written nothing.
       const shown = await landmark(second.page, "pronasale");
-      expect({ x: shown.x, y: shown.y }).toEqual({ x: storedBefore.landmarks.front.pronasale.x, y: storedBefore.landmarks.front.pronasale.y });
+      expect({ x: shown.x, y: shown.y }).toEqual({
+        x: storedBefore.landmarks.front.pronasale.x,
+        y: storedBefore.landmarks.front.pronasale.y,
+      });
       const stored = (await storedAnalysis(second.page, id))!;
       expect(stored.revision).toBe(storedBefore.revision);
       expect(stored.landmarks.front.pronasale).toEqual(storedBefore.landmarks.front.pronasale);
@@ -297,9 +314,10 @@ describe("autosave (synthetic render)", () => {
       expect(await heldLocks(tab)).toEqual([]); // let go with the entry
 
       await second.page.waitForFunction(
-        (x) => Math.abs(Number(document.querySelector<SVGGElement>('[data-point-id="pronasale"]')?.dataset.x) - x) < 0.01,
+        (x) =>
+          Math.abs(Number(document.querySelector<SVGGElement>('[data-point-id="pronasale"]')?.dataset.x) - x) < 0.01,
         { timeout: 15_000 },
-        moved.x
+        moved.x,
       );
       expect(await announcesRestore(second)).toBe(false);
       expect(await saveConflicts(second.page)).toEqual([]);
@@ -327,12 +345,17 @@ describe("autosave (synthetic render)", () => {
       await tab.page.close();
       tab = second;
       const released = Date.now();
-      await tab.page.waitForFunction(async () => ((await navigator.locks.query()).held ?? []).length === 0, { timeout: 10_000, polling: 50 });
+      await tab.page.waitForFunction(async () => ((await navigator.locks.query()).held ?? []).length === 0, {
+        timeout: 10_000,
+        polling: 50,
+      });
       console.log(`[autosave] lock of a closed tab released within ${Date.now() - released} ms`);
       expect(await journalEntries(tab.page)).toEqual(entries); // still there: nothing has started since
 
       await tab.page.reload({ waitUntil: "domcontentloaded" });
-      await tab.page.waitForFunction(() => document.body.innerText.includes("Unsaved change restored"), { timeout: 30_000 });
+      await tab.page.waitForFunction(() => document.body.innerText.includes("Unsaved change restored"), {
+        timeout: 30_000,
+      });
       await waitForLandmarks(tab.page, 30);
       const shown = await landmark(tab.page, "pronasale");
       expect({ x: shown.x, y: shown.y }).toEqual({ x: after.x, y: after.y });

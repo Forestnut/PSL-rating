@@ -6,7 +6,14 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import * as React from "react";
-import { CoverageNote, CoverageStats, InputStateBadge, NotScoredPanel, PartialModelNotice, stateOfMissing } from "../src/components/scoring/CoverageSummary";
+import {
+  CoverageNote,
+  CoverageStats,
+  InputStateBadge,
+  NotScoredPanel,
+  PartialModelNotice,
+  stateOfMissing,
+} from "../src/components/scoring/CoverageSummary";
 import { MetricTable } from "../src/components/metric/MetricTable";
 import { ScoreDial } from "../src/components/ui/DataViz";
 import { computeAnalysis, createSnapshot } from "../src/domain/analysis/compute";
@@ -16,7 +23,10 @@ import { BUILT_IN_PROFILES, cloneProfile } from "../src/domain/scoring/profiles"
 import { frontSet, sideSet } from "./fixtures";
 
 const analysisWith = (sets: Analysis["landmarkSets"]): Analysis => {
-  const analysis = emptyAnalysis("coverage-summary", cloneProfile(BUILT_IN_PROFILES.find((profile) => profile.id === "psl")!));
+  const analysis = emptyAnalysis(
+    "coverage-summary",
+    cloneProfile(BUILT_IN_PROFILES.find((profile) => profile.id === "psl")!),
+  );
   analysis.landmarkSets = sets;
   return analysis;
 };
@@ -60,14 +70,25 @@ describe("partial model", () => {
   });
 
   it("is not shown for a complete model, nor where there is no score to qualify", () => {
-    expect(renderToString(<PartialModelNotice report={{ coverage: 0.93, raw: 71, partial: false, gaps: [] }} />)).toBe("");
+    expect(renderToString(<PartialModelNotice report={{ coverage: 0.93, raw: 71, partial: false, gaps: [] }} />)).toBe(
+      "",
+    );
     const nothing = computeAnalysis(analysisWith({})).scores;
     expect(nothing.raw).toBeNull();
     expect(renderToString(<PartialModelNotice report={nothing} />)).toBe("");
   });
 
   it("marks the dial as partial and says so to a screen reader", () => {
-    const html = renderToString(<ScoreDial score={frontOnly.raw} display="9.35" label="PSL" tier={frontOnly.tier} coverage={frontOnly.coverage} partial={frontOnly.partial} />);
+    const html = renderToString(
+      <ScoreDial
+        score={frontOnly.raw}
+        display="9.35"
+        label="PSL"
+        tier={frontOnly.tier}
+        coverage={frontOnly.coverage}
+        partial={frontOnly.partial}
+      />,
+    );
     expect(html).toContain('data-partial="true"');
     expect(text(html)).toContain("partial · 55% of the model");
     expect(html).toContain('aria-label="PSL: 9.35 — partial, from 55% of the model"');
@@ -81,7 +102,7 @@ describe("partial model", () => {
 
   it("gives the one-line form for screens without room for the notice", () => {
     expect(text(renderToString(<CoverageNote report={frontOnly} />))).toBe(
-      "Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated."
+      "Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated.",
     );
     expect(renderToString(<CoverageNote report={{ coverage: 0.9, raw: 70, partial: false }} />)).toBe("");
   });
@@ -134,25 +155,57 @@ describe("coverage across engine versions", () => {
 
 describe("states", () => {
   it("names each state for a reader", () => {
-    const shown = (["measured", "overridden", "rated", "missing-landmark", "no-view", "unrated", "not-scored"] as const).map((state) => {
+    const shown = (
+      ["measured", "overridden", "rated", "missing-landmark", "no-view", "unrated", "not-scored"] as const
+    ).map((state) => {
       const html = renderToString(<InputStateBadge state={state} />);
       expect(html).toContain(`data-input-state="${state}"`);
       return text(html);
     });
-    expect(shown).toEqual(["Measured", "Set by hand", "Rated", "Landmarks missing", "No photograph", "Not rated", "Not scored"]);
+    expect(shown).toEqual([
+      "Measured",
+      "Set by hand",
+      "Rated",
+      "Landmarks missing",
+      "No photograph",
+      "Not rated",
+      "Not scored",
+    ]);
   });
 
   it("reads the state of a missing input from a report stored before states existed", () => {
-    expect(stateOfMissing({ id: "a", label: "A", weight: 1, reason: "Missing landmarks", kind: "metric" })).toBe("missing-landmark");
-    expect(stateOfMissing({ id: "b", label: "B", weight: 1, reason: "Feature not rated", kind: "feature" })).toBe("unrated");
-    expect(stateOfMissing({ id: "c", label: "C", weight: 1, reason: "Needs a side photograph.", kind: "metric", state: "no-view" })).toBe("no-view");
+    expect(stateOfMissing({ id: "a", label: "A", weight: 1, reason: "Missing landmarks", kind: "metric" })).toBe(
+      "missing-landmark",
+    );
+    expect(stateOfMissing({ id: "b", label: "B", weight: 1, reason: "Feature not rated", kind: "feature" })).toBe(
+      "unrated",
+    );
+    expect(
+      stateOfMissing({
+        id: "c",
+        label: "C",
+        weight: 1,
+        reason: "Needs a side photograph.",
+        kind: "metric",
+        state: "no-view",
+      }),
+    ).toBe("no-view");
   });
 });
 
 describe("custom metrics", () => {
   const items = [
-    { id: "custom.band", label: "Face width to height", formattedValue: "0.686", reason: "Custom metrics are shown for reference. No profile gives them weight, so they cannot change a score." },
-    { id: "custom.broken", label: "No value", reason: "Custom metrics are shown for reference. No profile gives them weight, so they cannot change a score." },
+    {
+      id: "custom.band",
+      label: "Face width to height",
+      formattedValue: "0.686",
+      reason: "Custom metrics are shown for reference. No profile gives them weight, so they cannot change a score.",
+    },
+    {
+      id: "custom.broken",
+      label: "No value",
+      reason: "Custom metrics are shown for reference. No profile gives them weight, so they cannot change a score.",
+    },
   ];
 
   it("are listed in a block of their own that says they cannot change a score", () => {
@@ -186,7 +239,9 @@ describe("custom metrics", () => {
       },
     ];
     const computation = computeAnalysis(analysis);
-    const html = renderToString(<MetricTable results={[...computation.customResults, computation.scoringResults[0]]} groupBy="none" />);
+    const html = renderToString(
+      <MetricTable results={[...computation.customResults, computation.scoringResults[0]]} groupBy="none" />,
+    );
     // Both presentations are in the markup — blocks for a narrow screen, the table from `md` up — and
     // each has to say it by itself: only one of them is on screen at a time.
     for (const shown of Object.values(presentations(html))) {
@@ -221,7 +276,8 @@ describe("the photograph a value was measured on", () => {
       const result = results[index];
       expect(block).toContain(`data-metric-block="${result.metricId}"`);
       // Name, score, value, reference range, reliability and source: none is left out to make it fit.
-      for (const part of ["name", "score", "value", "reference", "reliability", "source"]) expect(block, `${result.metricId}: ${part}`).toContain(`data-part="${part}"`);
+      for (const part of ["name", "score", "value", "reference", "reliability", "source"])
+        expect(block, `${result.metricId}: ${part}`).toContain(`data-part="${part}"`);
       const shown = text(block);
       expect(shown).toContain(result.label);
       expect(shown).toContain(result.formatted);

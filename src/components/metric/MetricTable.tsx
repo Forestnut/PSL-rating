@@ -28,7 +28,10 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
           {result.group}
           {/* A front metric read from a three-quarter image is not a front-view value. */}
           {result.sourceView && (
-            <span data-source-view={result.sourceView} title={`This ${viewList([result.view])}-view metric was measured on the ${viewList([result.sourceView])} image.`}>
+            <span
+              data-source-view={result.sourceView}
+              title={`This ${viewList([result.view])}-view metric was measured on the ${viewList([result.sourceView])} image.`}
+            >
               {" "}
               · measured on the {viewList([result.sourceView])} image
             </span>
@@ -40,7 +43,14 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
         <div className="text-2xs uppercase tracking-wider text-faint">{result.unit}</div>
       </td>
       <td className="hidden w-[220px] px-2 py-2 lg:table-cell">
-        <RangeBar value={result.value} reference={result.reference} unit={result.unit} score={result.score} compact showLabels={false} />
+        <RangeBar
+          value={result.value}
+          reference={result.reference}
+          unit={result.unit}
+          score={result.score}
+          compact
+          showLabels={false}
+        />
       </td>
       <td className="w-[64px] px-2 py-2 text-right">
         <ScorePill score={result.score} />
@@ -93,14 +103,20 @@ const Block = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) 
               {def?.abbreviation ? `${def.abbreviation} · ` : ""}
               {result.group}
               {result.sourceView && (
-                <span data-source-view={result.sourceView}> · measured on the {viewList([result.sourceView])} image</span>
+                <span data-source-view={result.sourceView}>
+                  {" "}
+                  · measured on the {viewList([result.sourceView])} image
+                </span>
               )}
             </span>
           </span>
           <span className="shrink-0 text-right" data-part="score">
             <ScorePill score={result.score} />
             {!def && result.category === "custom" && (
-              <span className="mt-0.5 block text-2xs uppercase tracking-wider text-faint" data-not-scored={result.metricId}>
+              <span
+                className="mt-0.5 block text-2xs uppercase tracking-wider text-faint"
+                data-not-scored={result.metricId}
+              >
                 not scored
               </span>
             )}
@@ -175,37 +191,37 @@ export const MetricTable = ({
           </React.Fragment>
         ))}
       </ul>
-    <div className="hidden overflow-x-auto md:block">
-      <table className="w-full border-collapse text-left">
-        <thead>
-          <tr className="border-b border-line text-2xs uppercase tracking-[0.12em] text-faint">
-            <th className="py-2 pl-3 pr-2 font-medium">Metric</th>
-            <th className="px-2 py-2 font-medium">Value</th>
-            <th className="hidden px-2 py-2 font-medium lg:table-cell">Reference range</th>
-            <th className="px-2 py-2 text-right font-medium">Score</th>
-            <th className="hidden px-2 py-2 text-right font-medium xl:table-cell">Reliability</th>
-            <th className="hidden px-2 py-2 text-right font-medium md:table-cell">Source</th>
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map((group) => (
-            <React.Fragment key={group.key}>
-              {groupBy !== "none" && (
-                <tr className="bg-canvas/40">
-                  <td colSpan={6} className="px-3 pb-1 pt-2.5">
-                    <span className="micro-label">{group.label}</span>
-                    <span className="ml-2 text-xs text-faint">{group.rows.length}</span>
-                  </td>
-                </tr>
-              )}
-              {group.rows.map((result) => (
-                <Row key={`${result.metricId}-${result.view}`} result={result} onOpen={handleOpen} />
-              ))}
-            </React.Fragment>
-          ))}
-        </tbody>
-      </table>
-    </div>
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-line text-2xs uppercase tracking-[0.12em] text-faint">
+              <th className="py-2 pl-3 pr-2 font-medium">Metric</th>
+              <th className="px-2 py-2 font-medium">Value</th>
+              <th className="hidden px-2 py-2 font-medium lg:table-cell">Reference range</th>
+              <th className="px-2 py-2 text-right font-medium">Score</th>
+              <th className="hidden px-2 py-2 text-right font-medium xl:table-cell">Reliability</th>
+              <th className="hidden px-2 py-2 text-right font-medium md:table-cell">Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((group) => (
+              <React.Fragment key={group.key}>
+                {groupBy !== "none" && (
+                  <tr className="bg-canvas/40">
+                    <td colSpan={6} className="px-3 pb-1 pt-2.5">
+                      <span className="micro-label">{group.label}</span>
+                      <span className="ml-2 text-xs text-faint">{group.rows.length}</span>
+                    </td>
+                  </tr>
+                )}
+                {group.rows.map((result) => (
+                  <Row key={`${result.metricId}-${result.view}`} result={result} onOpen={handleOpen} />
+                ))}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 };

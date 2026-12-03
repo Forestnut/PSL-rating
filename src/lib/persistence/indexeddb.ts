@@ -304,9 +304,7 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
     },
     async list(ownerId?: string) {
       const db = await getDatabase();
-      const records = ownerId
-        ? await db.getAllFromIndex("analyses", "by-owner", ownerId)
-        : await db.getAll("analyses");
+      const records = ownerId ? await db.getAllFromIndex("analyses", "by-owner", ownerId) : await db.getAll("analyses");
       return records
         .map((record) => {
           try {
@@ -482,7 +480,7 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
             data: await blobToBase64(image.blob),
             fileName: image.fileName,
             originalBytes: image.originalBytes,
-          }))
+          })),
         ),
         skipped,
       } satisfies Omit<PortableExport, "counts">;
@@ -560,7 +558,19 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
       /** Set of image ids that a copied analysis already claimed, to avoid writing a blob twice. */
       const takenImageIds = new Set<string>();
 
-      const queueImage = (imageId: string, finalId: string, source: { id: string; mimeType: string; width: number; height: number; createdAt: number; fileName?: string; originalBytes?: number }) => {
+      const queueImage = (
+        imageId: string,
+        finalId: string,
+        source: {
+          id: string;
+          mimeType: string;
+          width: number;
+          height: number;
+          createdAt: number;
+          fileName?: string;
+          originalBytes?: number;
+        },
+      ) => {
         const blob = decoded.get(imageId);
         if (!blob || imagesToWrite.has(finalId)) return;
         imagesToWrite.set(finalId, {
@@ -628,11 +638,16 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
        * existed here. Images belonging to a *skipped* analysis are not written: that would leave
        * unreferenced blobs behind without giving the user anything back.
        */
-      const referencedByPayload = new Set(payload.analyses.flatMap((analysis) => analysis.images.map((image) => image.blobId)));
+      const referencedByPayload = new Set(
+        payload.analyses.flatMap((analysis) => analysis.images.map((image) => image.blobId)),
+      );
       for (const image of payload.images) {
         if (takenImageIds.has(image.id)) continue;
         if (imagesToWrite.has(image.id)) continue;
-        if (referencedByPayload.has(image.id) && !analysesToWrite.some((analysis) => analysis.images.some((entry) => entry.blobId === image.id))) {
+        if (
+          referencedByPayload.has(image.id) &&
+          !analysesToWrite.some((analysis) => analysis.images.some((entry) => entry.blobId === image.id))
+        ) {
           continue;
         }
         const conflict = existing.images.has(image.id);
@@ -731,7 +746,7 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
         await tx.done.catch(() => undefined);
         throw new Error(
           `The import was rolled back: ${error instanceof Error ? error.message : String(error)}. Nothing was changed.`,
-          { cause: error }
+          { cause: error },
         );
       }
 

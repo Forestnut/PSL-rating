@@ -43,9 +43,7 @@ export const MetricFocusBanner = ({
       <>
         <span className="numeric text-accent">{result.formatted}</span>
         <ScorePill score={result.score} />
-        <span className="numeric text-xs text-faint">
-          reliability {Math.round(result.reliability * 100)}%
-        </span>
+        <span className="numeric text-xs text-faint">reliability {Math.round(result.reliability * 100)}%</span>
       </>
     ) : (
       <span className="text-xs text-faint">

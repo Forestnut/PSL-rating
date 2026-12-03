@@ -40,7 +40,11 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   try {
     json = text ? JSON.parse(text) : null;
   } catch {
-    throw new AIError(`The server returned a non-JSON response (${response.status}).`, response.status, text.slice(0, 300));
+    throw new AIError(
+      `The server returned a non-JSON response (${response.status}).`,
+      response.status,
+      text.slice(0, 300),
+    );
   }
   const payload = json as { ok?: boolean; error?: string; detail?: string } | null;
   if (!response.ok || payload?.ok === false) {
@@ -67,16 +71,19 @@ export const saveProviderCredentials = async (input: {
 };
 
 export const clearProviderKey = async (providerId: string): Promise<ProviderStatus[]> => {
-  const response = await request<{ providers: ProviderStatus[] }>(`/api/ai/keys?providerId=${encodeURIComponent(providerId)}`, {
-    method: "DELETE",
-  });
+  const response = await request<{ providers: ProviderStatus[] }>(
+    `/api/ai/keys?providerId=${encodeURIComponent(providerId)}`,
+    {
+      method: "DELETE",
+    },
+  );
   return response.providers ?? [];
 };
 
 export const probeProvider = async (providerId: string) =>
   request<{ reachable: boolean; modelCount: number; modelSource: string; detail?: string; baseUrl?: string }>(
     "/api/ai/providers",
-    { method: "POST", body: JSON.stringify({ providerId }) }
+    { method: "POST", body: JSON.stringify({ providerId }) },
   );
 
 export const fetchModels = async (providerId: string) =>

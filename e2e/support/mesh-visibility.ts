@@ -52,7 +52,11 @@ export const describeTopology = (triangles: readonly Triangle[]): Topology => {
   const directed = new Map<string, number>();
   const vertices = new Set<number>();
   for (const [a, b, c] of triangles) {
-    for (const [from, to] of [[a, b], [b, c], [c, a]] as const) {
+    for (const [from, to] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ] as const) {
       directed.set(`${from}>${to}`, (directed.get(`${from}>${to}`) ?? 0) + 1);
     }
     vertices.add(a).add(b).add(c);
@@ -105,7 +109,11 @@ export const frontSignOf = (vertices: readonly MeshVertex[], triangles: readonly
  * vertices and 852 triangles the exact test — is the vertex inside the triangle's outline, and how
  * far behind its plane — costs nothing and has no resolution to argue about.
  */
-export const measureVisibility = (vertices: readonly MeshVertex[], triangles: readonly Triangle[], frontSign: 1 | -1): VertexMeasure[] => {
+export const measureVisibility = (
+  vertices: readonly MeshVertex[],
+  triangles: readonly Triangle[],
+  frontSign: 1 | -1,
+): VertexMeasure[] => {
   const count = vertices.length;
   const normalX = new Float64Array(count);
   const normalY = new Float64Array(count);
@@ -252,7 +260,14 @@ export interface Confusion {
   notJudged: number;
 }
 
-export const emptyConfusion = (): Confusion => ({ visibleCorrect: 0, falseOccluded: 0, occludedCorrect: 0, falseVisible: 0, borderline: 0, notJudged: 0 });
+export const emptyConfusion = (): Confusion => ({
+  visibleCorrect: 0,
+  falseOccluded: 0,
+  occludedCorrect: 0,
+  falseVisible: 0,
+  borderline: 0,
+  notJudged: 0,
+});
 
 export const tally = (confusion: Confusion, truth: Truth, verdict: MeshVerdict): Confusion => {
   if (verdict === "not-judged") confusion.notJudged += 1;

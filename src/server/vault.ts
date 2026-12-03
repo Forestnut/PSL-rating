@@ -119,7 +119,7 @@ export const providerStatuses = async (): Promise<ProviderStatus[]> => {
 
 export const setCredentials = async (
   providerId: VaultProviderId,
-  credentials: { apiKey?: string | null; baseUrl?: string | null }
+  credentials: { apiKey?: string | null; baseUrl?: string | null },
 ): Promise<void> => {
   const vault = await readVault();
   const current = vault.providers[providerId] ?? {};
@@ -138,4 +138,8 @@ export const setCredentials = async (
 };
 
 export const isVaultProvider = (value: unknown): value is VaultProviderId =>
-  value === "openai" || value === "anthropic" || value === "mistral" || value === "ollama" || value === "openai-compatible";
+  value === "openai" ||
+  value === "anthropic" ||
+  value === "mistral" ||
+  value === "ollama" ||
+  value === "openai-compatible";

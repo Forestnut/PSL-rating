@@ -34,7 +34,8 @@ const deleted: SaveConflict = { ...changed, id: "analysis-2", name: "Profile stu
 const recovered: SaveConflict = { ...changed, id: "analysis-3", name: "Old session", source: "recovery" };
 
 const resolve = async () => undefined;
-const render = (conflicts: SaveConflict[]) => renderToString(<SaveConflictList conflicts={conflicts} onResolve={resolve} />);
+const render = (conflicts: SaveConflict[]) =>
+  renderToString(<SaveConflictList conflicts={conflicts} onResolve={resolve} />);
 /** The opening tags of the buttons in `html`, in order. */
 const buttons = (html: string): string[] => html.match(/<button[^>]*>/g) ?? [];
 const attribute = (tag: string, name: string): string | null => tag.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? null;
@@ -107,12 +108,18 @@ describe("save conflict notice", () => {
   });
 
   it("words a change found in the journal at start-up as found, not as made just now", () => {
-    expect(conflictHeadline(recovered)).toBe("An unsaved change to “Old session” was found, and the analysis has been changed since");
+    expect(conflictHeadline(recovered)).toBe(
+      "An unsaved change to “Old session” was found, and the analysis has been changed since",
+    );
     expect(conflictExplanation(recovered)).toContain("never reached storage before its page closed");
     expect(conflictExplanation(recovered)).toContain(when(THEIRS));
     expect(render([recovered])).toContain('data-source="recovery"');
     // Same three choices as for a change made in this session.
-    expect(conflictOptions(recovered).map((option) => option.choice)).toEqual(["keep-both", "take-theirs", "keep-mine"]);
+    expect(conflictOptions(recovered).map((option) => option.choice)).toEqual([
+      "keep-both",
+      "take-theirs",
+      "keep-mine",
+    ]);
   });
 
   it("shows one row per analysis", () => {

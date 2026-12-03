@@ -58,7 +58,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
   // The photograph the value was measured on. A scoring result is filed under the metric's canonical
   // view; when the value came from another image (a front metric read from a three-quarter photograph)
   // the overlay belongs on that image, not on a front view that may not exist.
-  const activeView: ViewType = result?.sourceView ?? result?.view ?? (view ?? def?.views[0] ?? "front");
+  const activeView: ViewType = result?.sourceView ?? result?.view ?? view ?? def?.views[0] ?? "front";
   const image = analysis?.images.find((i) => i.role === activeView);
   const imageUrl = useImageUrl(image?.blobId);
   const resolver = computation?.resolvers[activeView];
@@ -126,7 +126,11 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
     } catch (error) {
       toast.error(
         "Explanation failed",
-        error instanceof AIError ? `${error.message}${error.detail ? ` — ${error.detail}` : ""}` : error instanceof Error ? error.message : "Unknown error"
+        error instanceof AIError
+          ? `${error.message}${error.detail ? ` — ${error.detail}` : ""}`
+          : error instanceof Error
+            ? error.message
+            : "Unknown error",
       );
     } finally {
       setExplaining(false);
@@ -142,7 +146,8 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
       const points = def.sources
         .map((id) => ({ id, p: resolver.get(id) }))
         .filter((entry): entry is { id: string; p: { x: number; y: number } } => !!entry.p);
-      for (const point of points) primitives.push({ kind: "point", at: point.p, label: LANDMARK_BY_ID[point.id]?.abbr ?? point.id });
+      for (const point of points)
+        primitives.push({ kind: "point", at: point.p, label: LANDMARK_BY_ID[point.id]?.abbr ?? point.id });
       if (points.length === 2) primitives.push({ kind: "segment", from: points[0].p, to: points[1].p, tone: "accent" });
       return primitives.length ? { primitives } : null;
     } catch {
@@ -152,12 +157,10 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
 
   const history = React.useMemo(() => {
     if (!analysis) return [];
-    return [...analysis.snapshots]
-      .reverse()
-      .map((snapshot) => {
-        const found = snapshot.results[activeView]?.find((r) => r.metricId === metricId);
-        return found?.value ?? null;
-      });
+    return [...analysis.snapshots].reverse().map((snapshot) => {
+      const found = snapshot.results[activeView]?.find((r) => r.metricId === metricId);
+      return found?.value ?? null;
+    });
   }, [analysis, metricId, activeView]);
 
   if (!def) {
@@ -203,17 +206,22 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
 
       {needsAnotherView ? (
         <Callout tone="warn" icon={<AlertTriangle className="h-4 w-4" />} title="This metric cannot be evaluated yet">
-          It needs a <strong className="text-ink">{viewList(def.views)}</strong> image with landmarks. Add that view in the
-          landmark editor and the value, score and overlay will appear here.
+          It needs a <strong className="text-ink">{viewList(def.views)}</strong> image with landmarks. Add that view in
+          the landmark editor and the value, score and overlay will appear here.
         </Callout>
       ) : (
         <>
           {result.sourceView && (
-            <div className="flex items-start gap-1.5 text-sm text-muted" data-testid="metric-source-view" data-source-view={result.sourceView}>
+            <div
+              className="flex items-start gap-1.5 text-sm text-muted"
+              data-testid="metric-source-view"
+              data-source-view={result.sourceView}
+            >
               <Info className="mt-0.5 h-3 w-3 shrink-0 text-faint" />
               <span>
                 Measured on the <strong className="text-ink">{viewList([result.sourceView])}</strong> image. This is a{" "}
-                {viewList([result.view])}-view metric: the value is what that photograph shows, read with reduced reliability.
+                {viewList([result.view])}-view metric: the value is what that photograph shows, read with reduced
+                reliability.
               </span>
             </div>
           )}
@@ -228,7 +236,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
                     {result.deviation.direction === "inside"
                       ? "Inside the reference range"
                       : `${formatValue(result.deviation.signed * -1, def.unit)} from the nearest bound (${Math.round(
-                          result.deviation.relative * 100
+                          result.deviation.relative * 100,
                         )}% of band width)`}
                   </div>
                 )}
@@ -238,9 +246,11 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
                   <span className="micro-label">Score</span>
                   <ScorePill score={result.score} />
                 </div>
-                {result.baseScore !== null && result.score !== null && Math.abs(result.baseScore - result.score) > 0.05 && (
-                  <span className="numeric text-xs text-faint">computed {result.baseScore.toFixed(0)}</span>
-                )}
+                {result.baseScore !== null &&
+                  result.score !== null &&
+                  Math.abs(result.baseScore - result.score) > 0.05 && (
+                    <span className="numeric text-xs text-faint">computed {result.baseScore.toFixed(0)}</span>
+                  )}
                 <div className="flex items-center gap-1.5">
                   <span className="micro-label">Reliability</span>
                   <ConfidenceBar value={result.reliability} showLabel />
@@ -368,12 +378,18 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
             const confidence = resolver?.confidence(id) ?? 0;
             const missing = confidence === 0;
             return (
-              <div key={id} className="flex items-center justify-between gap-2 rounded border border-line/60 bg-canvas/40 px-2 py-1">
+              <div
+                key={id}
+                className="flex items-center justify-between gap-2 rounded border border-line/60 bg-canvas/40 px-2 py-1"
+              >
                 {/* Below `sm` both lines wrap: on one line a phone showed half of a description that had
                     already been shortened to 74 characters. */}
                 <div className="min-w-0" data-source-landmark={id}>
                   <div className="text-sm text-ink sm:truncate">{landmark?.name ?? id}</div>
-                  <div className="text-xs leading-snug text-faint sm:truncate">{landmark?.description.slice(0, 74)}{(landmark?.description.length ?? 0) > 74 ? "…" : ""}</div>
+                  <div className="text-xs leading-snug text-faint sm:truncate">
+                    {landmark?.description.slice(0, 74)}
+                    {(landmark?.description.length ?? 0) > 74 ? "…" : ""}
+                  </div>
                 </div>
                 {missing ? <Badge tone="bad">missing</Badge> : <ConfidenceBar value={confidence} showLabel />}
               </div>
@@ -503,8 +519,9 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
           </div>
         ) : (
           <p className="text-sm leading-snug text-faint">
-            No interpretation stored. Use <strong className="text-muted">Explain</strong> to ask the bound model about this
-            single value; the response is stored with its provider and model and never mixed into measured values or scores.
+            No interpretation stored. Use <strong className="text-muted">Explain</strong> to ask the bound model about
+            this single value; the response is stored with its provider and model and never mixed into measured values
+            or scores.
           </p>
         )}
       </div>

@@ -175,7 +175,11 @@ export const ANGULARITY_METRICS: readonly MetricDef[] = [
     unit: "ratio",
     formula: "(stomion → menton) / (subnasale → menton)",
     description: "How much of the lower facial third is chin rather than lip.",
-    interpretation: { low: "Short chin relative to the lower third.", typical: "Balanced chin height.", high: "Tall chin." },
+    interpretation: {
+      low: "Short chin relative to the lower third.",
+      typical: "Balanced chin height.",
+      high: "Tall chin.",
+    },
     evidence: "heuristic",
     sources: ["stomion", "menton", "subnasale"],
     reference: { kind: "band", min: 0.6, max: 0.73, tolerance: 0.06, evidence: "heuristic" },

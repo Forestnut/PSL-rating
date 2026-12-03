@@ -34,7 +34,9 @@ export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 
 export const clickButton = async (page: Page, name: string): Promise<void> => {
   const clicked = await page.evaluate((label) => {
-    const button = [...document.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === label && !candidate.disabled);
+    const button = [...document.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent?.trim() === label && !candidate.disabled,
+    );
     button?.click();
     return Boolean(button);
   }, name);
@@ -45,12 +47,17 @@ export const clickButton = async (page: Page, name: string): Promise<void> => {
  * Presses several controls in one task, so nothing — no response, no timer, no render — can happen
  * between the presses. A control is a button named by its text, or anything matched by a selector.
  */
-export const clickAtOnce = async (page: Page, targets: ({ button: string } | { selector: string })[]): Promise<void> => {
+export const clickAtOnce = async (
+  page: Page,
+  targets: ({ button: string } | { selector: string })[],
+): Promise<void> => {
   const missing = await page.evaluate((list) => {
     const found = list.map((target) =>
       "button" in target
-        ? ([...document.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === target.button && !candidate.disabled) ?? null)
-        : document.querySelector<HTMLElement>(target.selector)
+        ? ([...document.querySelectorAll("button")].find(
+            (candidate) => candidate.textContent?.trim() === target.button && !candidate.disabled,
+          ) ?? null)
+        : document.querySelector<HTMLElement>(target.selector),
     );
     const absent = list.filter((_, index) => !found[index]);
     if (absent.length === 0) for (const element of found) element!.click();
@@ -74,9 +81,16 @@ export const stageImages = async (page: Page, baseUrl: string, files: string[]):
   await page.waitForFunction(() => document.body.innerText.includes("Choose files"), { timeout: 60_000 });
   await sleep(500);
   await input!.uploadFile(...files);
-  await page.waitForFunction((count) => document.querySelectorAll('[data-testid="staged-image"]').length === count, { timeout: 60_000 }, files.length);
+  await page.waitForFunction(
+    (count) => document.querySelectorAll('[data-testid="staged-image"]').length === count,
+    { timeout: 60_000 },
+    files.length,
+  );
   return page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('[data-testid="staged-image"]')].map((row) => ({ file: row.dataset.file ?? "", role: row.dataset.role ?? "" }))
+    [...document.querySelectorAll<HTMLElement>('[data-testid="staged-image"]')].map((row) => ({
+      file: row.dataset.file ?? "",
+      role: row.dataset.role ?? "",
+    })),
   );
 };
 
@@ -102,7 +116,8 @@ export const switchView = async (page: Page, view: View): Promise<void> => {
 };
 
 /** Waits for the photograph of the current view; the overlay exists once it has been decoded from storage. */
-export const waitForPhotograph = (page: Page, timeoutMs = 60_000) => page.waitForSelector(OVERLAY, { timeout: timeoutMs });
+export const waitForPhotograph = (page: Page, timeoutMs = 60_000) =>
+  page.waitForSelector(OVERLAY, { timeout: timeoutMs });
 
 /** Waits until the photograph itself is on screen: decoded pixels, not only the frame around it. */
 export const waitForPhotographShown = (page: Page, timeoutMs = 60_000) =>
@@ -112,15 +127,23 @@ export const waitForPhotographShown = (page: Page, timeoutMs = 60_000) =>
       return Boolean(image && image.complete && image.naturalWidth > 0);
     },
     { timeout: timeoutMs },
-    EDITOR
+    EDITOR,
   );
 
 /** Size of the stored image in pixels and where the overlay sits in the window. */
-export const photograph = (page: Page): Promise<{ width: number; height: number; top: number; bottom: number; windowHeight: number }> =>
+export const photograph = (
+  page: Page,
+): Promise<{ width: number; height: number; top: number; bottom: number; windowHeight: number }> =>
   page.$eval(OVERLAY, (svg) => {
     const view = (svg as SVGSVGElement).viewBox.baseVal;
     const box = svg.getBoundingClientRect();
-    return { width: view.width, height: view.height, top: box.top, bottom: box.bottom, windowHeight: window.innerHeight };
+    return {
+      width: view.width,
+      height: view.height,
+      top: box.top,
+      bottom: box.bottom,
+      windowHeight: window.innerHeight,
+    };
   });
 
 export const detectionState = (page: Page): Promise<{ state: DetectionState; runs: number }> =>
@@ -138,7 +161,7 @@ export const waitForDetection = async (page: Page, after: number, timeoutMs = 12
     },
     { timeout: timeoutMs },
     EDITOR,
-    after
+    after,
   );
   return (await detectionState(page)).state;
 };
@@ -163,7 +186,7 @@ export const landmarks = (page: Page): Promise<LandmarkOnScreen[]> =>
         source: group.dataset.source ?? "",
         confidence: Number(group.dataset.confidence),
       };
-    })
+    }),
   );
 
 export const landmark = async (page: Page, id: string): Promise<LandmarkOnScreen> => {
@@ -174,7 +197,11 @@ export const landmark = async (page: Page, id: string): Promise<LandmarkOnScreen
 
 /** Waits until at least `count` landmarks are drawn. */
 export const waitForLandmarks = (page: Page, count = 1, timeoutMs = 60_000) =>
-  page.waitForFunction((minimum) => document.querySelectorAll("[data-point-id]").length >= minimum, { timeout: timeoutMs }, count);
+  page.waitForFunction(
+    (minimum) => document.querySelectorAll("[data-point-id]").length >= minimum,
+    { timeout: timeoutMs },
+    count,
+  );
 
 /** Screen pixels per image pixel of the editor canvas (the image is letter-boxed inside the SVG). */
 export const canvasScale = (page: Page): Promise<number> =>
@@ -204,7 +231,13 @@ export const dragLandmark = async (page: Page, id: string, dx: number, dy: numbe
 export const selectedLandmark = (page: Page): Promise<{ id: string; source: string; confidence: number } | null> =>
   page.evaluate(() => {
     const card = document.querySelector<HTMLElement>('[data-testid="selected-landmark"]');
-    return card ? { id: card.dataset.landmarkId ?? "", source: card.dataset.source ?? "", confidence: Number(card.dataset.confidence) } : null;
+    return card
+      ? {
+          id: card.dataset.landmarkId ?? "",
+          source: card.dataset.source ?? "",
+          confidence: Number(card.dataset.confidence),
+        }
+      : null;
   });
 
 export const coreCompleteness = (page: Page): Promise<{ placed: number; total: number }> =>
@@ -220,7 +253,12 @@ const TOOL_KEY: Record<EditTool, string> = { select: "KeyV", add: "KeyA", delete
 /** Picks an editing tool with its hotkey and waits until the editor reports it. */
 export const chooseTool = async (page: Page, tool: EditTool): Promise<void> => {
   await page.keyboard.press(TOOL_KEY[tool] as never);
-  await page.waitForFunction((selector, wanted) => document.querySelector<HTMLElement>(selector)?.dataset.tool === wanted, { timeout: 10_000 }, EDITOR, tool);
+  await page.waitForFunction(
+    (selector, wanted) => document.querySelector<HTMLElement>(selector)?.dataset.tool === wanted,
+    { timeout: 10_000 },
+    EDITOR,
+    tool,
+  );
 };
 
 /** Where a position given in image pixels is in the window, through the overlay's own transform. */
@@ -237,11 +275,14 @@ export const imageToScreen = (page: Page, point: { x: number; y: number }): Prom
       const mapped = origin.matrixTransform(matrix);
       return { x: mapped.x, y: mapped.y };
     },
-    point
+    point,
   );
 
 /** A click on the photograph itself, at a position given in image pixels. Returns where it landed on screen. */
-export const clickPhotograph = async (page: Page, point: { x: number; y: number }): Promise<{ x: number; y: number }> => {
+export const clickPhotograph = async (
+  page: Page,
+  point: { x: number; y: number },
+): Promise<{ x: number; y: number }> => {
   const at = await imageToScreen(page, point);
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
@@ -251,7 +292,13 @@ export const clickPhotograph = async (page: Page, point: { x: number; y: number 
 };
 
 /** Presses on the photograph at a position given in image pixels and drags by a screen offset, as a hand does. */
-export const dragPhotograph = async (page: Page, from: { x: number; y: number }, dx: number, dy: number, steps = 6): Promise<void> => {
+export const dragPhotograph = async (
+  page: Page,
+  from: { x: number; y: number },
+  dx: number,
+  dy: number,
+  steps = 6,
+): Promise<void> => {
   const start = await imageToScreen(page, from);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -273,7 +320,11 @@ export const removeLandmark = async (page: Page, id: string): Promise<void> => {
   await chooseTool(page, "delete");
   const point = await landmark(page, id);
   await page.mouse.click(point.screenX, point.screenY);
-  await page.waitForFunction((pointId) => !document.querySelector(`[data-point-id="${pointId}"]`), { timeout: 10_000 }, id);
+  await page.waitForFunction(
+    (pointId) => !document.querySelector(`[data-point-id="${pointId}"]`),
+    { timeout: 10_000 },
+    id,
+  );
   await chooseTool(page, "select");
 };
 
@@ -289,7 +340,10 @@ const showLandmarkList = async (page: Page): Promise<void> => {
 /** What the landmark list says about a catalogue landmark: it has a point, a person removed it, or nobody placed it. */
 export const landmarkRowState = async (page: Page, id: string): Promise<LandmarkRowState> => {
   await showLandmarkList(page);
-  return page.$eval(`[data-testid="landmark-row"][data-landmark-id="${id}"]`, (row) => (row as HTMLElement).dataset.state as LandmarkRowState);
+  return page.$eval(
+    `[data-testid="landmark-row"][data-landmark-id="${id}"]`,
+    (row) => (row as HTMLElement).dataset.state as LandmarkRowState,
+  );
 };
 
 /** Selects a landmark in the list — the way to reach one that has no marker on the photograph. */
@@ -303,20 +357,32 @@ export const putBackLandmark = async (page: Page, id: string): Promise<void> => 
   await selectInLandmarkList(page, id);
   await page.waitForSelector(`[data-testid="removed-landmark"][data-landmark-id="${id}"]`, { timeout: 10_000 });
   await page.$eval('[data-testid="restore-landmark"]', (button) => (button as HTMLElement).click());
-  await page.waitForFunction((pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`), { timeout: 10_000 }, id);
+  await page.waitForFunction(
+    (pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`),
+    { timeout: 10_000 },
+    id,
+  );
 };
 
 /**
  * "Place by hand" on a removed landmark, then one click on the photograph at `at` (image pixels).
  * Unlike "Place missing" this asks for this landmark only, so other removed landmarks stay removed.
  */
-export const placeRemovedByHand = async (page: Page, id: string, at: { x: number; y: number }): Promise<{ x: number; y: number }> => {
+export const placeRemovedByHand = async (
+  page: Page,
+  id: string,
+  at: { x: number; y: number },
+): Promise<{ x: number; y: number }> => {
   await selectInLandmarkList(page, id);
   await page.waitForSelector(`[data-testid="removed-landmark"][data-landmark-id="${id}"]`, { timeout: 10_000 });
   await page.$eval('[data-testid="place-landmark"]', (button) => (button as HTMLElement).click());
   await page.waitForSelector(`[data-testid="guided-placement"][data-landmark-id="${id}"]`, { timeout: 10_000 });
   await clickPhotograph(page, at);
-  await page.waitForFunction((pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`), { timeout: 10_000 }, id);
+  await page.waitForFunction(
+    (pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`),
+    { timeout: 10_000 },
+    id,
+  );
   await page.waitForFunction(() => !document.querySelector('[data-testid="guided-placement"]'), { timeout: 10_000 });
   await chooseTool(page, "select");
   const point = await landmark(page, id);
@@ -329,9 +395,11 @@ export const allowDetectionFor = async (page: Page, id: string): Promise<void> =
   await page.waitForSelector(`[data-testid="removed-landmark"][data-landmark-id="${id}"]`, { timeout: 10_000 });
   await page.$eval('[data-testid="allow-detection"]', (button) => (button as HTMLElement).click());
   await page.waitForFunction(
-    (pointId) => document.querySelector<HTMLElement>(`[data-testid="landmark-row"][data-landmark-id="${pointId}"]`)?.dataset.state === "absent",
+    (pointId) =>
+      document.querySelector<HTMLElement>(`[data-testid="landmark-row"][data-landmark-id="${pointId}"]`)?.dataset
+        .state === "absent",
     { timeout: 10_000 },
-    id
+    id,
   );
 };
 
@@ -349,7 +417,7 @@ export const guidedPlacement = (page: Page): Promise<{ id: string; remaining: nu
  */
 export const placeMissingLandmarks = async (
   page: Page,
-  positionFor: (id: string, index: number) => { x: number; y: number }
+  positionFor: (id: string, index: number) => { x: number; y: number },
 ): Promise<{ id: string; x: number; y: number }[]> => {
   await clickButton(page, "Place missing");
   await page.waitForSelector('[data-testid="guided-placement"]', { timeout: 10_000 });
@@ -359,13 +427,18 @@ export const placeMissingLandmarks = async (
     if (!asking) break;
     const target = positionFor(asking.id, placed.length);
     await clickPhotograph(page, target);
-    await page.waitForFunction((pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`), { timeout: 10_000 }, asking.id);
+    await page.waitForFunction(
+      (pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`),
+      { timeout: 10_000 },
+      asking.id,
+    );
     const point = await landmark(page, asking.id);
     placed.push({ id: asking.id, x: point.x, y: point.y });
     await page.waitForFunction(
-      (pointId) => document.querySelector<HTMLElement>('[data-testid="guided-placement"]')?.dataset.landmarkId !== pointId,
+      (pointId) =>
+        document.querySelector<HTMLElement>('[data-testid="guided-placement"]')?.dataset.landmarkId !== pointId,
       { timeout: 10_000 },
-      asking.id
+      asking.id,
     );
   }
   await chooseTool(page, "select");
@@ -373,14 +446,22 @@ export const placeMissingLandmarks = async (
 };
 
 /** Adds a landmark of the user's own with the add tool; returns its id and stored position. */
-export const addCustomLandmark = async (page: Page, name: string, at: { x: number; y: number }): Promise<{ id: string; x: number; y: number }> => {
+export const addCustomLandmark = async (
+  page: Page,
+  name: string,
+  at: { x: number; y: number },
+): Promise<{ id: string; x: number; y: number }> => {
   const before = new Set((await landmarks(page)).map((point) => point.id));
   await chooseTool(page, "add");
   await clickPhotograph(page, at);
   const input = await page.waitForSelector('input[placeholder="Landmark name"]', { timeout: 10_000 });
   await input!.type(name);
   await clickButton(page, "Add landmark");
-  await page.waitForFunction((count) => document.querySelectorAll("[data-point-id]").length > count, { timeout: 10_000 }, before.size);
+  await page.waitForFunction(
+    (count) => document.querySelectorAll("[data-point-id]").length > count,
+    { timeout: 10_000 },
+    before.size,
+  );
   const added = (await landmarks(page)).find((point) => !before.has(point.id));
   if (!added) throw new Error(`The custom landmark "${name}" did not appear on the canvas.`);
   await chooseTool(page, "select");
@@ -397,10 +478,13 @@ export const history = (page: Page): Promise<{ canUndo: boolean; canRedo: boolea
 // ---------------------------------------------------------------------------------- delegate
 
 /** The delegate recorded with the landmark set of the view on screen ("" when none is recorded). */
-export const recordedDelegate = (page: Page): Promise<string> => page.$eval(EDITOR, (editor) => (editor as HTMLElement).dataset.detectionDelegate ?? "");
+export const recordedDelegate = (page: Page): Promise<string> =>
+  page.$eval(EDITOR, (editor) => (editor as HTMLElement).dataset.detectionDelegate ?? "");
 
 /** What the Quality tab says about the detection of this view. Opens the tab. */
-export const detectionInfo = async (page: Page): Promise<{ text: string; delegate: string; requestedDelegate: string }> => {
+export const detectionInfo = async (
+  page: Page,
+): Promise<{ text: string; delegate: string; requestedDelegate: string }> => {
   await clickButton(page, "Quality");
   const info = await page.waitForSelector('[data-testid="detection-info"]', { timeout: 10_000 });
   const read = await info!.evaluate((element) => ({
@@ -416,7 +500,10 @@ export const detectionInfo = async (page: Page): Promise<{ text: string; delegat
 export const delegateSetting = async (page: Page, baseUrl: string): Promise<string> => {
   await page.goto(`${baseUrl}/settings`, { waitUntil: "domcontentloaded" });
   // The tab buttons exist in the server-rendered markup before React listens to them.
-  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Detection"), { timeout: 60_000 });
+  await page.waitForFunction(
+    () => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Detection"),
+    { timeout: 60_000 },
+  );
   let select = await page.$('[data-testid="detection-delegate"]');
   for (let attempt = 0; attempt < 40 && !select; attempt += 1) {
     await clickButton(page, "Detection");
@@ -442,7 +529,7 @@ export const chooseDelegate = async (page: Page, baseUrl: string, delegate: Dele
       }
     },
     { timeout: 10_000 },
-    delegate
+    delegate,
   );
 };
 
@@ -450,8 +537,14 @@ export const chooseDelegate = async (page: Page, baseUrl: string, delegate: Dele
 export const openSettingsData = async (page: Page, baseUrl: string): Promise<void> => {
   await page.goto(`${baseUrl}/settings`, { waitUntil: "domcontentloaded" });
   // The tab buttons exist in the server-rendered markup before React listens to them.
-  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Privacy & data"), { timeout: 60_000 });
-  const open = () => page.evaluate(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Export everything"));
+  await page.waitForFunction(
+    () => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Privacy & data"),
+    { timeout: 60_000 },
+  );
+  const open = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Export everything"),
+    );
   for (let attempt = 0; attempt < 40 && !(await open()); attempt += 1) {
     await clickButton(page, "Privacy & data");
     await sleep(250);
@@ -477,7 +570,9 @@ export const exportBackup = async (page: Page, baseUrl: string): Promise<string>
     };
   });
   await clickButton(page, "Export everything");
-  await page.waitForFunction(() => ((window as unknown as { __exports?: string[] }).__exports?.length ?? 0) > 0, { timeout: 30_000 });
+  await page.waitForFunction(() => ((window as unknown as { __exports?: string[] }).__exports?.length ?? 0) > 0, {
+    timeout: 30_000,
+  });
   return page.evaluate(() => (window as unknown as { __exports: string[] }).__exports[0]);
 };
 
@@ -485,7 +580,10 @@ export const exportBackup = async (page: Page, baseUrl: string): Promise<string>
 export const deleteAllLocalData = async (page: Page, baseUrl: string): Promise<void> => {
   await openSettingsData(page, baseUrl);
   await clickButton(page, "Delete all local data");
-  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Delete everything"), { timeout: 10_000 });
+  await page.waitForFunction(
+    () => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Delete everything"),
+    { timeout: 10_000 },
+  );
   await clickButton(page, "Delete everything");
   await page.waitForFunction(() => document.body.innerText.includes("Local data deleted"), { timeout: 30_000 });
 };
@@ -496,7 +594,10 @@ export const importBackup = async (page: Page, baseUrl: string, file: string): P
   const input = await page.$('input[type="file"][accept="application/json"]');
   if (!input) throw new Error("Settings → Privacy & data has no file input for a backup.");
   await (input as unknown as { uploadFile(path: string): Promise<void> }).uploadFile(file);
-  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Import"), { timeout: 30_000 });
+  await page.waitForFunction(
+    () => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Import"),
+    { timeout: 30_000 },
+  );
   await clickButton(page, "Import");
   await page.waitForFunction(() => document.body.innerText.includes("Backup imported"), { timeout: 60_000 });
 };
@@ -516,7 +617,10 @@ export const saveState = (page: Page): Promise<SaveState> =>
   page.$eval('[data-testid="save-status"]', (element) => (element as HTMLElement).dataset.state as SaveState);
 
 export const waitForSaved = (page: Page, timeoutMs = 30_000) =>
-  page.waitForFunction(() => document.querySelector<HTMLElement>('[data-testid="save-status"]')?.dataset.state === "saved", { timeout: timeoutMs });
+  page.waitForFunction(
+    () => document.querySelector<HTMLElement>('[data-testid="save-status"]')?.dataset.state === "saved",
+    { timeout: timeoutMs },
+  );
 
 /** The analysis that is open in this tab ("" when none is). */
 export const openAnalysisId = (page: Page): Promise<string> =>
@@ -530,7 +634,7 @@ export const waitForOpenAnalysis = (page: Page, id: string, timeoutMs = 60_000) 
       return status?.dataset.analysisId === wanted && status.dataset.state === "saved";
     },
     { timeout: timeoutMs },
-    id
+    id,
   );
 
 /** Keys of the unsaved-change journal that are present in this page's localStorage. */
@@ -562,14 +666,24 @@ export const journalEntries = (page: Page): Promise<JournalEntryOnDisk[]> =>
           id?: string;
           session?: string;
           updatedAt?: number;
-          analysis?: { landmarkSets?: Record<string, { points?: Record<string, { x: number; y: number; source: string }> } | undefined> };
+          analysis?: {
+            landmarkSets?: Record<
+              string,
+              { points?: Record<string, { x: number; y: number; source: string }> } | undefined
+            >;
+          };
         };
         const landmarks: Record<string, Record<string, { x: number; y: number; source: string }>> = {};
         for (const [view, set] of Object.entries(entry.analysis?.landmarkSets ?? {})) {
-          landmarks[view] = Object.fromEntries(Object.entries(set?.points ?? {}).map(([id, point]) => [id, { x: point.x, y: point.y, source: point.source }]));
+          landmarks[view] = Object.fromEntries(
+            Object.entries(set?.points ?? {}).map(([id, point]) => [
+              id,
+              { x: point.x, y: point.y, source: point.source },
+            ]),
+          );
         }
         return { key, id: entry.id ?? "", session: entry.session ?? null, updatedAt: entry.updatedAt ?? 0, landmarks };
-      })
+      }),
   );
 
 // ----------------------------------------------------------------------------------- two tabs
@@ -585,7 +699,7 @@ export const waitForSettled = async (page: Page, timeoutMs = 30_000): Promise<Sa
       const state = document.querySelector<HTMLElement>('[data-testid="save-status"]')?.dataset.state;
       return state === "saved" || state === "conflict" || state === "error" ? state : false;
     },
-    { timeout: timeoutMs }
+    { timeout: timeoutMs },
   );
   return (await handle.jsonValue()) as SaveState;
 };
@@ -608,23 +722,25 @@ const CONFLICT = '[data-testid="save-conflict"]';
 
 /** The save conflicts this tab is showing. */
 export const saveConflicts = (page: Page): Promise<ConflictOnScreen[]> =>
-  page.evaluate((selector) =>
-    [...document.querySelectorAll<HTMLElement>(selector)].map((row) => {
-      const line = (name: string) => row.querySelector<HTMLElement>(`[data-testid="${name}"]`)?.textContent?.trim() ?? "";
-      return {
-        id: row.dataset.analysisId ?? "",
-        kind: row.dataset.kind as "changed" | "deleted",
-        source: row.dataset.source as "write" | "storage" | "recovery",
-        headline: line("save-conflict-headline"),
-        explanation: line("save-conflict-detail"),
-        choices: [...row.querySelectorAll<HTMLButtonElement>("button[data-choice]")].map((button) => ({
-          choice: button.dataset.choice as "keep-both" | "take-theirs" | "keep-mine",
-          label: button.textContent?.trim() ?? "",
-          consequence: button.title,
-        })),
-      };
-    }),
-    CONFLICT
+  page.evaluate(
+    (selector) =>
+      [...document.querySelectorAll<HTMLElement>(selector)].map((row) => {
+        const line = (name: string) =>
+          row.querySelector<HTMLElement>(`[data-testid="${name}"]`)?.textContent?.trim() ?? "";
+        return {
+          id: row.dataset.analysisId ?? "",
+          kind: row.dataset.kind as "changed" | "deleted",
+          source: row.dataset.source as "write" | "storage" | "recovery",
+          headline: line("save-conflict-headline"),
+          explanation: line("save-conflict-detail"),
+          choices: [...row.querySelectorAll<HTMLButtonElement>("button[data-choice]")].map((button) => ({
+            choice: button.dataset.choice as "keep-both" | "take-theirs" | "keep-mine",
+            label: button.textContent?.trim() ?? "",
+            consequence: button.title,
+          })),
+        };
+      }),
+    CONFLICT,
   );
 
 export const waitForConflict = async (page: Page, id: string, timeoutMs = 30_000): Promise<ConflictOnScreen> => {
@@ -646,7 +762,7 @@ export const settleConflict = async (
   page: Page,
   id: string,
   choice: ConflictChoice,
-  options: { confirm?: boolean } = {}
+  options: { confirm?: boolean } = {},
 ): Promise<{ question: string; button: string } | null> => {
   const row = `${CONFLICT}[data-analysis-id="${id}"]`;
   await page.waitForSelector(`${row} button[data-choice="${choice}"]:not([disabled])`, { timeout: 30_000 });
@@ -659,7 +775,7 @@ export const settleConflict = async (
       return element.querySelector("button[data-confirm]") ? "asked" : false;
     },
     { timeout: 30_000 },
-    row
+    row,
   );
   if ((await handle.jsonValue()) !== "asked") return null;
   const question = await page.$eval(row, (element) => ({
@@ -700,7 +816,7 @@ export const storedAnalyses = (page: Page): Promise<StoredAnalysis[]> =>
     });
     try {
       const tx = db.transaction(["analyses", "images"], "readonly");
-      const all = <T,>(store: string): Promise<T[]> =>
+      const all = <T>(store: string): Promise<T[]> =>
         new Promise((resolve, reject) => {
           const request = tx.objectStore(store).getAll();
           request.onsuccess = () => resolve(request.result as T[]);
@@ -714,7 +830,15 @@ export const storedAnalyses = (page: Page): Promise<StoredAnalysis[]> =>
         revision?: number;
         writeId?: string;
         images?: { role: string; blobId: string }[];
-        landmarkSets?: Record<string, { points?: Record<string, Point>; removed?: Record<string, { point?: Point }>; pose?: { yaw: number; pitch: number; roll: number } } | undefined>;
+        landmarkSets?: Record<
+          string,
+          | {
+              points?: Record<string, Point>;
+              removed?: Record<string, { point?: Point }>;
+              pose?: { yaw: number; pitch: number; roll: number };
+            }
+          | undefined
+        >;
       };
       const [analyses, images] = await Promise.all([all<Raw>("analyses"), all<{ id: string }>("images")]);
       const blobs = new Set(images.map((image) => image.id));
@@ -724,17 +848,36 @@ export const storedAnalyses = (page: Page): Promise<StoredAnalysis[]> =>
         updatedAt: analysis.updatedAt,
         revision: analysis.revision ?? null,
         writeId: analysis.writeId ?? null,
-        images: (analysis.images ?? []).map((image) => ({ role: image.role, blobId: image.blobId, blobStored: blobs.has(image.blobId) })),
+        images: (analysis.images ?? []).map((image) => ({
+          role: image.role,
+          blobId: image.blobId,
+          blobStored: blobs.has(image.blobId),
+        })),
         landmarks: Object.fromEntries(
           Object.entries(analysis.landmarkSets ?? {}).map(([view, set]) => [
             view,
-            Object.fromEntries(Object.entries(set?.points ?? {}).map(([id, point]) => [id, { x: point.x, y: point.y, source: point.source ?? "" }])),
-          ])
+            Object.fromEntries(
+              Object.entries(set?.points ?? {}).map(([id, point]) => [
+                id,
+                { x: point.x, y: point.y, source: point.source ?? "" },
+              ]),
+            ),
+          ]),
         ),
         removed: Object.fromEntries(
-          Object.entries(analysis.landmarkSets ?? {}).map(([view, set]) => [view, Object.fromEntries(Object.entries(set?.removed ?? {}).map(([id, record]) => [id, record.point?.source ?? ""]))])
+          Object.entries(analysis.landmarkSets ?? {}).map(([view, set]) => [
+            view,
+            Object.fromEntries(
+              Object.entries(set?.removed ?? {}).map(([id, record]) => [id, record.point?.source ?? ""]),
+            ),
+          ]),
         ),
-        pose: Object.fromEntries(Object.entries(analysis.landmarkSets ?? {}).map(([view, set]) => [view, set?.pose ? { yaw: set.pose.yaw, pitch: set.pose.pitch, roll: set.pose.roll } : null])),
+        pose: Object.fromEntries(
+          Object.entries(analysis.landmarkSets ?? {}).map(([view, set]) => [
+            view,
+            set?.pose ? { yaw: set.pose.yaw, pitch: set.pose.pitch, roll: set.pose.roll } : null,
+          ]),
+        ),
       }));
     } finally {
       db.close();
@@ -840,7 +983,7 @@ export interface StoredChat {
   messages: { id: string; role: "user" | "assistant" | "system"; content: string; at: number }[];
 }
 
-const chatStore = <T,>(page: Page, action: "list" | "clear" | StoredChat): Promise<T> =>
+const chatStore = <T>(page: Page, action: "list" | "clear" | StoredChat): Promise<T> =>
   page.evaluate(async (what) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open("facelab");
@@ -913,7 +1056,7 @@ export const controlTabNotices = async (page: Page): Promise<void> => {
             ((event: MessageEvent) => {
               if (control.hold) control.waiting.push(() => listener.call(this, event));
               else listener.call(this, event);
-            })
+            }),
         );
       }
     };
@@ -950,7 +1093,7 @@ export const waitForLandmarkAt = (page: Page, id: string, at: { x: number; y: nu
     { timeout: timeoutMs },
     id,
     at.x,
-    at.y
+    at.y,
   );
 
 /** Deletes an analysis from its overview page, through the dialog a person gets. */
@@ -960,12 +1103,14 @@ export const deleteAnalysis = async (page: Page, baseUrl: string, id: string): P
   // The button exists before React listens to it; press until the dialog is there.
   await page.waitForFunction(
     () => {
-      const confirm = [...document.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Delete permanently");
+      const confirm = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "Delete permanently",
+      );
       if (confirm) return true;
       document.querySelector<HTMLButtonElement>('button[aria-label="Delete analysis"]')?.click();
       return false;
     },
-    { timeout: 30_000, polling: 200 }
+    { timeout: 30_000, polling: 200 },
   );
   await clickButton(page, "Delete permanently");
   await page.waitForFunction(() => location.pathname === "/", { timeout: 30_000 });
@@ -973,11 +1118,17 @@ export const deleteAnalysis = async (page: Page, baseUrl: string, id: string): P
 
 /** What an analysis route says when it cannot show the analysis; `null` while the analysis is shown. */
 export const analysisUnavailable = (page: Page): Promise<string | null> =>
-  page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="analysis-unavailable"]')?.textContent?.trim() ?? null);
+  page.evaluate(
+    () => document.querySelector<HTMLElement>('[data-testid="analysis-unavailable"]')?.textContent?.trim() ?? null,
+  );
 
 // ------------------------------------------------------------------------------------ scoring
 
-export const missingInputs = async (page: Page, baseUrl: string, id: string): Promise<{ announced: number; keys: string[] }> => {
+export const missingInputs = async (
+  page: Page,
+  baseUrl: string,
+  id: string,
+): Promise<{ announced: number; keys: string[] }> => {
   await page.goto(`${baseUrl}/analysis/${id}/scoring`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector('[data-testid="missing-inputs"]', { timeout: 60_000 });
   return page.$eval('[data-testid="missing-inputs"]', (panel) => ({
@@ -1029,7 +1180,9 @@ export const scoringSummary = async (page: Page, baseUrl: string, id: string): P
       dialPartial: dial?.dataset.partial === "true",
       dialText: dial?.textContent?.trim() ?? "",
       partialNotice: one('[data-testid="partial-model"]')?.textContent?.replace(/\s+/g, " ").trim() ?? null,
-      actions: [...document.querySelectorAll<HTMLElement>('[data-testid="missing-actions"] [data-action]')].map((item) => item.dataset.action ?? ""),
+      actions: [...document.querySelectorAll<HTMLElement>('[data-testid="missing-actions"] [data-action]')].map(
+        (item) => item.dataset.action ?? "",
+      ),
       missingByState,
       pillars,
     };
@@ -1080,13 +1233,13 @@ export const storeSnapshotsAsOlderEngine = (page: Page, id: string, engineVersio
       }
     },
     id,
-    engineVersion
+    engineVersion,
   );
 
 /** How each snapshot row on the History page says its coverage was counted, newest first. */
 export const historyCoverage = async (
   page: Page,
-  baseUrl: string
+  baseUrl: string,
 ): Promise<{ rows: { analysis: string; count: string; text: string }[]; note: string | null }> => {
   await page.goto(`${baseUrl}/history`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-coverage-count]", { timeout: 60_000 });
@@ -1096,7 +1249,9 @@ export const historyCoverage = async (
       count: row.dataset.coverageCount ?? "",
       text: row.textContent?.trim() ?? "",
     })),
-    note: document.querySelector('[data-testid="coverage-versions-note"]')?.textContent?.replace(/\s+/g, " ").trim() ?? null,
+    note:
+      document.querySelector('[data-testid="coverage-versions-note"]')?.textContent?.replace(/\s+/g, " ").trim() ??
+      null,
   }));
 };
 
@@ -1125,7 +1280,8 @@ export const PHONE_HEIGHTS: Record<number, number> = { 320: 568, 360: 640, 375: 
 export const asPhone = (page: Page, width: number, height = PHONE_HEIGHTS[width] ?? 780): Promise<void> =>
   page.setViewport({ width, height, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 
-export const asDesktop = (page: Page): Promise<void> => page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+export const asDesktop = (page: Page): Promise<void> =>
+  page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
 
 /**
  * A placeholder that does not fit its field. It is what the field asks for; nothing else on the
@@ -1135,13 +1291,25 @@ export const asDesktop = (page: Page): Promise<void> => page.setViewport({ width
 export const cutPlaceholders = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
     const found: string[] = [];
-    for (const field of Array.from(document.body.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[placeholder], textarea[placeholder]"))) {
-      if (field.getClientRects().length === 0 || !field.checkVisibility() || field.value !== "" || !field.placeholder) continue;
-      if (field instanceof HTMLInputElement && ["checkbox", "radio", "file", "hidden", "range"].includes(field.type)) continue;
+    for (const field of Array.from(
+      document.body.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+        "input[placeholder], textarea[placeholder]",
+      ),
+    )) {
+      if (field.getClientRects().length === 0 || !field.checkVisibility() || field.value !== "" || !field.placeholder)
+        continue;
+      if (field instanceof HTMLInputElement && ["checkbox", "radio", "file", "hidden", "range"].includes(field.type))
+        continue;
       // Writing to `value` directly, not through the setter the page listens to: the page's own state stays as it is.
       field.value = field.placeholder;
-      const cut = field instanceof HTMLTextAreaElement ? field.scrollHeight > field.clientHeight + 1 : field.scrollWidth > field.clientWidth + 1;
-      const sizes = field instanceof HTMLTextAreaElement ? `${field.clientHeight} of ${field.scrollHeight} px high` : `${field.clientWidth} of ${field.scrollWidth} px wide`;
+      const cut =
+        field instanceof HTMLTextAreaElement
+          ? field.scrollHeight > field.clientHeight + 1
+          : field.scrollWidth > field.clientWidth + 1;
+      const sizes =
+        field instanceof HTMLTextAreaElement
+          ? `${field.clientHeight} of ${field.scrollHeight} px high`
+          : `${field.clientWidth} of ${field.scrollWidth} px wide`;
       field.value = "";
       if (cut) found.push(`placeholder “${field.placeholder.slice(0, 56)}” shown ${sizes}`);
     }
@@ -1179,7 +1347,8 @@ export const pageFit = (page: Page): Promise<PageFit> =>
       }
       return false;
     };
-    const CONTROL = 'button:not([role="switch"]), select, summary, input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"])';
+    const CONTROL =
+      'button:not([role="switch"]), select, summary, input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"])';
     const out = new Set<Element>();
     const small: string[] = [];
     for (const element of Array.from(document.body.querySelectorAll("*"))) {
@@ -1187,8 +1356,10 @@ export const pageFit = (page: Page): Promise<PageFit> =>
       if (style.display === "none" || style.visibility === "hidden" || !element.checkVisibility()) continue;
       const box = element.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
-      if ((box.right > screen + 0.5 || box.left < -0.5) && style.position !== "fixed" && !clipped(element)) out.add(element);
-      if (element.matches(CONTROL) && (box.height < 39.5 || box.width < 23.5)) small.push(`${Math.round(box.width)}×${Math.round(box.height)} ${label(element)}`);
+      if ((box.right > screen + 0.5 || box.left < -0.5) && style.position !== "fixed" && !clipped(element))
+        out.add(element);
+      if (element.matches(CONTROL) && (box.height < 39.5 || box.width < 23.5))
+        small.push(`${Math.round(box.width)}×${Math.round(box.height)} ${label(element)}`);
     }
     return {
       scrollWidth: root.scrollWidth,
@@ -1215,14 +1386,23 @@ export interface Reach {
  * not cut off, and — brought into view — a touch at its centre reaches it and not something lying
  * over it.
  */
-export const reach = (page: Page, selector: string, { limit = 40, hit = true }: { limit?: number; hit?: boolean } = {}): Promise<Reach> =>
+export const reach = (
+  page: Page,
+  selector: string,
+  { limit = 40, hit = true }: { limit?: number; hit?: boolean } = {},
+): Promise<Reach> =>
   page.evaluate(
     (query, most, checkHit) => {
       const screen = document.documentElement.clientWidth;
       const elements = [...document.querySelectorAll<HTMLElement>(query)].filter((element) => {
         const style = getComputedStyle(element);
         // `checkVisibility`: what is inside a closed <details> has a box and is not drawn.
-        return style.display !== "none" && style.visibility !== "hidden" && element.getClientRects().length > 0 && element.checkVisibility();
+        return (
+          style.display !== "none" &&
+          style.visibility !== "hidden" &&
+          element.getClientRects().length > 0 &&
+          element.checkVisibility()
+        );
       });
       const problems: string[] = [];
       const name = (element: Element) => {
@@ -1230,22 +1410,28 @@ export const reach = (page: Page, selector: string, { limit = 40, hit = true }: 
         return `${element.tagName.toLowerCase()}${classes ? `.${classes}` : ""}`;
       };
       const say = (element: Element, what: string) =>
-        problems.push(`${what}: ${element.tagName.toLowerCase()} “${(element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40) || element.getAttribute("aria-label") || (element as HTMLInputElement).value?.slice(0, 40) || ""}”`);
+        problems.push(
+          `${what}: ${element.tagName.toLowerCase()} “${(element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40) || element.getAttribute("aria-label") || (element as HTMLInputElement).value?.slice(0, 40) || ""}”`,
+        );
       for (const element of elements.slice(0, most)) {
         element.scrollIntoView({ block: "center", inline: "nearest" });
         const box = element.getBoundingClientRect();
         if (box.width < 1 || box.height < 1) say(element, "no size");
-        else if (box.left < -0.5 || box.right > screen + 0.5) say(element, `outside the screen (${Math.round(box.left)}…${Math.round(box.right)} of ${screen})`);
+        else if (box.left < -0.5 || box.right > screen + 0.5)
+          say(element, `outside the screen (${Math.round(box.left)}…${Math.round(box.right)} of ${screen})`);
         else {
           const style = getComputedStyle(element);
           // Its own opacity or an ancestor's: either way nothing of it is on the screen.
           let shown = 1;
-          for (let node: Element | null = element; node; node = node.parentElement) shown *= Number(getComputedStyle(node).opacity);
+          for (let node: Element | null = element; node; node = node.parentElement)
+            shown *= Number(getComputedStyle(node).opacity);
           if (shown < 0.2) say(element, `not drawn (opacity ${shown.toFixed(2)})`);
-          if (style.overflowX !== "visible" && element.scrollWidth > element.clientWidth + 1) say(element, "text cut off");
+          if (style.overflowX !== "visible" && element.scrollWidth > element.clientWidth + 1)
+            say(element, "text cut off");
           if (checkHit) {
             const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-            if (!top || !(element === top || element.contains(top) || top.contains(element))) say(element, `covered by ${top ? name(top) : "nothing"}`);
+            if (!top || !(element === top || element.contains(top) || top.contains(element)))
+              say(element, `covered by ${top ? name(top) : "nothing"}`);
           }
         }
       }
@@ -1253,7 +1439,7 @@ export const reach = (page: Page, selector: string, { limit = 40, hit = true }: 
     },
     selector,
     limit,
-    hit
+    hit,
   );
 
 /**
@@ -1264,8 +1450,18 @@ export const fingers = async (page: Page) => {
   const client = await page.createCDPSession();
   type At = { x: number; y: number };
   const send = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", points: At[]) =>
-    client.send("Input.dispatchTouchEvent", { type, touchPoints: points.map((point, id) => ({ x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10, id })) });
-  const between = (from: At, to: At, part: number): At => ({ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part });
+    client.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: points.map((point, id) => ({
+        x: Math.round(point.x * 10) / 10,
+        y: Math.round(point.y * 10) / 10,
+        id,
+      })),
+    });
+  const between = (from: At, to: At, part: number): At => ({
+    x: from.x + (to.x - from.x) * part,
+    y: from.y + (to.y - from.y) * part,
+  });
   return {
     tap: async (at: At) => {
       await send("touchStart", [at]);
@@ -1274,7 +1470,12 @@ export const fingers = async (page: Page) => {
       await sleep(120);
     },
     /** One finger from `from` by an offset; `cancel` ends it the way the system does when it takes a gesture away. */
-    drag: async (from: At, dx: number, dy: number, { steps = 8, cancel = false }: { steps?: number; cancel?: boolean } = {}) => {
+    drag: async (
+      from: At,
+      dx: number,
+      dy: number,
+      { steps = 8, cancel = false }: { steps?: number; cancel?: boolean } = {},
+    ) => {
       const to = { x: from.x + dx, y: from.y + dy };
       await send("touchStart", [from]);
       for (let step = 1; step <= steps; step += 1) {

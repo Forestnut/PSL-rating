@@ -33,7 +33,12 @@ export const sessionLockName = (session: string): string => `${SESSION_LOCK_PREF
 const browserLocks = (): LockManagerLike | null => {
   try {
     const locks = typeof navigator === "undefined" ? undefined : (navigator as Navigator & { locks?: unknown }).locks;
-    if (!locks || typeof (locks as LockManagerLike).request !== "function" || typeof (locks as LockManagerLike).query !== "function") return null;
+    if (
+      !locks ||
+      typeof (locks as LockManagerLike).request !== "function" ||
+      typeof (locks as LockManagerLike).query !== "function"
+    )
+      return null;
     return locks as LockManagerLike;
   } catch {
     return null;
@@ -51,7 +56,10 @@ export interface SessionPresence {
   alive(sessions: readonly string[]): Promise<Set<string> | null>;
 }
 
-export const createSessionPresence = (session: string, resolveLocks: () => LockManagerLike | null = browserLocks): SessionPresence => {
+export const createSessionPresence = (
+  session: string,
+  resolveLocks: () => LockManagerLike | null = browserLocks,
+): SessionPresence => {
   const name = sessionLockName(session);
   let wanted = false;
   /** A request is outstanding: waiting to be granted, or granted and held. */
@@ -77,7 +85,7 @@ export const createSessionPresence = (session: string, resolveLocks: () => LockM
           return new Promise<void>((resolve) => {
             letGo = resolve;
           });
-        })
+        }),
       ).then(settled, () => {
         requested = false;
         letGo = null;

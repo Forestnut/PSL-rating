@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     if (!providerIsLocal(body.providerId) && !body.consentExternalImages) {
       return jsonError(
         "This provider is remote, so the photograph would leave your device. Enable image consent in Settings → AI or pick a local provider.",
-        403
+        403,
       );
     }
 
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
           providerId: result.providerId,
           model: result.model,
         },
-        { status: 422, headers: NO_STORE }
+        { status: 422, headers: NO_STORE },
       );
     }
 
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
         usage: result.usage,
         at: Date.now(),
       },
-      { headers: NO_STORE }
+      { headers: NO_STORE },
     );
   } catch (error) {
     return providerErrorResponse(error);

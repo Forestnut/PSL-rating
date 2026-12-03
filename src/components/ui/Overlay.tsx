@@ -33,7 +33,8 @@ const useModalFocus = (open: boolean, ref: React.RefObject<HTMLElement | null>) 
     const container = ref.current;
     if (!container) return;
 
-    const focusables = () => [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => node.offsetParent !== null);
+    const focusables = () =>
+      [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => node.offsetParent !== null);
     const first = focusables()[0];
     (first ?? container).focus({ preventScroll: true });
 
@@ -133,7 +134,7 @@ export const Modal = ({
         tabIndex={-1}
         className={cn(
           "relative w-full animate-fade-in rounded-xl border border-line bg-panel shadow-pop outline-none",
-          sizes[size]
+          sizes[size],
         )}
       >
         {(title || dismissible) && (
@@ -153,7 +154,7 @@ export const Modal = ({
         {footer && <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-3">{footer}</div>}
       </div>
     </div>,
-    target
+    target,
   );
 };
 
@@ -191,7 +192,7 @@ export const Sheet = ({
         tabIndex={-1}
         className={cn(
           "relative flex h-full w-full animate-slide-in flex-col border-l border-line bg-panel shadow-pop outline-none",
-          width === "wide" ? "max-w-[560px]" : "max-w-[420px]"
+          width === "wide" ? "max-w-[560px]" : "max-w-[420px]",
         )}
       >
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
@@ -208,7 +209,7 @@ export const Sheet = ({
         {footer && <div className="border-t border-line px-4 py-3">{footer}</div>}
       </aside>
     </div>,
-    target
+    target,
   );
 };
 
@@ -229,7 +230,7 @@ export const Tooltip = ({
       role="tooltip"
       className={cn(
         "pointer-events-none absolute left-1/2 z-50 w-max max-w-[280px] -translate-x-1/2 rounded-md border border-line bg-raised px-2 py-1.5 text-sm leading-snug text-muted opacity-0 shadow-pop transition-opacity duration-150 group-hover/tt:opacity-100 group-focus-within/tt:opacity-100",
-        side === "top" ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"
+        side === "top" ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]",
       )}
     >
       {content}
@@ -251,11 +252,17 @@ export const Toaster = () => {
   if (!target || toasts.length === 0) return null;
   return createPortal(
     // Never wider than the screen: at 320 px a fixed 340 px column started 36 px left of the edge and cut every message.
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(340px,calc(100vw-2rem))] flex-col gap-2" data-testid="toasts">
+    <div
+      className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(340px,calc(100vw-2rem))] flex-col gap-2"
+      data-testid="toasts"
+    >
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={cn("pointer-events-auto animate-fade-in rounded-lg border px-3 py-2.5 shadow-pop", TOAST_TONE[t.tone])}
+          className={cn(
+            "pointer-events-auto animate-fade-in rounded-lg border px-3 py-2.5 shadow-pop",
+            TOAST_TONE[t.tone],
+          )}
           role="status"
         >
           <div className="flex items-start justify-between gap-2">
@@ -274,6 +281,6 @@ export const Toaster = () => {
         </div>
       ))}
     </div>,
-    target
+    target,
   );
 };

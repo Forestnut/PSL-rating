@@ -28,7 +28,7 @@ export class MigrationError extends Error {
   constructor(
     readonly kind: string,
     readonly id: string,
-    message: string
+    message: string,
   ) {
     super(message);
     this.name = "MigrationError";
@@ -45,8 +45,7 @@ const asString = (value: unknown, fallback: string): string => (typeof value ===
 const asNumber = (value: unknown, fallback: number): number =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
 
-const normaliseVisibility = (value: unknown): AnalysisVisibility =>
-  value === "shared" ? "shared" : "private";
+const normaliseVisibility = (value: unknown): AnalysisVisibility => (value === "shared" ? "shared" : "private");
 
 /**
  * Brings an analysis record up to `ANALYSIS_SCHEMA_VERSION`.
@@ -64,7 +63,7 @@ export const migrateAnalysis = (raw: unknown): Analysis => {
     throw new MigrationError(
       "analysis",
       id,
-      "An analysis record has no scoring profile, so its scores cannot be interpreted."
+      "An analysis record has no scoring profile, so its scores cannot be interpreted.",
     );
   }
 
@@ -72,7 +71,8 @@ export const migrateAnalysis = (raw: unknown): Analysis => {
   // Write stamps are optional and set by the adapter; a damaged one is dropped, never repaired.
   const { revision: _revision, writeId: _writeId, ...rest } = base;
   const stamps: Pick<Analysis, "revision" | "writeId"> = {};
-  if (typeof raw.revision === "number" && Number.isFinite(raw.revision) && raw.revision > 0) stamps.revision = Math.floor(raw.revision);
+  if (typeof raw.revision === "number" && Number.isFinite(raw.revision) && raw.revision > 0)
+    stamps.revision = Math.floor(raw.revision);
   if (typeof raw.writeId === "string" && raw.writeId) stamps.writeId = raw.writeId;
   return {
     ...rest,
@@ -130,7 +130,12 @@ const withReadableRemovals = (sets: Analysis["landmarkSets"]): Analysis["landmar
     const kept: Record<string, unknown> = {};
     let dropped = !isRecord(set.removed);
     for (const [id, record] of Object.entries(isRecord(set.removed) ? set.removed : {})) {
-      const sound = isRecord(record) && typeof record.at === "number" && Number.isFinite(record.at) && isPoint(record.point) && !(id in points);
+      const sound =
+        isRecord(record) &&
+        typeof record.at === "number" &&
+        Number.isFinite(record.at) &&
+        isPoint(record.point) &&
+        !(id in points);
       if (sound) kept[id] = record;
       else dropped = true;
     }
@@ -242,7 +247,7 @@ export const migratePortableExport = (raw: unknown, engineVersion = "unknown"): 
     throw new MigrationError(
       "backup",
       "unknown",
-      `The backup was written by a newer FaceLab (format ${version}); this build understands up to ${PORTABLE_VERSION}.`
+      `The backup was written by a newer FaceLab (format ${version}); this build understands up to ${PORTABLE_VERSION}.`,
     );
   }
 
@@ -274,7 +279,7 @@ export const migratePortableExport = (raw: unknown, engineVersion = "unknown"): 
     settings = collect(
       "setting",
       Object.entries(raw.settings).map(([key, value]) => ({ key, value })),
-      migrateSetting
+      migrateSetting,
     );
   } else {
     settings = [];

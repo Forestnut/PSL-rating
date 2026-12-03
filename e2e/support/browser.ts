@@ -81,7 +81,7 @@ export const resolveChrome = async (): Promise<ChromeChoice> => {
   throw new Error(
     "No Chrome, Chromium or Edge was found.\n" +
       "  Set FACELAB_CHROME to the browser executable, or — on Linux without a browser — run with\n" +
-      "  FACELAB_E2E_INSTALL_CHROMIUM=1 to install a headless Chromium into e2e/.cache (about 70 MB)."
+      "  FACELAB_E2E_INSTALL_CHROMIUM=1 to install a headless Chromium into e2e/.cache (about 70 MB).",
   );
 };
 
@@ -93,7 +93,7 @@ const gpuArgs = (): string[] =>
 
 export const launchBrowser = async (
   choice: ChromeChoice,
-  options: { args?: string[]; viewport?: { width: number; height: number } } = {}
+  options: { args?: string[]; viewport?: { width: number; height: number } } = {},
 ): Promise<Browser> => {
   const launch: LaunchOptions = {
     executablePath: choice.executablePath,

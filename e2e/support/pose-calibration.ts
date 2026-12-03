@@ -77,14 +77,27 @@ export const harnessRotation = (pose: Angles, basePitch: number): Rotation =>
  * The rotation that `poseFromMatrix` reads back as these three angles: yaw · pitch · roll. Not the
  * harness's order; the two agree only when a single angle is not zero.
  */
-export const appOrderRotation = (angles: Angles): Rotation => multiply(rotationY(angles.yaw), multiply(rotationX(angles.pitch), rotationZ(angles.roll)));
+export const appOrderRotation = (angles: Angles): Rotation =>
+  multiply(rotationY(angles.yaw), multiply(rotationX(angles.pitch), rotationZ(angles.roll)));
 
 /** A column-major 4 × 4 matrix, as MediaPipe returns it, with this rotation and nothing else. */
 export const matrixOfRotation = (rotation: Rotation): number[] => [
-  rotation[0], rotation[3], rotation[6], 0,
-  rotation[1], rotation[4], rotation[7], 0,
-  rotation[2], rotation[5], rotation[8], 0,
-  0, 0, 0, 1,
+  rotation[0],
+  rotation[3],
+  rotation[6],
+  0,
+  rotation[1],
+  rotation[4],
+  rotation[7],
+  0,
+  rotation[2],
+  rotation[5],
+  rotation[8],
+  0,
+  0,
+  0,
+  0,
+  1,
 ];
 
 export interface MatrixRotation {
@@ -105,7 +118,17 @@ export const rotationOfMatrix = (data: readonly number[] | null | undefined): Ma
   const unit = columns.map((column, index) => column.map((value) => value / lengths[index]));
   const dot = (a: number[], b: number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   return {
-    rotation: [unit[0][0], unit[1][0], unit[2][0], unit[0][1], unit[1][1], unit[2][1], unit[0][2], unit[1][2], unit[2][2]],
+    rotation: [
+      unit[0][0],
+      unit[1][0],
+      unit[2][0],
+      unit[0][1],
+      unit[1][1],
+      unit[2][1],
+      unit[0][2],
+      unit[1][2],
+      unit[2][2],
+    ],
     scale: [lengths[0], lengths[1], lengths[2]],
     skew: Math.max(Math.abs(dot(unit[0], unit[1])), Math.abs(dot(unit[0], unit[2])), Math.abs(dot(unit[1], unit[2]))),
   };
@@ -125,7 +148,9 @@ export const anglesInAppOrder = (rotation: Rotation): Angles => {
  * frontal reading itself, so the error there is zero by construction.
  */
 export const followedAngles = (pose: Angles, front: Angles, frontReading: Rotation, basePitch: number): Angles =>
-  anglesInAppOrder(multiply(harnessRotation(pose, basePitch), multiply(transpose(harnessRotation(front, basePitch)), frontReading)));
+  anglesInAppOrder(
+    multiply(harnessRotation(pose, basePitch), multiply(transpose(harnessRotation(front, basePitch)), frontReading)),
+  );
 
 // ---------------------------------------------------------------------------------- statistics
 
@@ -171,7 +196,9 @@ export interface ErrorSummary {
 export const RATIO_FROM = 10;
 
 export const summarize = (observations: readonly Observation[]): ErrorSummary => {
-  const read = observations.filter((observation): observation is Observation & { reading: number } => observation.reading !== null);
+  const read = observations.filter(
+    (observation): observation is Observation & { reading: number } => observation.reading !== null,
+  );
   const errors = read.map((observation) => observation.reading - observation.truth);
   const absolute = errors.map(Math.abs);
   let worst: string | null = null;
@@ -182,7 +209,9 @@ export const summarize = (observations: readonly Observation[]): ErrorSummary =>
       worst = observation.label;
     }
   });
-  const ratios = read.filter((observation) => Math.abs(observation.truth) >= RATIO_FROM).map((observation) => observation.reading / observation.truth);
+  const ratios = read
+    .filter((observation) => Math.abs(observation.truth) >= RATIO_FROM)
+    .map((observation) => observation.reading / observation.truth);
   return {
     n: read.length,
     withoutFace: observations.length - read.length,
@@ -228,7 +257,8 @@ export const bandOf = (bands: readonly Band[], angle: number): string | null => 
 export type Side = "negative" | "positive" | "both";
 export const SIDES: readonly Side[] = ["negative", "positive", "both"];
 /** The frontal picture is on neither side; it is part of "both". */
-export const onSide = (angle: number, side: Side): boolean => (side === "both" ? true : side === "negative" ? angle < 0 : angle > 0);
+export const onSide = (angle: number, side: Side): boolean =>
+  side === "both" ? true : side === "negative" ? angle < 0 : angle > 0;
 
 // ------------------------------------------------------------------------------ both directions
 
@@ -237,7 +267,8 @@ export const onSide = (angle: number, side: Side): boolean => (side === "both" ?
  * mirror-image head at −θ: an angle that changes sign in a mirror (yaw, roll) must come back
  * negated, one that does not (pitch) unchanged.
  */
-export const handedness = (reading: number, flipped: number, inMirror: "negated" | "unchanged"): number => (inMirror === "negated" ? reading + flipped : reading - flipped);
+export const handedness = (reading: number, flipped: number, inMirror: "negated" | "unchanged"): number =>
+  inMirror === "negated" ? reading + flipped : reading - flipped;
 
 /**
  * For a turn θ > 0 of the yaw sweep: how much the two sides differ, and how that splits into the
@@ -249,7 +280,11 @@ export const handedness = (reading: number, flipped: number, inMirror: "negated"
  *
  * `sides = detector + head`, exactly.
  */
-export const splitSides = (plus: number, minus: number, flippedPlus: number): { sides: number; detector: number; head: number } => ({
+export const splitSides = (
+  plus: number,
+  minus: number,
+  flippedPlus: number,
+): { sides: number; detector: number; head: number } => ({
   sides: plus + minus,
   detector: plus + flippedPlus,
   head: minus - flippedPlus,
@@ -300,13 +335,19 @@ export interface Knot {
  * cannot tell those turns apart, and says so by having fewer knots than it was given.
  */
 export const fitTable = (knots: readonly Knot[]): Knot[] => {
-  const blocks = [...knots].sort((a, b) => a.turn - b.turn).map((knot) => ({ reading: knot.reading, turn: knot.turn, count: 1 }));
-  for (let index = 1; index < blocks.length; ) {
+  const blocks = [...knots]
+    .sort((a, b) => a.turn - b.turn)
+    .map((knot) => ({ reading: knot.reading, turn: knot.turn, count: 1 }));
+  for (let index = 1; index < blocks.length;) {
     if (index > 0 && blocks[index].reading <= blocks[index - 1].reading) {
       const a = blocks[index - 1];
       const b = blocks[index];
       const count = a.count + b.count;
-      blocks.splice(index - 1, 2, { reading: (a.reading * a.count + b.reading * b.count) / count, turn: (a.turn * a.count + b.turn * b.count) / count, count });
+      blocks.splice(index - 1, 2, {
+        reading: (a.reading * a.count + b.reading * b.count) / count,
+        turn: (a.turn * a.count + b.turn * b.count) / count,
+        count,
+      });
       index = Math.max(index - 1, 1);
     } else {
       index += 1;
@@ -352,7 +393,8 @@ export interface ProtocolPose extends Angles {
   sweeps: Sweep[];
 }
 
-const range = (from: number, to: number, step = 1): number[] => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, index) => from + index * step);
+const range = (from: number, to: number, step = 1): number[] =>
+  Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, index) => from + index * step);
 
 export const EXTREME_ROLLS = [-90, -60, -45, 45, 60, 90, 180];
 export const COMBINED_YAWS = [-60, -45, -30, -15, 15, 30, 45, 60];
@@ -386,14 +428,25 @@ export const poseKey = (pose: Angles): string => `y${pose.yaw}_p${pose.pitch}_r$
 const signed = (value: number): string => (value > 0 ? `+${value}` : value < 0 ? `−${Math.abs(value)}` : "0");
 /** A pose in words: `yaw +40°`, `yaw −30°, pitch +10°`, `frontal`. */
 export const poseLabel = (pose: Angles): string => {
-  const parts = [pose.yaw !== 0 ? `yaw ${signed(pose.yaw)}°` : "", pose.pitch !== 0 ? `pitch ${signed(pose.pitch)}°` : "", pose.roll !== 0 ? `roll ${signed(pose.roll)}°` : ""].filter(Boolean);
+  const parts = [
+    pose.yaw !== 0 ? `yaw ${signed(pose.yaw)}°` : "",
+    pose.pitch !== 0 ? `pitch ${signed(pose.pitch)}°` : "",
+    pose.roll !== 0 ? `roll ${signed(pose.roll)}°` : "",
+  ].filter(Boolean);
   return parts.length ? parts.join(", ") : "frontal";
 };
 
 // ------------------------------------------------------------------------------------- the rows
 
 export type ReadingId = "yaw.matrix" | "yaw.canthal" | "yaw.fissure" | "pitch.matrix" | "roll.eyeLine" | "roll.matrix";
-export const READINGS: readonly ReadingId[] = ["yaw.matrix", "yaw.canthal", "yaw.fissure", "pitch.matrix", "roll.eyeLine", "roll.matrix"];
+export const READINGS: readonly ReadingId[] = [
+  "yaw.matrix",
+  "yaw.canthal",
+  "yaw.fissure",
+  "pitch.matrix",
+  "roll.eyeLine",
+  "roll.matrix",
+];
 export const YAW_READINGS: readonly ReadingId[] = ["yaw.matrix", "yaw.canthal", "yaw.fissure"];
 
 export type TruthId = "yaw.applied" | "yaw.followed" | "pitch.followed" | "roll.followed" | "roll.eyeLine";
@@ -432,7 +485,11 @@ export interface PoseRow extends ProtocolPose {
 }
 
 const inSweep = (rows: readonly PoseRow[], sweep: Sweep): PoseRow[] => rows.filter((row) => row.sweeps.includes(sweep));
-const observe = (row: PoseRow, reading: ReadingId, truth: TruthId): Observation => ({ label: poseLabel(row), truth: row.truth[truth], reading: row.face ? row.readings[reading] : null });
+const observe = (row: PoseRow, reading: ReadingId, truth: TruthId): Observation => ({
+  label: poseLabel(row),
+  truth: row.truth[truth],
+  reading: row.face ? row.readings[reading] : null,
+});
 
 // ----------------------------------------------------------------------------------- the analysis
 
@@ -444,12 +501,28 @@ export interface RangeRow extends ErrorSummary {
 }
 
 /** P6 and P7 for one reading over one sweep: every band, every side, and all bands together. */
-export const summarizeRanges = (rows: readonly PoseRow[], angle: (row: PoseRow) => number, bands: readonly Band[], reading: ReadingId, truth: TruthId): RangeRow[] => {
+export const summarizeRanges = (
+  rows: readonly PoseRow[],
+  angle: (row: PoseRow) => number,
+  bands: readonly Band[],
+  reading: ReadingId,
+  truth: TruthId,
+): RangeRow[] => {
   const result: RangeRow[] = [];
   for (const band of [...bands.map((entry) => entry.label), "all"]) {
     for (const side of SIDES) {
-      const chosen = rows.filter((row) => (band === "all" ? bandOf(bands, angle(row)) !== null : bandOf(bands, angle(row)) === band) && onSide(angle(row), side));
-      result.push({ reading, truth, range: band, side, ...summarize(chosen.map((row) => observe(row, reading, truth))) });
+      const chosen = rows.filter(
+        (row) =>
+          (band === "all" ? bandOf(bands, angle(row)) !== null : bandOf(bands, angle(row)) === band) &&
+          onSide(angle(row), side),
+      );
+      result.push({
+        reading,
+        truth,
+        range: band,
+        side,
+        ...summarize(chosen.map((row) => observe(row, reading, truth))),
+      });
     }
   }
   return result;
@@ -471,7 +544,8 @@ export interface SidesRow {
   headMax: number | null;
 }
 
-const largestMagnitude = (values: readonly number[]): number | null => (values.length ? Math.max(...values.map(Math.abs)) : null);
+const largestMagnitude = (values: readonly number[]): number | null =>
+  values.length ? Math.max(...values.map(Math.abs)) : null;
 
 /** P8 over the yaw sweep, for one reading. For a reading a mirror leaves unchanged the "sides" are a difference instead of a sum. */
 export const summarizeSides = (rows: readonly PoseRow[], reading: ReadingId): SidesRow[] => {
@@ -494,11 +568,20 @@ export const summarizeSides = (rows: readonly PoseRow[], reading: ReadingId): Si
       reading,
       range: band,
       n: splits.length,
-      sidesMedian: quantile(splits.map((split) => split.sides), 0.5),
+      sidesMedian: quantile(
+        splits.map((split) => split.sides),
+        0.5,
+      ),
       sidesMax: largestMagnitude(splits.map((split) => split.sides)),
-      detectorMedian: quantile(splits.map((split) => split.detector), 0.5),
+      detectorMedian: quantile(
+        splits.map((split) => split.detector),
+        0.5,
+      ),
       detectorMax: largestMagnitude(splits.map((split) => split.detector)),
-      headMedian: quantile(splits.map((split) => split.head), 0.5),
+      headMedian: quantile(
+        splits.map((split) => split.head),
+        0.5,
+      ),
       headMax: largestMagnitude(splits.map((split) => split.head)),
     });
   }
@@ -517,7 +600,11 @@ export interface DetectionLimit {
  * the pictures of that side after they were flipped left to right (the side is still the side the
  * head was turned to, not the side the flipped picture appears to show).
  */
-export const detectionLimit = (rows: readonly PoseRow[], side: "negative" | "positive", flipped = false): DetectionLimit => {
+export const detectionLimit = (
+  rows: readonly PoseRow[],
+  side: "negative" | "positive",
+  flipped = false,
+): DetectionLimit => {
   const direction = side === "positive" ? 1 : -1;
   const sweep = inSweep(rows, "A")
     .filter((row) => row.yaw * direction > 0)
@@ -535,7 +622,11 @@ export const detectionLimit = (rows: readonly PoseRow[], side: "negative" | "pos
 };
 
 /** The limits `composeQuality` applies to a pose today. Restated here; `tests/pose-calibration.test.ts` holds them to the app. */
-export const APP_LIMITS = { yaw: { warning: 12, error: 25 }, roll: { warning: 4, error: 8 }, pitch: { warning: 10 } } as const;
+export const APP_LIMITS = {
+  yaw: { warning: 12, error: 25 },
+  roll: { warning: 4, error: 8 },
+  pitch: { warning: 10 },
+} as const;
 
 export interface Reached {
   /** Walking outwards from the frontal picture on this side: the first applied angle at which the magnitude of the reading is above the limit. */
@@ -551,9 +642,17 @@ export interface Reached {
  * a sweep a reading passes a limit the app applies to it. `angle` is the angle the sweep varies.
  * The app compares with `>`, and so does this.
  */
-export const reachedAlong = (rows: readonly PoseRow[], angle: (row: PoseRow) => number, reading: ReadingId, limit: number, side: "negative" | "positive"): Reached => {
+export const reachedAlong = (
+  rows: readonly PoseRow[],
+  angle: (row: PoseRow) => number,
+  reading: ReadingId,
+  limit: number,
+  side: "negative" | "positive",
+): Reached => {
   const direction = side === "positive" ? 1 : -1;
-  const ordered = rows.filter((row) => angle(row) * direction > 0 && row.face && row.readings[reading] !== null).sort((a, b) => (angle(a) - angle(b)) * direction);
+  const ordered = rows
+    .filter((row) => angle(row) * direction > 0 && row.face && row.readings[reading] !== null)
+    .sort((a, b) => (angle(a) - angle(b)) * direction);
   const reached: Reached = { first: null, notAbove: [], n: ordered.length };
   for (const row of ordered) {
     const above = Math.abs(row.readings[reading] as number) > limit;
@@ -580,7 +679,11 @@ export interface LimitRow {
 /** Not part of the protocol — added after the first run. The limits of the app against the readings of the sweeps. */
 export const limitsReached = (rows: readonly PoseRow[]): LimitRow[] => {
   const front = rows.find((row) => row.yaw === 0 && row.pitch === 0 && row.roll === 0);
-  const sweeps = { A: { rows: inSweep(rows, "A"), along: "yaw", angle: (row: PoseRow) => row.yaw }, B: { rows: inSweep(rows, "B"), along: "pitch", angle: (row: PoseRow) => row.pitch }, C: { rows: inSweep(rows, "C"), along: "roll", angle: (row: PoseRow) => row.roll } } as const;
+  const sweeps = {
+    A: { rows: inSweep(rows, "A"), along: "yaw", angle: (row: PoseRow) => row.yaw },
+    B: { rows: inSweep(rows, "B"), along: "pitch", angle: (row: PoseRow) => row.pitch },
+    C: { rows: inSweep(rows, "C"), along: "roll", angle: (row: PoseRow) => row.roll },
+  } as const;
   const one = (reading: ReadingId, sweep: "A" | "B" | "C", limit: number, severity: "warning" | "error"): LimitRow => ({
     reading,
     sweep,
@@ -619,7 +722,15 @@ export const largestErrors = (rows: readonly PoseRow[], reading: ReadingId, coun
   const truth = TRUTH_OF[reading];
   return rows
     .filter((row) => row.face && row.readings[reading] !== null)
-    .map((row) => ({ reading, truth, pose: poseLabel(row), sweeps: row.sweeps, value: row.readings[reading] as number, held: row.truth[truth], error: (row.readings[reading] as number) - row.truth[truth] }))
+    .map((row) => ({
+      reading,
+      truth,
+      pose: poseLabel(row),
+      sweeps: row.sweeps,
+      value: row.readings[reading] as number,
+      held: row.truth[truth],
+      error: (row.readings[reading] as number) - row.truth[truth],
+    }))
     .sort((a, b) => Math.abs(b.error) - Math.abs(a.error))
     .slice(0, count);
 };
@@ -630,8 +741,11 @@ export const CLAMPS: Partial<Record<ReadingId, number>> = { "yaw.matrix": 90, "p
 export const onClamp = (rows: readonly PoseRow[]): { reading: ReadingId; pose: string; value: number }[] =>
   rows.flatMap((row) =>
     (Object.entries(CLAMPS) as [ReadingId, number][])
-      .filter(([reading, limit]) => row.face && row.readings[reading] !== null && Math.abs(row.readings[reading] as number) >= limit)
-      .map(([reading]) => ({ reading, pose: poseLabel(row), value: row.readings[reading] as number }))
+      .filter(
+        ([reading, limit]) =>
+          row.face && row.readings[reading] !== null && Math.abs(row.readings[reading] as number) >= limit,
+      )
+      .map(([reading]) => ({ reading, pose: poseLabel(row), value: row.readings[reading] as number })),
   );
 
 export interface CombinedRow extends ErrorSummary {
@@ -664,7 +778,14 @@ export const summarizeCombined = (rows: readonly PoseRow[], reading: ReadingId, 
       if (!base || here === null || there === null || there === undefined) continue;
       changes.push(here - row.truth[truth] - (there - base.truth[truth]));
     }
-    return { reading, truth, added: condition.label, ...summarize(chosen.map((row) => observe(row, reading, truth))), changeMedian: quantile(changes, 0.5), changeMax: largestMagnitude(changes) };
+    return {
+      reading,
+      truth,
+      added: condition.label,
+      ...summarize(chosen.map((row) => observe(row, reading, truth))),
+      changeMedian: quantile(changes, 0.5),
+      changeMax: largestMagnitude(changes),
+    };
   });
 };
 
@@ -695,16 +816,27 @@ export interface TableOutcome {
   /** Sweep D: pitch or roll added. */
   combined: ResidualRow[];
   /** P10: the half-width a range around the table's answer would have needed to hold the true turn at every tested pose. */
-  halfWidth: { reading: ReadingId; form: TableForm; heldOut: number | null; beyond: number | null; combined: number | null }[];
+  halfWidth: {
+    reading: ReadingId;
+    form: TableForm;
+    heldOut: number | null;
+    beyond: number | null;
+    combined: number | null;
+  }[];
 }
 
 /** P10: tables fitted on the knot poses of sweep A, and their residuals on poses they were not fitted to. */
-export const fitAndTest = (rows: readonly PoseRow[], readings: readonly ReadingId[] = ["yaw.matrix", "yaw.canthal"]): TableOutcome => {
+export const fitAndTest = (
+  rows: readonly PoseRow[],
+  readings: readonly ReadingId[] = ["yaw.matrix", "yaw.canthal"],
+): TableOutcome => {
   const sweep = inSweep(rows, "A");
   const outcome: TableOutcome = { tables: [], heldOut: [], beyond: [], combined: [], halfWidth: [] };
   const outermost = Math.max(...KNOT_TURNS);
   for (const reading of readings) {
-    const given: Knot[] = sweep.filter((row) => KNOT_TURNS.includes(row.yaw) && row.face && row.readings[reading] !== null).map((row) => ({ reading: row.readings[reading] as number, turn: row.yaw }));
+    const given: Knot[] = sweep
+      .filter((row) => KNOT_TURNS.includes(row.yaw) && row.face && row.readings[reading] !== null)
+      .map((row) => ({ reading: row.readings[reading] as number, turn: row.yaw }));
     const forms: { form: TableForm; knots: Knot[]; read: (value: number) => number | null }[] = [];
     const perSide = fitTable(given);
     forms.push({ form: "per side", knots: perSide, read: (value) => readTable(perSide, value) });
@@ -712,27 +844,61 @@ export const fitAndTest = (rows: readonly PoseRow[], readings: readonly ReadingI
     forms.push({ form: "symmetric", knots: symmetric, read: (value) => readSymmetricTable(symmetric, value) });
 
     for (const { form, knots, read } of forms) {
-      outcome.tables.push({ reading, form, given: form === "per side" ? given.length : symmetricKnots(given).length, knots });
+      outcome.tables.push({
+        reading,
+        form,
+        given: form === "per side" ? given.length : symmetricKnots(given).length,
+        knots,
+      });
       const residual = (row: PoseRow): Observation => {
         const value = row.face ? row.readings[reading] : null;
         return { label: poseLabel(row), truth: row.yaw, reading: value === null ? null : read(value) };
       };
       const notKnots = sweep.filter((row) => !KNOT_TURNS.includes(row.yaw));
-      const rowsFor = (chosen: PoseRow[], tested: string, side: Side): ResidualRow => ({ reading, form, tested, side, ...summarize(chosen.map(residual)) });
+      const rowsFor = (chosen: PoseRow[], tested: string, side: Side): ResidualRow => ({
+        reading,
+        form,
+        tested,
+        side,
+        ...summarize(chosen.map(residual)),
+      });
       for (const band of [...YAW_BANDS.map((entry) => entry.label), "all"]) {
         for (const side of SIDES) {
-          const inside = notKnots.filter((row) => Math.abs(row.yaw) < outermost && (band === "all" || bandOf(YAW_BANDS, row.yaw) === band) && onSide(row.yaw, side));
+          const inside = notKnots.filter(
+            (row) =>
+              Math.abs(row.yaw) < outermost &&
+              (band === "all" || bandOf(YAW_BANDS, row.yaw) === band) &&
+              onSide(row.yaw, side),
+          );
           if (inside.length) outcome.heldOut.push(rowsFor(inside, band, side));
         }
       }
-      for (const side of SIDES) outcome.beyond.push(rowsFor(notKnots.filter((row) => Math.abs(row.yaw) > outermost && onSide(row.yaw, side)), `beyond ±${outermost}°`, side));
-      for (const condition of COMBINED_CONDITIONS) outcome.combined.push(rowsFor(inSweep(rows, "D").filter(condition.chosen), condition.label, "both"));
+      for (const side of SIDES)
+        outcome.beyond.push(
+          rowsFor(
+            notKnots.filter((row) => Math.abs(row.yaw) > outermost && onSide(row.yaw, side)),
+            `beyond ±${outermost}°`,
+            side,
+          ),
+        );
+      for (const condition of COMBINED_CONDITIONS)
+        outcome.combined.push(rowsFor(inSweep(rows, "D").filter(condition.chosen), condition.label, "both"));
 
       const largest = (list: ResidualRow[]): number | null => {
-        const values = list.filter((row) => row.reading === reading && row.form === form && row.side === "both" && row.maxAbsolute !== null).map((row) => row.maxAbsolute as number);
+        const values = list
+          .filter(
+            (row) => row.reading === reading && row.form === form && row.side === "both" && row.maxAbsolute !== null,
+          )
+          .map((row) => row.maxAbsolute as number);
         return values.length ? Math.max(...values) : null;
       };
-      outcome.halfWidth.push({ reading, form, heldOut: largest(outcome.heldOut.filter((row) => row.tested === "all")), beyond: largest(outcome.beyond), combined: largest(outcome.combined) });
+      outcome.halfWidth.push({
+        reading,
+        form,
+        heldOut: largest(outcome.heldOut.filter((row) => row.tested === "all")),
+        beyond: largest(outcome.beyond),
+        combined: largest(outcome.combined),
+      });
     }
   }
   return outcome;
@@ -773,7 +939,10 @@ export interface Analysis {
 }
 
 const scaleOver = (rows: readonly PoseRow[]): Analysis["scale"] => {
-  const parts = rows.flatMap((row) => [row.matrix, row.flipped?.matrix ?? null]).map(rotationOfMatrix).filter((part): part is MatrixRotation => part !== null);
+  const parts = rows
+    .flatMap((row) => [row.matrix, row.flipped?.matrix ?? null])
+    .map(rotationOfMatrix)
+    .filter((part): part is MatrixRotation => part !== null);
   if (!parts.length) return null;
   const lengths = parts.flatMap((part) => part.scale);
   return { min: Math.min(...lengths), max: Math.max(...lengths), skew: Math.max(...parts.map((part) => part.skew)) };
@@ -818,7 +987,7 @@ export const analyse = (rows: readonly PoseRow[]): Analysis => {
       byYaw,
       YAW_BANDS,
       "yaw.matrix",
-      "yaw.followed"
+      "yaw.followed",
     ),
     tiltOverYaw: (["pitch.matrix", "roll.eyeLine", "roll.matrix"] as ReadingId[]).flatMap((reading) =>
       summarizeRanges(
@@ -826,18 +995,22 @@ export const analyse = (rows: readonly PoseRow[]): Analysis => {
         byYaw,
         YAW_BANDS,
         reading,
-        TRUTH_OF[reading]
-      )
+        TRUTH_OF[reading],
+      ),
     ),
     pitch: summarizeRanges(sweepB, byPitch, TILT_BANDS, "pitch.matrix", "pitch.followed"),
-    roll: (["roll.eyeLine", "roll.matrix"] as ReadingId[]).flatMap((reading) => summarizeRanges(sweepC, byRoll, TILT_BANDS, reading, TRUTH_OF[reading])),
+    roll: (["roll.eyeLine", "roll.matrix"] as ReadingId[]).flatMap((reading) =>
+      summarizeRanges(sweepC, byRoll, TILT_BANDS, reading, TRUTH_OF[reading]),
+    ),
     crossTalk: [
       {
         sweep: "B",
         rows: [
           ...YAW_READINGS.flatMap((reading) => summarizeRanges(sweepB, byPitch, TILT_BANDS, reading, "yaw.applied")),
           ...summarizeRanges(sweepB, byPitch, TILT_BANDS, "yaw.matrix", "yaw.followed"),
-          ...(["roll.eyeLine", "roll.matrix"] as ReadingId[]).flatMap((reading) => summarizeRanges(sweepB, byPitch, TILT_BANDS, reading, TRUTH_OF[reading])),
+          ...(["roll.eyeLine", "roll.matrix"] as ReadingId[]).flatMap((reading) =>
+            summarizeRanges(sweepB, byPitch, TILT_BANDS, reading, TRUTH_OF[reading]),
+          ),
         ],
       },
       {
@@ -849,10 +1022,16 @@ export const analyse = (rows: readonly PoseRow[]): Analysis => {
         ],
       },
     ],
-    combined: [...READINGS.flatMap((reading) => summarizeCombined(rows, reading, TRUTH_OF[reading])), ...summarizeCombined(rows, "yaw.matrix", "yaw.followed")],
+    combined: [
+      ...READINGS.flatMap((reading) => summarizeCombined(rows, reading, TRUTH_OF[reading])),
+      ...summarizeCombined(rows, "yaw.matrix", "yaw.followed"),
+    ],
     sides: READINGS.flatMap((reading) => summarizeSides(rows, reading)),
     limits: { negative: detectionLimit(rows, "negative"), positive: detectionLimit(rows, "positive") },
-    limitsFlipped: { negative: detectionLimit(rows, "negative", true), positive: detectionLimit(rows, "positive", true) },
+    limitsFlipped: {
+      negative: detectionLimit(rows, "negative", true),
+      positive: detectionLimit(rows, "positive", true),
+    },
     withoutFaceElsewhere: rows.filter((row) => !row.face && !row.sweeps.includes("A")).map(poseLabel),
     appLimits: limitsReached(rows),
     steps,
@@ -899,7 +1078,12 @@ export const driftFrom = (recorded: readonly PoseRow[], fresh: readonly PoseRow[
     beyond: [],
   };
   const byKey = new Map(fresh.map((row) => [poseKey(row), row]));
-  const compare = (label: string, strict: boolean, a: { face: boolean; readings: Readings }, b: { face: boolean; readings: Readings } | undefined) => {
+  const compare = (
+    label: string,
+    strict: boolean,
+    a: { face: boolean; readings: Readings },
+    b: { face: boolean; readings: Readings } | undefined,
+  ) => {
     if (!b) return;
     if (a.face !== b.face) {
       drift.faceDiffers.push({ pose: label, strict });
@@ -935,26 +1119,53 @@ export const fixed = (value: number | null | undefined, digits = 1): string => {
   const text = Math.abs(value).toFixed(digits);
   return value < 0 && Number(text) !== 0 ? `${MINUS}${text}` : text;
 };
-const degrees = (value: number | null | undefined, digits = 1): string => (value === null || value === undefined ? "—" : `${fixed(value, digits)}°`);
+const degrees = (value: number | null | undefined, digits = 1): string =>
+  value === null || value === undefined ? "—" : `${fixed(value, digits)}°`;
 const sideLabel = (side: Side): string => (side === "negative" ? MINUS : side === "positive" ? "+" : "both");
 
 export const markdownTable = (header: readonly string[], body: readonly (string | number)[][]): string =>
-  [`| ${header.join(" | ")} |`, `| ${header.map(() => "---").join(" | ")} |`, ...body.map((row) => `| ${row.join(" | ")} |`)].join("\n");
+  [
+    `| ${header.join(" | ")} |`,
+    `| ${header.map(() => "---").join(" | ")} |`,
+    ...body.map((row) => `| ${row.join(" | ")} |`),
+  ].join("\n");
 
-const RANGE_HEADER = ["Range", "Side", "Poses with a face", "Without", "Median error", "Median \\|error\\|", "p90 \\|error\\|", "Max \\|error\\|", "Worst at"];
+const RANGE_HEADER = [
+  "Range",
+  "Side",
+  "Poses with a face",
+  "Without",
+  "Median error",
+  "Median \\|error\\|",
+  "p90 \\|error\\|",
+  "Max \\|error\\|",
+  "Worst at",
+];
 const RATIO_HEADER = "Reading ÷ truth";
-const rangeCells = (row: ErrorSummary): (string | number)[] => [row.n, row.withoutFace, degrees(row.medianSigned), degrees(row.medianAbsolute), degrees(row.p90Absolute), degrees(row.maxAbsolute), row.worst ?? "—"];
+const rangeCells = (row: ErrorSummary): (string | number)[] => [
+  row.n,
+  row.withoutFace,
+  degrees(row.medianSigned),
+  degrees(row.medianAbsolute),
+  degrees(row.p90Absolute),
+  degrees(row.maxAbsolute),
+  row.worst ?? "—",
+];
 const ratioCell = (row: ErrorSummary): string => (row.medianRatio === null ? "—" : fixed(row.medianRatio, 2));
 /** One reading over the ranges of a sweep. The ratio is a column for a yaw held against a yaw, and for nothing else (P6). */
 const rangeTable = (rows: readonly RangeRow[], withRatio: boolean, sides: readonly Side[] = SIDES): string =>
   markdownTable(
     withRatio ? [...RANGE_HEADER, RATIO_HEADER] : RANGE_HEADER,
-    rows.filter((row) => sides.includes(row.side)).map((row) => [row.range, sideLabel(row.side), ...rangeCells(row), ...(withRatio ? [ratioCell(row)] : [])])
+    rows
+      .filter((row) => sides.includes(row.side))
+      .map((row) => [row.range, sideLabel(row.side), ...rangeCells(row), ...(withRatio ? [ratioCell(row)] : [])]),
   );
 const readingRangeTable = (rows: readonly RangeRow[], sides: readonly Side[] = SIDES): string =>
   markdownTable(
     ["Reading", "Held against", ...RANGE_HEADER],
-    rows.filter((row) => sides.includes(row.side)).map((row) => [`\`${row.reading}\``, `\`${row.truth}\``, row.range, sideLabel(row.side), ...rangeCells(row)])
+    rows
+      .filter((row) => sides.includes(row.side))
+      .map((row) => [`\`${row.reading}\``, `\`${row.truth}\``, row.range, sideLabel(row.side), ...rangeCells(row)]),
   );
 
 /**
@@ -965,20 +1176,31 @@ export const formatTables = (rows: readonly PoseRow[], analysis: Analysis = anal
   const sweepA = inSweep(rows, "A").sort((a, b) => a.yaw - b.yaw);
   const byYaw = new Map(sweepA.map((row) => [row.yaw, row]));
   const front = byYaw.get(0) as PoseRow;
-  const value = (row: PoseRow | undefined, reading: ReadingId): string => (row?.face ? degrees(row.readings[reading]) : "—");
+  const value = (row: PoseRow | undefined, reading: ReadingId): string =>
+    row?.face ? degrees(row.readings[reading]) : "—";
   const tables: Record<string, string> = {};
 
   tables.frontal = markdownTable(
     ["Reading", "On the frontal picture"],
-    READINGS.map((reading) => [`\`${reading}\``, degrees(analysis.frontal[reading], 2)])
+    READINGS.map((reading) => [`\`${reading}\``, degrees(analysis.frontal[reading], 2)]),
   );
 
   // What each reading says for +10° and −10° of its own angle: the direction it counts in.
-  const find = (pose: Angles): PoseRow | undefined => rows.find((row) => row.yaw === pose.yaw && row.pitch === pose.pitch && row.roll === pose.roll);
-  const own = (reading: ReadingId, angle: number): Angles => (reading.startsWith("yaw") ? { yaw: angle, pitch: 0, roll: 0 } : reading.startsWith("pitch") ? { yaw: 0, pitch: angle, roll: 0 } : { yaw: 0, pitch: 0, roll: angle });
+  const find = (pose: Angles): PoseRow | undefined =>
+    rows.find((row) => row.yaw === pose.yaw && row.pitch === pose.pitch && row.roll === pose.roll);
+  const own = (reading: ReadingId, angle: number): Angles =>
+    reading.startsWith("yaw")
+      ? { yaw: angle, pitch: 0, roll: 0 }
+      : reading.startsWith("pitch")
+        ? { yaw: 0, pitch: angle, roll: 0 }
+        : { yaw: 0, pitch: 0, roll: angle };
   tables.signs = markdownTable(
     ["Reading", "Applied +10°", "Applied −10°"],
-    READINGS.map((reading) => [`\`${reading}\``, value(find(own(reading, 10)), reading), value(find(own(reading, -10)), reading)])
+    READINGS.map((reading) => [
+      `\`${reading}\``,
+      value(find(own(reading, 10)), reading),
+      value(find(own(reading, -10)), reading),
+    ]),
   );
 
   // Every reading on its own sweep, both sides together: the digest of the tables that follow.
@@ -990,47 +1212,114 @@ export const formatTables = (rows: readonly PoseRow[], analysis: Analysis = anal
   tables.summary = markdownTable(
     ["Reading", "Held against", "Sweep", ...RANGE_HEADER.filter((title) => title !== "Side"), RATIO_HEADER],
     digest.flatMap(({ sweep, rows: list }) =>
-      list.filter((row) => row.side === "both" && row.range !== "all").map((row) => [`\`${row.reading}\``, `\`${row.truth}\``, sweep, row.range, ...rangeCells(row), row.truth === "yaw.applied" ? ratioCell(row) : ""])
-    )
+      list
+        .filter((row) => row.side === "both" && row.range !== "all")
+        .map((row) => [
+          `\`${row.reading}\``,
+          `\`${row.truth}\``,
+          sweep,
+          row.range,
+          ...rangeCells(row),
+          row.truth === "yaw.applied" ? ratioCell(row) : "",
+        ]),
+    ),
   );
 
-  for (const reading of YAW_READINGS) tables[reading] = rangeTable(analysis.yaw.filter((row) => row.reading === reading), true);
+  for (const reading of YAW_READINGS)
+    tables[reading] = rangeTable(
+      analysis.yaw.filter((row) => row.reading === reading),
+      true,
+    );
   tables["yaw.matrix, app order"] = rangeTable(analysis.yawFollowed, true);
 
   // The curve every 5°, as far as either side still has a face.
-  const outer = Math.max(Math.abs(analysis.limits.negative.lastWithFace ?? 0), Math.abs(analysis.limits.positive.lastWithFace ?? 0));
+  const outer = Math.max(
+    Math.abs(analysis.limits.negative.lastWithFace ?? 0),
+    Math.abs(analysis.limits.positive.lastWithFace ?? 0),
+  );
   const curveTurns = range(0, 90, 5).filter((turn) => turn <= outer + 5);
   tables.curve = markdownTable(
-    ["Turn applied", "In the app's angle order, frontal reading taken off", "`yaw.matrix` (+ / −)", "`yaw.canthal` (+ / −)", "`yaw.fissure` (+ / −)"],
+    [
+      "Turn applied",
+      "In the app's angle order, frontal reading taken off",
+      "`yaw.matrix` (+ / −)",
+      "`yaw.canthal` (+ / −)",
+      "`yaw.fissure` (+ / −)",
+    ],
     curveTurns.map((turn) => {
       const plus = byYaw.get(turn);
       const minus = byYaw.get(-turn);
-      const cell = (reading: ReadingId): string => (turn === 0 ? value(plus, reading) : `${value(plus, reading)} / ${value(minus, reading)}`);
-      const order = (row: PoseRow | undefined): string => (row ? degrees(row.truth["yaw.followed"] - front.truth["yaw.followed"]) : "—");
-      return [turn === 0 ? "0°" : `±${turn}°`, turn === 0 ? order(plus) : `${order(plus)} / ${order(minus)}`, cell("yaw.matrix"), cell("yaw.canthal"), cell("yaw.fissure")];
-    })
+      const cell = (reading: ReadingId): string =>
+        turn === 0 ? value(plus, reading) : `${value(plus, reading)} / ${value(minus, reading)}`;
+      const order = (row: PoseRow | undefined): string =>
+        row ? degrees(row.truth["yaw.followed"] - front.truth["yaw.followed"]) : "—";
+      return [
+        turn === 0 ? "0°" : `±${turn}°`,
+        turn === 0 ? order(plus) : `${order(plus)} / ${order(minus)}`,
+        cell("yaw.matrix"),
+        cell("yaw.canthal"),
+        cell("yaw.fissure"),
+      ];
+    }),
   );
 
   tables.sides = markdownTable(
-    ["Reading", "Range", "Turns compared", "Two sides: median", "largest", "Detector's handedness: median", "largest", "Head and light: median", "largest"],
-    analysis.sides.map((row) => [`\`${row.reading}\``, row.range, row.n, degrees(row.sidesMedian), degrees(row.sidesMax), degrees(row.detectorMedian), degrees(row.detectorMax), degrees(row.headMedian), degrees(row.headMax)])
+    [
+      "Reading",
+      "Range",
+      "Turns compared",
+      "Two sides: median",
+      "largest",
+      "Detector's handedness: median",
+      "largest",
+      "Head and light: median",
+      "largest",
+    ],
+    analysis.sides.map((row) => [
+      `\`${row.reading}\``,
+      row.range,
+      row.n,
+      degrees(row.sidesMedian),
+      degrees(row.sidesMax),
+      degrees(row.detectorMedian),
+      degrees(row.detectorMax),
+      degrees(row.headMedian),
+      degrees(row.headMax),
+    ]),
   );
 
-  const limitText = (limit: DetectionLimit): string => `${limit.lastWithFace === null ? "none" : `${fixed(limit.lastWithFace, 0)}°`}${limit.foundAgain.length ? `; found again at ${limit.foundAgain.map((turn) => `${fixed(turn, 0)}°`).join(", ")}` : "; not found again up to 90°"}`;
+  const limitText = (limit: DetectionLimit): string =>
+    `${limit.lastWithFace === null ? "none" : `${fixed(limit.lastWithFace, 0)}°`}${limit.foundAgain.length ? `; found again at ${limit.foundAgain.map((turn) => `${fixed(turn, 0)}°`).join(", ")}` : "; not found again up to 90°"}`;
   tables.limits = markdownTable(
-    ["Side the head is turned to", "Last turn with a face, walking outwards", "The same pictures flipped left to right"],
+    [
+      "Side the head is turned to",
+      "Last turn with a face, walking outwards",
+      "The same pictures flipped left to right",
+    ],
     [
       [MINUS, limitText(analysis.limits.negative), limitText(analysis.limitsFlipped.negative)],
       ["+", limitText(analysis.limits.positive), limitText(analysis.limitsFlipped.positive)],
-    ]
+    ],
   );
-  tables["without a face elsewhere"] = analysis.withoutFaceElsewhere.length ? `Outside the yaw sweep no face was found at: ${analysis.withoutFaceElsewhere.join("; ")}.` : "Outside the yaw sweep a face was found in every picture.";
+  tables["without a face elsewhere"] = analysis.withoutFaceElsewhere.length
+    ? `Outside the yaw sweep no face was found at: ${analysis.withoutFaceElsewhere.join("; ")}.`
+    : "Outside the yaw sweep a face was found in every picture.";
 
   // Added after the first run: the app's limits against the sweeps.
-  const reachedText = (reached: Reached): string => (reached.first === null ? `never (${reached.n} poses with a face)` : `${fixed(reached.first, 0)}°${reached.notAbove.length ? `; not above it again at ${reached.notAbove.map((angle) => `${fixed(angle, 0)}°`).join(", ")}` : ""}`);
+  const reachedText = (reached: Reached): string =>
+    reached.first === null
+      ? `never (${reached.n} poses with a face)`
+      : `${fixed(reached.first, 0)}°${reached.notAbove.length ? `; not above it again at ${reached.notAbove.map((angle) => `${fixed(angle, 0)}°`).join(", ")}` : ""}`;
   tables["app limits"] = markdownTable(
     ["Reading", "Limit of the app", "Sweep", "On the frontal picture", "First above the limit, − side", "+ side"],
-    analysis.appLimits.map((row) => [`\`${row.reading}\``, `${row.limit}° (${row.severity})`, `${row.sweep} — ${row.along}`, degrees(row.frontal), reachedText(row.negative), reachedText(row.positive)])
+    analysis.appLimits.map((row) => [
+      `\`${row.reading}\``,
+      `${row.limit}° (${row.severity})`,
+      `${row.sweep} — ${row.along}`,
+      degrees(row.frontal),
+      reachedText(row.negative),
+      reachedText(row.positive),
+    ]),
   );
   // P9: the three outermost poses with a face on each side — which, where the face comes back after a gap, are not three neighbours.
   const outermost = (side: "negative" | "positive"): PoseRow[] => {
@@ -1039,28 +1328,57 @@ export const formatTables = (rows: readonly PoseRow[], analysis: Analysis = anal
   };
   tables.outermost = markdownTable(
     ["Turn applied", ...READINGS.map((reading) => `\`${reading}\``)],
-    [...outermost("negative"), ...outermost("positive")].map((row) => [`${fixed(row.yaw, 0)}°`, ...READINGS.map((reading) => value(row, reading))])
+    [...outermost("negative"), ...outermost("positive")].map((row) => [
+      `${fixed(row.yaw, 0)}°`,
+      ...READINGS.map((reading) => value(row, reading)),
+    ]),
   );
 
   tables.steps = markdownTable(
     ["Reading", "Between", "Neighbouring pairs", "Not rising", "Largest fall", "at"],
-    analysis.steps.map((step) => [`\`${step.reading}\``, `${fixed(step.from, 0)}° and ${fixed(step.to, 0)}°`, step.result.pairs, step.result.notRising, degrees(step.result.largestFall, 2), step.at ?? "—"])
+    analysis.steps.map((step) => [
+      `\`${step.reading}\``,
+      `${fixed(step.from, 0)}° and ${fixed(step.to, 0)}°`,
+      step.result.pairs,
+      step.result.notRising,
+      degrees(step.result.largestFall, 2),
+      step.at ?? "—",
+    ]),
   );
 
   tables.largest = markdownTable(
     ["Reading", "Pose", "Sweep", "Read", "Held against", "Error"],
-    analysis.largest.map((entry) => [`\`${entry.reading}\``, entry.pose, entry.sweeps.join(", "), degrees(entry.value), degrees(entry.held), degrees(entry.error)])
+    analysis.largest.map((entry) => [
+      `\`${entry.reading}\``,
+      entry.pose,
+      entry.sweeps.join(", "),
+      degrees(entry.value),
+      degrees(entry.held),
+      degrees(entry.error),
+    ]),
   );
 
-  tables.clamped = analysis.clamped.length ? markdownTable(["Reading", "Pose", "Read"], analysis.clamped.map((entry) => [`\`${entry.reading}\``, entry.pose, degrees(entry.value)])) : "No reading sits on a clamp.";
+  tables.clamped = analysis.clamped.length
+    ? markdownTable(
+        ["Reading", "Pose", "Read"],
+        analysis.clamped.map((entry) => [`\`${entry.reading}\``, entry.pose, degrees(entry.value)]),
+      )
+    : "No reading sits on a clamp.";
 
   tables["tilt over yaw"] = readingRangeTable(analysis.tiltOverYaw, ["both"]);
   tables.pitch = rangeTable(analysis.pitch, false);
-  tables["roll.eyeLine"] = rangeTable(analysis.roll.filter((row) => row.reading === "roll.eyeLine"), false);
-  tables["roll.matrix"] = rangeTable(analysis.roll.filter((row) => row.reading === "roll.matrix"), false);
+  tables["roll.eyeLine"] = rangeTable(
+    analysis.roll.filter((row) => row.reading === "roll.eyeLine"),
+    false,
+  );
+  tables["roll.matrix"] = rangeTable(
+    analysis.roll.filter((row) => row.reading === "roll.matrix"),
+    false,
+  );
 
   // P9: the ends of the pitch and of the roll sweep, every reading with what it is held against.
-  const held = (row: PoseRow | undefined, reading: ReadingId): string => (row?.face ? `${degrees(row.readings[reading])} (${degrees(row.truth[TRUTH_OF[reading]])})` : "—");
+  const held = (row: PoseRow | undefined, reading: ReadingId): string =>
+    row?.face ? `${degrees(row.readings[reading])} (${degrees(row.truth[TRUTH_OF[reading]])})` : "—";
   tables.ends = markdownTable(
     ["Pose", "Face", ...READINGS.map((reading) => `\`${reading}\``)],
     [
@@ -1071,49 +1389,129 @@ export const formatTables = (rows: readonly PoseRow[], analysis: Analysis = anal
     ].map((pose) => {
       const row = find(pose);
       return [poseLabel(pose), row?.face ? "yes" : "**no**", ...READINGS.map((reading) => held(row, reading))];
-    })
+    }),
   );
 
   tables["roll, extreme"] = markdownTable(
-    ["Roll applied", "Face", "`roll.eyeLine`", "held against", "`roll.matrix`", "held against", "`yaw.matrix`", "`pitch.matrix`"],
+    [
+      "Roll applied",
+      "Face",
+      "`roll.eyeLine`",
+      "held against",
+      "`roll.matrix`",
+      "held against",
+      "`yaw.matrix`",
+      "`pitch.matrix`",
+    ],
     inSweep(rows, "C′")
       .sort((a, b) => a.roll - b.roll)
-      .map((row) => [`${fixed(row.roll, 0)}°`, row.face ? "yes" : "**no**", value(row, "roll.eyeLine"), degrees(row.truth["roll.eyeLine"]), value(row, "roll.matrix"), degrees(row.truth["roll.followed"]), value(row, "yaw.matrix"), value(row, "pitch.matrix")])
+      .map((row) => [
+        `${fixed(row.roll, 0)}°`,
+        row.face ? "yes" : "**no**",
+        value(row, "roll.eyeLine"),
+        degrees(row.truth["roll.eyeLine"]),
+        value(row, "roll.matrix"),
+        degrees(row.truth["roll.followed"]),
+        value(row, "yaw.matrix"),
+        value(row, "pitch.matrix"),
+      ]),
   );
 
   for (const part of analysis.crossTalk) {
     tables[`other readings, sweep ${part.sweep}`] = readingRangeTable(
       part.rows.filter((row) => row.range === "all"),
-      ["both"]
+      ["both"],
     );
   }
 
   tables.combined = markdownTable(
-    ["Reading", "Held against", "Added to the yaw", "Poses with a face", "Without", "Median error", "Median \\|error\\|", "p90 \\|error\\|", "Max \\|error\\|", "Worst at", "Change against the same yaw alone: median", "largest"],
-    analysis.combined.map((row) => [`\`${row.reading}\``, `\`${row.truth}\``, row.added, row.n, row.withoutFace, degrees(row.medianSigned), degrees(row.medianAbsolute), degrees(row.p90Absolute), degrees(row.maxAbsolute), row.worst ?? "—", degrees(row.changeMedian), degrees(row.changeMax)])
+    [
+      "Reading",
+      "Held against",
+      "Added to the yaw",
+      "Poses with a face",
+      "Without",
+      "Median error",
+      "Median \\|error\\|",
+      "p90 \\|error\\|",
+      "Max \\|error\\|",
+      "Worst at",
+      "Change against the same yaw alone: median",
+      "largest",
+    ],
+    analysis.combined.map((row) => [
+      `\`${row.reading}\``,
+      `\`${row.truth}\``,
+      row.added,
+      row.n,
+      row.withoutFace,
+      degrees(row.medianSigned),
+      degrees(row.medianAbsolute),
+      degrees(row.p90Absolute),
+      degrees(row.maxAbsolute),
+      row.worst ?? "—",
+      degrees(row.changeMedian),
+      degrees(row.changeMax),
+    ]),
   );
 
   tables.knots = markdownTable(
     ["Reading", "Table", "Knots given", "Knots left", "reading → turn"],
-    analysis.tables.tables.map((table) => [`\`${table.reading}\``, table.form, table.given, table.knots.length, table.knots.map((knot) => `${fixed(knot.reading)} → ${fixed(knot.turn, 0)}`).join(", ")])
+    analysis.tables.tables.map((table) => [
+      `\`${table.reading}\``,
+      table.form,
+      table.given,
+      table.knots.length,
+      table.knots.map((knot) => `${fixed(knot.reading)} → ${fixed(knot.turn, 0)}`).join(", "),
+    ]),
   );
   const residualTable = (list: readonly ResidualRow[], sides: readonly Side[]): string =>
     markdownTable(
-      ["Reading", "Table", "Tested on", "Side", "Poses with a face", "Without", "Median residual", "Median \\|residual\\|", "p90 \\|residual\\|", "Max \\|residual\\|", "Worst at"],
+      [
+        "Reading",
+        "Table",
+        "Tested on",
+        "Side",
+        "Poses with a face",
+        "Without",
+        "Median residual",
+        "Median \\|residual\\|",
+        "p90 \\|residual\\|",
+        "Max \\|residual\\|",
+        "Worst at",
+      ],
       list
         .filter((row) => sides.includes(row.side))
-        .map((row) => [`\`${row.reading}\``, row.form, row.tested, sideLabel(row.side), row.n, row.withoutFace, degrees(row.medianSigned), degrees(row.medianAbsolute), degrees(row.p90Absolute), degrees(row.maxAbsolute), row.worst ?? "—"])
+        .map((row) => [
+          `\`${row.reading}\``,
+          row.form,
+          row.tested,
+          sideLabel(row.side),
+          row.n,
+          row.withoutFace,
+          degrees(row.medianSigned),
+          degrees(row.medianAbsolute),
+          degrees(row.p90Absolute),
+          degrees(row.maxAbsolute),
+          row.worst ?? "—",
+        ]),
     );
   tables["residuals, held out"] = residualTable(analysis.tables.heldOut, ["both"]);
   tables["residuals, held out, by side"] = residualTable(
     analysis.tables.heldOut.filter((row) => row.tested === "all"),
-    ["negative", "positive"]
+    ["negative", "positive"],
   );
   tables["residuals, beyond"] = residualTable(analysis.tables.beyond, SIDES);
   tables["residuals, combined"] = residualTable(analysis.tables.combined, ["both"]);
   tables["half-width"] = markdownTable(
     ["Reading", "Table", "Other turns of the yaw sweep, inside ±60°", "Beyond ±60°", "Pitch or roll added"],
-    analysis.tables.halfWidth.map((row) => [`\`${row.reading}\``, row.form, degrees(row.heldOut), degrees(row.beyond), degrees(row.combined)])
+    analysis.tables.halfWidth.map((row) => [
+      `\`${row.reading}\``,
+      row.form,
+      degrees(row.heldOut),
+      degrees(row.beyond),
+      degrees(row.combined),
+    ]),
   );
 
   return tables;

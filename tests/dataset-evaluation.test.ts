@@ -6,18 +6,57 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LANDMARK_CATALOG } from "@/domain/landmarks/catalog";
-import { biasAndScatter, distanceToPolyline, isCovered, otherSide, percentile, shareAbove, summarise, transformGeometry } from "../e2e/datasets/evaluation";
-import { MUCT_OUTLINES, MUCT_POINTS, MUCT_PUPILS, MUCT_TO_FACELAB, parseMuctCsv, referenceLandmarks, referenceOutlines, sessionKey } from "../e2e/datasets/muct";
+import {
+  biasAndScatter,
+  distanceToPolyline,
+  isCovered,
+  otherSide,
+  percentile,
+  shareAbove,
+  summarise,
+  transformGeometry,
+} from "../e2e/datasets/evaluation";
+import {
+  MUCT_OUTLINES,
+  MUCT_POINTS,
+  MUCT_PUPILS,
+  MUCT_TO_FACELAB,
+  parseMuctCsv,
+  referenceLandmarks,
+  referenceOutlines,
+  sessionKey,
+} from "../e2e/datasets/muct";
 
-const header = ["name", "tag", ...Array.from({ length: MUCT_POINTS }, (_, index) => [`x${String(index).padStart(2, "0")}`, `y${String(index).padStart(2, "0")}`]).flat()].join(",");
+const header = [
+  "name",
+  "tag",
+  ...Array.from({ length: MUCT_POINTS }, (_, index) => [
+    `x${String(index).padStart(2, "0")}`,
+    `y${String(index).padStart(2, "0")}`,
+  ]).flat(),
+].join(",");
 /** A row whose point `i` sits at (100 + i, 200 + 2i), except the listed ones, which are "unavailable". */
 const row = (name: string, tag = "0000", unavailable: number[] = []): string =>
-  [name, tag, ...Array.from({ length: MUCT_POINTS }, (_, index) => (unavailable.includes(index) ? ["0", "0"] : [String(100 + index), String(200 + 2 * index)])).flat()].join(",");
+  [
+    name,
+    tag,
+    ...Array.from({ length: MUCT_POINTS }, (_, index) =>
+      unavailable.includes(index) ? ["0", "0"] : [String(100 + index), String(200 + 2 * index)],
+    ).flat(),
+  ].join(",");
 
 describe("the MUCT landmark file", () => {
   it("reads name, camera, lighting set, sex and glasses from the file name", () => {
     const [image] = parseMuctCsv([header, row("i012tc-mg")].join("\r\n"));
-    expect(image).toMatchObject({ name: "i012tc-mg", file: "i012tc-mg.jpg", subject: "012", lighting: "t", camera: "c", sex: "m", glasses: true });
+    expect(image).toMatchObject({
+      name: "i012tc-mg",
+      file: "i012tc-mg.jpg",
+      subject: "012",
+      lighting: "t",
+      camera: "c",
+      sex: "m",
+      glasses: true,
+    });
     expect(image.points).toHaveLength(76);
     expect(image.points[5]).toEqual({ x: 105, y: 210 });
   });
@@ -41,7 +80,9 @@ describe("the MUCT landmark file", () => {
   });
 
   it("takes glasses from the attribute bits when the file name carries a digit instead of g or n", () => {
-    const images = parseMuctCsv([header, row("i001se-m2", "0002"), row("i003se-f3", "0000"), row("i201ve-m1", "0202")].join("\n"));
+    const images = parseMuctCsv(
+      [header, row("i001se-m2", "0002"), row("i003se-f3", "0000"), row("i201ve-m1", "0202")].join("\n"),
+    );
     expect(images.map((image) => image.glasses)).toEqual([true, false, true]);
   });
 
@@ -77,8 +118,10 @@ describe("the correspondence between MUCT points and FaceLab landmarks", () => {
   });
 
   it("pairs every right landmark with a left one, so a mirrored photograph can be judged", () => {
-    for (const id of Object.keys(MUCT_TO_FACELAB)) expect(MUCT_TO_FACELAB[otherSide(id)], `${id} ↔ ${otherSide(id)}`).toBeDefined();
-    for (const id of Object.keys(MUCT_OUTLINES)) expect(MUCT_OUTLINES[otherSide(id)], `${id} ↔ ${otherSide(id)}`).toBeDefined();
+    for (const id of Object.keys(MUCT_TO_FACELAB))
+      expect(MUCT_TO_FACELAB[otherSide(id)], `${id} ↔ ${otherSide(id)}`).toBeDefined();
+    for (const id of Object.keys(MUCT_OUTLINES))
+      expect(MUCT_OUTLINES[otherSide(id)], `${id} ↔ ${otherSide(id)}`).toBeDefined();
     expect(otherSide("exocanthion.r")).toBe("exocanthion.l");
     expect(otherSide("pupil.l")).toBe("pupil.r");
     expect(otherSide("menton")).toBe("menton");
@@ -94,7 +137,11 @@ describe("the correspondence between MUCT points and FaceLab landmarks", () => {
 
 describe("distances and summaries", () => {
   it("measures the distance to a line, not to its corner points", () => {
-    const line = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }];
+    const line = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+    ];
     expect(distanceToPolyline({ x: 5, y: 3 }, line)).toBeCloseTo(3);
     expect(distanceToPolyline({ x: 12, y: 5 }, line)).toBeCloseTo(2);
     expect(distanceToPolyline({ x: -3, y: -4 }, line)).toBeCloseTo(5); // beyond the end: to the end point
@@ -113,16 +160,29 @@ describe("distances and summaries", () => {
 
   it("separates a constant offset from the scatter around it", () => {
     // Every point is displaced by (3, −4) exactly: all of the error is offset, none is scatter.
-    const constant = biasAndScatter([{ dx: 3, dy: -4 }, { dx: 3, dy: -4 }, { dx: 3, dy: -4 }])!;
+    const constant = biasAndScatter([
+      { dx: 3, dy: -4 },
+      { dx: 3, dy: -4 },
+      { dx: 3, dy: -4 },
+    ])!;
     expect(constant.bias).toBeCloseTo(5);
     expect(constant.scatter).toBeCloseTo(0);
     expect(constant.rms).toBeCloseTo(5);
     // Displacements that cancel: no offset, all scatter.
-    const noise = biasAndScatter([{ dx: 2, dy: 0 }, { dx: -2, dy: 0 }, { dx: 0, dy: 2 }, { dx: 0, dy: -2 }])!;
+    const noise = biasAndScatter([
+      { dx: 2, dy: 0 },
+      { dx: -2, dy: 0 },
+      { dx: 0, dy: 2 },
+      { dx: 0, dy: -2 },
+    ])!;
     expect(noise.bias).toBeCloseTo(0);
     expect(noise.scatter).toBeCloseTo(2);
     // The two parts add up in squares.
-    const mixed = biasAndScatter([{ dx: 4, dy: 1 }, { dx: 2, dy: -1 }, { dx: 3, dy: 3 }])!;
+    const mixed = biasAndScatter([
+      { dx: 4, dy: 1 },
+      { dx: 2, dy: -1 },
+      { dx: 3, dy: 3 },
+    ])!;
     expect(mixed.bias ** 2 + mixed.scatter ** 2).toBeCloseTo(mixed.rms ** 2);
     expect(biasAndScatter([])).toBeNull();
   });
@@ -132,7 +192,16 @@ describe("what a change to the photograph does to the reference points", () => {
   const size = { width: 480, height: 640 };
 
   it("leaves a point where it is when the picture is only blurred, darkened, covered or re-compressed", () => {
-    const geometry = transformGeometry({ blur: 3, brightness: 0.2, contrast: 0.5, jpeg: 0.1, cover: [{ x: 0, y: 0, width: 5, height: 5, colour: "#000" }] }, size);
+    const geometry = transformGeometry(
+      {
+        blur: 3,
+        brightness: 0.2,
+        contrast: 0.5,
+        jpeg: 0.1,
+        cover: [{ x: 0, y: 0, width: 5, height: 5, colour: "#000" }],
+      },
+      size,
+    );
     expect(geometry.map({ x: 100, y: 200 })).toEqual({ x: 100, y: 200 });
     expect(geometry.size).toEqual(size);
     expect(geometry.scale).toBe(1);
@@ -207,6 +276,7 @@ describe("what the MUCT run leaves behind", () => {
   });
 
   it("draws no picture of a photograph: no overlay, no screenshot, no canvas export, no image file", () => {
-    for (const forbidden of [/\.overlay\(/, /\.screenshot\(/, /toDataURL/, /toBlob/, /\.png\b/, /MAY_BE_SHOWN/]) expect(code).not.toMatch(forbidden);
+    for (const forbidden of [/\.overlay\(/, /\.screenshot\(/, /toDataURL/, /toBlob/, /\.png\b/, /MAY_BE_SHOWN/])
+      expect(code).not.toMatch(forbidden);
   });
 });

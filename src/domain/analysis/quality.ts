@@ -179,22 +179,72 @@ export const composeQuality = (args: {
   const coveragePct = core.length ? present / core.length : 0;
 
   if (!stats) {
-    issues.push({ id: "no-pixels", severity: "warn", message: "Pixel analysis not run", hint: "Re-open the image so sharpness and exposure can be checked." });
+    issues.push({
+      id: "no-pixels",
+      severity: "warn",
+      message: "Pixel analysis not run",
+      hint: "Re-open the image so sharpness and exposure can be checked.",
+    });
   } else {
-    if (sharp < 40) issues.push({ id: "soft", severity: "error", message: "Image looks soft or out of focus", hint: "Use a tripod or brace your phone; motion blur corrupts landmark placement." });
-    else if (sharp < 62) issues.push({ id: "soft-ish", severity: "warn", message: "Sharpness is marginal", hint: "A sharper frame will give noticeably more stable measurements." });
-    if (exposure < 45) issues.push({ id: "exposure", severity: "warn", message: "Exposure will hide surface detail", hint: "Use soft, even front lighting without a strong side cast." });
-    if (stats.clippedHighlights > 0.02) issues.push({ id: "highlights", severity: "warn", message: "Blown-out highlights on the skin", hint: "Diffuse the light source, or step away from direct sunlight." });
-    if (stats.contrast < 22) issues.push({ id: "flat", severity: "info", message: "Low contrast — shadows may flatten the jawline", hint: "A little directional light makes soft-tissue contours easier to judge." });
+    if (sharp < 40)
+      issues.push({
+        id: "soft",
+        severity: "error",
+        message: "Image looks soft or out of focus",
+        hint: "Use a tripod or brace your phone; motion blur corrupts landmark placement.",
+      });
+    else if (sharp < 62)
+      issues.push({
+        id: "soft-ish",
+        severity: "warn",
+        message: "Sharpness is marginal",
+        hint: "A sharper frame will give noticeably more stable measurements.",
+      });
+    if (exposure < 45)
+      issues.push({
+        id: "exposure",
+        severity: "warn",
+        message: "Exposure will hide surface detail",
+        hint: "Use soft, even front lighting without a strong side cast.",
+      });
+    if (stats.clippedHighlights > 0.02)
+      issues.push({
+        id: "highlights",
+        severity: "warn",
+        message: "Blown-out highlights on the skin",
+        hint: "Diffuse the light source, or step away from direct sunlight.",
+      });
+    if (stats.contrast < 22)
+      issues.push({
+        id: "flat",
+        severity: "info",
+        message: "Low contrast — shadows may flatten the jawline",
+        hint: "A little directional light makes soft-tissue contours easier to judge.",
+      });
   }
   if (resolution < 60) {
-    issues.push({ id: "resolution", severity: "warn", message: "Resolution is low for landmark precision", hint: "Aim for at least 1000 px on the short edge." });
+    issues.push({
+      id: "resolution",
+      severity: "warn",
+      message: "Resolution is low for landmark precision",
+      hint: "Aim for at least 1000 px on the short edge.",
+    });
   }
   if (coverage !== null && coverage < 0.12) {
-    issues.push({ id: "coverage", severity: "warn", message: "Face occupies a small part of the frame", hint: "Crop closer so the face fills roughly half the frame height." });
+    issues.push({
+      id: "coverage",
+      severity: "warn",
+      message: "Face occupies a small part of the frame",
+      hint: "Crop closer so the face fills roughly half the frame height.",
+    });
   }
   if (coverage !== null && coverage > 0.75) {
-    issues.push({ id: "coverage-high", severity: "info", message: "Face fills almost the entire frame", hint: "Leave a margin around the head so perspective distortion is easier to spot." });
+    issues.push({
+      id: "coverage-high",
+      severity: "info",
+      message: "Face fills almost the entire frame",
+      hint: "Leave a margin around the head so perspective distortion is easier to spot.",
+    });
   }
   if (roll !== null && Math.abs(roll) > 4) {
     issues.push({
@@ -215,7 +265,12 @@ export const composeQuality = (args: {
     }
   }
   if (pitch !== null && Math.abs(pitch) > 10) {
-    issues.push({ id: "pitch", severity: "warn", message: `Camera is pitched ${Math.abs(pitch).toFixed(0)}°`, hint: "A low or high camera changes perceived jaw and forehead proportions." });
+    issues.push({
+      id: "pitch",
+      severity: "warn",
+      message: `Camera is pitched ${Math.abs(pitch).toFixed(0)}°`,
+      hint: "A low or high camera changes perceived jaw and forehead proportions.",
+    });
   }
   if (set && coveragePct < 0.7) {
     issues.push({
@@ -226,7 +281,12 @@ export const composeQuality = (args: {
     });
   }
   if (!set) {
-    issues.push({ id: "no-landmarks", severity: "info", message: "No landmarks detected yet", hint: "Run detection in the editor or place landmarks manually." });
+    issues.push({
+      id: "no-landmarks",
+      severity: "info",
+      message: "No landmarks detected yet",
+      hint: "Run detection in the editor or place landmarks manually.",
+    });
   }
   issues.push({
     id: "perspective",
@@ -236,16 +296,31 @@ export const composeQuality = (args: {
   });
 
   const frontSuit = clamp100(
-    0.35 * sharp + 0.2 * exposure + 0.15 * resolution + 0.3 * (yaw === null ? 55 : Math.max(0, 100 - Math.abs(yaw) * 4))
+    0.35 * sharp +
+      0.2 * exposure +
+      0.15 * resolution +
+      0.3 * (yaw === null ? 55 : Math.max(0, 100 - Math.abs(yaw) * 4)),
   );
   const sideSuit = clamp100(
-    0.35 * sharp + 0.2 * exposure + 0.15 * resolution + 0.3 * (yaw === null ? 45 : Math.min(100, Math.abs(yaw) * 2.4))
+    0.35 * sharp + 0.2 * exposure + 0.15 * resolution + 0.3 * (yaw === null ? 45 : Math.min(100, Math.abs(yaw) * 2.4)),
   );
-  const threeQuarterSuit = clamp100(0.35 * sharp + 0.2 * exposure + 0.15 * resolution + 0.3 * (yaw === null ? 60 : Math.max(0, 100 - Math.abs(Math.abs(yaw) - 35) * 3)));
+  const threeQuarterSuit = clamp100(
+    0.35 * sharp +
+      0.2 * exposure +
+      0.15 * resolution +
+      0.3 * (yaw === null ? 60 : Math.max(0, 100 - Math.abs(Math.abs(yaw) - 35) * 3)),
+  );
 
-  const issuesPenalty = issues.filter((i) => i.severity === "error").length * 9 + issues.filter((i) => i.severity === "warn").length * 3;
+  const issuesPenalty =
+    issues.filter((i) => i.severity === "error").length * 9 + issues.filter((i) => i.severity === "warn").length * 3;
   const overall = clamp100(
-    0.3 * sharp + 0.18 * exposure + 0.08 * contrast + 0.16 * resolution + 0.14 * (coveragePct * 100) + 0.14 * (100 - Math.min(60, Math.abs(yaw ?? 0) * 2)) - issuesPenalty
+    0.3 * sharp +
+      0.18 * exposure +
+      0.08 * contrast +
+      0.16 * resolution +
+      0.14 * (coveragePct * 100) +
+      0.14 * (100 - Math.min(60, Math.abs(yaw ?? 0) * 2)) -
+      issuesPenalty,
   );
 
   return {
@@ -255,7 +330,8 @@ export const composeQuality = (args: {
     contrast,
     resolution,
     faceCoverage: coverage,
-    headPose: yaw !== null || roll !== null || pitch !== null ? { yaw: yaw ?? 0, pitch: pitch ?? 0, roll: roll ?? 0 } : null,
+    headPose:
+      yaw !== null || roll !== null || pitch !== null ? { yaw: yaw ?? 0, pitch: pitch ?? 0, roll: roll ?? 0 } : null,
     suitability: { front: frontSuit, side: sideSuit, threeQuarter: threeQuarterSuit },
     issues,
     raw: {

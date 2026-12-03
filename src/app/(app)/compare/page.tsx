@@ -72,11 +72,20 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
         coverage: computation.scores.coverage,
         partial: describeCoverage(computation.scores).partial,
         engineVersion: ENGINE_VERSION,
-        pillars: computation.scores.pillars.map((pillar) => ({ id: pillar.id, label: pillar.label, score: pillar.score })),
+        pillars: computation.scores.pillars.map((pillar) => ({
+          id: pillar.id,
+          label: pillar.label,
+          score: pillar.score,
+        })),
         profileName: computation.scores.profileName,
         profileVersion: computation.scores.profileVersion,
       },
-      images: analysis.images.map((image) => ({ role: image.role, blobId: image.blobId, width: image.width, height: image.height })),
+      images: analysis.images.map((image) => ({
+        role: image.role,
+        blobId: image.blobId,
+        width: image.width,
+        height: image.height,
+      })),
       analysis,
       snapshot: null,
       measurementCount: computation.measurements.length,
@@ -100,7 +109,12 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
       profileName: snapshot.profile.name,
       profileVersion: snapshot.profile.version,
     },
-    images: analysis.images.map((image) => ({ role: image.role, blobId: image.blobId, width: image.width, height: image.height })),
+    images: analysis.images.map((image) => ({
+      role: image.role,
+      blobId: image.blobId,
+      width: image.width,
+      height: image.height,
+    })),
     analysis,
     snapshot,
     measurementCount: 0,
@@ -136,13 +150,19 @@ const SidePicker = ({
       </Select>
       <Select
         value={value?.snapshotId ?? "current"}
-        onChange={(event) => onChange({ analysisId: analysis?.id ?? "", snapshotId: event.target.value === "current" ? null : event.target.value })}
+        onChange={(event) =>
+          onChange({
+            analysisId: analysis?.id ?? "",
+            snapshotId: event.target.value === "current" ? null : event.target.value,
+          })
+        }
         className="h-7 w-[150px] text-sm"
       >
         <option value="current">Current state</option>
         {snapshots.map((snapshot) => (
           <option key={snapshot.id} value={snapshot.id}>
-            {new Date(snapshot.createdAt).toLocaleDateString()} {new Date(snapshot.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            {new Date(snapshot.createdAt).toLocaleDateString()}{" "}
+            {new Date(snapshot.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
           </option>
         ))}
       </Select>
@@ -167,7 +187,10 @@ export default function ComparePage() {
     const snapshot = params.get("snapshot");
     if (!left) {
       const analysis = library.find((item) => item.id === base) ?? library[0];
-      setLeft({ analysisId: analysis.id, snapshotId: snapshot && analysis.snapshots.some((s) => s.id === snapshot) ? snapshot : null });
+      setLeft({
+        analysisId: analysis.id,
+        snapshotId: snapshot && analysis.snapshots.some((s) => s.id === snapshot) ? snapshot : null,
+      });
     }
     if (!right) {
       const other = library.find((item) => item.id !== (base ?? library[0].id)) ?? library[0];
@@ -196,8 +219,14 @@ export default function ComparePage() {
         const a = leftLoaded.results.find((result) => result.metricId === metricId) ?? null;
         const b = rightMap.get(metricId) ?? null;
         const def = METRIC_BY_ID[metricId];
-        const valueDelta = a?.value !== null && a?.value !== undefined && b?.value !== null && b?.value !== undefined ? b.value - a.value : null;
-        const scoreDelta = a?.score !== null && a?.score !== undefined && b?.score !== null && b?.score !== undefined ? b.score - a.score : null;
+        const valueDelta =
+          a?.value !== null && a?.value !== undefined && b?.value !== null && b?.value !== undefined
+            ? b.value - a.value
+            : null;
+        const scoreDelta =
+          a?.score !== null && a?.score !== undefined && b?.score !== null && b?.score !== undefined
+            ? b.score - a.score
+            : null;
         return {
           metricId,
           label: a?.label ?? b?.label ?? def?.label ?? metricId,
@@ -214,7 +243,12 @@ export default function ComparePage() {
           bProvenance: b?.provenance,
         };
       })
-      .filter((row) => (onlyChanges ? (row.scoreDelta !== null && Math.abs(row.scoreDelta) >= 1) || (row.valueDelta !== null && Math.abs(row.valueDelta) > 1e-9) : true))
+      .filter((row) =>
+        onlyChanges
+          ? (row.scoreDelta !== null && Math.abs(row.scoreDelta) >= 1) ||
+            (row.valueDelta !== null && Math.abs(row.valueDelta) > 1e-9)
+          : true,
+      )
       .sort((rowA, rowB) => Math.abs(rowB.scoreDelta ?? 0) - Math.abs(rowA.scoreDelta ?? 0));
   }, [leftLoaded, rightLoaded, onlyChanges]);
 
@@ -253,7 +287,10 @@ export default function ComparePage() {
   }
 
   const overallDelta =
-    leftLoaded?.scores.raw !== null && leftLoaded?.scores.raw !== undefined && rightLoaded?.scores.raw !== null && rightLoaded?.scores.raw !== undefined
+    leftLoaded?.scores.raw !== null &&
+    leftLoaded?.scores.raw !== undefined &&
+    rightLoaded?.scores.raw !== null &&
+    rightLoaded?.scores.raw !== undefined
       ? rightLoaded.scores.raw - leftLoaded.scores.raw
       : null;
 
@@ -292,9 +329,9 @@ export default function ComparePage() {
         <div className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs leading-relaxed text-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
           <span>
-            These two sides were scored with different profiles or profile versions. Score differences therefore mix real
-            change with model change. Compare{" "}
-            <em>values</em> for geometry, and treat score deltas as conditional on the profile shown.
+            These two sides were scored with different profiles or profile versions. Score differences therefore mix
+            real change with model change. Compare <em>values</em> for geometry, and treat score deltas as conditional
+            on the profile shown.
           </span>
         </div>
       )}
@@ -311,14 +348,28 @@ export default function ComparePage() {
                   </div>
                 )}
                 <Panel className="flex min-w-0 items-center gap-3 p-3">
-                  <ScoreDial score={side.scores.raw} display={side.scores.display === null ? "—" : side.scores.display.toFixed(0)} label={side.scores.scaleLabel} tier={side.scores.tier} coverage={side.scores.coverage} partial={side.scores.partial} size={96} />
+                  <ScoreDial
+                    score={side.scores.raw}
+                    display={side.scores.display === null ? "—" : side.scores.display.toFixed(0)}
+                    label={side.scores.scaleLabel}
+                    tier={side.scores.tier}
+                    coverage={side.scores.coverage}
+                    partial={side.scores.partial}
+                    size={96}
+                  />
                   <div className="min-w-0">
                     <div className="break-words text-base text-ink">{side.name}</div>
                     <div className="text-xs text-faint">{side.subtitle}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <Badge tone="neutral">{side.scores.profileName} v{side.scores.profileVersion}</Badge>
-                      <Badge tone={side.scores.partial ? "warn" : "good"} title={`Model coverage as engine ${side.scores.engineVersion} computed it. Coverage is comparable only between equal engine versions.`}>
-                        {side.scores.partial ? "partial · " : ""}coverage {Math.round(side.scores.coverage * 100)}% · engine {side.scores.engineVersion}
+                      <Badge tone="neutral">
+                        {side.scores.profileName} v{side.scores.profileVersion}
+                      </Badge>
+                      <Badge
+                        tone={side.scores.partial ? "warn" : "good"}
+                        title={`Model coverage as engine ${side.scores.engineVersion} computed it. Coverage is comparable only between equal engine versions.`}
+                      >
+                        {side.scores.partial ? "partial · " : ""}coverage {Math.round(side.scores.coverage * 100)}% ·
+                        engine {side.scores.engineVersion}
                       </Badge>
                       <span className="text-2xs text-faint">{side.measurementCount} measurements</span>
                     </div>
@@ -332,7 +383,11 @@ export default function ComparePage() {
             <Panel className="min-w-0">
               <PanelHeader title="Pillars" subtitle="Left is the hollow marker, right is the filled marker." dense />
               <div className="p-3">
-                {pillarRows.length > 0 ? <Dumbbell rows={pillarRows} /> : <p className="text-sm text-faint">No pillar scores.</p>}
+                {pillarRows.length > 0 ? (
+                  <Dumbbell rows={pillarRows} />
+                ) : (
+                  <p className="text-sm text-faint">No pillar scores.</p>
+                )}
               </div>
             </Panel>
             <Panel className="min-w-0">
@@ -342,8 +397,16 @@ export default function ComparePage() {
                   const image = side.images.find((item) => item.role === "front") ?? side.images[0];
                   return (
                     <div key={index} className="min-w-0 space-y-0.5">
-                      {image ? <ImageThumb blobId={image.blobId} /> : <div className="flex h-28 items-center justify-center rounded border border-dashed border-line text-xs text-faint">no image</div>}
-                      <div className="text-2xs text-faint">{index === 0 ? "left" : "right"} · {image?.role ?? "none"}</div>
+                      {image ? (
+                        <ImageThumb blobId={image.blobId} />
+                      ) : (
+                        <div className="flex h-28 items-center justify-center rounded border border-dashed border-line text-xs text-faint">
+                          no image
+                        </div>
+                      )}
+                      <div className="text-2xs text-faint">
+                        {index === 0 ? "left" : "right"} · {image?.role ?? "none"}
+                      </div>
                     </div>
                   );
                 })}
@@ -364,7 +427,11 @@ export default function ComparePage() {
                     aria-label="Filter metrics"
                     className="h-7 w-[140px] min-w-0 rounded border border-line bg-canvas px-2 text-sm text-ink outline-none focus:border-accent/50"
                   />
-                  <Button size="xs" variant={onlyChanges ? "secondary" : "ghost"} onClick={() => setOnlyChanges((value) => !value)}>
+                  <Button
+                    size="xs"
+                    variant={onlyChanges ? "secondary" : "ghost"}
+                    onClick={() => setOnlyChanges((value) => !value)}
+                  >
                     {onlyChanges ? "Only changes" : "All metrics"}
                   </Button>
                 </div>
@@ -375,7 +442,11 @@ export default function ComparePage() {
                 table scrolled sideways with the names and one figure in view, and dropped the evidence. */}
             <ul className="md:hidden" data-testid="compare-blocks">
               {filteredDiffs.map((row) => (
-                <li key={row.metricId} className="border-b border-line/50 px-3 py-2 last:border-0" data-compare-block={row.metricId}>
+                <li
+                  key={row.metricId}
+                  className="border-b border-line/50 px-3 py-2 last:border-0"
+                  data-compare-block={row.metricId}
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-sm leading-snug text-ink" data-part="name">
@@ -395,17 +466,32 @@ export default function ComparePage() {
                     <div data-part="left">
                       <dt className="text-2xs uppercase tracking-wider text-faint">Left</dt>
                       <dd className="numeric text-muted">{row.a}</dd>
-                      <dd className="mt-0.5"><ScorePill score={row.aScore} /></dd>
+                      <dd className="mt-0.5">
+                        <ScorePill score={row.aScore} />
+                      </dd>
                     </div>
                     <div data-part="right">
                       <dt className="text-2xs uppercase tracking-wider text-faint">Right</dt>
                       <dd className="numeric text-ink">{row.b}</dd>
-                      <dd className="mt-0.5"><ScorePill score={row.bScore} /></dd>
+                      <dd className="mt-0.5">
+                        <ScorePill score={row.bScore} />
+                      </dd>
                     </div>
                     <div data-part="value-delta">
                       <dt className="text-2xs uppercase tracking-wider text-faint">Δ value</dt>
-                      <dd className={cn("numeric", (row.valueDelta ?? 0) > 0 ? "text-good" : (row.valueDelta ?? 0) < 0 ? "text-warn" : "text-faint")}>
-                        {row.valueDelta === null ? "—" : `${row.valueDelta > 0 ? "+" : ""}${row.valueDelta.toFixed(row.unit === "deg" ? 1 : 3)}`}
+                      <dd
+                        className={cn(
+                          "numeric",
+                          (row.valueDelta ?? 0) > 0
+                            ? "text-good"
+                            : (row.valueDelta ?? 0) < 0
+                              ? "text-warn"
+                              : "text-faint",
+                        )}
+                      >
+                        {row.valueDelta === null
+                          ? "—"
+                          : `${row.valueDelta > 0 ? "+" : ""}${row.valueDelta.toFixed(row.unit === "deg" ? 1 : 3)}`}
                       </dd>
                     </div>
                   </dl>
@@ -440,17 +526,34 @@ export default function ComparePage() {
                       </td>
                       <td className="numeric px-2 py-1 text-right text-muted">{row.a}</td>
                       <td className="numeric px-2 py-1 text-right text-ink">{row.b}</td>
-                      <td className={cn("numeric px-2 py-1 text-right", (row.valueDelta ?? 0) > 0 ? "text-good" : (row.valueDelta ?? 0) < 0 ? "text-warn" : "text-faint")}>
-                        {row.valueDelta === null ? "—" : `${row.valueDelta > 0 ? "+" : ""}${row.valueDelta.toFixed(row.unit === "deg" ? 1 : 3)}`}
+                      <td
+                        className={cn(
+                          "numeric px-2 py-1 text-right",
+                          (row.valueDelta ?? 0) > 0
+                            ? "text-good"
+                            : (row.valueDelta ?? 0) < 0
+                              ? "text-warn"
+                              : "text-faint",
+                        )}
+                      >
+                        {row.valueDelta === null
+                          ? "—"
+                          : `${row.valueDelta > 0 ? "+" : ""}${row.valueDelta.toFixed(row.unit === "deg" ? 1 : 3)}`}
                       </td>
                       <td className="px-2 py-1 text-right">
-                        <span className="inline-flex justify-end"><ScorePill score={row.aScore} /></span>
+                        <span className="inline-flex justify-end">
+                          <ScorePill score={row.aScore} />
+                        </span>
                       </td>
                       <td className="px-2 py-1 text-right">
-                        <span className="inline-flex justify-end"><ScorePill score={row.bScore} /></span>
+                        <span className="inline-flex justify-end">
+                          <ScorePill score={row.bScore} />
+                        </span>
                       </td>
                       <td className="px-2 py-1 text-right">
-                        <span className="inline-flex justify-end"><Delta value={row.scoreDelta} suffix="" /></span>
+                        <span className="inline-flex justify-end">
+                          <Delta value={row.scoreDelta} suffix="" />
+                        </span>
                       </td>
                       <td className="hidden px-2 py-1 text-right sm:table-cell">
                         {row.evidence && <EvidenceBadge level={row.evidence} />}
@@ -530,7 +633,7 @@ const ImageThumb = ({ blobId }: { blobId: string }) => {
     void import("@/lib/imageCache").then(({ getImageUrl }) =>
       getImageUrl(blobId).then((next) => {
         if (!cancelled) setUrl(next);
-      })
+      }),
     );
     return () => {
       cancelled = true;

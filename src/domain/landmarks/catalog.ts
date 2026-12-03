@@ -606,7 +606,7 @@ export const LANDMARK_CATALOG: readonly LandmarkDef[] = [
 ];
 
 export const LANDMARK_BY_ID: Readonly<Record<string, LandmarkDef>> = Object.freeze(
-  Object.fromEntries(LANDMARK_CATALOG.map((l) => [l.id, l]))
+  Object.fromEntries(LANDMARK_CATALOG.map((l) => [l.id, l])),
 );
 
 export const LANDMARK_GROUPS: readonly LandmarkGroup[] = [

@@ -11,8 +11,7 @@ import { FEATURES } from "../features/catalog";
 
 const now = 1;
 
-const allFeatureWeights = (): Record<string, number> =>
-  Object.fromEntries(FEATURES.map((f) => [f.id, f.weight]));
+const allFeatureWeights = (): Record<string, number> => Object.fromEntries(FEATURES.map((f) => [f.id, f.weight]));
 
 const pslRegions = (): RegionConfig[] => [
   {
@@ -272,8 +271,7 @@ export const BUILT_IN_PROFILES: readonly ScoringProfile[] = [
 
 export const DEFAULT_PROFILE_ID = "psl";
 
-export const profileById = (id: string): ScoringProfile | undefined =>
-  BUILT_IN_PROFILES.find((p) => p.id === id);
+export const profileById = (id: string): ScoringProfile | undefined => BUILT_IN_PROFILES.find((p) => p.id === id);
 
 /** Deep clone used when snapshotting a profile into an analysis. */
 export const cloneProfile = (profile: ScoringProfile): ScoringProfile => structuredClone(profile);

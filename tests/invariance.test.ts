@@ -12,11 +12,7 @@ import { evaluateMeasurement, measurementOverlay } from "../src/domain/analysis/
 import type { Measurement, MeasurementKind } from "../src/domain/analysis/types";
 import { frontSet } from "./fixtures";
 
-const measurement = (
-  kind: MeasurementKind,
-  landmarkIds: string[],
-  extra: Partial<Measurement> = {}
-): Measurement => ({
+const measurement = (kind: MeasurementKind, landmarkIds: string[], extra: Partial<Measurement> = {}): Measurement => ({
   id: `m-${kind}`,
   name: kind,
   kind,
@@ -32,7 +28,10 @@ const measurement = (
 const transformedResolver = (scale: number, dx: number, dy: number) => {
   const set = frontSet();
   const points = Object.fromEntries(
-    Object.entries(set.points).map(([id, point]) => [id, { ...point, x: point.x * scale + dx, y: point.y * scale + dy }])
+    Object.entries(set.points).map(([id, point]) => [
+      id,
+      { ...point, x: point.x * scale + dx, y: point.y * scale + dy },
+    ]),
   );
   return new LandmarkResolver({ ...set, points }, { width: 1000 * scale, height: 1200 * scale });
 };
@@ -113,10 +112,10 @@ describe("angle construction", () => {
             : ["nasion", "menton"];
       const result = evaluateMeasurement(
         measurement(kind, ids, kind === "ratio" ? { secondaryIds: ["exocanthion.l", "exocanthion.r"] } : {}),
-        resolver
+        resolver,
       );
       const labelled = measurementOverlay(result).filter(
-        (primitive) => "label" in primitive && primitive.label !== undefined
+        (primitive) => "label" in primitive && primitive.label !== undefined,
       );
       expect(labelled.length).toBeLessThanOrEqual(1);
       expect(labelled.length).toBeGreaterThanOrEqual(kind === "midpoint" || kind === "symmetry" ? 0 : 1);

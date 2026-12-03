@@ -25,7 +25,9 @@ export default async function setup(project: TestProject) {
 
   const app = await startApp();
   project.provide("facelab", { baseUrl: app.baseUrl, modelFile, chrome, renders });
-  console.log(`\n  browser  ${chrome.source} (${chrome.executablePath})\n  app      ${app.baseUrl}\n  subject  ${HEAD_SCAN.attribution} — rendered, not a photograph\n`);
+  console.log(
+    `\n  browser  ${chrome.source} (${chrome.executablePath})\n  app      ${app.baseUrl}\n  subject  ${HEAD_SCAN.attribution} — rendered, not a photograph\n`,
+  );
   return async () => {
     await app.stop();
   };

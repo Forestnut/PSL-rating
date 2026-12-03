@@ -22,7 +22,7 @@ export const ALL_METRICS: readonly MetricDef[] = Object.freeze([
 ]);
 
 export const METRIC_BY_ID: Readonly<Record<string, MetricDef>> = Object.freeze(
-  Object.fromEntries(ALL_METRICS.map((m) => [m.id, m]))
+  Object.fromEntries(ALL_METRICS.map((m) => [m.id, m])),
 );
 
 export interface MetricCollection {
@@ -66,7 +66,8 @@ export const METRIC_COLLECTIONS: Record<string, MetricCollection> = {
   symmetry: {
     id: "symmetry",
     label: "Symmetry",
-    description: "Bilateral deviation of homologous landmarks from the estimated facial midline, overall and per region.",
+    description:
+      "Bilateral deviation of homologous landmarks from the estimated facial midline, overall and per region.",
     metricIds: ALL_METRICS.filter((m) => m.category === "symmetry").map((m) => m.id),
   },
 };
@@ -103,7 +104,8 @@ export const validateRegistry = (): RegistryValidationIssue[] => {
     if (seen.has(metric.id)) issues.push({ severity: "error", message: `Duplicate metric id: ${metric.id}` });
     seen.add(metric.id);
     if (metric.views.length === 0) issues.push({ severity: "error", message: `${metric.id} declares no views` });
-    if (metric.sources.length === 0) issues.push({ severity: "error", message: `${metric.id} declares no source landmarks` });
+    if (metric.sources.length === 0)
+      issues.push({ severity: "error", message: `${metric.id} declares no source landmarks` });
     for (const source of metric.sources) {
       if (!LANDMARK_BY_ID[source]) {
         issues.push({ severity: "error", message: `${metric.id} references unknown landmark "${source}"` });

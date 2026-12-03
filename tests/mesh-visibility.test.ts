@@ -57,7 +57,11 @@ const cap = (): { vertices: MeshVertex[]; normals: MeshVertex[]; rim: boolean[];
     for (let column = 0; column <= capColumns; column += 1) {
       const u = rad(-CAP.azimuth + column * CAP.step);
       const v = rad(-CAP.elevation + row * CAP.step);
-      const point = { x: CAP.a * Math.cos(v) * Math.sin(u), y: CAP.b * Math.sin(v), z: -CAP.c * Math.cos(v) * Math.cos(u) };
+      const point = {
+        x: CAP.a * Math.cos(v) * Math.sin(u),
+        y: CAP.b * Math.sin(v),
+        z: -CAP.c * Math.cos(v) * Math.cos(u),
+      };
       const gradient = { x: point.x / CAP.a ** 2, y: point.y / CAP.b ** 2, z: point.z / CAP.c ** 2 };
       const length = Math.hypot(gradient.x, gradient.y, gradient.z);
       vertices.push(point);
@@ -73,7 +77,9 @@ describe("mesh visibility on a convex surface", () => {
   const frontSign = frontSignOf(shape.vertices, shape.triangles);
 
   it("calls every vertex of the frontal cap visible", () => {
-    const verdicts = measureVisibility(shape.vertices, shape.triangles, frontSign).map((measure) => classifyVertex(measure, DESIGN_RULE));
+    const verdicts = measureVisibility(shape.vertices, shape.triangles, frontSign).map((measure) =>
+      classifyVertex(measure, DESIGN_RULE),
+    );
     expect(verdicts.filter((verdict) => verdict !== "visible")).toEqual([]);
   });
 
@@ -87,7 +93,8 @@ describe("mesh visibility on a convex surface", () => {
       const facing = -turned(normal, yaw).z;
       const verdict = classifyVertex(measures[index], DESIGN_RULE);
       // Inside the cap a vertex whose surface faces away is never called visible, however close to the edge-on line.
-      if (facing < 0 && !shape.rim[index]) expect(verdict, `vertex ${index}, facing ${facing.toFixed(3)}`).toBe("hidden");
+      if (facing < 0 && !shape.rim[index])
+        expect(verdict, `vertex ${index}, facing ${facing.toFixed(3)}`).toBe("hidden");
       // Further than one grid cell from the edge-on line the answer is exact, both ways.
       if (Math.abs(facing) > 0.12) {
         judged += 1;
@@ -102,7 +109,11 @@ describe("mesh visibility on a convex surface", () => {
 
   it("reports the facing of the vertex normal as a cosine", () => {
     const yaw = 30;
-    const measures = measureVisibility(shape.vertices.map((point) => turned(point, yaw)), shape.triangles, frontSign);
+    const measures = measureVisibility(
+      shape.vertices.map((point) => turned(point, yaw)),
+      shape.triangles,
+      frontSign,
+    );
     shape.normals.forEach((normal, index) => {
       if (shape.rim[index]) return;
       expect(measures[index].facing!).toBeCloseTo(-turned(normal, yaw).z, 1);
@@ -117,7 +128,11 @@ describe("mesh visibility on a convex surface", () => {
     const yaw = 50;
     const vertices = shape.vertices.map((point) => turned(point, yaw));
     const verdicts = (factor: number) =>
-      measureVisibility(vertices.map((vertex) => ({ ...vertex, z: vertex.z * factor })), shape.triangles, frontSign).map((measure) => classifyVertex(measure, DESIGN_RULE));
+      measureVisibility(
+        vertices.map((vertex) => ({ ...vertex, z: vertex.z * factor })),
+        shape.triangles,
+        frontSign,
+      ).map((measure) => classifyVertex(measure, DESIGN_RULE));
     const asIs = verdicts(1);
     expect(verdicts(0.25)).toEqual(asIs);
     expect(verdicts(4)).toEqual(asIs);
@@ -125,7 +140,11 @@ describe("mesh visibility on a convex surface", () => {
     expect(verdicts(-1)).not.toEqual(asIs);
     // A rule with a threshold on the cosine does depend on the scale.
     const withThreshold = (factor: number) =>
-      measureVisibility(vertices.map((vertex) => ({ ...vertex, z: vertex.z * factor })), shape.triangles, frontSign).map((measure) => classifyVertex(measure, { leastFacing: 0.3 }));
+      measureVisibility(
+        vertices.map((vertex) => ({ ...vertex, z: vertex.z * factor })),
+        shape.triangles,
+        frontSign,
+      ).map((measure) => classifyVertex(measure, { leastFacing: 0.3 }));
     expect(withThreshold(4)).not.toEqual(withThreshold(1));
   });
 
@@ -135,9 +154,19 @@ describe("mesh visibility on a convex surface", () => {
     const sign = frontSignOf(mirrored, shape.triangles);
     expect(sign).toBe(-frontSign);
     const yaw = 50;
-    const a = measureVisibility(shape.vertices.map((point) => turned(point, yaw)), shape.triangles, frontSign);
-    const b = measureVisibility(mirrored.map((point) => turned(point, yaw)), shape.triangles, sign);
-    expect(b.map((measure) => classifyVertex(measure, DESIGN_RULE))).toEqual(a.map((measure) => classifyVertex(measure, DESIGN_RULE)));
+    const a = measureVisibility(
+      shape.vertices.map((point) => turned(point, yaw)),
+      shape.triangles,
+      frontSign,
+    );
+    const b = measureVisibility(
+      mirrored.map((point) => turned(point, yaw)),
+      shape.triangles,
+      sign,
+    );
+    expect(b.map((measure) => classifyVertex(measure, DESIGN_RULE))).toEqual(
+      a.map((measure) => classifyVertex(measure, DESIGN_RULE)),
+    );
   });
 });
 
@@ -152,9 +181,11 @@ describe("mesh visibility on a convex surface", () => {
 const SHEET = { half: 10, wallHalf: 4, wallHeight: 3 };
 const sheetWithWall = (): { vertices: MeshVertex[]; triangles: Triangle[]; sheetVertices: number } => {
   const vertices: MeshVertex[] = [];
-  for (let y = -SHEET.half; y <= SHEET.half; y += 1) for (let x = -SHEET.half; x <= SHEET.half; x += 1) vertices.push({ x, y, z: 0 });
+  for (let y = -SHEET.half; y <= SHEET.half; y += 1)
+    for (let x = -SHEET.half; x <= SHEET.half; x += 1) vertices.push({ x, y, z: 0 });
   const sheetVertices = vertices.length;
-  for (const z of [0, -SHEET.wallHeight]) for (let y = -SHEET.wallHalf; y <= SHEET.wallHalf; y += 1) vertices.push({ x: 0, y, z });
+  for (const z of [0, -SHEET.wallHeight])
+    for (let y = -SHEET.wallHalf; y <= SHEET.wallHalf; y += 1) vertices.push({ x: 0, y, z });
   return {
     vertices,
     sheetVertices,
@@ -167,7 +198,11 @@ describe("mesh visibility behind another part of the mesh", () => {
   const frontSign = frontSignOf(scene.vertices, scene.triangles);
 
   it.each([25, 40, 55])("finds exactly the sheet vertices the wall covers at a yaw of %i°", (yaw) => {
-    const measures = measureVisibility(scene.vertices.map((point) => turned(point, yaw)), scene.triangles, frontSign);
+    const measures = measureVisibility(
+      scene.vertices.map((point) => turned(point, yaw)),
+      scene.triangles,
+      frontSign,
+    );
     const reach = SHEET.wallHeight * Math.tan(rad(yaw));
     let covered = 0;
     for (let index = 0; index < scene.sheetVertices; index += 1) {
@@ -196,7 +231,11 @@ describe("mesh visibility behind another part of the mesh", () => {
 
   it("lets a tolerance decide how far behind counts", () => {
     const yaw = 40;
-    const measures = measureVisibility(scene.vertices.map((point) => turned(point, yaw)), scene.triangles, frontSign);
+    const measures = measureVisibility(
+      scene.vertices.map((point) => turned(point, yaw)),
+      scene.triangles,
+      frontSign,
+    );
     const at = (x: number, y: number) => measures[(y + SHEET.half) * (2 * SHEET.half + 1) + (x + SHEET.half)];
     const near = at(-1, 0).depthBehind; // 1 / sin 40° ≈ 1.556
     const far = at(-2, 0).depthBehind; // 2 / sin 40° ≈ 3.111
@@ -222,7 +261,11 @@ describe("mesh visibility: single triangles", () => {
     // The same triangle seen from behind: swap two corners.
     const flipped = [facing[0], facing[2], facing[1]];
     expect(measureVisibility(flipped, triangle, sign).map((m) => m.facing)).toEqual([-1, -1, -1]);
-    expect(measureVisibility(flipped, triangle, sign).map((m) => classifyVertex(m, DESIGN_RULE))).toEqual(["hidden", "hidden", "hidden"]);
+    expect(measureVisibility(flipped, triangle, sign).map((m) => classifyVertex(m, DESIGN_RULE))).toEqual([
+      "hidden",
+      "hidden",
+      "hidden",
+    ]);
   });
 
   it("measures how far a vertex lies behind a triangle that is not its own", () => {
@@ -232,7 +275,11 @@ describe("mesh visibility: single triangles", () => {
     expect(measures[4].depthBehind).toBe(0); // in front of it
     expect(measures[5].depthBehind).toBe(0); // beside it
     // None of the three is part of a triangle: the test has no opinion about them.
-    expect([3, 4, 5].map((index) => classifyVertex(measures[index], DESIGN_RULE))).toEqual(["not-judged", "not-judged", "not-judged"]);
+    expect([3, 4, 5].map((index) => classifyVertex(measures[index], DESIGN_RULE))).toEqual([
+      "not-judged",
+      "not-judged",
+      "not-judged",
+    ]);
   });
 
   it("interpolates the covering surface's depth at the vertex", () => {
@@ -247,7 +294,11 @@ describe("mesh visibility: single triangles", () => {
 
   it("ignores a triangle without an area and a triangle that names a missing vertex", () => {
     const vertices: MeshVertex[] = [...facing, { x: 5, y: 5, z: 3 }];
-    const withJunk: Triangle[] = [[0, 1, 2], [0, 0, 1], [0, 1, 99]];
+    const withJunk: Triangle[] = [
+      [0, 1, 2],
+      [0, 0, 1],
+      [0, 1, 99],
+    ];
     const sign = frontSignOf(vertices, withJunk);
     const measures = measureVisibility(vertices, withJunk, sign);
     expect(measures[0].triangles).toBe(1);
@@ -272,7 +323,14 @@ describe("mesh visibility: counting agreement", () => {
     tally(confusion, "occluded", "visible");
     tally(confusion, "borderline", "visible");
     tally(confusion, "occluded", "not-judged");
-    expect(confusion).toEqual({ visibleCorrect: 1, falseOccluded: 1, occludedCorrect: 2, falseVisible: 1, borderline: 1, notJudged: 1 });
+    expect(confusion).toEqual({
+      visibleCorrect: 1,
+      falseOccluded: 1,
+      occludedCorrect: 2,
+      falseVisible: 1,
+      borderline: 1,
+      notJudged: 1,
+    });
     expect(rates(confusion)).toEqual({ falseVisible: 1 / 3, falseOccluded: 1 / 2 });
     expect(addConfusion(emptyConfusion(), confusion)).toEqual(confusion);
   });
@@ -290,7 +348,12 @@ describe("the triangulation MediaPipe publishes", () => {
   it("is 852 consistently wound triangles over the 468 face vertices", () => {
     // The facing test needs one winding for the whole mesh. If an update of the library changes
     // this, the experiment's sign and everything built on it has to be looked at again.
-    expect(describeTopology(triangles)).toEqual({ triangles: 852, vertices: 468, boundaryEdges: 88, inconsistentEdges: 0 });
+    expect(describeTopology(triangles)).toEqual({
+      triangles: 852,
+      vertices: 468,
+      boundaryEdges: 88,
+      inconsistentEdges: 0,
+    });
     expect(Math.max(...triangles.flat())).toBe(467);
   });
 
@@ -300,19 +363,34 @@ describe("the triangulation MediaPipe publishes", () => {
   });
 
   it("refuses an edge list that is not three closed edges per triangle", () => {
-    expect(() => trianglesFromConnections([{ start: 0, end: 1 }, { start: 1, end: 2 }])).toThrow(/do not group/);
+    expect(() =>
+      trianglesFromConnections([
+        { start: 0, end: 1 },
+        { start: 1, end: 2 },
+      ]),
+    ).toThrow(/do not group/);
     expect(() =>
       trianglesFromConnections([
         { start: 0, end: 1 },
         { start: 1, end: 2 },
         { start: 2, end: 3 },
-      ])
+      ]),
     ).toThrow(/closed triangle/);
   });
 
   it("reports an inconsistent winding", () => {
     // Two triangles sharing the edge 1–2, both running along it in the same direction.
-    expect(describeTopology([[0, 1, 2], [1, 2, 3]]).inconsistentEdges).toBe(1);
-    expect(describeTopology([[0, 1, 2], [2, 1, 3]]).inconsistentEdges).toBe(0);
+    expect(
+      describeTopology([
+        [0, 1, 2],
+        [1, 2, 3],
+      ]).inconsistentEdges,
+    ).toBe(1);
+    expect(
+      describeTopology([
+        [0, 1, 2],
+        [2, 1, 3],
+      ]).inconsistentEdges,
+    ).toBe(0);
   });
 });

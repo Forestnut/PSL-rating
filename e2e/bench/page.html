@@ -81,7 +81,9 @@
             visibility: face ? [...new Set(face.map((point) => point.visibility ?? null))].slice(0, 5) : null,
             presence: face ? [...new Set(face.map((point) => point.presence ?? null))].slice(0, 5) : null,
             blendshapes: result.faceBlendshapes?.[0]?.categories?.length ?? 0,
-            matrix: result.facialTransformationMatrixes?.[0]?.data ? Array.from(result.facialTransformationMatrixes[0].data) : null,
+            matrix: result.facialTransformationMatrixes?.[0]?.data
+              ? Array.from(result.facialTransformationMatrixes[0].data)
+              : null,
           });
         }
       }

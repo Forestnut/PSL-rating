@@ -45,14 +45,13 @@ const SNAP_KIND_LABEL: Record<NonNullable<SnapResult["kind"]>, string> = {
   corner: "aligned both ways",
 };
 
-export const snapKindLabel = (kind: SnapResult["kind"]): string | null =>
-  kind ? SNAP_KIND_LABEL[kind] : null;
+export const snapKindLabel = (kind: SnapResult["kind"]): string | null => (kind ? SNAP_KIND_LABEL[kind] : null);
 
 /** Pure snap: returns the adjusted point plus the guides that should be drawn. */
 export const snapPoint = (
   point: { x: number; y: number },
   context: SnapContext,
-  options: SnapOptions = {}
+  options: SnapOptions = {},
 ): SnapResult => {
   const threshold = options.threshold ?? 6;
   const unchanged: SnapResult = { point, guides: null, distance: 0, kind: null };

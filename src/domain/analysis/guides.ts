@@ -118,7 +118,10 @@ const buildThirds = ({ resolver: r }: GuideContext): GuideResult => {
   // Span shares on the left, landmark names on the right — the two annotations that make the layer readable.
   for (let index = 0; index < 3; index += 1) {
     const middle = midpoint(points[index], points[index + 1]);
-    const left = { x: middle.x - horizontal.x * (half + width * 0.02), y: middle.y - horizontal.y * (half + width * 0.02) };
+    const left = {
+      x: middle.x - horizontal.x * (half + width * 0.02),
+      y: middle.y - horizontal.y * (half + width * 0.02),
+    };
     primitives.push({
       kind: "label",
       at: left,
@@ -166,9 +169,7 @@ const buildFifths = ({ resolver: r }: GuideContext): GuideResult => {
 
   const top = r.pick("trichion", "glabella");
   const bottom = r.get("menton");
-  const verticalHalf = top && bottom
-    ? Math.abs(dot(sub(bottom, top), up)) / 2 + span * 0.04
-    : span * 0.66;
+  const verticalHalf = top && bottom ? Math.abs(dot(sub(bottom, top), up)) / 2 + span * 0.04 : span * 0.66;
 
   const primitives: OverlayPrimitive[] = [];
   // Boundary rules at 1/5 … 4/5, drawn parallel to the facial axis.
@@ -229,8 +230,7 @@ const buildMidline = ({ resolver: r, width, height }: GuideContext): GuideResult
     return {
       primitives: [],
       missing: missingOf(r, ["endocanthion.l", "endocanthion.r"]),
-      caption:
-        "Needs at least one homologous landmark pair (and a measurable face width) to estimate the midline.",
+      caption: "Needs at least one homologous landmark pair (and a measurable face width) to estimate the midline.",
       values: [],
     };
   }
@@ -277,7 +277,11 @@ const buildMidline = ({ resolver: r, width, height }: GuideContext): GuideResult
       outlierCount ? ` · ${outlierCount} pair${outlierCount === 1 ? "" : "s"} above 1%` : ""
     }`,
     values: [
-      { label: "Mean asymmetry", value: `${(meanNormalized * 100).toFixed(2)}%`, hint: "mean |dL + dR| / 2 ÷ face width" },
+      {
+        label: "Mean asymmetry",
+        value: `${(meanNormalized * 100).toFixed(2)}%`,
+        hint: "mean |dL + dR| / 2 ÷ face width",
+      },
       {
         label: "Largest pair",
         value: worst.length ? `${(worst[0].normalized * 100).toFixed(2)}%` : "—",
@@ -382,14 +386,24 @@ const buildProfilePlanes = ({ resolver: r, width, height }: GuideContext): Guide
 
   const fh = frankfurtHorizontal(r);
   if (fh) {
-    primitives.push({ kind: "line", through: acrossImage(fh, width, height), tone: "muted", label: "Frankfurt horizontal" });
+    primitives.push({
+      kind: "line",
+      through: acrossImage(fh, width, height),
+      tone: "muted",
+      label: "Frankfurt horizontal",
+    });
   }
 
   const facial: Segment | null = nasion && pogonion ? { a: nasion, b: pogonion } : null;
   const mandible: Segment | null = gonion && menton ? { a: gonion, b: menton } : null;
 
   if (facial) {
-    primitives.push({ kind: "line", through: acrossImage(facial, width, height), tone: "accent", label: "facial plane" });
+    primitives.push({
+      kind: "line",
+      through: acrossImage(facial, width, height),
+      tone: "accent",
+      label: "facial plane",
+    });
     if (fh) {
       const angle = angleBetweenSegments(fh, facial);
       values.push({ label: "Facial plane to FH", value: `${angle.toFixed(1)}°`, hint: "0° would be parallel" });
@@ -398,7 +412,12 @@ const buildProfilePlanes = ({ resolver: r, width, height }: GuideContext): Guide
   }
 
   if (mandible) {
-    primitives.push({ kind: "line", through: acrossImage(mandible, width, height), tone: "manual", label: "mandibular plane" });
+    primitives.push({
+      kind: "line",
+      through: acrossImage(mandible, width, height),
+      tone: "manual",
+      label: "mandibular plane",
+    });
     if (fh) {
       const angle = angleBetweenSegments(fh, mandible);
       values.push({ label: "Mandibular plane", value: `${angle.toFixed(1)}°`, hint: "angle to FH, commonly 20–30°" });
@@ -479,18 +498,16 @@ export const GUIDES: readonly GuideDefinition[] = [
 ];
 
 export const GUIDE_BY_ID: Readonly<Record<GuideId, GuideDefinition>> = Object.freeze(
-  Object.fromEntries(GUIDES.map((guide) => [guide.id, guide])) as Record<GuideId, GuideDefinition>
+  Object.fromEntries(GUIDES.map((guide) => [guide.id, guide])) as Record<GuideId, GuideDefinition>,
 );
 
-export const guidesForView = (view: ViewType): GuideDefinition[] => GUIDES.filter((guide) => guide.views.includes(view));
+export const guidesForView = (view: ViewType): GuideDefinition[] =>
+  GUIDES.filter((guide) => guide.views.includes(view));
 
 /** Build every requested guide for one view, skipping ids that do not apply to it. */
-export const buildGuides = (
-  ids: Iterable<GuideId>,
-  context: GuideContext
-): { id: GuideId; result: GuideResult }[] => {
+export const buildGuides = (ids: Iterable<GuideId>, context: GuideContext): { id: GuideId; result: GuideResult }[] => {
   const requested = new Set(ids);
   return GUIDES.filter((guide) => requested.has(guide.id) && guide.views.includes(context.resolver.view)).map(
-    (guide) => ({ id: guide.id, result: guide.build(context) })
+    (guide) => ({ id: guide.id, result: guide.build(context) }),
   );
 };

@@ -54,13 +54,18 @@ export const parseMuctCsv = (text: string): MuctImage[] => {
     const name = cells[0];
     if (name.startsWith("ir")) continue;
     const match = NAME.exec(name);
-    if (!match) throw new Error(`MUCT landmarks, line ${index + 1}: "${name}" is not an image name of the form i000qa-fn.`);
-    if (cells.length !== 2 + MUCT_POINTS * 2) throw new Error(`MUCT landmarks, line ${index + 1}: ${cells.length - 2} coordinates, expected ${MUCT_POINTS * 2}.`);
+    if (!match)
+      throw new Error(`MUCT landmarks, line ${index + 1}: "${name}" is not an image name of the form i000qa-fn.`);
+    if (cells.length !== 2 + MUCT_POINTS * 2)
+      throw new Error(
+        `MUCT landmarks, line ${index + 1}: ${cells.length - 2} coordinates, expected ${MUCT_POINTS * 2}.`,
+      );
     const points: (Point | null)[] = [];
     for (let point = 0; point < MUCT_POINTS; point += 1) {
       const x = Number(cells[2 + point * 2]);
       const y = Number(cells[3 + point * 2]);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`MUCT landmarks, line ${index + 1}: point ${point} is not a number.`);
+      if (!Number.isFinite(x) || !Number.isFinite(y))
+        throw new Error(`MUCT landmarks, line ${index + 1}: point ${point} is not a number.`);
       // "Unavailable points are marked with coordinates 0,0" (README of the landmark files).
       points.push(x === 0 && y === 0 ? null : { x, y });
     }
@@ -68,7 +73,16 @@ export const parseMuctCsv = (text: string): MuctImage[] => {
     // the attribute bits of the landmark file say the same thing (bit 1: glasses).
     const flag = match[5];
     const glasses = flag === "g" ? true : flag === "n" ? false : (Number.parseInt(cells[1], 16) & 0x2) !== 0;
-    images.push({ name, file: `${name}.jpg`, subject: match[1], lighting: match[2], camera: match[3] as MuctCamera, sex: match[4] as "f" | "m", glasses, points });
+    images.push({
+      name,
+      file: `${name}.jpg`,
+      subject: match[1],
+      lighting: match[2],
+      camera: match[3] as MuctCamera,
+      sex: match[4] as "f" | "m",
+      glasses,
+      points,
+    });
   }
   return images;
 };
@@ -139,7 +153,13 @@ export const referenceLandmarks = (image: MuctImage): Record<string, Point | nul
 
 /** The annotated line a landmark must lie on, with the unavailable points left out. */
 export const referenceOutlines = (image: MuctImage): Record<string, Point[]> =>
-  Object.fromEntries(Object.entries(MUCT_OUTLINES).map(([id, indices]) => [id, indices.map((index) => image.points[index]).filter((point): point is Point => point !== null)]));
+  Object.fromEntries(
+    Object.entries(MUCT_OUTLINES).map(([id, indices]) => [
+      id,
+      indices.map((index) => image.points[index]).filter((point): point is Point => point !== null),
+    ]),
+  );
 
 /** Photographs taken at the same instant share this key: same subject, same lighting set. */
-export const sessionKey = (image: Pick<MuctImage, "subject" | "lighting">): string => `${image.subject}${image.lighting}`;
+export const sessionKey = (image: Pick<MuctImage, "subject" | "lighting">): string =>
+  `${image.subject}${image.lighting}`;

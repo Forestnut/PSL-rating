@@ -46,7 +46,11 @@ describe("snapping", () => {
   });
 
   it("ignores the point being dragged", () => {
-    const result = snapPoint({ x: 100, y: 100 }, { neighbours: [{ id: "self", x: 101, y: 101 }], ignoreId: "self" }, { threshold: 6 });
+    const result = snapPoint(
+      { x: 100, y: 100 },
+      { neighbours: [{ id: "self", x: 101, y: 101 }], ignoreId: "self" },
+      { threshold: 6 },
+    );
     expect(result.kind).toBeNull();
   });
 

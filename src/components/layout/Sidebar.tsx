@@ -51,12 +51,13 @@ const NavLink = ({ item, active, dense }: { item: NavItem; active: boolean; dens
       className={cn(
         "tap-row group flex items-center gap-2.5 rounded-md border border-transparent px-2 text-base transition-colors",
         dense ? "h-7" : "h-8",
-        active
-          ? "border-line bg-raised text-ink"
-          : "text-muted hover:border-line/70 hover:bg-raised/50 hover:text-ink"
+        active ? "border-line bg-raised text-ink" : "text-muted hover:border-line/70 hover:bg-raised/50 hover:text-ink",
       )}
     >
-      <Icon className={cn("h-3.5 w-3.5 shrink-0", active ? "text-accent" : "text-faint group-hover:text-muted")} strokeWidth={1.8} />
+      <Icon
+        className={cn("h-3.5 w-3.5 shrink-0", active ? "text-accent" : "text-faint group-hover:text-muted")}
+        strokeWidth={1.8}
+      />
       <span className="truncate">{item.label}</span>
       {active && <span className="ml-auto h-1 w-1 rounded-full bg-accent" />}
     </Link>
@@ -67,7 +68,12 @@ export const BrandMark = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 32 32" className={className} aria-hidden>
     <circle cx="16" cy="16" r="12.5" fill="none" stroke="rgb(var(--accent))" strokeOpacity="0.5" strokeWidth="1" />
     <circle cx="16" cy="16" r="6" fill="none" stroke="rgb(var(--accent))" strokeWidth="1.2" />
-    <path d="M16 1.5v6M16 24.5v6M1.5 16h6M24.5 16h6" stroke="rgb(var(--accent))" strokeWidth="1.2" strokeLinecap="round" />
+    <path
+      d="M16 1.5v6M16 24.5v6M1.5 16h6M24.5 16h6"
+      stroke="rgb(var(--accent))"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+    />
     <circle cx="16" cy="16" r="1.6" fill="rgb(var(--accent))" />
   </svg>
 );
@@ -148,9 +154,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
       <div className="border-t border-line px-3 py-3">
         <div className="flex items-start gap-2 text-xs leading-relaxed text-faint">
           <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-good" strokeWidth={1.8} />
-          <span>
-            Local-first: photos stay in this browser. External AI is opt-in per request and clearly labelled.
-          </span>
+          <span>Local-first: photos stay in this browser. External AI is opt-in per request and clearly labelled.</span>
         </div>
       </div>
     </div>

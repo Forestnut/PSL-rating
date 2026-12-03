@@ -72,10 +72,17 @@ export const keepEvidenceOnFailure = (current: () => Tab | undefined): void => {
     if (context.task.result?.state !== "fail" || !tab || tab.page.isClosed()) return;
     const directory = path.join(ARTIFACTS_DIR, "failures");
     mkdirSync(directory, { recursive: true });
-    const name = `${path.basename(context.task.file.name)}--${context.task.name}`.replace(/[^a-z0-9.-]+/gi, "_").slice(0, 120);
+    const name = `${path.basename(context.task.file.name)}--${context.task.name}`
+      .replace(/[^a-z0-9.-]+/gi, "_")
+      .slice(0, 120);
     await tab.page.screenshot({ path: path.join(directory, `${name}.png`) as `${string}.png` }).catch(() => undefined);
-    const lines = [`url: ${tab.page.url()}`, "", ...tab.console.map((entry) => `[${entry.level}] ${entry.text}`), "", ...tab.network.requests.map((request) => `${request.kind} ${request.method} ${request.url}`)];
+    const lines = [
+      `url: ${tab.page.url()}`,
+      "",
+      ...tab.console.map((entry) => `[${entry.level}] ${entry.text}`),
+      "",
+      ...tab.network.requests.map((request) => `${request.kind} ${request.method} ${request.url}`),
+    ];
     writeFileSync(path.join(directory, `${name}.log`), lines.join("\n"));
   });
 };
-

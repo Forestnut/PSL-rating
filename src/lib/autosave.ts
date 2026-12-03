@@ -268,11 +268,14 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
         timer = null;
         void flush();
       },
-      Math.min(delayMs, remaining)
+      Math.min(delayMs, remaining),
     );
   };
 
-  const track = (record: T, { schedule = true, journaled: inJournal = false }: { schedule?: boolean; journaled?: boolean } = {}) => {
+  const track = (
+    record: T,
+    { schedule = true, journaled: inJournal = false }: { schedule?: boolean; journaled?: boolean } = {},
+  ) => {
     revision += 1;
     const job: Job<T> = { record, revision };
     pending.set(record.id, job);
@@ -344,7 +347,8 @@ export const createSaveQueue = <T extends { id: string }>(options: SaveQueueOpti
     unsavedState: (id) => {
       // Usually the waiting state; a state in flight can be the newer one after overlapping writes.
       let newest = pending.get(id);
-      for (const { job } of inFlight) if (job.record.id === id && (!newest || job.revision > newest.revision)) newest = job;
+      for (const { job } of inFlight)
+        if (job.record.id === id && (!newest || job.revision > newest.revision)) newest = job;
       return newest?.record;
     },
     unsavedIds: () => [...new Set([...pending.keys(), ...[...inFlight].map((flight) => flight.job.record.id)])],

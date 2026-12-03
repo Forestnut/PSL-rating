@@ -10,11 +10,18 @@
 import * as React from "react";
 import { AlertTriangle } from "lucide-react";
 import { describeCoverage } from "@/domain/scoring/describe";
-import { INPUT_STATE_LABEL, type InputState, type MissingInput, type NotScoredValue, type ScoreReport } from "@/domain/scoring/types";
+import {
+  INPUT_STATE_LABEL,
+  type InputState,
+  type MissingInput,
+  type NotScoredValue,
+  type ScoreReport,
+} from "@/domain/scoring/types";
 import { Badge } from "@/components/ui/Indicators";
 import { Callout, Panel, PanelHeader, Stat } from "@/components/ui/Surfaces";
 
-type CoverageReport = Pick<ScoreReport, "coverage" | "raw"> & Partial<Pick<ScoreReport, "photoCoverage" | "partial" | "gaps">>;
+type CoverageReport = Pick<ScoreReport, "coverage" | "raw"> &
+  Partial<Pick<ScoreReport, "photoCoverage" | "partial" | "gaps">>;
 
 const STATE_TONE: Record<InputState, "neutral" | "warn" | "good" | "manual"> = {
   measured: "good",
@@ -43,8 +50,8 @@ export const PartialModelNotice = ({ report, className }: { report: CoverageRepo
     <div data-testid="partial-model" data-coverage={report.coverage.toFixed(4)}>
       <Callout tone="warn" icon={<AlertTriangle className="h-4 w-4" />} title="Partial model" className={className}>
         <p>
-          This score comes from <strong className="text-ink">{coverage.model}</strong> of the scoring model. It describes the part that
-          was evaluated and says nothing about the rest.
+          This score comes from <strong className="text-ink">{coverage.model}</strong> of the scoring model. It
+          describes the part that was evaluated and says nothing about the rest.
         </p>
         {coverage.actions.length > 0 && (
           <ul className="mt-1.5 list-disc space-y-0.5 pl-4" data-testid="coverage-actions">
@@ -66,11 +73,18 @@ export const CoverageStats = ({ report }: { report: CoverageReport }) => {
       <div data-testid="model-coverage" data-value={report.coverage.toFixed(4)}>
         <Stat label="Model coverage" value={coverage.model} hint="of the whole scoring model was evaluated" />
       </div>
-      <div data-testid="photo-coverage" data-value={report.photoCoverage === undefined ? "" : report.photoCoverage.toFixed(4)}>
+      <div
+        data-testid="photo-coverage"
+        data-value={report.photoCoverage === undefined ? "" : report.photoCoverage.toFixed(4)}
+      >
         <Stat
           label="Photo coverage"
           value={coverage.photo ?? "—"}
-          hint={coverage.photo === null ? "not recorded by the engine that made this report" : "of what the supplied photographs allow"}
+          hint={
+            coverage.photo === null
+              ? "not recorded by the engine that made this report"
+              : "of what the supplied photographs allow"
+          }
         />
       </div>
     </>
@@ -100,7 +114,12 @@ export const NotScoredPanel = ({ items }: { items: readonly NotScoredValue[] }) 
       />
       <div className="divide-y divide-line/60" data-testid="not-scored" data-count={items.length}>
         {items.map((item) => (
-          <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm" data-not-scored={item.id} title={item.reason}>
+          <div
+            key={item.id}
+            className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm"
+            data-not-scored={item.id}
+            title={item.reason}
+          >
             <span className="min-w-0 truncate text-muted">
               {item.label} <span className="numeric text-faint">{item.id}</span>
             </span>
@@ -116,4 +135,5 @@ export const NotScoredPanel = ({ items }: { items: readonly NotScoredValue[] }) 
 };
 
 /** The state of a missing input, falling back for reports stored before states existed. */
-export const stateOfMissing = (item: MissingInput): InputState => item.state ?? (item.kind === "feature" ? "unrated" : "missing-landmark");
+export const stateOfMissing = (item: MissingInput): InputState =>
+  item.state ?? (item.kind === "feature" ? "unrated" : "missing-landmark");

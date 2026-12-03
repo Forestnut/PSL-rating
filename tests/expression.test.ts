@@ -104,13 +104,7 @@ describe("validation", () => {
   });
 
   it("rejects arbitrary JavaScript", () => {
-    const attempts = [
-      "fetch('https://example.com')",
-      "globalThis",
-      "process.exit(1)",
-      "(() => 1)()",
-      "zygion; zygion",
-    ];
+    const attempts = ["fetch('https://example.com')", "globalThis", "process.exit(1)", "(() => 1)()", "zygion; zygion"];
     for (const attempt of attempts) {
       expect(compile(attempt).ok, attempt).toBe(false);
     }

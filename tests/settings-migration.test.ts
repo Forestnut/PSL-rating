@@ -5,7 +5,14 @@
  * schema does not know never reaches a component.
  */
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, SETTINGS_BACKUP_KEY, TIMEOUT_SECONDS, clampTimeoutMs, mergeSettings, settingsFromRecords } from "../src/lib/settings";
+import {
+  DEFAULT_SETTINGS,
+  SETTINGS_BACKUP_KEY,
+  TIMEOUT_SECONDS,
+  clampTimeoutMs,
+  mergeSettings,
+  settingsFromRecords,
+} from "../src/lib/settings";
 
 describe("settings migration after the eighth pass", () => {
   it("ignores a stored density instead of carrying it into the current shape", () => {
@@ -81,7 +88,9 @@ describe("settings migration after the eighth pass", () => {
 
   it("clamps a timeout restored from a hand-edited backup", () => {
     expect(mergeSettings({ ai: { requestTimeoutMs: 5 } }).ai.requestTimeoutMs).toBe(TIMEOUT_SECONDS.min * 1000);
-    expect(mergeSettings({ ai: { requestTimeoutMs: 10_000_000 } }).ai.requestTimeoutMs).toBe(TIMEOUT_SECONDS.max * 1000);
+    expect(mergeSettings({ ai: { requestTimeoutMs: 10_000_000 } }).ai.requestTimeoutMs).toBe(
+      TIMEOUT_SECONDS.max * 1000,
+    );
     // A missing value falls back to the default rather than becoming undefined.
     expect(mergeSettings({ ai: {} }).ai.requestTimeoutMs).toBe(DEFAULT_SETTINGS.ai.requestTimeoutMs);
   });

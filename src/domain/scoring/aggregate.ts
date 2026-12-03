@@ -38,7 +38,7 @@ export const aggregateScores = (items: readonly WeightedScore[], method: Aggrega
 /** Map an internal 0–100 score onto a user-facing scale. */
 export const scaleScore = (raw: number | null, scale: ScaleConfig): number | null => {
   if (raw === null || !Number.isFinite(raw)) return null;
-  const mapped = scale.min + (clamp01(raw / 100) * (scale.max - scale.min));
+  const mapped = scale.min + clamp01(raw / 100) * (scale.max - scale.min);
   const f = 10 ** scale.decimals;
   return Math.round(mapped * f) / f;
 };

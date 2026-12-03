@@ -32,7 +32,7 @@ export const Badge = ({
     className={cn(
       "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium uppercase tracking-[0.08em]",
       TONE_CLASS[tone],
-      className
+      className,
     )}
   >
     {children}
@@ -46,7 +46,13 @@ const PROVENANCE_META: Record<MetricProvenance, { label: string; tone: Tone; hin
   derived: { label: "Derived", tone: "neutral", hint: "Aggregated from other scores." },
 };
 
-export const ProvenanceBadge = ({ provenance, withHint = true }: { provenance: MetricProvenance; withHint?: boolean }) => {
+export const ProvenanceBadge = ({
+  provenance,
+  withHint = true,
+}: {
+  provenance: MetricProvenance;
+  withHint?: boolean;
+}) => {
   const meta = PROVENANCE_META[provenance];
   return (
     <Badge tone={meta.tone} title={withHint ? meta.hint : undefined}>
@@ -81,7 +87,9 @@ export const StatusDot = ({ tone = "neutral", pulse }: { tone?: Tone; pulse?: bo
   };
   return (
     <span className="relative inline-flex h-1.5 w-1.5">
-      {pulse && <span className={cn("absolute inline-flex h-full w-full animate-ping rounded-full opacity-60", color[tone])} />}
+      {pulse && (
+        <span className={cn("absolute inline-flex h-full w-full animate-ping rounded-full opacity-60", color[tone])} />
+      )}
       <span className={cn("relative inline-flex h-1.5 w-1.5 rounded-full", color[tone])} />
     </span>
   );
@@ -109,7 +117,7 @@ export const Delta = ({
       className={cn(
         "numeric inline-flex items-center gap-0.5 text-xs",
         neutral ? "text-muted" : good ? "text-good" : "text-bad",
-        className
+        className,
       )}
     >
       {neutral ? "" : positive ? "▲" : "▼"}
@@ -143,7 +151,7 @@ export const ScorePill = ({
       className={cn(
         "numeric inline-flex min-w-[3.25rem] items-center justify-center rounded border px-1.5 py-0.5 text-sm",
         TONE_CLASS[tone],
-        className
+        className,
       )}
       title={label ?? `Score ${score.toFixed(1)} / 100`}
     >

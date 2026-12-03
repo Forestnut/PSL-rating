@@ -60,7 +60,8 @@ describe("two tabs on one analysis (synthetic render)", () => {
   let last: Tab | undefined;
 
   const shows = async (tab: Tab, landmarkId: string): Promise<Point> => at(await landmark(tab.page, landmarkId));
-  const stored = async (landmarkId: string): Promise<Point> => at((await storedAnalysis(a.page, id))!.landmarks.front[landmarkId]);
+  const stored = async (landmarkId: string): Promise<Point> =>
+    at((await storedAnalysis(a.page, id))!.landmarks.front[landmarkId]);
   const revision = async (): Promise<number | null> => (await storedAnalysis(a.page, id))?.revision ?? null;
   const drag = async (tab: Tab, landmarkId: string, dx: number, dy: number) => {
     last = tab;
@@ -155,17 +156,28 @@ describe("two tabs on one analysis (synthetic render)", () => {
           const record = (await storedAnalysis(a.page, id))!.landmarks.front;
           const now = {
             stored: { menton: at(record.menton), pronasale: at(record.pronasale) },
-            a: { state: await saveState(a.page), conflicts: await saveConflicts(a.page), menton: await shows(a, "menton"), pronasale: await shows(a, "pronasale") },
-            b: { state: await saveState(b.page), conflicts: await saveConflicts(b.page), menton: await shows(b, "menton"), pronasale: await shows(b, "pronasale") },
+            a: {
+              state: await saveState(a.page),
+              conflicts: await saveConflicts(a.page),
+              menton: await shows(a, "menton"),
+              pronasale: await shows(a, "pronasale"),
+            },
+            b: {
+              state: await saveState(b.page),
+              conflicts: await saveConflicts(b.page),
+              menton: await shows(b, "menton"),
+              pronasale: await shows(b, "pronasale"),
+            },
           };
           // Settled: nothing is on its way, and a tab that reports no conflict shows what is stored.
           for (const tab of [now.a, now.b]) {
             expect(["saved", "conflict"]).toContain(tab.state);
-            if (tab.conflicts.length === 0) expect({ menton: tab.menton, pronasale: tab.pronasale }).toEqual(now.stored);
+            if (tab.conflicts.length === 0)
+              expect({ menton: tab.menton, pronasale: tab.pronasale }).toEqual(now.stored);
           }
           return now;
         },
-        { timeout: 20_000, interval: 200 }
+        { timeout: 20_000, interval: 200 },
       );
 
       const refused = [picture.a, picture.b].filter((tab) => tab.conflicts.length > 0);
@@ -175,11 +187,19 @@ describe("two tabs on one analysis (synthetic render)", () => {
       expect(picture.b.pronasale, `round ${round + 1}`).toEqual(second.after);
       // … and storage holds the edit of every tab that does not say otherwise. With "last save wins"
       // this is where it broke: both tabs said "saved" and one of the two edits was not there.
-      expect(picture.stored.menton, `round ${round + 1}`).toEqual(picture.a.conflicts.length === 0 ? first.after : first.before);
-      expect(picture.stored.pronasale, `round ${round + 1}`).toEqual(picture.b.conflicts.length === 0 ? second.after : second.before);
+      expect(picture.stored.menton, `round ${round + 1}`).toEqual(
+        picture.a.conflicts.length === 0 ? first.after : first.before,
+      );
+      expect(picture.stored.pronasale, `round ${round + 1}`).toEqual(
+        picture.b.conflicts.length === 0 ? second.after : second.before,
+      );
 
       const loser = picture.a.conflicts.length > 0 ? a : picture.b.conflicts.length > 0 ? b : null;
-      outcomes.push(loser ? `tab ${loser === a ? "A" : "B"} refused (${(loser === a ? picture.a : picture.b).conflicts[0].source})` : "second edit made on top of the first");
+      outcomes.push(
+        loser
+          ? `tab ${loser === a ? "A" : "B"} refused (${(loser === a ? picture.a : picture.b).conflicts[0].source})`
+          : "second edit made on top of the first",
+      );
       if (loser) {
         expect((await settleConflict(loser.page, id, "take-theirs"))?.button).toBe("Drop my change");
         await waitForNoConflict(loser.page);
@@ -193,7 +213,11 @@ describe("two tabs on one analysis (synthetic render)", () => {
 
   // ---------------------------------------------------------------------- the save that is refused
 
-  let conflictAt: { other: { before: Point; after: Point }; own: { before: Point; after: Point }; revision: number | null };
+  let conflictAt: {
+    other: { before: Point; after: Point };
+    own: { before: Point; after: Point };
+    revision: number | null;
+  };
 
   it("a tab that edits on a version the other tab has replaced is refused: nothing is overwritten and it says so", async () => {
     const { other, own, conflict } = await editOnAStaleVersion(["glabella", 9, -6], ["subnasale", -8, 7]);
@@ -203,7 +227,11 @@ describe("two tabs on one analysis (synthetic render)", () => {
     expect(conflict.headline).toMatch(/^“.+” was changed in another tab$/);
     expect(conflict.explanation).toContain("is not saved");
     expect(conflict.explanation).toContain("Neither has been overwritten");
-    expect(conflict.choices.map((choice) => choice.label)).toEqual(["Keep both", "Use the other version", "Overwrite with mine"]);
+    expect(conflict.choices.map((choice) => choice.label)).toEqual([
+      "Keep both",
+      "Use the other version",
+      "Overwrite with mine",
+    ]);
     expect(conflict.choices.every((choice) => choice.consequence.length > 20)).toBe(true);
     expect(await saveState(b.page)).toBe("conflict"); // not "Saved locally"
 
@@ -227,7 +255,10 @@ describe("two tabs on one analysis (synthetic render)", () => {
 
     // "Back" at the confirmation is not a decision.
     const asked = await settleConflict(b.page, id, "keep-mine", { confirm: false });
-    expect(asked).toEqual({ question: expect.stringContaining("What the other tab saved cannot be brought back"), button: "Overwrite" });
+    expect(asked).toEqual({
+      question: expect.stringContaining("What the other tab saved cannot be brought back"),
+      button: "Overwrite",
+    });
     expect(await revision()).toBe(conflictAt.revision);
 
     // The notice tab B had not heard arrives now: still one notice about the same thing.

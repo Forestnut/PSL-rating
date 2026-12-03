@@ -94,7 +94,9 @@ const HarmonyContent = ({ id }: { id: string }) => {
           <div className="flex items-center gap-2">
             <h2 className="text-md font-medium text-ink">Front harmony</h2>
             <Badge tone="measured">measured</Badge>
-            <span className="text-xs text-faint">vertical thirds, fifths, eye and mouth geometry, facial width ratios</span>
+            <span className="text-xs text-faint">
+              vertical thirds, fifths, eye and mouth geometry, facial width ratios
+            </span>
           </div>
           <MetricExplorer results={front} groupBy="group" />
         </div>
@@ -105,7 +107,9 @@ const HarmonyContent = ({ id }: { id: string }) => {
           <div className="flex items-center gap-2">
             <h2 className="text-md font-medium text-ink">Side harmony</h2>
             <Badge tone="measured">measured</Badge>
-            <span className="text-xs text-faint">convexity, nasofrontal and nasolabial angles, lip position relative to E- and S-lines</span>
+            <span className="text-xs text-faint">
+              convexity, nasofrontal and nasolabial angles, lip position relative to E- and S-lines
+            </span>
           </div>
           {side.length === 0 ? (
             <Panel className="p-4 text-sm leading-relaxed text-muted">
@@ -131,8 +135,8 @@ const HarmonyContent = ({ id }: { id: string }) => {
             <MetricExplorer results={symmetry} groupBy="group" />
           )}
           <p className="mt-2 text-xs leading-relaxed text-faint">
-            Light asymmetry is universal and usually invisible in real life. Photographic pose, lens distortion and
-            head tilt routinely produce more apparent asymmetry than anatomy does.
+            Light asymmetry is universal and usually invisible in real life. Photographic pose, lens distortion and head
+            tilt routinely produce more apparent asymmetry than anatomy does.
           </p>
         </div>
       </Panel>
@@ -149,18 +153,26 @@ const HarmonyContent = ({ id }: { id: string }) => {
             <Panel key={view} className="p-3">
               <div className="micro-label mb-1.5">Furthest from reference · {view}</div>
               {worst.map((result) => (
-                <div key={result.metricId} className="flex items-center justify-between border-b border-line/50 py-1 last:border-0">
+                <div
+                  key={result.metricId}
+                  className="flex items-center justify-between border-b border-line/50 py-1 last:border-0"
+                >
                   <span className="min-w-0">
                     <span className="block truncate text-sm text-ink">{result.label}</span>
                     <span className="numeric block text-xs text-faint">
                       {result.formatted}
-                      {result.deviation ? ` · ${result.deviation.relative > 0 ? "+" : ""}${(result.deviation.relative * 100).toFixed(0)}% vs band` : ""}
+                      {result.deviation
+                        ? ` · ${result.deviation.relative > 0 ? "+" : ""}${(result.deviation.relative * 100).toFixed(0)}% vs band`
+                        : ""}
                     </span>
                   </span>
                   <Badge tone={(result.score ?? 0) < 50 ? "bad" : "warn"}>{Math.round(result.score ?? 0)}</Badge>
                 </div>
               ))}
-              <Link href={`/analysis/${id}/editor?view=${view}`} className="mt-2 inline-block text-xs text-accent hover:underline tap-link">
+              <Link
+                href={`/analysis/${id}/editor?view=${view}`}
+                className="mt-2 inline-block text-xs text-accent hover:underline tap-link"
+              >
                 Check landmark placement →
               </Link>
             </Panel>

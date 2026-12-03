@@ -38,8 +38,10 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
   const saveQueueFlush = React.useCallback(async () => {
     const outcome = await saveNow();
     if (outcome.ok) toast.success("Saved", "Every change is in local storage.");
-    else if (outcome.reason === "conflict") toast.warn("Not saved yet", "Another tab changed this analysis. Look for the notice at the top.");
-    else toast.error("Could not save", outcome.message ?? "Storage refused the write. Nothing was discarded — try again.");
+    else if (outcome.reason === "conflict")
+      toast.warn("Not saved yet", "Another tab changed this analysis. Look for the notice at the top.");
+    else
+      toast.error("Could not save", outcome.message ?? "Storage refused the write. Nothing was discarded — try again.");
   }, [saveNow]);
 
   React.useEffect(() => {
@@ -131,7 +133,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
             router.push(`/analysis/${analysisId}/report`);
             setOpen(false);
           },
-        }
+        },
       );
     }
     if (onShowShortcuts) {
@@ -203,11 +205,17 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
               onClick={item.run}
               className={cn(
                 "flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors",
-                i === index ? "bg-raised" : "hover:bg-raised/60"
+                i === index ? "bg-raised" : "hover:bg-raised/60",
               )}
             >
               <span className="text-faint">
-                {item.group === "Metrics" ? <Ruler className="h-3.5 w-3.5" /> : item.group === "Analyses" ? <Crosshair className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
+                {item.group === "Metrics" ? (
+                  <Ruler className="h-3.5 w-3.5" />
+                ) : item.group === "Analyses" ? (
+                  <Crosshair className="h-3.5 w-3.5" />
+                ) : (
+                  <ArrowRight className="h-3.5 w-3.5" />
+                )}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base text-ink">{item.label}</span>

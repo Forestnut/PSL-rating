@@ -63,7 +63,15 @@ export interface MetricPromptPayload {
   score: number | null;
   reliability: number;
   evidence?: string;
-  reference?: { kind: string; min?: number; max?: number; target?: number; evidence?: string; source?: string; note?: string };
+  reference?: {
+    kind: string;
+    min?: number;
+    max?: number;
+    target?: number;
+    evidence?: string;
+    source?: string;
+    note?: string;
+  };
   deviation?: { signed: number; relative: number; direction: string };
   provenance?: string;
   sources?: string[];
@@ -136,7 +144,7 @@ export const buildFeaturePrompt = (features: readonly FeaturePromptItem[], view:
         `  what to inspect: ${feature.lookFor.join("; ")}`,
         `  anchors: ${feature.anchors.map((anchor) => `${anchor.value}=${anchor.label}`).join(", ")}`,
         `  guidance: ${feature.aiHint}`,
-      ].join("\n")
+      ].join("\n"),
     ),
   ].join("\n");
 
@@ -150,7 +158,10 @@ export interface ParsedFeatureRating {
 const stripFences = (text: string): string => {
   const trimmed = text.trim();
   if (trimmed.startsWith("```")) {
-    return trimmed.replace(/^```[a-zA-Z]*\s*/, "").replace(/```\s*$/, "").trim();
+    return trimmed
+      .replace(/^```[a-zA-Z]*\s*/, "")
+      .replace(/```\s*$/, "")
+      .trim();
   }
   return trimmed;
 };
@@ -158,7 +169,7 @@ const stripFences = (text: string): string => {
 /** Parse and validate a model's feature ratings. Unknown ids are dropped, never coerced. */
 export const parseFeatureResponse = (
   text: string,
-  allowedIds: ReadonlySet<string>
+  allowedIds: ReadonlySet<string>,
 ): { ratings: ParsedFeatureRating[]; imageNotes?: string; error?: string } => {
   let parsed: unknown;
   try {

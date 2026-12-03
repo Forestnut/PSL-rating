@@ -31,7 +31,7 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
         onClick={() => setOpen((v) => !v)}
         className={cn(
           "flex h-8 w-full items-center gap-2 rounded-md border border-line bg-canvas/70 px-2.5 text-left text-base text-ink transition-colors hover:border-faint/60 focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/30",
-          compact ? "max-w-none" : "max-w-[240px]"
+          compact ? "max-w-none" : "max-w-[240px]",
         )}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -45,7 +45,7 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
         <div
           className={cn(
             "absolute top-[calc(100%+6px)] z-50 animate-fade-in overflow-hidden rounded-lg border border-line bg-panel shadow-pop",
-            compact ? "left-0 w-[228px]" : "left-0 w-[300px]"
+            compact ? "left-0 w-[228px]" : "left-0 w-[300px]",
           )}
         >
           <div className="max-h-[320px] overflow-y-auto py-1">
@@ -60,7 +60,7 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
                 }}
                 className={cn(
                   "flex w-full items-start gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-raised",
-                  active?.id === analysis.id && "bg-raised/60"
+                  active?.id === analysis.id && "bg-raised/60",
                 )}
               >
                 <span className="mt-1.5">
@@ -69,7 +69,8 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base text-ink">{analysis.name}</span>
                   <span className="block text-xs text-faint">
-                    {formatRelative(analysis.updatedAt)} · {analysis.images.length} image{analysis.images.length === 1 ? "" : "s"}
+                    {formatRelative(analysis.updatedAt)} · {analysis.images.length} image
+                    {analysis.images.length === 1 ? "" : "s"}
                   </span>
                 </span>
                 {active?.id === analysis.id && <Check className="mt-1 h-3 w-3 text-accent" />}

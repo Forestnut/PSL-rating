@@ -93,12 +93,7 @@ export const DETECTION_MAX_EDGE = 1024;
 export type DetectionSource = ImageBitmap | HTMLCanvasElement;
 
 export type DetectionErrorCode =
-  | "invalid-input"
-  | "unsupported-environment"
-  | "wasm-load"
-  | "model-load"
-  | "inference"
-  | "no-face";
+  "invalid-input" | "unsupported-environment" | "wasm-load" | "model-load" | "inference" | "no-face";
 
 export interface DetectionEnvironment {
   userAgent: string;
@@ -129,7 +124,7 @@ export class DetectionError extends Error {
     message: string,
     readonly diagnostics: Partial<DetectionDiagnostics> = {},
     /** Actionable next step shown under the message. */
-    readonly hint?: string
+    readonly hint?: string,
   ) {
     super(message);
     this.name = "DetectionError";
@@ -160,7 +155,9 @@ export const collectEnvironment = (): DetectionEnvironment => {
     try {
       // Minimal module that exercises a SIMD instruction.
       simd = WebAssembly.validate(
-        new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])
+        new Uint8Array([
+          0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11,
+        ]),
       );
     } catch {
       simd = false;
@@ -189,13 +186,14 @@ export const collectEnvironment = (): DetectionEnvironment => {
 };
 
 const describeCause = (error: unknown): { name: string; message: string; stack?: string } => {
-  if (error instanceof Error) return { name: error.name, message: error.message, stack: error.stack?.split("\n").slice(0, 6).join("\n") };
+  if (error instanceof Error)
+    return { name: error.name, message: error.message, stack: error.stack?.split("\n").slice(0, 6).join("\n") };
   return { name: "UnknownError", message: String(error) };
 };
 
 /** The underlying runtime message of a failure: a `DetectionError` wraps it in `diagnostics.cause`. */
 const rootMessage = (error: unknown): string =>
-  error instanceof DetectionError ? error.diagnostics.cause?.message ?? error.message : describeCause(error).message;
+  error instanceof DetectionError ? (error.diagnostics.cause?.message ?? error.message) : describeCause(error).message;
 
 /** MediaPipe returns 478 vertices with iris refinement, 468 without. */
 const mappedHasIris = (mesh: unknown[]): boolean => mesh.length >= 478;
@@ -209,9 +207,15 @@ export const formatDetectionReport = (diagnostics: Partial<DetectionDiagnostics>
     `model: ${diagnostics.modelUrl ?? "—"}`,
     `delegate: ${diagnostics.delegate ?? "—"}`,
     `wasmBase: ${diagnostics.wasmBase ?? "—"}`,
-    `input: ${diagnostics.input ? `${diagnostics.input.width}×${diagnostics.input.height}${
-      diagnostics.input.preparedWidth ? ` (prepared ${diagnostics.input.preparedWidth}×${diagnostics.input.preparedHeight})` : ""
-    }` : "—"}`,
+    `input: ${
+      diagnostics.input
+        ? `${diagnostics.input.width}×${diagnostics.input.height}${
+            diagnostics.input.preparedWidth
+              ? ` (prepared ${diagnostics.input.preparedWidth}×${diagnostics.input.preparedHeight})`
+              : ""
+          }`
+        : "—"
+    }`,
     `environment: wasm=${env.webAssembly} simd=${env.simd} webgl2=${env.webgl2} secure=${env.secureContext} isolated=${env.crossOriginIsolated} cores=${env.hardwareConcurrency ?? "?"} memory=${env.deviceMemory ?? "?"}GB`,
     `userAgent: ${env.userAgent}`,
     diagnostics.cause ? `error: ${diagnostics.cause.name}: ${diagnostics.cause.message}` : "error: —",
@@ -331,7 +335,7 @@ const validateSource = (source: DetectionSource | null | undefined): { width: nu
       "invalid-input",
       "The image could not be decoded (zero width or height). Re-import the photograph.",
       { stage: "prepare", input: { width, height } },
-      "Decoding can fail for corrupt files or unsupported formats. Try a JPEG or PNG export of the same photo."
+      "Decoding can fail for corrupt files or unsupported formats. Try a JPEG or PNG export of the same photo.",
     );
   }
   if (Math.max(width, height) < 64) {
@@ -339,7 +343,7 @@ const validateSource = (source: DetectionSource | null | undefined): { width: nu
       "invalid-input",
       `The image is too small for landmark detection (${width}×${height}).`,
       { stage: "prepare", input: { width, height } },
-      "Detection needs at least 64 px on the long edge. Use the original photograph rather than a thumbnail; manual placement still works."
+      "Detection needs at least 64 px on the long edge. Use the original photograph rather than a thumbnail; manual placement still works.",
     );
   }
   return { width, height };
@@ -366,10 +370,14 @@ export const prepareDetectionInput = (source: DetectionSource, maxEdge = DETECTI
   canvas.height = preparedHeight;
   const context = canvas.getContext("2d", { willReadFrequently: false });
   if (!context) {
-    throw new DetectionError("unsupported-environment", "A 2D canvas context is unavailable, so the image cannot be prepared for detection.", {
-      stage: "prepare",
-      input: { width, height },
-    });
+    throw new DetectionError(
+      "unsupported-environment",
+      "A 2D canvas context is unavailable, so the image cannot be prepared for detection.",
+      {
+        stage: "prepare",
+        input: { width, height },
+      },
+    );
   }
   context.imageSmoothingQuality = "high";
   try {
@@ -380,7 +388,7 @@ export const prepareDetectionInput = (source: DetectionSource, maxEdge = DETECTI
       "invalid-input",
       "The image could not be drawn for detection. It may have been released before the detector read it.",
       { stage: "prepare", input: { width, height }, environment: collectEnvironment(), cause: describeCause(error) },
-      "Re-open the analysis and start detection again. If it repeats, re-import the photograph."
+      "Re-open the analysis and start detection again. If it repeats, re-import the photograph.",
     );
   }
   return { canvas, width, height, preparedWidth, preparedHeight, scaled: scale < 1 };
@@ -395,7 +403,7 @@ const serialise = <T>(task: () => Promise<T>): Promise<T> => {
   const run = detectionQueue.then(task, task);
   detectionQueue = run.then(
     () => undefined,
-    () => undefined
+    () => undefined,
   );
   return run;
 };
@@ -450,7 +458,7 @@ const withTimeout = <T>(
   promise: Promise<T>,
   ms: number,
   label: string,
-  onLateResolve: (value: T) => void
+  onLateResolve: (value: T) => void,
 ): Promise<T> => {
   let finished = false;
   return new Promise<T>((resolve, reject) => {
@@ -461,8 +469,8 @@ const withTimeout = <T>(
           "model-load",
           `${label} did not finish within ${Math.round(ms / 1000)} seconds.`,
           { stage: "load", environment: collectEnvironment() },
-          "Check the network connection (or place the model in public/models/ so it loads locally), then retry. The CPU delegate is used automatically if the GPU one fails."
-        )
+          "Check the network connection (or place the model in public/models/ so it loads locally), then retry. The CPU delegate is used automatically if the GPU one fails.",
+        ),
       );
     }, ms);
     promise.then(
@@ -478,7 +486,7 @@ const withTimeout = <T>(
       (error) => {
         clearTimeout(timer);
         if (!finished) reject(error);
-      }
+      },
     );
   });
 };
@@ -496,7 +504,7 @@ const createLandmarker = async (config: DetectorConfig, delegate: DetectionDeleg
       "wasm-load",
       "The MediaPipe runtime could not be loaded. The detection bundle is missing from this build.",
       { stage: "load", wasmBase, delegate, environment, cause: describeCause(error) },
-      "Reinstall dependencies (npm install) and rebuild; the runtime ships with @mediapipe/tasks-vision."
+      "Reinstall dependencies (npm install) and rebuild; the runtime ships with @mediapipe/tasks-vision.",
     );
   }
 
@@ -508,7 +516,7 @@ const createLandmarker = async (config: DetectorConfig, delegate: DetectionDeleg
       "wasm-load",
       `The MediaPipe WASM files under ${wasmBase} could not be initialised.`,
       { stage: "load", wasmBase, delegate, environment, cause: describeCause(error) },
-      hintForFailure(error)
+      hintForFailure(error),
     );
   }
 
@@ -546,8 +554,8 @@ const createLandmarker = async (config: DetectorConfig, delegate: DetectionDeleg
             } catch {
               /* nothing to release */
             }
-          }
-        )
+          },
+        ),
       );
       return { instance: instance as unknown as FaceLandmarkerLike, modelUrl: candidate.url, delegate };
     } catch (error) {
@@ -563,7 +571,7 @@ const createLandmarker = async (config: DetectorConfig, delegate: DetectionDeleg
       "model-load",
       `No landmark model is available. Tried: ${tried}.`,
       { stage: "load", wasmBase, delegate, environment },
-      "Place face_landmarker.task in public/models/ (the README explains the download) or allow the CDN download in Settings → Detection, then retry. Detection is optional — manual placement and every measurement work without it."
+      "Place face_landmarker.task in public/models/ (the README explains the download) or allow the CDN download in Settings → Detection, then retry. Detection is optional — manual placement and every measurement work without it.",
     );
   }
 
@@ -579,7 +587,7 @@ const createLandmarker = async (config: DetectorConfig, delegate: DetectionDeleg
       cause: describeCause(lastError),
       nativeLog: nativeLogSince(logMark),
     },
-    hintForFailure(lastError)
+    hintForFailure(lastError),
   );
 };
 
@@ -604,7 +612,7 @@ export interface DetectorDiagnosticCheck {
 }
 
 export const runDetectionDiagnostics = async (
-  config: DetectorConfig = {}
+  config: DetectorConfig = {},
 ): Promise<{ checks: DetectorDiagnosticCheck[]; report: string }> => {
   const environment = collectEnvironment();
   const wasmBase = config.wasmBase ?? DEFAULT_WASM_BASE;
@@ -658,11 +666,7 @@ export const runDetectionDiagnostics = async (
     // A 200 response that is actually an HTML error page is a classic deployment mistake.
     const wrongType = probe.contentType ? /text\/html/i.test(probe.contentType) : false;
     const tone =
-      probe.status === "available" && !wrongType
-        ? "ok"
-        : probe.status === "missing" || wrongType
-          ? "fail"
-          : "warn";
+      probe.status === "available" && !wrongType ? "ok" : probe.status === "missing" || wrongType ? "fail" : "warn";
     const detail = [
       `${url} → ${probe.status}`,
       probe.httpStatus ? `HTTP ${probe.httpStatus}` : null,
@@ -681,7 +685,13 @@ export const runDetectionDiagnostics = async (
   }
 
   const report = [
-    formatDetectionReport({ stage: "load", wasmBase, delegate: config.delegate ?? DEFAULT_DELEGATE, modelUrl: urls[0], environment }),
+    formatDetectionReport({
+      stage: "load",
+      wasmBase,
+      delegate: config.delegate ?? DEFAULT_DELEGATE,
+      modelUrl: urls[0],
+      environment,
+    }),
     "",
     ...checks.map((check) => `${check.status.toUpperCase()} ${check.label}: ${check.detail}`),
   ].join("\n");
@@ -690,7 +700,12 @@ export const runDetectionDiagnostics = async (
 
 // ------------------------------------------------------------------------------------ inference
 
-const averageIndices = (mesh: { x: number; y: number; z: number }[], indices: number[], width: number, height: number) => {
+const averageIndices = (
+  mesh: { x: number; y: number; z: number }[],
+  indices: number[],
+  width: number,
+  height: number,
+) => {
   let x = 0;
   let y = 0;
   let z = 0;
@@ -729,7 +744,7 @@ export const poseFromMatrix = (data: number[]): HeadPose | null => {
 
 const inferOnce = (
   landmarker: LoadedLandmarker,
-  input: PreparedInput
+  input: PreparedInput,
 ): { result: ReturnType<FaceLandmarkerLike["detect"]>; diagnostics: DetectionDiagnostics } => {
   const diagnostics: DetectionDiagnostics = {
     stage: "infer",
@@ -753,7 +768,7 @@ const inferOnce = (
       "inference",
       `Landmark detection failed inside the MediaPipe runtime (delegate ${landmarker.delegate}).`,
       { ...diagnostics, cause: describeCause(error), nativeLog: nativeLogSince(logMark) },
-      hintForFailure(error)
+      hintForFailure(error),
     );
   }
 };
@@ -770,7 +785,7 @@ export const mapMeshToLandmarks = (
   width: number,
   height: number,
   view: ViewType,
-  defs: typeof LANDMARK_CATALOG = LANDMARK_CATALOG
+  defs: typeof LANDMARK_CATALOG = LANDMARK_CATALOG,
 ): { points: Record<string, LandmarkPoint>; hasIris: boolean } => {
   const hasIris = mesh.length >= 478;
   const points: Record<string, LandmarkPoint> = {};
@@ -822,7 +837,7 @@ export const mapMeshToLandmarks = (
 export const detectLandmarks = async (
   source: DetectionSource,
   view: ViewType,
-  config: DetectorConfig = {}
+  config: DetectorConfig = {},
 ): Promise<DetectionResult> =>
   serialise(async () => {
     const started = performance.now();
@@ -833,7 +848,8 @@ export const detectLandmarks = async (
     // for this configuration — and an instance that fails at inference is replaced by a CPU one.
     const delegateKey = configKey(config);
     const requestedDelegate: DetectionDelegate = config.delegate ?? DEFAULT_DELEGATE;
-    const chain: DetectionDelegate[] = requestedDelegate === "GPU" && !gpuRejected.has(delegateKey) ? ["GPU", "CPU"] : ["CPU"];
+    const chain: DetectionDelegate[] =
+      requestedDelegate === "GPU" && !gpuRejected.has(delegateKey) ? ["GPU", "CPU"] : ["CPU"];
     let gpuFailure: unknown = null;
     let lastError: unknown = null;
     let loaded: LoadedLandmarker | null = null;
@@ -852,7 +868,7 @@ export const detectLandmarks = async (
             "no-face",
             "No face was detected in this image.",
             inferred.diagnostics,
-            "Use a well-lit, unobstructed photograph with the whole face visible, or place the landmarks manually — every measurement works without detection."
+            "Use a well-lit, unobstructed photograph with the whole face visible, or place the landmarks manually — every measurement works without detection.",
           );
         }
 
@@ -863,13 +879,14 @@ export const detectLandmarks = async (
           // Proof that the failure was specific to the GPU path: remember it and say so.
           gpuRejected.add(delegateKey);
           warnings.push(
-            `The GPU delegate failed (${rootMessage(gpuFailure)}), so this detection ran on the CPU. The GPU is not tried again until the page is reloaded or the detector is reset.`
+            `The GPU delegate failed (${rootMessage(gpuFailure)}), so this detection ran on the CPU. The GPU is not tried again until the page is reloaded or the detector is reset.`,
           );
         }
-        if (!mappedHasIris(mesh)) warnings.push("Iris landmarks unavailable — pupil centres were estimated from the canthal midpoint.");
+        if (!mappedHasIris(mesh))
+          warnings.push("Iris landmarks unavailable — pupil centres were estimated from the canthal midpoint.");
         if (input.scaled) {
           warnings.push(
-            `The image was scaled to ${input.preparedWidth}×${input.preparedHeight} for detection; landmark coordinates are reported in the original ${width}×${height} pixel space.`
+            `The image was scaled to ${input.preparedWidth}×${input.preparedHeight} for detection; landmark coordinates are reported in the original ${width}×${height} pixel space.`,
           );
         }
 
@@ -889,7 +906,9 @@ export const detectLandmarks = async (
         }
 
         const blendshapes = result.faceBlendshapes?.[0]?.categories
-          ? Object.fromEntries(result.faceBlendshapes[0].categories.map((category) => [category.categoryName, category.score]))
+          ? Object.fromEntries(
+              result.faceBlendshapes[0].categories.map((category) => [category.categoryName, category.score]),
+            )
           : undefined;
 
         return {
@@ -921,7 +940,9 @@ export const detectLandmarks = async (
     throw new DetectionError(
       "inference",
       // Say which delegates were actually tried: with the CPU requested there is no second one.
-      chain.length > 1 ? "Landmark detection failed on both the GPU and CPU delegates." : "Landmark detection failed on the CPU delegate.",
+      chain.length > 1
+        ? "Landmark detection failed on both the GPU and CPU delegates."
+        : "Landmark detection failed on the CPU delegate.",
       {
         stage: "infer",
         modelUrl: loaded?.modelUrl ?? null,
@@ -936,7 +957,7 @@ export const detectLandmarks = async (
         environment,
         cause: describeCause(lastError),
       },
-      hintForFailure(lastError)
+      hintForFailure(lastError),
     );
   });
 
@@ -960,7 +981,7 @@ export interface DetectionTarget {
  */
 export const detectionStillApplies = (
   startedOn: DetectionTarget,
-  current: { id: string; images: readonly { id: string; role: string }[] } | null | undefined
+  current: { id: string; images: readonly { id: string; role: string }[] } | null | undefined,
 ): boolean =>
   !!current &&
   current.id === startedOn.analysisId &&
@@ -1002,7 +1023,11 @@ export interface DetectionMerge {
  *
  * Pure: `existing` is not modified, so the caller can keep it as the undo step.
  */
-export const mergeDetection = (view: ViewType, detection: DetectionResult, existing?: LandmarkSet | null): DetectionMerge => {
+export const mergeDetection = (
+  view: ViewType,
+  detection: DetectionResult,
+  existing?: LandmarkSet | null,
+): DetectionMerge => {
   const points: Record<string, LandmarkPoint> = {};
   const withheld: string[] = [];
   for (const [id, point] of Object.entries(detection.points)) {
@@ -1058,7 +1083,7 @@ export const describeDetection = (detection: LandmarkSet["detection"] | null | u
     parts.push(
       detection.requestedDelegate && detection.requestedDelegate !== detection.delegate
         ? `${detection.delegate} delegate (${detection.requestedDelegate} was requested and failed)`
-        : `${detection.delegate} delegate`
+        : `${detection.delegate} delegate`,
     );
   } else {
     parts.push("delegate not recorded");
@@ -1160,12 +1185,7 @@ export const createSyntheticFaceCanvas = (size = 512): HTMLCanvasElement => {
 };
 
 export type SelfTestOutcome =
-  | "detected"
-  | "pipeline-ok"
-  | "model-missing"
-  | "runtime-unavailable"
-  | "inference-failed"
-  | "input-failed";
+  "detected" | "pipeline-ok" | "model-missing" | "runtime-unavailable" | "inference-failed" | "input-failed";
 
 export interface DetectionSelfTest {
   /** True when the pipeline executed end-to-end, whether or not a face was found. */

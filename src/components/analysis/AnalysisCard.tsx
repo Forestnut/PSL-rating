@@ -10,9 +10,7 @@ import { MiniBars } from "@/components/ui/DataViz";
 import { METRIC_CATEGORY_LABEL } from "@/domain/scoring/types";
 
 const pillarLabel = (id: string) =>
-  id === "features"
-    ? "Features"
-    : METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id;
+  id === "features" ? "Features" : (METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id);
 
 export const AnalysisThumb = ({ analysis, className }: { analysis: Analysis; className?: string }) => {
   const preferred = analysis.images.find((i) => i.role === "front") ?? analysis.images[0];
@@ -49,7 +47,10 @@ export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               {/* The name is what tells one card from another: below `sm`, where no pointer shows the rest, it wraps. */}
-              <div className="break-words text-md font-medium leading-snug text-ink group-hover:text-white sm:truncate" title={analysis.name}>
+              <div
+                className="break-words text-md font-medium leading-snug text-ink group-hover:text-white sm:truncate"
+                title={analysis.name}
+              >
                 {analysis.name}
               </div>
               <div className="mt-0.5 text-xs text-faint">{formatRelative(analysis.updatedAt)}</div>

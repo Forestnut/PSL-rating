@@ -66,9 +66,15 @@ export const LANDMARK_CASES: LandmarkCase[] = [
   { id: "front+side", sets: () => ({ front: frontSet(), side: sideSet() }) },
   { id: "side", sets: () => ({ side: sideSet() }) },
   { id: "threeQuarter", sets: () => ({ threeQuarter: threeQuarterSet() }) },
-  { id: "front+threeQuarter+side", sets: () => ({ front: frontSet(), threeQuarter: threeQuarterSet(), side: sideSet() }) },
+  {
+    id: "front+threeQuarter+side",
+    sets: () => ({ front: frontSet(), threeQuarter: threeQuarterSet(), side: sideSet() }),
+  },
   { id: "front-half-placed", sets: () => ({ front: frontSet(FRONT_HALF) }) },
-  { id: "front+side-without-gonion", sets: () => ({ front: frontSet(), side: without(sideSet(), ["gonion.l", "gonion.r"]) }) },
+  {
+    id: "front+side-without-gonion",
+    sets: () => ({ front: frontSet(), side: without(sideSet(), ["gonion.l", "gonion.r"]) }),
+  },
   // A side photograph that nobody has marked yet: an image, no landmark set.
   { id: "front+side-photo-unmarked", sets: () => ({ front: frontSet() }), images: ["front", "side"] },
   { id: "front-mixed-confidence+side", sets: () => ({ front: mixedConfidence(), side: sideSet() }) },
@@ -206,7 +212,12 @@ export interface ScoreScenario {
   build: () => Analysis;
 }
 
-const scenario = (landmarks: LandmarkCase, inputs: InputCase, profileId: string, policy: PolicyCase): ScoreScenario => ({
+const scenario = (
+  landmarks: LandmarkCase,
+  inputs: InputCase,
+  profileId: string,
+  policy: PolicyCase,
+): ScoreScenario => ({
   name: `${profileId} | ${policy.id} | ${landmarks.id} | ${inputs.id}`,
   landmarks: landmarks.id,
   inputs: inputs.id,
@@ -228,29 +239,46 @@ const scenario = (landmarks: LandmarkCase, inputs: InputCase, profileId: string,
 /** Every profile × every policy × every landmark case, plain; plus the busy inputs on four landmark cases under three policies. */
 export const SCORE_SCENARIOS: ScoreScenario[] = [
   ...PROFILE_IDS.flatMap((profileId) =>
-    POLICY_CASES.flatMap((policy) => LANDMARK_CASES.map((landmarks) => scenario(landmarks, INPUT_CASES[0], profileId, policy)))
+    POLICY_CASES.flatMap((policy) =>
+      LANDMARK_CASES.map((landmarks) => scenario(landmarks, INPUT_CASES[0], profileId, policy)),
+    ),
   ),
   ...PROFILE_IDS.flatMap((profileId) =>
     POLICY_CASES.filter((policy) => BUSY_POLICIES.includes(policy.id)).flatMap((policy) =>
-      LANDMARK_CASES.filter((landmarks) => ["front", "front+side", "front+threeQuarter+side", "front-half-placed"].includes(landmarks.id)).map((landmarks) =>
-        scenario(landmarks, INPUT_CASES[1], profileId, policy)
-      )
-    )
+      LANDMARK_CASES.filter((landmarks) =>
+        ["front", "front+side", "front+threeQuarter+side", "front-half-placed"].includes(landmarks.id),
+      ).map((landmarks) => scenario(landmarks, INPUT_CASES[1], profileId, policy)),
+    ),
   ),
 ];
 
 // -------------------------------------------------------------------------------- fingerprint
 
-type Row = [owner: string, kind: string, id: string, weight: number, score: number | null, reliability: number, provenance: string];
+type Row = [
+  owner: string,
+  kind: string,
+  id: string,
+  weight: number,
+  score: number | null,
+  reliability: number,
+  provenance: string,
+];
 
-const rows = (owners: readonly { id: string; contributions: readonly Contribution[] }[], layer: string, keep: (c: Contribution) => boolean): Row[] =>
+const rows = (
+  owners: readonly { id: string; contributions: readonly Contribution[] }[],
+  layer: string,
+  keep: (c: Contribution) => boolean,
+): Row[] =>
   owners
     .flatMap((owner) =>
-      owner.contributions.filter(keep).map((c): Row => [`${layer}:${owner.id}`, c.kind, c.id, c.weight, c.score, c.reliability, c.provenance])
+      owner.contributions
+        .filter(keep)
+        .map((c): Row => [`${layer}:${owner.id}`, c.kind, c.id, c.weight, c.score, c.reliability, c.provenance]),
     )
     .sort((a, b) => (a[0] + a[1] + a[2] < b[0] + b[1] + b[2] ? -1 : 1));
 
-const digest = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
+const digest = (value: unknown): string =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 
 export interface ScoreFingerprint {
   /** Overall: internal score, displayed value, label and tier. */
@@ -277,9 +305,16 @@ export interface ScoreFingerprint {
  * metrics that have none, and those must not count towards anything recorded here.
  */
 export const fingerprint = (report: ScoreReport, evaluatedIds: ReadonlySet<string>): ScoreFingerprint => {
-  const present = [...rows(report.pillars, "pillar", (c) => c.present), ...rows(report.regions, "region", (c) => c.present)];
+  const present = [
+    ...rows(report.pillars, "pillar", (c) => c.present),
+    ...rows(report.regions, "region", (c) => c.present),
+  ];
   const regionInputs = rows(report.regions, "region", () => true);
-  const evaluatedAbsent = rows(report.pillars, "pillar", (c) => !c.present && (c.kind !== "metric" || evaluatedIds.has(c.id)));
+  const evaluatedAbsent = rows(
+    report.pillars,
+    "pillar",
+    (c) => !c.present && (c.kind !== "metric" || evaluatedIds.has(c.id)),
+  );
   return {
     overall: [report.raw, report.display, report.displayLabel, report.tier],
     layers: [report.layerScores.pillars, report.layerScores.regions],

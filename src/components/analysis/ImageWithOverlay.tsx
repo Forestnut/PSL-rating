@@ -56,11 +56,7 @@ const vertexAngle = (vertex: Point, from: Point, to: Point): number => {
 };
 
 /** Screen-space fit scale of an object-contain image inside its box. */
-const useFitScale = (
-  ref: React.RefObject<HTMLDivElement | null>,
-  width: number,
-  height: number
-): number => {
+const useFitScale = (ref: React.RefObject<HTMLDivElement | null>, width: number, height: number): number => {
   const [box, setBox] = React.useState({ w: 0, h: 0 });
 
   React.useEffect(() => {
@@ -225,8 +221,16 @@ export const ImageWithOverlay = ({
               stroke={color}
               strokeWidth={1.7}
               strokeDasharray={primitive.dashed ? "5 4" : undefined}
-              markerEnd={primitive.arrow === "end" || primitive.arrow === "both" ? `url(#fl-arrow-${primitive.tone ?? "accent"})` : undefined}
-              markerStart={primitive.arrow === "start" || primitive.arrow === "both" ? `url(#fl-arrow-start-${primitive.tone ?? "accent"})` : undefined}
+              markerEnd={
+                primitive.arrow === "end" || primitive.arrow === "both"
+                  ? `url(#fl-arrow-${primitive.tone ?? "accent"})`
+                  : undefined
+              }
+              markerStart={
+                primitive.arrow === "start" || primitive.arrow === "both"
+                  ? `url(#fl-arrow-start-${primitive.tone ?? "accent"})`
+                  : undefined
+              }
               vectorEffect="non-scaling-stroke"
             />
             {primitive.label && length > 1e-6 && <Chip at={labelAt} text={primitive.label} color={color} />}
@@ -353,7 +357,10 @@ export const ImageWithOverlay = ({
           // Everywhere else it stays transparent to the pointer, so a read-only preview never swallows
           // a click. It used to be transparent always, and the handler below was never reached: the
           // add tool, guided placement and dragging the background did nothing.
-          className={cn("absolute inset-0 h-full w-full touch-none", onSurfacePointerDown ? "pointer-events-auto" : "pointer-events-none")}
+          className={cn(
+            "absolute inset-0 h-full w-full touch-none",
+            onSurfacePointerDown ? "pointer-events-auto" : "pointer-events-none",
+          )}
           data-interactive={onSurfacePointerDown ? "true" : undefined}
           onPointerDown={(event) => {
             if (!onSurfacePointerDown) return;

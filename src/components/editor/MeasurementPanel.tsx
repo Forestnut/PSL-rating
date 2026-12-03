@@ -60,7 +60,7 @@ export const MeasurementPanel = ({
                 "flex items-center justify-between rounded border px-2 py-1 text-left text-sm transition-colors",
                 tool === measureTool.id
                   ? "border-accent/50 bg-accent/10 text-ink"
-                  : "border-line text-muted hover:border-faint/50 hover:text-ink"
+                  : "border-line text-muted hover:border-faint/50 hover:text-ink",
               )}
             >
               <span>{measureTool.short}</span>
@@ -107,7 +107,7 @@ export const MeasurementPanel = ({
                   "rounded border px-1.5 py-0.5 text-xs transition-colors",
                   exists
                     ? "border-good/30 bg-good/10 text-good/80"
-                    : "border-line text-muted hover:border-faint/60 hover:text-ink"
+                    : "border-line text-muted hover:border-faint/60 hover:text-ink",
                 )}
               >
                 {exists ? "✓ " : "+ "}
@@ -121,9 +121,7 @@ export const MeasurementPanel = ({
       <div className="min-h-0 flex-1">
         <div className="flex items-center justify-between px-2.5 py-1.5">
           <span className="micro-label">Measurements</span>
-          <span className="numeric text-2xs text-faint">
-            {focusedId ? "1 isolated" : results.length}
-          </span>
+          <span className="numeric text-2xs text-faint">{focusedId ? "1 isolated" : results.length}</span>
         </div>
         {results.length === 0 ? (
           <div className="px-3 pb-6 pt-2 text-center text-sm leading-relaxed text-faint">
@@ -153,7 +151,7 @@ export const MeasurementPanel = ({
                   className={cn(
                     "group flex cursor-pointer items-start gap-2 px-2.5 py-1.5 transition-colors",
                     focused ? "bg-accent/[0.07]" : "hover:bg-raised/30",
-                    hidden && "opacity-60"
+                    hidden && "opacity-60",
                   )}
                 >
                   <Ruler className={cn("mt-0.5 h-3 w-3 shrink-0", focused ? "text-accent" : "text-faint")} />
@@ -167,7 +165,12 @@ export const MeasurementPanel = ({
                         {MEASUREMENT_KIND_LABEL[result.measurement.kind]}
                       </span>
                     </div>
-                    <div className={cn("numeric text-sm", hidden ? "text-faint" : focused ? "text-accent" : "text-accent/90")}>
+                    <div
+                      className={cn(
+                        "numeric text-sm",
+                        hidden ? "text-faint" : focused ? "text-accent" : "text-accent/90",
+                      )}
+                    >
                       {result.formatted}
                     </div>
                     {result.details && result.details.length > 0 && (
@@ -184,7 +187,11 @@ export const MeasurementPanel = ({
                     size="xs"
                     variant="ghost"
                     // Shown at rest on a touch screen: nothing hovers there, and a button nobody sees still took the tap.
-                    className={hidden ? "" : "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 coarse:opacity-100"}
+                    className={
+                      hidden
+                        ? ""
+                        : "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 coarse:opacity-100"
+                    }
                     onClick={(event) => {
                       event.stopPropagation();
                       onToggleVisible(result.measurement);
@@ -217,7 +224,7 @@ export const MeasurementPanel = ({
       </p>
     </div>
   );
-}
+};
 
 export const measurementSignature = (measurement: Measurement): string => {
   if (measurement.referenceRole) return measurement.referenceRole;

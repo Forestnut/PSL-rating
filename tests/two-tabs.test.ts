@@ -126,7 +126,7 @@ const fakeLocks = () => {
             (error) => {
               held.delete(name);
               reject(error);
-            }
+            },
           );
         });
       }),
@@ -196,8 +196,15 @@ describe("two tabs on one analysis", () => {
   const journalSlots = (id: string) =>
     [...storage.data.entries()]
       .filter(([key]) => key === `${LEGACY_JOURNAL}${id}` || key.startsWith(`${JOURNAL}${id}~`))
-      .map(([key, raw]) => ({ key, raw, entry: JSON.parse(raw) as { updatedAt: number; session?: string; analysis: { name: string } } }));
-  const journaledNames = (id: string) => journalSlots(id).map((slot) => slot.entry.analysis.name).sort();
+      .map(([key, raw]) => ({
+        key,
+        raw,
+        entry: JSON.parse(raw) as { updatedAt: number; session?: string; analysis: { name: string } },
+      }));
+  const journaledNames = (id: string) =>
+    journalSlots(id)
+      .map((slot) => slot.entry.analysis.name)
+      .sort();
   const openTabs: { close: () => void }[] = [];
   /** Set by `withLocks()`: the tests before it run in a browser that has no Web Locks. */
   let locks: ReturnType<typeof fakeLocks> | null = null;
@@ -216,7 +223,11 @@ describe("two tabs on one analysis", () => {
     fail = null,
     during = null,
     later = 0,
-  }: { fail?: string | null; during?: (() => Promise<void>) | null; /** The tab starts this many ms after "now". */ later?: number } = {}) => {
+  }: {
+    fail?: string | null;
+    during?: (() => Promise<void>) | null;
+    /** The tab starts this many ms after "now". */ later?: number;
+  } = {}) => {
     const control: WriteControl = { issued: [], hang: false, fail, before: null };
     const { useAnalysisStore, installAutosaveGuards, persistence, startupClock, pageSession } = await loadPage(control);
     // Start-up waits before it decides whose a journal entry is. Timers are faked and would never
@@ -389,21 +400,24 @@ describe("two tabs on one analysis", () => {
     it.each([
       ["tab A first", 0],
       ["tab B first", 1],
-    ])("1. both tabs save at the same moment: exactly one version is stored, the other is kept in its tab (%s)", async (_name, first) => {
-      const { a, b, id } = await bothOpen();
-      const tabs = first === 0 ? [a, b] : [b, a];
-      edit(tabs[0], "won the race");
-      edit(tabs[1], "lost the race");
-      // Neither save is awaited before the other starts: both write transactions exist before either has run.
-      await Promise.all([tabs[0].store().save(), tabs[1].store().save()]);
+    ])(
+      "1. both tabs save at the same moment: exactly one version is stored, the other is kept in its tab (%s)",
+      async (_name, first) => {
+        const { a, b, id } = await bothOpen();
+        const tabs = first === 0 ? [a, b] : [b, a];
+        edit(tabs[0], "won the race");
+        edit(tabs[1], "lost the race");
+        // Neither save is awaited before the other starts: both write transactions exist before either has run.
+        await Promise.all([tabs[0].store().save(), tabs[1].store().save()]);
 
-      const stored = (await a.stored(id))!;
-      expect(stored.name).toBe("won the race");
-      expect(stored.revision).toBe(2); // the base and one write — not two
-      expect(tabs[0].store().conflicts).toEqual([]);
-      expect(tabs[1].conflict(id)).toEqual({ name: "lost the race", stored: "won the race", source: "write" });
-      expect(tabs[1].store().active?.name).toBe("lost the race");
-    });
+        const stored = (await a.stored(id))!;
+        expect(stored.name).toBe("won the race");
+        expect(stored.revision).toBe(2); // the base and one write — not two
+        expect(tabs[0].store().conflicts).toEqual([]);
+        expect(tabs[1].conflict(id)).toEqual({ name: "lost the race", stored: "won the race", source: "write" });
+        expect(tabs[1].store().active?.name).toBe("lost the race");
+      },
+    );
 
     it("2a. an edit is waiting when the other tab's notice arrives: a conflict, and the edit is not even sent to storage", async () => {
       const { a, b, id } = await bothOpen();
@@ -428,7 +442,11 @@ describe("two tabs on one analysis", () => {
 
       // Following the stored version now would silently drop what was just typed.
       expect(b.store().active?.name).toBe("typed while tab B was reading");
-      expect(b.conflict(id)).toEqual({ name: "typed while tab B was reading", stored: "edited in tab A", source: "storage" });
+      expect(b.conflict(id)).toEqual({
+        name: "typed while tab B was reading",
+        stored: "edited in tab A",
+        source: "storage",
+      });
       await b.store().save();
       expect((await b.stored(id))?.name).toBe("edited in tab A");
     });
@@ -792,9 +810,26 @@ describe("two tabs on one analysis", () => {
     it("keep both: this tab's version becomes a new analysis with its own photographs; the original shows the other version", async () => {
       const { a, b, id } = await bothOpen();
       const blob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: "image/png" });
-      await a.persistence.putImage({ id: "blob-original", blob, mimeType: "image/png", width: 2, height: 2, createdAt: 1 });
+      await a.persistence.putImage({
+        id: "blob-original",
+        blob,
+        mimeType: "image/png",
+        width: 2,
+        height: 2,
+        createdAt: 1,
+      });
       a.store().patch((draft) => {
-        draft.images.push({ id: "image-1", blobId: "blob-original", role: "front", width: 2, height: 2, mimeType: "image/png", sizeBytes: 4, addedAt: 1, transform: { rotation: 0 } } as Analysis["images"][number]);
+        draft.images.push({
+          id: "image-1",
+          blobId: "blob-original",
+          role: "front",
+          width: 2,
+          height: 2,
+          mimeType: "image/png",
+          sizeBytes: 4,
+          addedAt: 1,
+          transform: { rotation: 0 },
+        } as Analysis["images"][number]);
       });
       await a.store().save();
       await deliver(); // tab B follows: both hold the analysis with its photograph
@@ -818,7 +853,12 @@ describe("two tabs on one analysis", () => {
       expect(await b.persistence.getImage("blob-original")).toBeDefined();
 
       await deliver();
-      expect(a.store().library.map((entry) => entry.name).sort()).toEqual(["edited in tab A", "edited in tab B (my version)"]);
+      expect(
+        a
+          .store()
+          .library.map((entry) => entry.name)
+          .sort(),
+      ).toEqual(["edited in tab A", "edited in tab B (my version)"]);
       expect(a.store().conflicts).toEqual([]);
     });
 
@@ -987,7 +1027,12 @@ describe("two tabs on one analysis", () => {
       const created = await a.store().createAnalysis({ name: "created in tab A" });
       const copied = (await a.store().duplicateAnalysis(id))!;
       await deliver();
-      expect(b.store().library.map((entry) => entry.name).sort()).toEqual(["base", "base (copy)", "created in tab A"]);
+      expect(
+        b
+          .store()
+          .library.map((entry) => entry.name)
+          .sort(),
+      ).toEqual(["base", "base (copy)", "created in tab A"]);
       expect(b.store().active?.id).toBe(id); // what is open stays open
 
       await a.store().removeAnalysis(created);
@@ -1299,12 +1344,21 @@ describe("two tabs on one analysis", () => {
       const next = await openTab();
       expect(next.store().recovered).toEqual([id]);
       expect((await next.stored(id))?.name).toBe("edited in tab B, a moment later");
-      expect(next.conflict(id)).toEqual({ name: "edited in tab A", stored: "edited in tab B, a moment later", source: "recovery" });
+      expect(next.conflict(id)).toEqual({
+        name: "edited in tab A",
+        stored: "edited in tab B, a moment later",
+        source: "recovery",
+      });
       expect(journaledNames(id)).toEqual(["edited in tab A"]); // the only copy of that change, kept until somebody decides
 
       await next.store().resolveConflict(id, "keep-both");
       expect(next.store().conflicts).toEqual([]);
-      expect(next.store().library.map((entry) => entry.name).sort()).toEqual(["edited in tab A (my version)", "edited in tab B, a moment later"]);
+      expect(
+        next
+          .store()
+          .library.map((entry) => entry.name)
+          .sort(),
+      ).toEqual(["edited in tab A (my version)", "edited in tab B, a moment later"]);
       expect(journalSlots(id)).toEqual([]);
 
       const later = await openTab();
@@ -1332,7 +1386,11 @@ describe("two tabs on one analysis", () => {
 
       const later = await openTab();
       expect(later.store().recovered).toEqual([]);
-      expect(later.conflict(id)).toEqual({ name: "edited in tab B, and further in the next tab", stored: "edited in tab A", source: "recovery" });
+      expect(later.conflict(id)).toEqual({
+        name: "edited in tab B, and further in the next tab",
+        stored: "edited in tab A",
+        source: "recovery",
+      });
       await later.store().resolveConflict(id, "keep-mine");
       expect((await later.stored(id))?.name).toBe("edited in tab B, and further in the next tab");
       expect(journalSlots(id)).toEqual([]);
@@ -1478,7 +1536,11 @@ describe("two tabs on one analysis", () => {
       await a.store().wipeLocalData();
       expect(TestChannel.posted.length).toBeGreaterThanOrEqual(4);
       for (const notice of TestChannel.posted) {
-        expect(Object.keys(notice as object).sort().join()).toMatch(/^(id,kind,token|id,kind|kind)$/);
+        expect(
+          Object.keys(notice as object)
+            .sort()
+            .join(),
+        ).toMatch(/^(id,kind,token|id,kind|kind)$/);
         expect(JSON.stringify(notice)).not.toContain("must not travel");
       }
     });
@@ -1486,7 +1548,16 @@ describe("two tabs on one analysis", () => {
     it("that are malformed or arrive before start-up has finished are ignored", async () => {
       const { a, b, id } = await bothOpen();
       const stray = new TestChannel("facelab.analyses.v1");
-      for (const junk of [null, 42, "written", {}, { kind: "written" }, { kind: "written", id: 7 }, { kind: "unknown", id }]) stray.postMessage(junk);
+      for (const junk of [
+        null,
+        42,
+        "written",
+        {},
+        { kind: "written" },
+        { kind: "written", id: 7 },
+        { kind: "unknown", id },
+      ])
+        stray.postMessage(junk);
       await deliver();
       expect(b.store().active?.name).toBe("base");
       expect(b.store().conflicts).toEqual([]);
@@ -1551,7 +1622,8 @@ describe("two tabs on one analysis", () => {
       // The entry is in storage; the request for the lock has not reached the browser yet.
       const request = locks.request;
       const late: (() => void)[] = [];
-      locks.request = (name, callback) => new Promise((resolve, reject) => void late.push(() => void request(name, callback).then(resolve, reject)));
+      locks.request = (name, callback) =>
+        new Promise((resolve, reject) => void late.push(() => void request(name, callback).then(resolve, reject)));
       edit(a, "edited in tab A");
       await settle();
       expect(a.holdsLock()).toBe(false);
@@ -1692,7 +1764,10 @@ describe("two tabs on one analysis", () => {
       b.close();
       a.control.fail = "storage is down";
       edit(a, "edited in tab A");
-      await a.store().save().catch(() => undefined);
+      await a
+        .store()
+        .save()
+        .catch(() => undefined);
       await settle();
       expect(a.store().saveError).toBeTruthy();
       expect(a.holdsLock()).toBe(true);
@@ -1749,9 +1824,11 @@ describe("two tabs on one analysis", () => {
       b.close();
       edit(a, "edited in tab A"); // inside its quiet period
 
-      const next = await openTab({ during: async () => {
-        await a.store().save();
-      } });
+      const next = await openTab({
+        during: async () => {
+          await a.store().save();
+        },
+      });
       expect(next.store().recovered).toEqual([]);
       expect(next.store().recovery).toEqual(NOTHING);
       expect((await next.stored(id))?.name).toBe("edited in tab A"); // stored by tab A…
@@ -1818,7 +1895,8 @@ describe("two tabs on one analysis", () => {
   });
 
   describe("what the journal leaves behind", () => {
-    const allSlots = () => [...storage.data.keys()].filter((key) => key.startsWith(JOURNAL) || key.startsWith(LEGACY_JOURNAL));
+    const allSlots = () =>
+      [...storage.data.keys()].filter((key) => key.startsWith(JOURNAL) || key.startsWith(LEGACY_JOURNAL));
 
     it("is empty after the next start, however many pages died one after another", async () => {
       const first = await openTab();
@@ -1843,7 +1921,8 @@ describe("two tabs on one analysis", () => {
     it("is emptied by one start when many pages died with a change each", async () => {
       const setup = await openTab();
       const ids: string[] = [];
-      for (let index = 0; index < 8; index += 1) ids.push(await setup.store().createAnalysis({ name: `analysis ${index}` }));
+      for (let index = 0; index < 8; index += 1)
+        ids.push(await setup.store().createAnalysis({ name: `analysis ${index}` }));
       await setup.store().save();
       setup.close();
       for (const id of ids) {
@@ -1889,11 +1968,23 @@ describe("two tabs on one analysis", () => {
       const id = await a.store().createAnalysis({ name: "base" });
       a.close();
       storage.setItem(`${JOURNAL}${id}~dead1`, "{ not json");
-      storage.setItem(`${JOURNAL}${id}~dead2`, JSON.stringify({ version: 2, id, session: "someone-else", updatedAt: 1, analysis: { id } })); // filed under the wrong key
+      storage.setItem(
+        `${JOURNAL}${id}~dead2`,
+        JSON.stringify({ version: 2, id, session: "someone-else", updatedAt: 1, analysis: { id } }),
+      ); // filed under the wrong key
       // Readable as an entry, not as an analysis: it conflicts with what is stored and cannot be shown.
       storage.setItem(
         `${JOURNAL}${id}~dead3`,
-        JSON.stringify({ version: 2, id, session: "dead3", updatedAt: Date.now() + 1, writtenAt: 1, analysis: { id, schemaVersion: 9_999 }, expect: ["not-what-is-stored"], writeId: "dead3.1" })
+        JSON.stringify({
+          version: 2,
+          id,
+          session: "dead3",
+          updatedAt: Date.now() + 1,
+          writtenAt: 1,
+          analysis: { id, schemaVersion: 9_999 },
+          expect: ["not-what-is-stored"],
+          writeId: "dead3.1",
+        }),
       );
 
       const next = await openTab({ later: 5_000 });
