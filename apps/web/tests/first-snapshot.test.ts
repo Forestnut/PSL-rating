@@ -221,7 +221,7 @@ describe("the first automatic snapshot (decision D with B, engine 0.6.0)", () =>
     const label = /autoSnapshotOnSave = checked\)\)\}\s+label="([^"]+)"/.exec(settingsPage)?.[1];
     expect(label).toBe("Freeze a snapshot when changes are saved — at most one every 10 minutes");
     expect(settingsPage).not.toContain("each time you save");
-    const store = readFileSync(path.join(ROOT, "src/store/analysis.ts"), "utf8");
+    const store = readFileSync(path.join(ROOT, "src/store/auto-snapshot.ts"), "utf8");
     expect(/const AUTO_SNAPSHOT_INTERVAL_MS = ([^;]+);/.exec(store)?.[1]).toBe("10 * 60 * 1000");
   });
 
