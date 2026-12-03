@@ -15,3 +15,11 @@ export const afterCorrection = (point: Pick<LandmarkPoint, "source" | "confidenc
   point.source === "detected"
     ? { source: "adjusted" as const, confidence: Math.max(point.confidence, CORRECTED_CONFIDENCE_FLOOR) }
     : { source: point.source, confidence: point.confidence };
+
+/**
+ * A metric whose reliability is under this is marked "low confidence" on every page. It was 0.55,
+ * which no point the detector returns can reach (its table gives 0.45, 0.6, 0.7 and 0.92, scaled by
+ * the metric's own factors), so the mark never appeared where it was meant to. 0.7 is the hairline
+ * estimate's confidence: what the app already calls uncertain.
+ */
+export const LOW_RELIABILITY_THRESHOLD = 0.7;
