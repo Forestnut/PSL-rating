@@ -1,8 +1,12 @@
 # Scoring: three decisions that are still open, with what each choice would do to a score
 
-**Status (2026-11-22): analysis only. Nothing in this document is built.** No formula, weight, aggregation or meaning
-of a score was changed for it; engine 0.5.2 is what runs, and `tests/score-golden.test.ts` still compares it bit for
-bit with 0.5.1. Each section ends with what needs the owner's decision.
+**Status (2026-12-03): decided; D2 and D1-A are built in engine 0.6.0, D5 follows.** The owner chose D2 variant C
+as the default, with variant B as a per-profile switch (`ScoringProfile.penalizeMissingViews: false`); D1-A is replaced
+by counted inputs (P1, "from 61 of 123 inputs · …", on every screen) and the two ends of the score (P2, Scoring page
+only). D5 is variant F: a corrected landmark's confidence becomes at least 0.92 when it is next corrected. The text
+below is the analysis as it stood on 2026-11-22; the figures describe the 0.5 rule and the variants, and
+`tests/scoring-decisions.test.ts` still asserts them. `tests/score-golden.test.ts` holds what 0.5.1 produced
+(unchanged except where D2 moves a `penalize` score) and `tests/score-golden-0.6.0.test.ts` what 0.6.0 produces.
 
 It continues [`scoring-semantics.md`](./scoring-semantics.md) for three of its open items:
 
