@@ -98,7 +98,7 @@ export const MetricSummaryStrip = ({ results }: { results: readonly MetricResult
         label="Low confidence"
         value={`${lowConfidence}`}
         tone={lowConfidence > 3 ? "warn" : undefined}
-        hint="Reliability < 55%"
+        hint="Reliability < 70%"
       />
     </div>
   );

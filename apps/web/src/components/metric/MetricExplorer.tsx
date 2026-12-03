@@ -14,7 +14,7 @@ type SortKey = "group" | "score-asc" | "score-desc" | "name";
 const FILTERS: { value: FilterKey; label: string; hint: string }[] = [
   { value: "all", label: "All", hint: "Every metric evaluated for this view" },
   { value: "flagged", label: "Outside range", hint: "Metrics scoring below 70" },
-  { value: "low", label: "Low confidence", hint: "Reliability below 55% — check landmarks" },
+  { value: "low", label: "Low confidence", hint: "Reliability below 70% — check landmarks" },
   { value: "missing", label: "No value", hint: "Missing landmarks or unsupported view" },
 ];
 
