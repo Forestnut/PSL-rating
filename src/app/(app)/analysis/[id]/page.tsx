@@ -3,28 +3,18 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  Camera,
-  Crosshair,
-  FileText,
-  History,
-  ImagePlus,
-  Layers,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { AlertTriangle, Camera, Crosshair, FileText, History, ImagePlus, RefreshCw, Trash2 } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
 import { ImageActions } from "@/components/analysis/ImageActions";
 import { useAnalysisStore } from "@/store/analysis";
 import { CORE_LANDMARKS_BY_VIEW } from "@/domain/landmarks/catalog";
-import { METRIC_CATEGORY_LABEL, sharedLabels } from "@/domain/scoring/types";
-import { uid, cn, formatRelative } from "@/lib/utils";
+import { sharedLabels } from "@/domain/scoring/types";
+import { cn, formatRelative } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Badge, ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
-import { Callout, Divider, EmptyState, Panel, PanelHeader, SectionHeader, Skeleton, Stat } from "@/components/ui/Surfaces";
-import { CompositionBar, MiniBars, RadarChart, ScoreDial, TrendChart } from "@/components/ui/DataViz";
+import { Badge, ConfidenceBar, ScorePill } from "@/components/ui/Indicators";
+import { Callout, Divider, Panel, PanelHeader, Stat } from "@/components/ui/Surfaces";
+import { CompositionBar, RadarChart, ScoreDial, TrendChart } from "@/components/ui/DataViz";
 import { CoverageNote } from "@/components/scoring/CoverageSummary";
 import { MetricHighlights } from "@/components/metric/MetricTable";
 import { Modal } from "@/components/ui/Overlay";
@@ -32,8 +22,6 @@ import { GrowingField } from "@/components/ui/Controls";
 import { toast } from "@/store/ui";
 import type { ViewType } from "@/domain/landmarks/types";
 
-const pillarLabel = (id: string) =>
-  id === "features" ? "Features" : METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id;
 import { Page } from "@/components/layout/Page";
 
 const ImageCard = ({ view }: { view: ViewType }) => {
@@ -64,7 +52,6 @@ const ImageCard = ({ view }: { view: ViewType }) => {
     <div className="overflow-hidden rounded-lg border border-line bg-panel">
       <div className="relative">
         {url ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt="" className="h-[220px] w-full object-cover" style={{ objectPosition: "center 35%" }} />
         ) : (
           <div className="flex h-[220px] items-center justify-center text-faint">
@@ -110,7 +97,6 @@ const OverviewContent = ({ id }: { id: string }) => {
   const router = useRouter();
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
-  const patch = useAnalysisStore((s) => s.patch);
   const fetchSnapshot = useAnalysisStore((s) => s.fetchSnapshot);
   const removeAnalysis = useAnalysisStore((s) => s.removeAnalysis);
   const rename = useAnalysisStore((s) => s.rename);
@@ -130,7 +116,8 @@ const OverviewContent = ({ id }: { id: string }) => {
   const needsSide = !analysis.images.some((i) => i.role === "side");
   // The inputs that wait for a side photograph, as the score report counts them. (Counting results
   // filed under the side view gave 0 here: without a side photograph there are no such results.)
-  const sideMetrics = (scores.gaps ?? []).find((gap) => gap.state === "no-view" && gap.views?.join() === "side")?.count ?? 0;
+  const sideMetrics =
+    (scores.gaps ?? []).find((gap) => gap.state === "no-view" && gap.views?.join() === "side")?.count ?? 0;
   const snapshot = analysis.snapshot;
   const stale =
     !!snapshot &&
@@ -228,9 +215,15 @@ const OverviewContent = ({ id }: { id: string }) => {
       )}
 
       {needsSide && analysis.images.length > 0 && (
-        <Callout tone="accent" title="Profile metrics are waiting for a side view" icon={<Camera className="h-4 w-4" />}>
+        <Callout
+          tone="accent"
+          title="Profile metrics are waiting for a side view"
+          icon={<Camera className="h-4 w-4" />}
+        >
           <span data-testid="side-view-waiting" data-count={sideMetrics}>
-            {sideMetrics > 0 ? `${sideMetrics} side-view metrics cannot be evaluated.` : "Side-view metrics cannot be evaluated."}
+            {sideMetrics > 0
+              ? `${sideMetrics} side-view metrics cannot be evaluated.`
+              : "Side-view metrics cannot be evaluated."}
           </span>{" "}
           Gonial angle, facial convexity, E-line and submental analysis all require a true profile.{" "}
           {/* Adding it here, not in another analysis: the whole point of the profile is to be measured together with the front view. */}
@@ -270,9 +263,15 @@ const OverviewContent = ({ id }: { id: string }) => {
           </Panel>
 
           <Panel>
-            <PanelHeader title="Coverage & provenance" subtitle="How much of the model has data, and where it came from." />
+            <PanelHeader
+              title="Coverage & provenance"
+              subtitle="How much of the model has data, and where it came from."
+            />
             <div className="space-y-3 p-3">
-              <div className="flex items-center justify-between text-sm" title="How much of the scoring model was evaluated at all.">
+              <div
+                className="flex items-center justify-between text-sm"
+                title="How much of the scoring model was evaluated at all."
+              >
                 <span className="text-muted">Model coverage</span>
                 <span className="numeric text-ink">{Math.round(scores.coverage * 100)}%</span>
               </div>
@@ -281,17 +280,26 @@ const OverviewContent = ({ id }: { id: string }) => {
               </div>
               {scores.photoCoverage !== undefined && (
                 <>
-                  <div className="flex items-center justify-between text-sm" title="How much of what the supplied photographs allow is done.">
+                  <div
+                    className="flex items-center justify-between text-sm"
+                    title="How much of what the supplied photographs allow is done."
+                  >
                     <span className="text-muted">Photo coverage</span>
                     <span className="numeric text-ink">{Math.round(scores.photoCoverage * 100)}%</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-line">
-                    <div className="h-full rounded-full bg-measured/70" style={{ width: `${scores.photoCoverage * 100}%` }} />
+                    <div
+                      className="h-full rounded-full bg-measured/70"
+                      style={{ width: `${scores.photoCoverage * 100}%` }}
+                    />
                   </div>
                 </>
               )}
               {(scores.gaps ?? []).length > 0 && (
-                <ul className="list-disc space-y-0.5 pl-4 text-xs leading-snug text-muted" data-testid="coverage-actions">
+                <ul
+                  className="list-disc space-y-0.5 pl-4 text-xs leading-snug text-muted"
+                  data-testid="coverage-actions"
+                >
                   {(scores.gaps ?? []).map((gap) => (
                     <li key={`${gap.state}:${(gap.views ?? []).join("+")}`}>{gap.action}</li>
                   ))}
@@ -328,7 +336,11 @@ const OverviewContent = ({ id }: { id: string }) => {
                   </summary>
                   <ul className="mt-2 space-y-1">
                     {scores.missing.slice(0, 10).map((item) => (
-                      <li key={`${item.kind ?? "input"}:${item.id}`} className="flex flex-col gap-x-2 text-xs text-faint sm:flex-row sm:items-center sm:justify-between" data-missing-row>
+                      <li
+                        key={`${item.kind ?? "input"}:${item.id}`}
+                        className="flex flex-col gap-x-2 text-xs text-faint sm:flex-row sm:items-center sm:justify-between"
+                        data-missing-row
+                      >
                         <span className="sm:truncate" title={`${item.label} (${item.id})`}>
                           {item.label}
                           {ambiguousMissingLabels.has(item.label) && <span className="numeric"> {item.id}</span>}
@@ -372,9 +384,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                 </Link>
                 {snapshot && <Badge tone="neutral">snapshot {formatRelative(snapshot.createdAt)}</Badge>}
               </div>
-              <p className="mt-2 text-center text-xs leading-relaxed text-faint">
-                {scores.explanation.at(-1)}
-              </p>
+              <p className="mt-2 text-center text-xs leading-relaxed text-faint">{scores.explanation.at(-1)}</p>
             </div>
             <Divider className="my-3" />
             <div className="space-y-2.5">
@@ -397,7 +407,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                             ? "bg-measured"
                             : (pillar.score ?? 0) >= 45
                               ? "bg-warn"
-                              : "bg-bad"
+                              : "bg-bad",
                       )}
                       style={{ width: `${pillar.score ?? 0}%` }}
                     />
@@ -416,7 +426,11 @@ const OverviewContent = ({ id }: { id: string }) => {
 
           {analysis.snapshots.length >= 2 && (
             <Panel>
-              <PanelHeader title="Your trend" subtitle={`${analysis.snapshots.length} snapshots in this analysis`} dense />
+              <PanelHeader
+                title="Your trend"
+                subtitle={`${analysis.snapshots.length} snapshots in this analysis`}
+                dense
+              />
               <div className="p-3">
                 <TrendChart
                   series={[
@@ -461,7 +475,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                   <span
                     className={cn(
                       "flex h-3.5 w-3.5 items-center justify-center rounded-full border text-3xs",
-                      step.done ? "border-good/50 bg-good/20 text-good" : "border-line text-faint"
+                      step.done ? "border-good/50 bg-good/20 text-good" : "border-line text-faint",
                     )}
                   >
                     {step.done ? "✓" : ""}
@@ -481,7 +495,10 @@ const OverviewContent = ({ id }: { id: string }) => {
             ) : (
               <div className="space-y-1">
                 {analysis.snapshots.slice(0, 5).map((s) => (
-                  <div key={s.id} className="flex items-center justify-between rounded border border-line/60 px-2 py-1 text-xs">
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between rounded border border-line/60 px-2 py-1 text-xs"
+                  >
                     <span className="text-muted">{formatRelative(s.createdAt)}</span>
                     <span className="flex items-center gap-2">
                       <span className="numeric text-faint">cov {Math.round(s.summary.coverage * 100)}%</span>
@@ -491,7 +508,10 @@ const OverviewContent = ({ id }: { id: string }) => {
                 ))}
               </div>
             )}
-            <Link href={`/analysis/${id}/report`} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline tap-link">
+            <Link
+              href={`/analysis/${id}/report`}
+              className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline tap-link"
+            >
               <FileText className="h-3 w-3" /> Generate report
             </Link>
           </Panel>
@@ -524,7 +544,8 @@ const OverviewContent = ({ id }: { id: string }) => {
       >
         <div className="flex items-center gap-2 text-base text-muted">
           <AlertTriangle className="h-4 w-4 text-warn" />
-          {analysis.images.length} image{analysis.images.length === 1 ? "" : "s"} and {analysis.snapshots.length} snapshot
+          {analysis.images.length} image{analysis.images.length === 1 ? "" : "s"} and {analysis.snapshots.length}{" "}
+          snapshot
           {analysis.snapshots.length === 1 ? "" : "s"} will be deleted.
         </div>
       </Modal>

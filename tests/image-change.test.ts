@@ -35,7 +35,12 @@ const front = (draft: Analysis) => {
   };
 };
 
-const measurement = (id: string, landmarkIds: string[], secondaryIds?: string[], view: "front" | "side" | "threeQuarter" = "front") => ({
+const measurement = (
+  id: string,
+  landmarkIds: string[],
+  secondaryIds?: string[],
+  view: "front" | "side" | "threeQuarter" = "front",
+) => ({
   id,
   name: id,
   kind: "distance" as const,
@@ -62,7 +67,7 @@ describe("what a new photograph takes with it", () => {
           measurement("profile-shared-id", ["nasion", "tragion"], undefined, "side"),
         ];
       }),
-      "front"
+      "front",
     );
     expect(impact.droppedMeasurements.map((entry) => entry.id)).toEqual(["front-line"]);
     expect(impact.keptMeasurements.map((entry) => entry.id)).toEqual(["profile-shared-id"]);
@@ -74,7 +79,7 @@ describe("what a new photograph takes with it", () => {
         front(draft);
         draft.measurements = [measurement("removed-landmark-line", ["gonion", "menton"], undefined, "front")];
       }),
-      "front"
+      "front",
     );
     expect(impact.droppedMeasurements.map((entry) => entry.id)).toEqual(["removed-landmark-line"]);
   });
@@ -93,14 +98,17 @@ describe("what a new photograph takes with it", () => {
   });
 
   it("is empty for a view with nothing measured", () => {
-    const impact = imageChangeImpact(analysis(() => undefined), "side");
+    const impact = imageChangeImpact(
+      analysis(() => undefined),
+      "side",
+    );
     expect(impact).toEqual({ landmarks: 0, interpretations: 0, droppedMeasurements: [], keptMeasurements: [] });
     expect(impactSummary({ landmarks: 0, dropped: 0, interpretations: 0 })).toBe("");
   });
 
   it("says what will go in one clause a person can act on", () => {
     expect(impactSummary({ landmarks: 3, dropped: 1, interpretations: 2 })).toBe(
-      "3 landmarks, 1 line measurement, 2 AI interpretations"
+      "3 landmarks, 1 line measurement, 2 AI interpretations",
     );
     expect(impactSummary({ landmarks: 1, dropped: 0, interpretations: 0 })).toBe("1 landmark");
     expect(impactSummary({ landmarks: 0, dropped: 1, interpretations: 0 })).toBe("1 line measurement");

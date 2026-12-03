@@ -91,19 +91,34 @@ export const controlNetwork = async (page: Page, origin: string, modelFile: stri
       const url = request.url();
       const kind = classify(url, origin);
       if (kind !== "app") {
-        control.requests.push({ kind, method: request.method(), url, body: await bodyOf(request), headers: request.headers(), at: Date.now() });
+        control.requests.push({
+          kind,
+          method: request.method(),
+          url,
+          body: await bodyOf(request),
+          headers: request.headers(),
+          at: Date.now(),
+        });
       }
       if (request.isInterceptResolutionHandled()) return;
       if (kind === "model") {
         await modelGate;
         if (request.isInterceptResolutionHandled()) return;
-        if (control.model === "missing") return request.respond({ status: 404, contentType: "text/html", body: "<!doctype html><title>404</title>" });
+        if (control.model === "missing")
+          return request.respond({ status: 404, contentType: "text/html", body: "<!doctype html><title>404</title>" });
         const headers = { "content-type": "application/octet-stream", "content-length": String(model.length) };
-        return request.method() === "HEAD" ? request.respond({ status: 200, headers }) : request.respond({ status: 200, headers, body: model });
+        return request.method() === "HEAD"
+          ? request.respond({ status: 200, headers })
+          : request.respond({ status: 200, headers, body: model });
       }
       if (kind === "app") return request.continue();
       if (control.foreign === "accept" && kind === "telemetry") {
-        return request.respond({ status: 200, contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: "" });
+        return request.respond({
+          status: 200,
+          contentType: "text/plain",
+          headers: { "access-control-allow-origin": "*" },
+          body: "",
+        });
       }
       return request.abort("internetdisconnected");
     })().catch(() => undefined);
@@ -120,7 +135,9 @@ export interface ConsoleEntry {
 export const recordConsole = (page: Page): ConsoleEntry[] => {
   const entries: ConsoleEntry[] = [];
   page.on("console", (message) => entries.push({ level: message.type(), text: message.text() }));
-  page.on("pageerror", (error) => entries.push({ level: "pageerror", text: error instanceof Error ? error.message : String(error) }));
+  page.on("pageerror", (error) =>
+    entries.push({ level: "pageerror", text: error instanceof Error ? error.message : String(error) }),
+  );
   return entries;
 };
 
@@ -129,4 +146,6 @@ export const recordConsole = (page: Page): ConsoleEntry[] => {
  * resource" lines for requests this harness refused on purpose are not the application's doing.
  */
 export const applicationErrors = (entries: readonly ConsoleEntry[]): ConsoleEntry[] =>
-  entries.filter((entry) => (entry.level === "error" || entry.level === "pageerror") && !/^Failed to load resource/.test(entry.text));
+  entries.filter(
+    (entry) => (entry.level === "error" || entry.level === "pageerror") && !/^Failed to load resource/.test(entry.text),
+  );

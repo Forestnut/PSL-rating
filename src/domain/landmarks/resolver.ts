@@ -32,7 +32,7 @@ export class LandmarkResolver {
 
   constructor(
     readonly set: LandmarkSet,
-    readonly image?: ResolverImageInfo
+    readonly image?: ResolverImageInfo,
   ) {}
 
   get view(): ViewType {

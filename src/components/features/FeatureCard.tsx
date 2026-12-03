@@ -21,25 +21,20 @@ const REGION_POSITION: Record<string, { position: string; scale: number }> = {
   skin: { position: "center 38%", scale: 1.25 },
 };
 
-export const RegionThumb = ({
-  url,
-  region,
-  className,
-}: {
-  url: string | null;
-  region: string;
-  className?: string;
-}) => {
+export const RegionThumb = ({ url, region, className }: { url: string | null; region: string; className?: string }) => {
   const config = REGION_POSITION[region] ?? REGION_POSITION.full;
   return (
     <div className={cn("relative overflow-hidden rounded border border-line bg-canvas", className)}>
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={url}
           alt=""
           className="h-full w-full object-cover"
-          style={{ objectPosition: config.position, transform: `scale(${config.scale})`, transformOrigin: config.position }}
+          style={{
+            objectPosition: config.position,
+            transform: `scale(${config.scale})`,
+            transformOrigin: config.position,
+          }}
         />
       ) : (
         <div className="flex h-full items-center justify-center text-faint">
@@ -109,7 +104,10 @@ export const FeatureCard = ({
             />
             <div className="mt-0.5 flex justify-between text-3xs uppercase tracking-wide text-faint">
               {def.anchors.map((anchor) => (
-                <span key={anchor.value} className={cn(value !== undefined && Math.abs(value - anchor.value) <= 10 && "text-ink")}>
+                <span
+                  key={anchor.value}
+                  className={cn(value !== undefined && Math.abs(value - anchor.value) <= 10 && "text-ink")}
+                >
                   {anchor.value}
                 </span>
               ))}

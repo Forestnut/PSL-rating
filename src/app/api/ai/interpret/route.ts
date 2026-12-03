@@ -61,13 +61,13 @@ export async function POST(request: Request) {
       if (!supportsVision(body.providerId, body.model)) {
         return jsonError(
           `${body.model} is not listed as a vision-capable model for this provider, so the photograph was not sent. Remove the image or pick a vision model.`,
-          400
+          400,
         );
       }
       if (!providerIsLocal(body.providerId) && !body.consentExternalImages) {
         return jsonError(
           "This provider is remote, so the photograph would leave your device. Enable image consent in Settings → AI or pick a local provider.",
-          403
+          403,
         );
       }
     }
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
         /** What the run actually sent, so the panel can say so without guessing. */
         imageSent: wantsImage,
       },
-      { headers: NO_STORE }
+      { headers: NO_STORE },
     );
   } catch (error) {
     return providerErrorResponse(error);

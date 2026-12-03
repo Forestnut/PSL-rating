@@ -25,8 +25,10 @@ const evalNode = (node: Node, lookup: PointLookup): RuntimeValue | null => {
       const right = evalNode(node.right, lookup);
       if (!right) return null;
       if (left.type === "point" && right.type === "point") {
-        if (node.operator === "+") return { type: "point", value: { x: left.value.x + right.value.x, y: left.value.y + right.value.y } };
-        if (node.operator === "-") return { type: "point", value: { x: left.value.x - right.value.x, y: left.value.y - right.value.y } };
+        if (node.operator === "+")
+          return { type: "point", value: { x: left.value.x + right.value.x, y: left.value.y + right.value.y } };
+        if (node.operator === "-")
+          return { type: "point", value: { x: left.value.x - right.value.x, y: left.value.y - right.value.y } };
         return null;
       }
       const a = left.type === "boolean" ? (left.value ? 1 : 0) : left.type === "number" ? left.value : NaN;
@@ -79,7 +81,8 @@ const evalNode = (node: Node, lookup: PointLookup): RuntimeValue | null => {
       }
       const result = spec.impl(args);
       if (result.type === "number" && !Number.isFinite(result.value)) return null;
-      if (result.type === "point" && (!Number.isFinite(result.value.x) || !Number.isFinite(result.value.y))) return null;
+      if (result.type === "point" && (!Number.isFinite(result.value.x) || !Number.isFinite(result.value.y)))
+        return null;
       return result;
     }
     default:

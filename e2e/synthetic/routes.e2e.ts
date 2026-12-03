@@ -5,7 +5,17 @@ import { applicationErrors } from "../support/network";
 import { createAnalysis, sleep, stageImages, waitForDetection, waitForSaved } from "../support/app";
 
 const WORKSPACE_ROUTES = ["/", "/new", "/library", "/history", "/compare", "/facegpt", "/profiles", "/settings"];
-const ANALYSIS_SECTIONS = ["", "/editor", "/harmony", "/angularity", "/dimorphism", "/features", "/scoring", "/report", "/ai"];
+const ANALYSIS_SECTIONS = [
+  "",
+  "/editor",
+  "/harmony",
+  "/angularity",
+  "/dimorphism",
+  "/features",
+  "/scoring",
+  "/report",
+  "/ai",
+];
 
 describe("routes (synthetic render)", () => {
   let session: Session;
@@ -67,7 +77,14 @@ describe("routes (synthetic render)", () => {
       await sleep(250);
     }
     const stored = () =>
-      tab.page.evaluate(() => (JSON.parse(localStorage.getItem("facelab.settings.v2") ?? "{}") as { analysis?: { autoSnapshotOnSave?: boolean } }).analysis?.autoSnapshotOnSave);
+      tab.page.evaluate(
+        () =>
+          (
+            JSON.parse(localStorage.getItem("facelab.settings.v2") ?? "{}") as {
+              analysis?: { autoSnapshotOnSave?: boolean };
+            }
+          ).analysis?.autoSnapshotOnSave,
+      );
     const shown = () => tab.page.$eval(control, (button) => button.getAttribute("aria-checked"));
 
     expect(await tab.page.$$eval(control, (buttons) => buttons.length), "one switch carries the label").toBe(1);
@@ -76,11 +93,19 @@ describe("routes (synthetic render)", () => {
     expect(await shown()).toBe("true");
 
     await tab.page.click(control);
-    await tab.page.waitForFunction((selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "false", { timeout: 10_000 }, control);
+    await tab.page.waitForFunction(
+      (selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "false",
+      { timeout: 10_000 },
+      control,
+    );
     expect(await stored()).toBe(false);
 
     await tab.page.click(control);
-    await tab.page.waitForFunction((selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "true", { timeout: 10_000 }, control);
+    await tab.page.waitForFunction(
+      (selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "true",
+      { timeout: 10_000 },
+      control,
+    );
     expect(await stored()).toBe(true);
   });
 

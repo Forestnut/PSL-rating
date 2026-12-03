@@ -83,7 +83,7 @@ export const clampViewport = (viewport: Viewport, bounds: ViewportBounds): Viewp
 export const centreOnOffset = (
   viewport: Viewport,
   offset: { dx: number; dy: number },
-  targetScale: number = viewport.scale
+  targetScale: number = viewport.scale,
 ): Viewport => {
   const scale = clampScale(targetScale);
   const ratio = scale / (viewport.scale || 1);

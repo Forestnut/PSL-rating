@@ -68,7 +68,9 @@ export const metricsToCsv = (analysis: Analysis, computation: AnalysisComputatio
     "state",
   ];
   const stateById = new Map(
-    [...computation.scores.pillars, ...computation.scores.regions].flatMap((owner) => owner.contributions.map((c) => [c.id, c.state] as const))
+    [...computation.scores.pillars, ...computation.scores.regions].flatMap((owner) =>
+      owner.contributions.map((c) => [c.id, c.state] as const),
+    ),
   );
   const rows = computation.scoringResults.map((result) => {
     const reference = result.reference;
@@ -175,7 +177,7 @@ export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComp
         `${Math.round(pillar.coverage * 100)}%`,
         pillar.manualOverride ? "manual override" : "",
       ]),
-      ["Pillar", "Score", "Weight", "Coverage", "Note"]
+      ["Pillar", "Score", "Weight", "Coverage", "Note"],
     ),
     "",
     ...(scores.missing.length === 0
@@ -186,8 +188,13 @@ export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComp
           "Not part of the score above. What the score does without them depends on the profile's missing-data policy.",
           "",
           table(
-            scores.missing.map((item) => [item.label, item.id, item.state ? INPUT_STATE_LABEL[item.state] : "", item.reason]),
-            ["Input", "Id", "State", "What is missing"]
+            scores.missing.map((item) => [
+              item.label,
+              item.id,
+              item.state ? INPUT_STATE_LABEL[item.state] : "",
+              item.reason,
+            ]),
+            ["Input", "Id", "State", "What is missing"],
           ),
           "",
         ]),
@@ -197,7 +204,7 @@ export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComp
           "",
           table(
             scores.notScored.map((item) => [item.label, item.formattedValue ?? "—", item.reason]),
-            ["Value", "Result", "Why it has no score"]
+            ["Value", "Result", "Why it has no score"],
           ),
           "",
         ]
@@ -208,24 +215,28 @@ export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComp
       top.map((result) => [
         result.label,
         result.formatted,
-        result.reference ? `${result.reference.kind} ${result.reference.min ?? ""}${result.reference.max !== undefined ? `–${result.reference.max}` : ""}`.trim() : "—",
+        result.reference
+          ? `${result.reference.kind} ${result.reference.min ?? ""}${result.reference.max !== undefined ? `–${result.reference.max}` : ""}`.trim()
+          : "—",
         result.score === null ? "—" : result.score.toFixed(0),
         `${Math.round(result.reliability * 100)}%`,
       ]),
-      ["Metric", "Value", "Reference", "Score", "Reliability"]
+      ["Metric", "Value", "Reference", "Score", "Reliability"],
     ),
     "",
     "## Measurements",
     "",
     table(
-      computation.measurements.slice(0, 25).map((result) => [
-        result.measurement.name,
-        result.measurement.kind,
-        result.measurement.view,
-        result.formatted,
-        result.error ?? "",
-      ]),
-      ["Name", "Kind", "View", "Value", "Error"]
+      computation.measurements
+        .slice(0, 25)
+        .map((result) => [
+          result.measurement.name,
+          result.measurement.kind,
+          result.measurement.view,
+          result.formatted,
+          result.error ?? "",
+        ]),
+      ["Name", "Kind", "View", "Value", "Error"],
     ),
     "",
     "## Feature ratings",
@@ -239,7 +250,7 @@ export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComp
             rating.source,
             rating.note ?? "",
           ]),
-          ["Feature", "Rating", "Source", "Note"]
+          ["Feature", "Rating", "Source", "Note"],
         ),
     "",
     "## Method",
@@ -261,7 +272,10 @@ export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComp
 };
 
 export const snapshotToJson = (snapshot: AnalysisSnapshot, analysisName: string) =>
-  downloadJson({ analysis: analysisName, engineVersion: ENGINE_VERSION, snapshot }, `${slugify(analysisName)}-snapshot-${snapshot.id}.json`);
+  downloadJson(
+    { analysis: analysisName, engineVersion: ENGINE_VERSION, snapshot },
+    `${slugify(analysisName)}-snapshot-${snapshot.id}.json`,
+  );
 
 export const metricReferenceLabel = (metricId: string): string => {
   const def = METRIC_BY_ID[metricId];

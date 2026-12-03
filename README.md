@@ -59,7 +59,8 @@ routes have no authentication.
 | `npm run test:e2e` | Builds the app and drives it in Chrome on renders of a 3D head scan — [`e2e/README.md`](./e2e/README.md) |
 | `npm run test:photos` | Detection accuracy against your own hand-annotated photographs (never committed) |
 | `npm run eval:muct` / `bench:mediapipe` / `exp:visibility` | Research harnesses — see [`docs/research/`](./docs/research/) |
-| `npm run lint` | **Does not work yet**: there is no ESLint configuration |
+| `npm run lint` | ESLint (`eslint.config.mjs`) |
+| `npm run format` / `format:check` | Prettier: rewrite / only check |
 
 ## Architecture
 
@@ -91,7 +92,8 @@ working without AI; language and vision models stay optional.
 ## Status (2026-12-02)
 
 - Type check clean, **978 unit tests in 44 files pass**, production build succeeds. About 200 browser tests exist
-  (`npm run test:e2e`). There is **no CI** and **no linter**.
+  (`npm run test:e2e`). CI (GitHub Actions, `.github/workflows/ci.yml`) runs lint, format check, typecheck, unit
+  tests and the build on every pull request and on `main`.
 - **Score calibration:** a metric inside its reference band scores 100, and the 0–100 aggregate maps linearly onto the
   1–10 scale. A rendered head scan with 55 % of the model evaluated reads 7.38 "High". Until the score is calibrated
   against rated faces, treat the headline number as a relative indicator, not a PSL position.

@@ -26,7 +26,9 @@ export const MODEL: RemoteFile = {
   name: "face_landmarker.task",
   sha256: "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
   bytes: 3_758_596,
-  urls: ["https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"],
+  urls: [
+    "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+  ],
 };
 
 /**
@@ -53,7 +55,8 @@ export const HEAD_SCAN: { mesh: RemoteFile; texture: RemoteFile; attribution: st
     bytes: 148_269,
     urls: scanUrls("Map-COL.jpg"),
   },
-  attribution: "Infinite, 3D Head Scan by Lee Perry-Smith — CC BY 3.0 Unported — www.triplegangers.com / www.ir-ltd.net",
+  attribution:
+    "Infinite, 3D Head Scan by Lee Perry-Smith — CC BY 3.0 Unported — www.triplegangers.com / www.ir-ltd.net",
 };
 
 /** Renderer for the synthetic subject. Installed into the cache on demand, not a project dependency. */

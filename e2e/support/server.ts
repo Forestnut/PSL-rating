@@ -20,10 +20,16 @@ const freePort = (): Promise<number> =>
     });
   });
 
-const waitUntilUp = async (url: string, child: ChildProcess | null, log: () => string, timeoutMs = 60_000): Promise<void> => {
+const waitUntilUp = async (
+  url: string,
+  child: ChildProcess | null,
+  log: () => string,
+  timeoutMs = 60_000,
+): Promise<void> => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (child && child.exitCode !== null) throw new Error(`The app server exited with code ${child.exitCode}.\n${log()}`);
+    if (child && child.exitCode !== null)
+      throw new Error(`The app server exited with code ${child.exitCode}.\n${log()}`);
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
       if (response.status < 500) return;
@@ -42,15 +48,28 @@ export const startApp = async (): Promise<AppServer> => {
     return { baseUrl, stop: async () => undefined };
   }
   if (!existsSync(path.join(REPO_ROOT, ".next", "BUILD_ID"))) {
-    throw new Error("There is no production build (.next/BUILD_ID). Run `npm run build` first, or use `npm run test:e2e`, which builds.");
+    throw new Error(
+      "There is no production build (.next/BUILD_ID). Run `npm run build` first, or use `npm run test:e2e`, which builds.",
+    );
   }
   const port = env.port ?? (await freePort());
   const output: string[] = [];
-  const child = spawn(process.execPath, [path.join(REPO_ROOT, "node_modules", "next", "dist", "bin", "next"), "start", "-H", "127.0.0.1", "-p", String(port)], {
-    cwd: REPO_ROOT,
-    env: { ...process.env, NODE_ENV: "production" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const child = spawn(
+    process.execPath,
+    [
+      path.join(REPO_ROOT, "node_modules", "next", "dist", "bin", "next"),
+      "start",
+      "-H",
+      "127.0.0.1",
+      "-p",
+      String(port),
+    ],
+    {
+      cwd: REPO_ROOT,
+      env: { ...process.env, NODE_ENV: "production" },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   child.stdout?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
   child.stderr?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
   const baseUrl = `http://127.0.0.1:${port}`;

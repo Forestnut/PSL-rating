@@ -21,7 +21,7 @@ export const Page = ({
       width === "wide" && "max-w-[1240px]",
       width === "form" && "max-w-[1120px]",
       width === "report" && "max-w-[1000px]",
-      className
+      className,
     )}
     {...rest}
   >

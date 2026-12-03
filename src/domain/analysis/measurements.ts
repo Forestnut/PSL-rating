@@ -4,13 +4,7 @@
  * Measurements are declarative (kind + landmark ids) so they stay live: move a landmark in the
  * editor and every dependent measurement updates. Values are computed here, never cached by hand.
  */
-import {
-  distance,
-  midpoint,
-  mirrorPoint,
-  type Point,
-  type Segment,
-} from "../geometry";
+import { distance, midpoint, mirrorPoint, type Point, type Segment } from "../geometry";
 import type { LandmarkResolver } from "../landmarks/resolver";
 import type { OverlayPrimitive } from "../metrics/overlay";
 import type { Measurement, MeasurementKind } from "./types";
@@ -48,7 +42,11 @@ export const MEASUREMENT_ARITY: Record<MeasurementKind, { primary: number; secon
   parallel: { primary: 2, secondary: 2, hint: "Pick two landmarks per line; 0° means parallel." },
   perpendicular: { primary: 2, secondary: 2, hint: "Pick two landmarks per line; 0° deviation means perpendicular." },
   midpoint: { primary: 2, secondary: 0, hint: "Pick two landmarks to construct their midpoint." },
-  symmetry: { primary: 2, secondary: 0, hint: "Pick a homologous left/right pair; the midline is estimated automatically." },
+  symmetry: {
+    primary: 2,
+    secondary: 0,
+    hint: "Pick a homologous left/right pair; the midline is estimated automatically.",
+  },
 };
 
 const resolveMany = (r: LandmarkResolver, ids: readonly string[]): (Point | null)[] => ids.map((id) => r.get(id));
@@ -113,7 +111,14 @@ export const evaluateMeasurement = (measurement: Measurement, resolver: Landmark
     }
     case "ratio": {
       if (!allPresent(secondary)) {
-        return { ...base, value: null, unit: "ratio", formatted: "—", label: "Missing landmarks", error: `Missing: ${missing.join(", ")}` };
+        return {
+          ...base,
+          value: null,
+          unit: "ratio",
+          formatted: "—",
+          label: "Missing landmarks",
+          error: `Missing: ${missing.join(", ")}`,
+        };
       }
       const num = distance(primary[0], primary[1]);
       const den = distance(secondary[0], secondary[1]);
@@ -144,7 +149,14 @@ export const evaluateMeasurement = (measurement: Measurement, resolver: Landmark
     case "parallel":
     case "perpendicular": {
       if (!allPresent(secondary)) {
-        return { ...base, value: null, unit: "deg", formatted: "—", label: "Missing landmarks", error: `Missing: ${missing.join(", ")}` };
+        return {
+          ...base,
+          value: null,
+          unit: "deg",
+          formatted: "—",
+          label: "Missing landmarks",
+          error: `Missing: ${missing.join(", ")}`,
+        };
       }
       const a1 = lineAngle(primary[0], primary[1]);
       const a2 = lineAngle(secondary[0], secondary[1]);
@@ -178,7 +190,14 @@ export const evaluateMeasurement = (measurement: Measurement, resolver: Landmark
     case "symmetry": {
       const axis = resolver.symmetryAxis();
       if (!axis) {
-        return { ...base, value: null, unit: "px", formatted: "—", label: "No midline", error: "Need at least one homologous pair to estimate the midline." };
+        return {
+          ...base,
+          value: null,
+          unit: "px",
+          formatted: "—",
+          label: "No midline",
+          error: "Need at least one homologous pair to estimate the midline.",
+        };
       }
       const mirrored = mirrorPoint(primary[0], axis);
       const gap = distance(mirrored, primary[1]);
@@ -196,7 +215,14 @@ export const evaluateMeasurement = (measurement: Measurement, resolver: Landmark
       };
     }
     default:
-      return { ...base, value: null, unit: "none", formatted: "—", label: "Unsupported", error: "Unknown measurement kind" };
+      return {
+        ...base,
+        value: null,
+        unit: "none",
+        formatted: "—",
+        label: "Unsupported",
+        error: "Unknown measurement kind",
+      };
   }
 };
 

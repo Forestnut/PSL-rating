@@ -22,14 +22,19 @@ const TELEMETRY_HOST = "odml.pa.googleapis.com";
 
 describe("MediaPipe runtime pin", () => {
   it("is declared as an exact version, not a range", () => {
-    const declared = (JSON.parse(read("package.json")) as { dependencies: Record<string, string> }).dependencies[PACKAGE];
+    const declared = (JSON.parse(read("package.json")) as { dependencies: Record<string, string> }).dependencies[
+      PACKAGE
+    ];
     expect(declared).toBe(PINNED);
     expect(declared).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it("is what the lockfile resolves, with an integrity hash", () => {
     const lock = JSON.parse(read("package-lock.json")) as {
-      packages: Record<string, { version?: string; resolved?: string; integrity?: string; dependencies?: Record<string, string> }>;
+      packages: Record<
+        string,
+        { version?: string; resolved?: string; integrity?: string; dependencies?: Record<string, string> }
+      >;
     };
     expect(lock.packages[""].dependencies?.[PACKAGE]).toBe(PINNED);
     const entry = lock.packages[`node_modules/${PACKAGE}`];
@@ -41,19 +46,26 @@ describe("MediaPipe runtime pin", () => {
   const installedDir = path.join(root, "node_modules", PACKAGE);
   const installed = existsSync(path.join(installedDir, "package.json"));
 
-  it.skipIf(!installed)("is the installed release, and neither its scripts nor its WASM binaries name the usage-metrics endpoint", () => {
-    const manifest = JSON.parse(readFileSync(path.join(installedDir, "package.json"), "utf8")) as { version: string };
-    expect(manifest.version).toBe(PINNED);
-    const isCode = (file: string) => /\.(mjs|cjs|js|wasm)$/.test(file);
-    const code = [
-      ...readdirSync(installedDir).filter(isCode).map((file) => path.join(installedDir, file)),
-      ...readdirSync(path.join(installedDir, "wasm")).filter(isCode).map((file) => path.join(installedDir, "wasm", file)),
-    ];
-    // Two bundles, three loaders, three binaries.
-    expect(code.length).toBe(8);
-    // Absence of the address is evidence, not proof; the browser suite watches the actual requests.
-    for (const file of code) expect(readFileSync(file).includes(TELEMETRY_HOST), path.basename(file)).toBe(false);
-  });
+  it.skipIf(!installed)(
+    "is the installed release, and neither its scripts nor its WASM binaries name the usage-metrics endpoint",
+    () => {
+      const manifest = JSON.parse(readFileSync(path.join(installedDir, "package.json"), "utf8")) as { version: string };
+      expect(manifest.version).toBe(PINNED);
+      const isCode = (file: string) => /\.(mjs|cjs|js|wasm)$/.test(file);
+      const code = [
+        ...readdirSync(installedDir)
+          .filter(isCode)
+          .map((file) => path.join(installedDir, file)),
+        ...readdirSync(path.join(installedDir, "wasm"))
+          .filter(isCode)
+          .map((file) => path.join(installedDir, "wasm", file)),
+      ];
+      // Two bundles, three loaders, three binaries.
+      expect(code.length).toBe(8);
+      // Absence of the address is evidence, not proof; the browser suite watches the actual requests.
+      for (const file of code) expect(readFileSync(file).includes(TELEMETRY_HOST), path.basename(file)).toBe(false);
+    },
+  );
 
   const served = path.join(root, "public/mediapipe/wasm");
 

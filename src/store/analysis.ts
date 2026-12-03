@@ -42,10 +42,16 @@ import {
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
   writeToken,
-  type SaveOutcome,
   type UnsavedEntry,
 } from "../lib/persistence";
-import { createSaveQueue, onPageHide, onPageLeaving, onPageShow, type LeaveGuard, type PageLifecycle } from "../lib/autosave";
+import {
+  createSaveQueue,
+  onPageHide,
+  onPageLeaving,
+  onPageShow,
+  type LeaveGuard,
+  type PageLifecycle,
+} from "../lib/autosave";
 import { openTabNotices, type TabNotices } from "../lib/tab-notices";
 import {
   emptyAnalysis,
@@ -134,7 +140,13 @@ interface AnalysisState {
    *  - `failed`: the store could not be written; the entry is kept for the next start.
    * `null` until start-up has read the journal.
    */
-  recovery: { restored: string[]; alreadyStored: string[]; openElsewhere: string[]; conflicts: string[]; failed: string[] } | null;
+  recovery: {
+    restored: string[];
+    alreadyStored: string[];
+    openElsewhere: string[];
+    conflicts: string[];
+    failed: string[];
+  } | null;
   /** Changes of this tab that are not stored because another tab changed the same analysis. */
   conflicts: SaveConflict[];
   /**
@@ -204,7 +216,12 @@ interface AnalysisState {
    * interpretations that described them. What the replacement could not take back from the old
    * photograph is left in storage — see `undoImageChange`.
    */
-  setImage: (change: { view: ViewType; image: AnalysisImage; quality?: ImageQualityReport; analysisId?: string }) => Promise<ImageChangeResult>;
+  setImage: (change: {
+    view: ViewType;
+    image: AnalysisImage;
+    quality?: ImageQualityReport;
+    analysisId?: string;
+  }) => Promise<ImageChangeResult>;
   /** Takes a photograph out of the open analysis, with the same consequences for what used it. */
   removeImage: (view: ViewType, options?: { analysisId?: string }) => Promise<ImageChangeResult>;
   /** Puts back what the last `setImage`/`removeImage` of this analysis took out. */
@@ -214,7 +231,11 @@ interface AnalysisState {
   setLandmarkSet: (view: ViewType, set: LandmarkSet) => void;
   moveLandmark: (view: ViewType, id: string, point: Partial<LandmarkPoint>) => void;
   removeLandmark: (view: ViewType, id: string) => void;
-  addCustomLandmark: (view: ViewType, def: { id: string; name: string; description?: string; color?: string }, point: LandmarkPoint) => void;
+  addCustomLandmark: (
+    view: ViewType,
+    def: { id: string; name: string; description?: string; color?: string },
+    point: LandmarkPoint,
+  ) => void;
   setMeasurements: (measurements: Measurement[]) => void;
   addMeasurement: (measurement: Measurement) => void;
   removeMeasurement: (id: string) => void;
@@ -497,7 +518,10 @@ const saveQueue = createSaveQueue<Analysis>({
   journal: {
     write: (analysis) => {
       const stamp = stampOf(analysis);
-      const copied = journal.write(analysis, { expect: [...(knownWrites.get(analysis.id) ?? [])], writeId: stamp.writeId });
+      const copied = journal.write(analysis, {
+        expect: [...(knownWrites.get(analysis.id) ?? [])],
+        writeId: stamp.writeId,
+      });
       // The journal is shared by every tab of the origin, and a tab that starts up applies what it
       // finds there — under the write id given here. From now on the stored record may therefore be
       // this state without this tab having written it, and this tab has to recognise it as its own:
@@ -625,7 +649,7 @@ const cloneImages = async (analysis: Analysis): Promise<AnalysisImage[]> => {
 const discardClones = async (source: Analysis, images: AnalysisImage[]): Promise<void> => {
   const kept = new Set(source.images.map((image) => image.blobId));
   await Promise.all(
-    images.filter((image) => !kept.has(image.blobId)).map((image) => deleteImage(image.blobId).catch(() => undefined))
+    images.filter((image) => !kept.has(image.blobId)).map((image) => deleteImage(image.blobId).catch(() => undefined)),
   );
 };
 
@@ -697,7 +721,7 @@ const readPendingOrphans = (): { analysisId: string; blobId: string }[] => {
     return Array.isArray(parsed)
       ? parsed.filter(
           (entry): entry is { analysisId: string; blobId: string } =>
-            !!entry && typeof entry.analysisId === "string" && typeof entry.blobId === "string"
+            !!entry && typeof entry.analysisId === "string" && typeof entry.blobId === "string",
         )
       : [];
   } catch {
@@ -770,7 +794,6 @@ const settlePreviousImageChange = async (): Promise<void> => {
 };
 
 const imageRecordExists = async (blobId: string): Promise<boolean> => !!(await getImage(blobId));
-
 
 export const useAnalysisStore = create<AnalysisState>()(
   immer((set, get) => ({
@@ -868,7 +891,11 @@ export const useAnalysisStore = create<AnalysisState>()(
         });
         void discardUntakenUndoBlobs();
       } catch (error) {
-        set({ error: error instanceof Error ? error.message : "Could not read local storage", loading: false, hydrated: true });
+        set({
+          error: error instanceof Error ? error.message : "Could not read local storage",
+          loading: false,
+          hydrated: true,
+        });
       }
     },
 
@@ -998,7 +1025,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       if (conflicts.some((conflict) => conflict.id === next.id)) {
         set({
           conflicts: conflicts.map((conflict) =>
-            conflict.id === next.id ? { ...conflict, name: next.name, mineUpdatedAt: next.updatedAt } : conflict
+            conflict.id === next.id ? { ...conflict, name: next.name, mineUpdatedAt: next.updatedAt } : conflict,
           ),
         });
       }
@@ -1095,7 +1122,7 @@ export const useAnalysisStore = create<AnalysisState>()(
           // again. The blobs written for the copy point at nothing now, so they are taken back.
           await discardClones(source, images);
           throw new Error(
-            `Your version could not be saved as a new analysis (${copy.name})${writeError instanceof Error ? `: ${writeError.message}` : ""}. Nothing was changed.`
+            `Your version could not be saved as a new analysis (${copy.name})${writeError instanceof Error ? `: ${writeError.message}` : ""}. Nothing was changed.`,
           );
         }
         pendingCopies.set(id, copyId);
@@ -1142,7 +1169,10 @@ export const useAnalysisStore = create<AnalysisState>()(
         }
 
         const current = get();
-        let library = withLibraryEntry(taken ? current.library.filter((entry) => entry.id !== id) : current.library, copy);
+        let library = withLibraryEntry(
+          taken ? current.library.filter((entry) => entry.id !== id) : current.library,
+          copy,
+        );
         if (taken && stored) library = withLibraryEntry(library, stored);
         set({
           library,
@@ -1171,7 +1201,7 @@ export const useAnalysisStore = create<AnalysisState>()(
           // the question is still open. Dropping it here (as the steps below would) would lose it, so
           // the analysis stays as it is and a person is asked again.
           throw new Error(
-            `“${copy.name}” was saved without the newest change: storage could not be written. Nothing was discarded — decide again once saving works.`
+            `“${copy.name}” was saved without the newest change: storage could not be written. Nothing was discarded — decide again once saving works.`,
           );
         }
       }
@@ -1231,7 +1261,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       const unsettled = get().conflicts;
       if (unsettled.length > 0) {
         throw new Error(
-          `“${unsettled[0].name}” has a change that conflicts with another tab. Decide which version to keep, then try again.`
+          `“${unsettled[0].name}” has a change that conflicts with another tab. Decide which version to keep, then try again.`,
         );
       }
       // Still unsaved after a flush and not a conflict: the write failed. `afterStorageChange`
@@ -1239,7 +1269,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       const status = saveQueue.status();
       if (status.unsaved) {
         throw new Error(
-          `A change could not be saved${status.error ? ` (${status.error})` : ""}, and this would discard it. Try again once saving works.`
+          `A change could not be saved${status.error ? ` (${status.error})` : ""}, and this would discard it. Try again once saving works.`,
         );
       }
     },
@@ -1256,8 +1286,8 @@ export const useAnalysisStore = create<AnalysisState>()(
       const missing = [
         ...new Set(
           unsaved.map(
-            (id) => saveQueue.unsavedState(id)?.name ?? get().library.find((entry) => entry.id === id)?.name ?? id
-          )
+            (id) => saveQueue.unsavedState(id)?.name ?? get().library.find((entry) => entry.id === id)?.name ?? id,
+          ),
         ),
       ];
       return { stored: !status.error && unsaved.every((id) => !conflicts.has(id)), missing };
@@ -1346,7 +1376,9 @@ export const useAnalysisStore = create<AnalysisState>()(
 
       const nextImage: AnalysisImage = image.role === view ? image : { ...image, role: view };
       const previous = active.images.find((candidate) => candidate.role === view) ?? null;
-      const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
+      const previousSet = active.landmarkSets[view]
+        ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet)
+        : null;
       // One rule for what belongs to the view, shared with the dialog that asks for permission.
       const impact = imageChangeImpact(active, view);
       const droppedInterpretations = previousSet ? interpretationsOfView(active, view) : [];
@@ -1414,7 +1446,9 @@ export const useAnalysisStore = create<AnalysisState>()(
       const previous = active.images.find((candidate) => candidate.role === view);
       if (!previous) return refused("That view has no photograph.");
 
-      const previousSet = active.landmarkSets[view] ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet) : null;
+      const previousSet = active.landmarkSets[view]
+        ? (structuredClone(active.landmarkSets[view]!) as LandmarkSet)
+        : null;
       const impact = imageChangeImpact(active, view);
       const droppedInterpretations = previousSet ? interpretationsOfView(active, view) : [];
       const label = `Removed the ${viewLabel(view)}`;
@@ -1470,7 +1504,12 @@ export const useAnalysisStore = create<AnalysisState>()(
       }
       const { before, after, previousMeasurements, orphanBlobId } = record;
       if (before.image && !(await imageRecordExists(before.image.blobId))) {
-        return { ok: false, reason: "error" as const, message: "The earlier photograph is no longer in local storage.", report: null };
+        return {
+          ok: false,
+          reason: "error" as const,
+          message: "The earlier photograph is no longer in local storage.",
+          report: null,
+        };
       }
       const active = get().active;
       if (!active || active.id !== initial.id) {
@@ -1494,7 +1533,8 @@ export const useAnalysisStore = create<AnalysisState>()(
         if (before.landmarkSet) draft.landmarkSets[record.view] = before.landmarkSet;
         else delete draft.landmarkSets[record.view];
         const present = new Set(draft.measurements.map((measurement) => measurement.id));
-        for (const measurement of previousMeasurements) if (!present.has(measurement.id)) draft.measurements.push(measurement);
+        for (const measurement of previousMeasurements)
+          if (!present.has(measurement.id)) draft.measurements.push(measurement);
       });
       const outcome = await get().save();
 
@@ -1562,7 +1602,10 @@ export const useAnalysisStore = create<AnalysisState>()(
           x: point.x ?? existing?.x ?? 0,
           y: point.y ?? existing?.y ?? 0,
           z: point.z ?? existing?.z,
-          confidence: point.source === "manual" || point.source === "custom" ? 1 : point.confidence ?? existing?.confidence ?? 1,
+          confidence:
+            point.source === "manual" || point.source === "custom"
+              ? 1
+              : (point.confidence ?? existing?.confidence ?? 1),
           source: point.source ?? existing?.source ?? "manual",
         });
       });
@@ -1690,7 +1733,7 @@ export const useAnalysisStore = create<AnalysisState>()(
       await removeProfile(id);
       await get().refreshProfiles();
     },
-  }))
+  })),
 );
 
 /** Convenience selectors. */

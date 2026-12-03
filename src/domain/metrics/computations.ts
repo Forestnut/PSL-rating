@@ -19,8 +19,7 @@ export const fwhr = (r: LandmarkResolver): number | null => {
   return h > 1 ? width / h : null;
 };
 
-export const bigonialRatio = (r: LandmarkResolver): number | null =>
-  r.ratio(r.bigonialWidth(), r.bizygomaticWidth());
+export const bigonialRatio = (r: LandmarkResolver): number | null => r.ratio(r.bigonialWidth(), r.bizygomaticWidth());
 
 export const nasalIndex = (r: LandmarkResolver): number | null =>
   r.ratio(r.dist("alare.l", "alare.r"), verticalExtent(r, "nasion", "subnasale"));
@@ -50,7 +49,8 @@ export const mandibularPlaneAngle = (r: LandmarkResolver): number | null => {
   const fl = Math.hypot(fh.x, fh.y);
   const ml = Math.hypot(mp.x, mp.y);
   if (fl < 1e-6 || ml < 1e-6) return null;
-  const angle = (Math.acos(Math.max(-1, Math.min(1, Math.abs((fh.x * mp.x + fh.y * mp.y) / (fl * ml))))) * 180) / Math.PI;
+  const angle =
+    (Math.acos(Math.max(-1, Math.min(1, Math.abs((fh.x * mp.x + fh.y * mp.y) / (fl * ml))))) * 180) / Math.PI;
   return angle > 90 ? 180 - angle : angle;
 };
 

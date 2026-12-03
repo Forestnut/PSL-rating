@@ -33,9 +33,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
   });
 
   const withValues = results.filter((r) => r.value !== null && r.reliability >= 0.5);
-  const mean = withValues.length
-    ? withValues.reduce((acc, r) => acc + (r.score ?? 0), 0) / withValues.length
-    : null;
+  const mean = withValues.length ? withValues.reduce((acc, r) => acc + (r.score ?? 0), 0) / withValues.length : null;
   const inBand = withValues.filter((r) => (r.score ?? 0) >= 85).length;
   const alignment = withValues.length ? inBand / withValues.length : 0;
 
@@ -147,13 +145,29 @@ const DimorphismContent = ({ id }: { id: string }) => {
                 <span className="min-w-0 text-sm text-ink">{result.label}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span className="numeric text-sm text-muted">{result.formatted}</span>
-                  <Badge tone={result.score === null ? "neutral" : result.score >= 85 ? "good" : result.score >= 65 ? "warn" : "bad"}>
+                  <Badge
+                    tone={
+                      result.score === null
+                        ? "neutral"
+                        : result.score >= 85
+                          ? "good"
+                          : result.score >= 65
+                            ? "warn"
+                            : "bad"
+                    }
+                  >
                     {result.score === null ? "—" : Math.round(result.score)}
                   </Badge>
                 </span>
               </div>
               {result.reference ? (
-                <RangeBar value={result.value} reference={result.reference} unit={result.unit} score={result.score} compact />
+                <RangeBar
+                  value={result.value}
+                  reference={result.reference}
+                  unit={result.unit}
+                  score={result.score}
+                  compact
+                />
               ) : (
                 <div className="text-2xs text-faint">no reference</div>
               )}
@@ -162,9 +176,7 @@ const DimorphismContent = ({ id }: { id: string }) => {
               </div>
             </div>
           ))}
-          {sorted.length === 0 && (
-            <p className="text-sm text-muted">No dimorphism traits can be evaluated yet.</p>
-          )}
+          {sorted.length === 0 && <p className="text-sm text-muted">No dimorphism traits can be evaluated yet.</p>}
         </div>
       </Panel>
 

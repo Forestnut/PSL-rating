@@ -31,7 +31,7 @@ const manualLocks = () => {
               (error) => {
                 held.delete(name);
                 reject(error);
-              }
+              },
             );
           },
         });
@@ -146,7 +146,10 @@ describe("a page session's lock", () => {
     expect(() => broken.hold()).not.toThrow();
     expect(await broken.alive(["s1"])).toBeNull();
     // A request that is refused later must not be reported as an unhandled rejection either.
-    const refusing = createSessionPresence("s1", () => ({ request: () => Promise.reject(new Error("refused")), query: async () => ({}) }));
+    const refusing = createSessionPresence("s1", () => ({
+      request: () => Promise.reject(new Error("refused")),
+      query: async () => ({}),
+    }));
     refusing.hold();
     await tick();
     expect(await refusing.alive(["s1"])).toEqual(new Set());

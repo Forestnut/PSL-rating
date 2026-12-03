@@ -35,7 +35,8 @@ const FeaturesContent = ({ id }: { id: string }) => {
   const [assessingId, setAssessingId] = React.useState<string | null>(null);
   const [aiNote, setAiNote] = React.useState<string | null>(null);
 
-  const compositeImage = analysis?.images.find((i) => i.role === "front") ?? analysis?.images.find((i) => i.role === "threeQuarter");
+  const compositeImage =
+    analysis?.images.find((i) => i.role === "front") ?? analysis?.images.find((i) => i.role === "threeQuarter");
   const imageUrl = useImageUrl(compositeImage?.blobId);
 
   if (!analysis || !computation) return null;
@@ -47,14 +48,15 @@ const FeaturesContent = ({ id }: { id: string }) => {
   const divergences = analysis.featureRatings
     .filter((rating) => !!rating.supersedes)
     .map((rating) => ({ def: FEATURES.find((f) => f.id === rating.featureId), current: rating }))
-    .filter((entry): entry is { def: (typeof FEATURES)[number]; current: (typeof analysis.featureRatings)[number] } => !!entry.def);
+    .filter(
+      (entry): entry is { def: (typeof FEATURES)[number]; current: (typeof analysis.featureRatings)[number] } =>
+        !!entry.def,
+    );
 
   const categoryDefs = featuresByCategory(category as (typeof FEATURE_CATEGORIES)[number]);
   const categoryRated = categoryDefs.filter((def) => ratings.has(def.id)).length;
 
-  const overallManual = manual.length
-    ? manual.reduce((acc, r) => acc + r.value, 0) / manual.length
-    : null;
+  const overallManual = manual.length ? manual.reduce((acc, r) => acc + r.value, 0) / manual.length : null;
 
   const rateManually = (featureId: string, value: number) => {
     const existing = ratings.get(featureId);
@@ -84,7 +86,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
     if (!binding.local && !settings.ai.consentExternalImages) {
       toast.warn(
         "External image processing is off",
-        "This provider is remote. Enable “Allow sending images to remote providers” in Settings → AI, or use a local provider."
+        "This provider is remote. Enable “Allow sending images to remote providers” in Settings → AI, or use a local provider.",
       );
       return;
     }
@@ -124,11 +126,16 @@ const FeaturesContent = ({ id }: { id: string }) => {
       } else {
         toast.success(
           `${label}: ${response.ratings.length} rating${response.ratings.length === 1 ? "" : "s"}`,
-          `${binding.label} · ${response.model} · ${(response.durationMs / 1000).toFixed(1)} s`
+          `${binding.label} · ${response.model} · ${(response.durationMs / 1000).toFixed(1)} s`,
         );
       }
     } catch (error) {
-      const message = error instanceof AIError ? `${error.message}${error.detail ? ` — ${error.detail}` : ""}` : error instanceof Error ? error.message : "Unknown error";
+      const message =
+        error instanceof AIError
+          ? `${error.message}${error.detail ? ` — ${error.detail}` : ""}`
+          : error instanceof Error
+            ? error.message
+            : "Unknown error";
       toast.error("Assessment failed", message);
     } finally {
       setAssessing(false);
@@ -149,7 +156,12 @@ const FeaturesContent = ({ id }: { id: string }) => {
               variant="secondary"
               leadingIcon={<Sparkles className="h-3.5 w-3.5" />}
               loading={assessing}
-              onClick={() => void runAssessment(categoryDefs.map((d) => d.id), FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL])}
+              onClick={() =>
+                void runAssessment(
+                  categoryDefs.map((d) => d.id),
+                  FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL],
+                )
+              }
             >
               Assess this category
             </Button>
@@ -181,7 +193,9 @@ const FeaturesContent = ({ id }: { id: string }) => {
         </Panel>
         <Panel className="p-2.5">
           <div className="micro-label">Your mean</div>
-          <div className="numeric mt-0.5 text-2xl text-ink">{overallManual === null ? "—" : overallManual.toFixed(0)}</div>
+          <div className="numeric mt-0.5 text-2xl text-ink">
+            {overallManual === null ? "—" : overallManual.toFixed(0)}
+          </div>
         </Panel>
       </div>
 
@@ -195,7 +209,11 @@ const FeaturesContent = ({ id }: { id: string }) => {
         </Callout>
       )}
 
-      {aiNote && <Callout tone="accent" title="Model note on the image">{aiNote}</Callout>}
+      {aiNote && (
+        <Callout tone="accent" title="Model note on the image">
+          {aiNote}
+        </Callout>
+      )}
 
       <div className="flex flex-wrap gap-1 pb-1 sm:flex-nowrap sm:overflow-x-auto" data-testid="feature-categories">
         {FEATURE_CATEGORIES.map((cat) => {
@@ -207,7 +225,9 @@ const FeaturesContent = ({ id }: { id: string }) => {
               onClick={() => setCategory(cat)}
               className={cn(
                 "flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-sm transition-colors",
-                category === cat ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink"
+                category === cat
+                  ? "border-accent/40 bg-accent/10 text-accent"
+                  : "border-line text-muted hover:text-ink",
               )}
             >
               {FEATURE_CATEGORY_LABEL[cat]}
@@ -221,7 +241,9 @@ const FeaturesContent = ({ id }: { id: string }) => {
 
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-md font-medium text-ink">{FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL]}</h2>
+          <h2 className="text-md font-medium text-ink">
+            {FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL]}
+          </h2>
           <p className="text-xs text-faint">
             {categoryRated}/{categoryDefs.length} rated · ratings update the features pillar immediately
           </p>
@@ -229,7 +251,12 @@ const FeaturesContent = ({ id }: { id: string }) => {
         <Button
           size="xs"
           variant="ghost"
-          onClick={() => void runAssessment(categoryDefs.map((d) => d.id), FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL])}
+          onClick={() =>
+            void runAssessment(
+              categoryDefs.map((d) => d.id),
+              FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL],
+            )
+          }
           leadingIcon={<Sparkles className="h-3 w-3" />}
         >
           AI assess {categoryDefs.length}
@@ -287,8 +314,13 @@ const FeaturesContent = ({ id }: { id: string }) => {
             .slice()
             .sort((a, b) => a.featureId.localeCompare(b.featureId))
             .map((rating) => (
-              <div key={rating.featureId} className="flex items-center justify-between border-b border-line/50 py-1 text-sm">
-                <span className="truncate text-muted">{FEATURES.find((f) => f.id === rating.featureId)?.label ?? rating.featureId}</span>
+              <div
+                key={rating.featureId}
+                className="flex items-center justify-between border-b border-line/50 py-1 text-sm"
+              >
+                <span className="truncate text-muted">
+                  {FEATURES.find((f) => f.id === rating.featureId)?.label ?? rating.featureId}
+                </span>
                 <span className="flex items-center gap-1.5">
                   <Badge tone={rating.source === "ai" ? "ai" : "manual"}>{rating.source}</Badge>
                   <span className="numeric text-ink">{Math.round(rating.value)}</span>

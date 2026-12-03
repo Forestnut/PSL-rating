@@ -25,8 +25,7 @@ import {
 /** Infinite line represented by two points. Use `lineCoefficients` for algebraic tests. */
 export const line = (a: Point, b: Point): Segment => ({ a, b });
 
-export const isValidSegment = (s: Segment | null | undefined): s is Segment =>
-  !!s && distance(s.a, s.b) > EPSILON;
+export const isValidSegment = (s: Segment | null | undefined): s is Segment => !!s && distance(s.a, s.b) > EPSILON;
 
 /** Direction vector of the line from `a` to `b`. */
 export const direction = (s: Segment): Point => normalize(sub(s.b, s.a));
@@ -182,10 +181,7 @@ export const symmetryAxis = (pairs: readonly (readonly [Point, Point])[]): Segme
   const dir = { x: Math.cos(theta), y: Math.sin(theta) };
   // The midline runs roughly vertically; choose the more vertical of the two eigen directions.
   const axisDir = Math.abs(dir.y) >= Math.abs(dir.x) ? dir : { x: -dir.y, y: dir.x };
-  const half = Math.max(
-    1,
-    Math.max(...mids.map((m) => Math.abs(m.y - c.y))) * 1.25
-  );
+  const half = Math.max(1, Math.max(...mids.map((m) => Math.abs(m.y - c.y))) * 1.25);
   return {
     a: { x: c.x - axisDir.x * half, y: c.y - axisDir.y * half },
     b: { x: c.x + axisDir.x * half, y: c.y + axisDir.y * half },
@@ -224,4 +220,5 @@ export const pointAlongPolyline = (points: readonly Point[], t: number): Point |
  * Interprets a rotation angle from the image's gravity/verticals, derived from the
  * inter-pupillary line. Positive = the head is rolled clockwise.
  */
-export const rollFromPair = (left: Point, right: Point): number => toDeg(Math.atan2(right.y - left.y, right.x - left.x));
+export const rollFromPair = (left: Point, right: Point): number =>
+  toDeg(Math.atan2(right.y - left.y, right.x - left.x));

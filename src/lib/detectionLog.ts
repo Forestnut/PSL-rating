@@ -134,7 +134,8 @@ export const withNativeLogRoutingSync = <T>(task: () => T): T => {
 export const nativeLogMark = (): number => sequence;
 
 /** Runtime lines written after `mark` (at most the last 40 are retained). Contains no image data. */
-export const nativeLogSince = (mark = 0): NativeLogEntry[] => recent.filter((item) => item.seq > mark).map((item) => item.entry);
+export const nativeLogSince = (mark = 0): NativeLogEntry[] =>
+  recent.filter((item) => item.seq > mark).map((item) => item.entry);
 
 export const clearNativeLog = (): void => {
   recent.length = 0;

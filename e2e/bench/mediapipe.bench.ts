@@ -29,7 +29,11 @@ import { ensureModel, ensureNpmPackage, renderPoses, type RenderedImage } from "
 import { serveStatic, type StaticServer } from "../support/static-server";
 import { decodeMessage, describeMessage } from "./protobuf";
 
-const list = (value: string | undefined, fallback: string): string[] => (value ?? fallback).split(",").map((item) => item.trim()).filter(Boolean);
+const list = (value: string | undefined, fallback: string): string[] =>
+  (value ?? fallback)
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
 const settings = {
   versions: list(process.env.FACELAB_BENCH_VERSIONS, "1.2.2,0.10.35"),
   delegates: list(process.env.FACELAB_BENCH_DELEGATES, "CPU,GPU") as ("CPU" | "GPU")[],
@@ -143,8 +147,10 @@ const percentile = (values: number[], p: number): number => {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
 };
-const ms = (value: number | null | undefined): string => (value === null || value === undefined ? "—" : value >= 100 ? value.toFixed(0) : value.toFixed(1));
-const mb = (bytes: number | null | undefined): string => (bytes === null || bytes === undefined ? "—" : (bytes / 1048576).toFixed(1));
+const ms = (value: number | null | undefined): string =>
+  value === null || value === undefined ? "—" : value >= 100 ? value.toFixed(0) : value.toFixed(1);
+const mb = (bytes: number | null | undefined): string =>
+  bytes === null || bytes === undefined ? "—" : (bytes / 1048576).toFixed(1);
 
 /** Largest and mean distance between two landmark outputs, in pixels of the 1024 px image (x and y only). */
 const landmarkDistance = (a: number[] | null, b: number[] | null): { max: number; mean: number } | null => {
@@ -177,9 +183,16 @@ const processTreeMb = (browser: Browser): number | null => {
   }
 };
 
-const sample = async (browser: Browser, page: Page, label: string, precise: boolean): Promise<Run["memory"][number]> => {
+const sample = async (
+  browser: Browser,
+  page: Page,
+  label: string,
+  precise: boolean,
+): Promise<Run["memory"][number]> => {
   const metrics = await page.metrics().catch(() => null);
-  const pageBytes = precise ? await page.evaluate(() => (window as unknown as BenchWindow).bench.memory()).catch(() => null) : null;
+  const pageBytes = precise
+    ? await page.evaluate(() => (window as unknown as BenchWindow).bench.memory()).catch(() => null)
+    : null;
   return { label, pageBytes, jsHeapBytes: metrics?.JSHeapUsedSize ?? null, processTreeMb: processTreeMb(browser) };
 };
 
@@ -273,7 +286,14 @@ const runOnce = async (version: string, delegate: string, round: number): Promis
     if (settings.soak > 0) {
       const soak = await bench((api, count: number) => api.detect("yaw 0", count, 0), settings.soak);
       if (soak.error) run.errors.push(`soak: ${soak.error}`);
-      run.memory.push(await sample(browser, page, `after ${settings.repeats + settings.soak + 3 * imageNames().length + 4} inferences`, round === 1));
+      run.memory.push(
+        await sample(
+          browser,
+          page,
+          `after ${settings.repeats + settings.soak + 3 * imageNames().length + 4} inferences`,
+          round === 1,
+        ),
+      );
     }
 
     const closed = await bench((api) => api.close());
@@ -296,7 +316,8 @@ describe("@mediapipe/tasks-vision builds", () => {
   beforeAll(async () => {
     chrome = await resolveChrome();
     const model = await ensureModel();
-    for (const version of settings.versions) packages[version] = await ensureNpmPackage("@mediapipe/tasks-vision", version);
+    for (const version of settings.versions)
+      packages[version] = await ensureNpmPackage("@mediapipe/tasks-vision", version);
     const browser = await launchBrowser(chrome);
     try {
       images = await renderPoses(browser, POSES);
@@ -306,7 +327,17 @@ describe("@mediapipe/tasks-vision builds", () => {
         const info = await page.evaluate(() => {
           const gl = document.createElement("canvas").getContext("webgl2");
           const extension = gl?.getExtension("WEBGL_debug_renderer_info");
-          return { webgl2: Boolean(gl), renderer: gl && extension ? String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)) : null, cores: navigator.hardwareConcurrency, simd: WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])) };
+          return {
+            webgl2: Boolean(gl),
+            renderer: gl && extension ? String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)) : null,
+            cores: navigator.hardwareConcurrency,
+            simd: WebAssembly.validate(
+              new Uint8Array([
+                0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253,
+                98, 11,
+              ]),
+            ),
+          };
         });
         await page.close();
         return info;
@@ -330,9 +361,15 @@ describe("@mediapipe/tasks-vision builds", () => {
     } finally {
       await browser.close();
     }
-    const mounts: Record<string, string> = { "/model/face_landmarker.task": model, "/images/": path.dirname(Object.values(images)[0].file), "/": path.join(E2E_ROOT, "bench") };
+    const mounts: Record<string, string> = {
+      "/model/face_landmarker.task": model,
+      "/images/": path.dirname(Object.values(images)[0].file),
+      "/": path.join(E2E_ROOT, "bench"),
+    };
     if (env.realPhotos && existsSync(env.realPhotos)) {
-      const files = readdirSync(env.realPhotos).filter((file) => /\.(jpe?g|png|webp)$/i.test(file)).sort();
+      const files = readdirSync(env.realPhotos)
+        .filter((file) => /\.(jpe?g|png|webp)$/i.test(file))
+        .sort();
       files.forEach((file, index) => (photos[`photo ${index + 1}`] = file));
       if (files.length) mounts["/photos/"] = path.resolve(env.realPhotos);
       results.environment.photographs = `${files.length} from FACELAB_REAL_PHOTOS, long edge reduced to ${IMAGE_SIZE} px as the app does`;
@@ -347,7 +384,15 @@ describe("@mediapipe/tasks-vision builds", () => {
     const directory = path.join(ARTIFACTS_DIR, "mediapipe-benchmark");
     mkdirSync(directory, { recursive: true });
     // Landmark arrays are large; keep the first output per pose only.
-    const slim = { ...results, runs: results.runs.map((run) => ({ ...run, poses: Object.fromEntries(Object.entries(run.poses).map(([name, pose]) => [name, { ...pose, outputs: pose.outputs.slice(0, 1) }])) })) };
+    const slim = {
+      ...results,
+      runs: results.runs.map((run) => ({
+        ...run,
+        poses: Object.fromEntries(
+          Object.entries(run.poses).map(([name, pose]) => [name, { ...pose, outputs: pose.outputs.slice(0, 1) }]),
+        ),
+      })),
+    };
     writeFileSync(path.join(directory, "results.json"), JSON.stringify(slim));
     writeFileSync(path.join(directory, "report.md"), report());
     console.log(`\n  report: ${path.join(directory, "report.md")}\n`);
@@ -356,25 +401,50 @@ describe("@mediapipe/tasks-vision builds", () => {
   it("describes the packages: files, sizes, API surface, network-capable code", () => {
     for (const [version, directory] of Object.entries(packages)) {
       const files = ["vision_bundle.mjs", "wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm"];
-      const wasmFiles = execFileSync("ls", [path.join(directory, "wasm")], { encoding: "utf8" }).trim().split("\n");
+      const wasmFiles = execFileSync("ls", [path.join(directory, "wasm")], { encoding: "utf8" })
+        .trim()
+        .split("\n");
       const declarations = readFileSync(path.join(directory, "vision.d.ts"), "utf8").replace(/\r\n/g, "\n");
-      const exported = [...declarations.matchAll(/^export (?:declare )?(?:abstract )?(class|interface|type|function|const|enum) (\w+)/gm)].map((match) => `${match[1]} ${match[2]}`);
+      const exported = [
+        ...declarations.matchAll(
+          /^export (?:declare )?(?:abstract )?(class|interface|type|function|const|enum) (\w+)/gm,
+        ),
+      ].map((match) => `${match[1]} ${match[2]}`);
       // The declarations FaceLab touches, with comments removed, so two builds can be compared as text.
       const used = Object.fromEntries(
         USED_DECLARATIONS.map((name) => {
-          const start = declarations.search(new RegExp(`^(?:export )?(?:declare )?(?:abstract )?(?:class|interface|type) ${name}[ <=]`, "m"));
+          const start = declarations.search(
+            new RegExp(`^(?:export )?(?:declare )?(?:abstract )?(?:class|interface|type) ${name}[ <=]`, "m"),
+          );
           if (start < 0) return [name, null];
           const end = declarations.indexOf("\n}\n", start);
           const semicolon = declarations.indexOf(";\n", start);
-          const block = declarations.slice(start, end > -1 && (declarations.slice(start, semicolon).includes("{") || semicolon < 0) ? end + 2 : semicolon + 1);
-          return [name, block.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((line) => line.trim()).filter(Boolean).join("\n")];
-        })
+          const block = declarations.slice(
+            start,
+            end > -1 && (declarations.slice(start, semicolon).includes("{") || semicolon < 0) ? end + 2 : semicolon + 1,
+          );
+          return [
+            name,
+            block
+              .replace(/\/\*[\s\S]*?\*\//g, "")
+              .split("\n")
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .join("\n"),
+          ];
+        }),
       );
       const scan = Object.fromEntries(
         files.map((file) => {
           const bytes = readFileSync(path.join(directory, file));
           const text = bytes.toString("latin1");
-          const urls = [...new Set([...text.matchAll(/https?:\/\/[A-Za-z0-9._~:/?#@!$&'*+,;=%-]+/g)].map((match) => match[0].replace(/[.,;:'")]+$/, "")))].sort();
+          const urls = [
+            ...new Set(
+              [...text.matchAll(/https?:\/\/[A-Za-z0-9._~:/?#@!$&'*+,;=%-]+/g)].map((match) =>
+                match[0].replace(/[.,;:'")]+$/, ""),
+              ),
+            ),
+          ].sort();
           const count = (token: string) => text.split(token).length - 1;
           return [
             file,
@@ -382,17 +452,26 @@ describe("@mediapipe/tasks-vision builds", () => {
               bytes: statSync(path.join(directory, file)).size,
               gzipBytes: gzipSync(bytes).length,
               urls,
-              networkApis: { "fetch(": count("fetch("), XMLHttpRequest: count("XMLHttpRequest"), sendBeacon: count("sendBeacon"), WebSocket: count("WebSocket"), "importScripts(": count("importScripts(") },
+              networkApis: {
+                "fetch(": count("fetch("),
+                XMLHttpRequest: count("XMLHttpRequest"),
+                sendBeacon: count("sendBeacon"),
+                WebSocket: count("WebSocket"),
+                "importScripts(": count("importScripts("),
+              },
             },
           ];
-        })
+        }),
       );
       results.packages[version] = {
-        published: (JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")) as { version: string }).version,
+        published: (JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")) as { version: string })
+          .version,
         wasmFiles,
         exported,
         used,
-        readmeMentionsMetrics: /metrics about the performance and utilization/i.test(readFileSync(path.join(directory, "README.md"), "utf8")),
+        readmeMentionsMetrics: /metrics about the performance and utilization/i.test(
+          readFileSync(path.join(directory, "README.md"), "utf8"),
+        ),
         scan,
       };
     }
@@ -422,7 +501,9 @@ describe("@mediapipe/tasks-vision builds", () => {
           const refuse = <T extends { getContext: (...args: never[]) => unknown }>(prototype: T) => {
             const original = prototype.getContext;
             prototype.getContext = function (this: unknown, type: string, ...rest: unknown[]) {
-              return /webgl/i.test(String(type)) ? null : (original as (...args: unknown[]) => unknown).call(this, type, ...rest);
+              return /webgl/i.test(String(type))
+                ? null
+                : (original as (...args: unknown[]) => unknown).call(this, type, ...rest);
             } as never;
           };
           refuse(HTMLCanvasElement.prototype as never);
@@ -433,7 +514,7 @@ describe("@mediapipe/tasks-vision builds", () => {
         await page.goto(`${server.url}/page.html`);
         await page.waitForFunction("window.__benchReady === true");
         const outcome = (await page.evaluate(
-          `(async () => { const api = window.bench; await api.load(${JSON.stringify(version)}); const created = await api.create("GPU"); if (!created.ok) return { created }; await api.prepare(${JSON.stringify({ "yaw 0": imageUrls()["yaw 0"] })}); let detect; try { detect = api.detect("yaw 0", 2, 1); } catch (error) { detect = { error: String(error) }; } return { created, detect: { error: detect.error ?? null, times: detect.times, faces: detect.outputs?.[0]?.faces ?? null } }; })()`
+          `(async () => { const api = window.bench; await api.load(${JSON.stringify(version)}); const created = await api.create("GPU"); if (!created.ok) return { created }; await api.prepare(${JSON.stringify({ "yaw 0": imageUrls()["yaw 0"] })}); let detect; try { detect = api.detect("yaw 0", 2, 1); } catch (error) { detect = { error: String(error) }; } return { created, detect: { error: detect.error ?? null, times: detect.times, faces: detect.outputs?.[0]?.faces ?? null } }; })()`,
         )) as Record<string, unknown>;
         results.withoutWebGl.push({ version, ...outcome, console: record.console });
       } catch (error) {
@@ -452,7 +533,15 @@ describe("@mediapipe/tasks-vision builds", () => {
     for (const version of settings.versions) {
       for (const webSecurity of [true, false]) {
         const browser = await launchBrowser(chrome, { args: webSecurity ? [] : ["--disable-web-security"] });
-        const foreign: { at: number; method: string; url: string; type: string; headers: Record<string, string>; body: string | null; decoded: string[] | null }[] = [];
+        const foreign: {
+          at: number;
+          method: string;
+          url: string;
+          type: string;
+          headers: Record<string, string>;
+          body: string | null;
+          decoded: string[] | null;
+        }[] = [];
         const own: Record<string, number> = {};
         try {
           const page = await browser.newPage();
@@ -463,7 +552,15 @@ describe("@mediapipe/tasks-vision builds", () => {
           client.on("Network.requestWillBeSent", (event) => {
             const url = event.request.url;
             if (url.startsWith(origin) || url.startsWith("data:") || url.startsWith("blob:")) {
-              const kind = url.endsWith(".wasm") ? "wasm" : url.endsWith(".task") ? "model" : /\.(m?js)$/.test(url) ? "script" : url.endsWith(".png") ? "image" : "page";
+              const kind = url.endsWith(".wasm")
+                ? "wasm"
+                : url.endsWith(".task")
+                  ? "model"
+                  : /\.(m?js)$/.test(url)
+                    ? "script"
+                    : url.endsWith(".png")
+                      ? "image"
+                      : "page";
               own[kind] = (own[kind] ?? 0) + 1;
               return;
             }
@@ -471,30 +568,53 @@ describe("@mediapipe/tasks-vision builds", () => {
           await page.setRequestInterception(true);
           page.on("request", (request) => {
             const url = request.url();
-            if (url.startsWith(origin) || url.startsWith("data:") || url.startsWith("blob:")) return void request.continue();
+            if (url.startsWith(origin) || url.startsWith("data:") || url.startsWith("blob:"))
+              return void request.continue();
             const text = request.postData();
             const body = text === undefined ? null : Buffer.from(text, "latin1");
             const decoded = body ? decodeMessage(body) : null;
             const headers = { ...request.headers() };
             // The key is a constant shipped inside the library; its presence matters, its value does not.
-            if (headers["x-goog-api-key"]) headers["x-goog-api-key"] = `<${headers["x-goog-api-key"].length} characters, constant in the bundle>`;
+            if (headers["x-goog-api-key"])
+              headers["x-goog-api-key"] = `<${headers["x-goog-api-key"].length} characters, constant in the bundle>`;
             const preflight = request.method() === "OPTIONS";
-            foreign.push({ at: Math.round((Date.now() - started) / 1000), method: request.method(), url, type: preflight ? "CORS preflight" : request.resourceType(), headers, body: body ? body.toString("base64") : null, decoded: decoded ? describeMessage(decoded) : null });
+            foreign.push({
+              at: Math.round((Date.now() - started) / 1000),
+              method: request.method(),
+              url,
+              type: preflight ? "CORS preflight" : request.resourceType(),
+              headers,
+              body: body ? body.toString("base64") : null,
+              decoded: decoded ? describeMessage(decoded) : null,
+            });
             // Never forwarded. A preflight is refused, which is what an unreachable host looks like; a
             // report (only possible with web security off) is accepted so that the logger keeps going.
             if (preflight) void request.abort("internetdisconnected");
-            else void request.respond({ status: 200, contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: "" });
+            else
+              void request.respond({
+                status: 200,
+                contentType: "text/plain",
+                headers: { "access-control-allow-origin": "*" },
+                body: "",
+              });
           });
           await page.goto(`${server.url}/page.html`);
           await page.waitForFunction("window.__benchReady === true");
           await page.evaluate(
-            `(async () => { const api = window.bench; await api.load(${JSON.stringify(version)}); await api.create("CPU"); await api.prepare(${JSON.stringify({ "yaw 0": imageUrls()["yaw 0"], "yaw 90": imageUrls()["yaw 90"] })}); api.detect("yaw 0", 5, 0); api.detect("yaw 90", 2, 0); })()`
+            `(async () => { const api = window.bench; await api.load(${JSON.stringify(version)}); await api.create("CPU"); await api.prepare(${JSON.stringify({ "yaw 0": imageUrls()["yaw 0"], "yaw 90": imageUrls()["yaw 90"] })}); api.detect("yaw 0", 5, 0); api.detect("yaw 90", 2, 0); })()`,
           );
           await new Promise((resolve) => setTimeout(resolve, settings.watchSeconds * 1000));
           const beforeClose = foreign.length;
           await page.evaluate("window.bench.close()");
           await new Promise((resolve) => setTimeout(resolve, 4000));
-          results.network.push({ version, webSecurity, watchedSeconds: settings.watchSeconds, ownOrigin: own, foreign, sentOnClose: foreign.length - beforeClose });
+          results.network.push({
+            version,
+            webSecurity,
+            watchedSeconds: settings.watchSeconds,
+            ownOrigin: own,
+            foreign,
+            sentOnClose: foreign.length - beforeClose,
+          });
         } finally {
           await browser.close().catch(() => undefined);
         }
@@ -520,14 +640,29 @@ const report = (): string => {
     "",
     "## Environment",
     "",
-    ...Object.entries(environment).filter(([key]) => key !== "settings").map(([key, value]) => `- ${key}: ${String(value)}`),
+    ...Object.entries(environment)
+      .filter(([key]) => key !== "settings")
+      .map(([key, value]) => `- ${key}: ${String(value)}`),
     `- settings: ${JSON.stringify(environment.settings)}`,
-    ""
+    "",
   );
 
-  push("## Packages", "", "| | " + settings.versions.join(" | ") + " |", "| --- | " + settings.versions.map(() => "---").join(" | ") + " |");
-  const pkg = (version: string) => results.packages[version] as { wasmFiles: string[]; exported: string[]; used: Record<string, string | null>; readmeMentionsMetrics: boolean; scan: Record<string, { bytes: number; gzipBytes: number; urls: string[]; networkApis: Record<string, number> }> };
-  const row = (label: string, value: (version: string) => string) => push(`| ${label} | ${settings.versions.map(value).join(" | ")} |`);
+  push(
+    "## Packages",
+    "",
+    "| | " + settings.versions.join(" | ") + " |",
+    "| --- | " + settings.versions.map(() => "---").join(" | ") + " |",
+  );
+  const pkg = (version: string) =>
+    results.packages[version] as {
+      wasmFiles: string[];
+      exported: string[];
+      used: Record<string, string | null>;
+      readmeMentionsMetrics: boolean;
+      scan: Record<string, { bytes: number; gzipBytes: number; urls: string[]; networkApis: Record<string, number> }>;
+    };
+  const row = (label: string, value: (version: string) => string) =>
+    push(`| ${label} | ${settings.versions.map(value).join(" | ")} |`);
   if (Object.keys(results.packages).length) {
     row("WASM files", (v) => pkg(v).wasmFiles.join(", "));
     for (const file of ["vision_bundle.mjs", "wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm"]) {
@@ -538,9 +673,20 @@ const report = (): string => {
     push("");
     const [a, b] = settings.versions;
     if (a && b) {
-      const only = (x: string, y: string, pick: (version: string) => string[]) => pick(x).filter((item) => !pick(y).includes(item));
-      push(`Declarations only in ${a}: ${only(a, b, (v) => pkg(v).exported).join(", ") || "none"}`, "", `Declarations only in ${b}: ${only(b, a, (v) => pkg(v).exported).join(", ") || "none"}`, "");
-      push("Declarations FaceLab relies on, compared as text with comments removed:", "", "| Declaration | Result |", "| --- | --- |");
+      const only = (x: string, y: string, pick: (version: string) => string[]) =>
+        pick(x).filter((item) => !pick(y).includes(item));
+      push(
+        `Declarations only in ${a}: ${only(a, b, (v) => pkg(v).exported).join(", ") || "none"}`,
+        "",
+        `Declarations only in ${b}: ${only(b, a, (v) => pkg(v).exported).join(", ") || "none"}`,
+        "",
+      );
+      push(
+        "Declarations FaceLab relies on, compared as text with comments removed:",
+        "",
+        "| Declaration | Result |",
+        "| --- | --- |",
+      );
       for (const name of USED_DECLARATIONS) {
         const x = pkg(a).used[name];
         const y = pkg(b).used[name];
@@ -556,7 +702,9 @@ const report = (): string => {
         const linesB = y.split("\n");
         const onlyA = linesA.filter((line) => !linesB.includes(line));
         const onlyB = linesB.filter((line) => !linesA.includes(line));
-        push(`| \`${name}\` | differs — only in ${a}: ${onlyA.map((line) => `\`${line.slice(0, 110)}\``).join(", ") || "nothing"}; only in ${b}: ${onlyB.map((line) => `\`${line.slice(0, 110)}\``).join(", ") || "nothing"} |`);
+        push(
+          `| \`${name}\` | differs — only in ${a}: ${onlyA.map((line) => `\`${line.slice(0, 110)}\``).join(", ") || "nothing"}; only in ${b}: ${onlyB.map((line) => `\`${line.slice(0, 110)}\``).join(", ") || "nothing"} |`,
+        );
       }
       push("");
     }
@@ -564,62 +712,161 @@ const report = (): string => {
     for (const version of settings.versions) {
       for (const [file, scan] of Object.entries(pkg(version).scan)) {
         // Minified code and binaries contain fragments that merely look like addresses; a host needs a dot.
-        const hosts = [...new Set(scan.urls.map((url) => { try { return new URL(url).hostname; } catch { return ""; } }))].filter((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)).sort();
-        push(`- **${version}** \`${file}\`: hosts ${hosts.length ? hosts.join(", ") : "none"}; ${Object.entries(scan.networkApis).filter(([, count]) => count > 0).map(([name, count]) => `${name} × ${count}`).join(", ") || "no network API"}`);
+        const hosts = [
+          ...new Set(
+            scan.urls.map((url) => {
+              try {
+                return new URL(url).hostname;
+              } catch {
+                return "";
+              }
+            }),
+          ),
+        ]
+          .filter((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host))
+          .sort();
+        push(
+          `- **${version}** \`${file}\`: hosts ${hosts.length ? hosts.join(", ") : "none"}; ${
+            Object.entries(scan.networkApis)
+              .filter(([, count]) => count > 0)
+              .map(([name, count]) => `${name} × ${count}`)
+              .join(", ") || "no network API"
+          }`,
+        );
       }
     }
     push("");
   }
 
-  const runsOf = (version: string, delegate: string) => results.runs.filter((run) => run.version === version && run.delegate === delegate);
-  push("## Timing", "", "Milliseconds. A new browser per run; `cold start` = import + WASM + model + graph. Steady state: frontal image, after a warm-up.", "");
-  push("| Build | Delegate | Round | import | fileset | create | cold start | first inference | steady median | p90 | min | max | re-create | errors |", "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |");
+  const runsOf = (version: string, delegate: string) =>
+    results.runs.filter((run) => run.version === version && run.delegate === delegate);
+  push(
+    "## Timing",
+    "",
+    "Milliseconds. A new browser per run; `cold start` = import + WASM + model + graph. Steady state: frontal image, after a warm-up.",
+    "",
+  );
+  push(
+    "| Build | Delegate | Round | import | fileset | create | cold start | first inference | steady median | p90 | min | max | re-create | errors |",
+    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+  );
   for (const delegate of settings.delegates) {
     for (const version of settings.versions) {
       for (const run of runsOf(version, delegate)) {
         push(
-          `| ${version} | ${delegate} | ${run.round} | ${ms(run.importMs)} | ${ms(run.created.filesetMs)} | ${ms(run.created.createMs)} | ${ms(run.importMs + run.created.filesetMs + run.created.createMs)} | ${ms(run.firstInferenceMs)} | ${run.steady.length ? ms(median(run.steady)) : "—"} | ${run.steady.length ? ms(percentile(run.steady, 90)) : "—"} | ${run.steady.length ? ms(Math.min(...run.steady)) : "—"} | ${run.steady.length ? ms(Math.max(...run.steady)) : "—"} | ${ms(run.recreateMs)} | ${run.errors.join("; ") || "none"} |`
+          `| ${version} | ${delegate} | ${run.round} | ${ms(run.importMs)} | ${ms(run.created.filesetMs)} | ${ms(run.created.createMs)} | ${ms(run.importMs + run.created.filesetMs + run.created.createMs)} | ${ms(run.firstInferenceMs)} | ${run.steady.length ? ms(median(run.steady)) : "—"} | ${run.steady.length ? ms(percentile(run.steady, 90)) : "—"} | ${run.steady.length ? ms(Math.min(...run.steady)) : "—"} | ${run.steady.length ? ms(Math.max(...run.steady)) : "—"} | ${ms(run.recreateMs)} | ${run.errors.join("; ") || "none"} |`,
         );
       }
     }
   }
   push("");
 
-  push("## Memory", "", "`page` is `performance.measureUserAgentSpecificMemory()` (JS, WASM and DOM of the page; first round only), `JS heap` comes from the DevTools protocol, `process tree` is the resident memory of the browser and its children.", "");
-  push("| Build | Delegate | Round | Moment | page (MB) | JS heap (MB) | process tree (MB) |", "| --- | --- | ---: | --- | ---: | ---: | ---: |");
-  for (const run of results.runs) for (const point of run.memory) push(`| ${run.version} | ${run.delegate} | ${run.round} | ${point.label} | ${mb(point.pageBytes)} | ${mb(point.jsHeapBytes)} | ${point.processTreeMb === null ? "—" : point.processTreeMb.toFixed(0)} |`);
+  push(
+    "## Memory",
+    "",
+    "`page` is `performance.measureUserAgentSpecificMemory()` (JS, WASM and DOM of the page; first round only), `JS heap` comes from the DevTools protocol, `process tree` is the resident memory of the browser and its children.",
+    "",
+  );
+  push(
+    "| Build | Delegate | Round | Moment | page (MB) | JS heap (MB) | process tree (MB) |",
+    "| --- | --- | ---: | --- | ---: | ---: | ---: |",
+  );
+  for (const run of results.runs)
+    for (const point of run.memory)
+      push(
+        `| ${run.version} | ${run.delegate} | ${run.round} | ${point.label} | ${mb(point.pageBytes)} | ${mb(point.jsHeapBytes)} | ${point.processTreeMb === null ? "—" : point.processTreeMb.toFixed(0)} |`,
+      );
   push("");
 
   const [first, second] = settings.versions;
   if (first && second) {
-    push(`## Output: ${first} against ${second}`, "", "Distance between the 478 mesh points of the two builds on the same image, in pixels of the 1024 px image (for photographs: normalised coordinates × 1024).", "");
+    push(
+      `## Output: ${first} against ${second}`,
+      "",
+      "Distance between the 478 mesh points of the two builds on the same image, in pixels of the 1024 px image (for photographs: normalised coordinates × 1024).",
+      "",
+    );
     for (const delegate of settings.delegates) {
       const a = runsOf(first, delegate)[0];
       const b = runsOf(second, delegate)[0];
       if (!a || !b) continue;
-      push(`### ${delegate} delegate`, "", `| Pose | ${first} | ${second} | max distance (px) | mean distance (px) | matrix identical |`, "| --- | --- | --- | ---: | ---: | --- |");
+      push(
+        `### ${delegate} delegate`,
+        "",
+        `| Pose | ${first} | ${second} | max distance (px) | mean distance (px) | matrix identical |`,
+        "| --- | --- | --- | ---: | ---: | --- |",
+      );
       for (const name of imageNames()) {
         const x = a.poses[name]?.outputs[0];
         const y = b.poses[name]?.outputs[0];
-        const outcome = (output: DetectOutput | undefined, pose: DetectResult | undefined) => (pose?.error ? `error` : !output ? "—" : output.faces ? `face, ${output.blendshapes} blendshapes` : "no face");
+        const outcome = (output: DetectOutput | undefined, pose: DetectResult | undefined) =>
+          pose?.error ? `error` : !output ? "—" : output.faces ? `face, ${output.blendshapes} blendshapes` : "no face";
         const d = landmarkDistance(x?.landmarks ?? null, y?.landmarks ?? null);
-        const sameMatrix = x?.matrix && y?.matrix ? (x.matrix.every((value, index) => Math.abs(value - y.matrix![index]) < 1e-4) ? "yes" : "no") : "—";
-        push(`| ${name} | ${outcome(x, a.poses[name])} | ${outcome(y, b.poses[name])} | ${d ? d.max.toFixed(3) : "—"} | ${d ? d.mean.toFixed(3) : "—"} | ${sameMatrix} |`);
+        const sameMatrix =
+          x?.matrix && y?.matrix
+            ? x.matrix.every((value, index) => Math.abs(value - y.matrix![index]) < 1e-4)
+              ? "yes"
+              : "no"
+            : "—";
+        push(
+          `| ${name} | ${outcome(x, a.poses[name])} | ${outcome(y, b.poses[name])} | ${d ? d.max.toFixed(3) : "—"} | ${d ? d.mean.toFixed(3) : "—"} | ${sameMatrix} |`,
+        );
       }
       push("");
     }
   }
 
-  push("## Repeatability", "", "Largest distance, over all poses with a face, between repeated detections of the same image.", "", "| Build | Delegate | same detector, 3 runs (px) | fresh browser, round 1 vs 2 (px) | CPU vs GPU (px) |", "| --- | --- | ---: | ---: | ---: |");
+  push(
+    "## Repeatability",
+    "",
+    "Largest distance, over all poses with a face, between repeated detections of the same image.",
+    "",
+    "| Build | Delegate | same detector, 3 runs (px) | fresh browser, round 1 vs 2 (px) | CPU vs GPU (px) |",
+    "| --- | --- | ---: | ---: | ---: |",
+  );
   for (const delegate of settings.delegates) {
     for (const version of settings.versions) {
       const runs = runsOf(version, delegate);
       if (!runs.length) continue;
-      const within = Math.max(0, ...runs.flatMap((run) => Object.values(run.poses).flatMap((pose) => pose.outputs.slice(1).map((output) => landmarkDistance(pose.outputs[0]?.landmarks ?? null, output.landmarks)?.max ?? 0))));
-      const across = runs.length > 1 ? Math.max(0, ...imageNames().map((name) => landmarkDistance(runs[0].poses[name]?.outputs[0]?.landmarks ?? null, runs[1].poses[name]?.outputs[0]?.landmarks ?? null)?.max ?? 0)) : null;
+      const within = Math.max(
+        0,
+        ...runs.flatMap((run) =>
+          Object.values(run.poses).flatMap((pose) =>
+            pose.outputs
+              .slice(1)
+              .map((output) => landmarkDistance(pose.outputs[0]?.landmarks ?? null, output.landmarks)?.max ?? 0),
+          ),
+        ),
+      );
+      const across =
+        runs.length > 1
+          ? Math.max(
+              0,
+              ...imageNames().map(
+                (name) =>
+                  landmarkDistance(
+                    runs[0].poses[name]?.outputs[0]?.landmarks ?? null,
+                    runs[1].poses[name]?.outputs[0]?.landmarks ?? null,
+                  )?.max ?? 0,
+              ),
+            )
+          : null;
       const other = runsOf(version, delegate === "CPU" ? "GPU" : "CPU")[0];
-      const delegates = other ? Math.max(0, ...imageNames().map((name) => landmarkDistance(runs[0].poses[name]?.outputs[0]?.landmarks ?? null, other.poses[name]?.outputs[0]?.landmarks ?? null)?.max ?? 0)) : null;
-      push(`| ${version} | ${delegate} | ${within.toFixed(4)} | ${across === null ? "—" : across.toFixed(4)} | ${delegates === null ? "—" : delegates.toFixed(3)} |`);
+      const delegates = other
+        ? Math.max(
+            0,
+            ...imageNames().map(
+              (name) =>
+                landmarkDistance(
+                  runs[0].poses[name]?.outputs[0]?.landmarks ?? null,
+                  other.poses[name]?.outputs[0]?.landmarks ?? null,
+                )?.max ?? 0,
+            ),
+          )
+        : null;
+      push(
+        `| ${version} | ${delegate} | ${within.toFixed(4)} | ${across === null ? "—" : across.toFixed(4)} | ${delegates === null ? "—" : delegates.toFixed(3)} |`,
+      );
     }
   }
   push("");
@@ -629,33 +876,103 @@ const report = (): string => {
     for (const version of settings.versions) {
       const run = runsOf(version, delegate)[0];
       if (!run) continue;
-      push(`- **${version}, ${delegate}**: ${Object.entries(run.console).map(([level, entries]) => `${level} × ${entries.length}`).join(", ") || "nothing"}`);
-      for (const [level, entries] of Object.entries(run.console)) for (const text of [...new Set(entries)].slice(0, 6)) push(`  - \`[${level}] ${text.replace(/`/g, "'").slice(0, 160)}\``);
+      push(
+        `- **${version}, ${delegate}**: ${
+          Object.entries(run.console)
+            .map(([level, entries]) => `${level} × ${entries.length}`)
+            .join(", ") || "nothing"
+        }`,
+      );
+      for (const [level, entries] of Object.entries(run.console))
+        for (const text of [...new Set(entries)].slice(0, 6))
+          push(`  - \`[${level}] ${text.replace(/`/g, "'").slice(0, 160)}\``);
     }
   }
   push("");
 
   if (results.withoutWebGl.length) {
-    push("## GPU delegate in a browser without WebGL", "", "Every `getContext(\"webgl…\")` returns null, as with WebGL switched off.", "");
-    for (const entry of results.withoutWebGl) push(`- **${String(entry.version)}**: \`${JSON.stringify({ created: entry.created, detect: entry.detect, crashed: entry.crashed }).slice(0, 600)}\``, `  - console: ${Object.entries((entry.console ?? {}) as Record<string, string[]>).map(([level, items]) => `${level} × ${items.length}${level === "error" || level === "warn" || level === "pageerror" ? ` (${[...new Set(items)].slice(0, 2).join(" | ").slice(0, 220)})` : ""}`).join(", ") || "nothing"}`);
+    push(
+      "## GPU delegate in a browser without WebGL",
+      "",
+      'Every `getContext("webgl…")` returns null, as with WebGL switched off.',
+      "",
+    );
+    for (const entry of results.withoutWebGl)
+      push(
+        `- **${String(entry.version)}**: \`${JSON.stringify({ created: entry.created, detect: entry.detect, crashed: entry.crashed }).slice(0, 600)}\``,
+        `  - console: ${
+          Object.entries((entry.console ?? {}) as Record<string, string[]>)
+            .map(
+              ([level, items]) =>
+                `${level} × ${items.length}${level === "error" || level === "warn" || level === "pageerror" ? ` (${[...new Set(items)].slice(0, 2).join(" | ").slice(0, 220)})` : ""}`,
+            )
+            .join(", ") || "nothing"
+        }`,
+      );
     push("");
   }
 
   if (results.network.length) {
-    push("## Network", "", "Requests to the benchmark's own server are counted by kind. Every other request is listed; none was forwarded.", "");
-    for (const entry of results.network as { version: string; webSecurity: boolean; watchedSeconds: number; ownOrigin: Record<string, number>; sentOnClose: number; foreign: { at: number; method: string; url: string; type: string; headers: Record<string, string>; body: string | null; decoded: string[] | null }[] }[]) {
-      push(`### ${entry.version}, web security ${entry.webSecurity ? "on (as in any browser)" : "off (so that the report can be read)"}`, "", `Own server: ${Object.entries(entry.ownOrigin).map(([kind, count]) => `${kind} × ${count}`).join(", ")}. Watched for ${entry.watchedSeconds} s after 7 inferences, then closed the detector.`, "");
+    push(
+      "## Network",
+      "",
+      "Requests to the benchmark's own server are counted by kind. Every other request is listed; none was forwarded.",
+      "",
+    );
+    for (const entry of results.network as {
+      version: string;
+      webSecurity: boolean;
+      watchedSeconds: number;
+      ownOrigin: Record<string, number>;
+      sentOnClose: number;
+      foreign: {
+        at: number;
+        method: string;
+        url: string;
+        type: string;
+        headers: Record<string, string>;
+        body: string | null;
+        decoded: string[] | null;
+      }[];
+    }[]) {
+      push(
+        `### ${entry.version}, web security ${entry.webSecurity ? "on (as in any browser)" : "off (so that the report can be read)"}`,
+        "",
+        `Own server: ${Object.entries(entry.ownOrigin)
+          .map(([kind, count]) => `${kind} × ${count}`)
+          .join(", ")}. Watched for ${entry.watchedSeconds} s after 7 inferences, then closed the detector.`,
+        "",
+      );
       if (!entry.foreign.length) {
         push("No request to any other host.", "");
         continue;
       }
       push("| t (s) | Method | URL | Type | Body (bytes) |", "| ---: | --- | --- | --- | ---: |");
-      for (const request of entry.foreign) push(`| ${request.at} | ${request.method} | ${request.url} | ${request.type} | ${request.body ? Buffer.from(request.body, "base64").length : 0} |`);
+      for (const request of entry.foreign)
+        push(
+          `| ${request.at} | ${request.method} | ${request.url} | ${request.type} | ${request.body ? Buffer.from(request.body, "base64").length : 0} |`,
+        );
       push("", `Sent when the detector was closed: ${entry.sentOnClose}.`, "");
       const withBody = entry.foreign.filter((request) => request.body);
       if (withBody.length) {
-        push("Request headers of the first report:", "", "```", ...Object.entries(withBody[0].headers).map(([name, value]) => `${name}: ${value}`), "```", "");
-        withBody.forEach((request, index) => push(`Body ${index + 1} at t = ${request.at} s, decoded without a schema (field numbers, not names):`, "", "```", ...(request.decoded ?? [`<not a protobuf message: ${request.body}>`]), "```", ""));
+        push(
+          "Request headers of the first report:",
+          "",
+          "```",
+          ...Object.entries(withBody[0].headers).map(([name, value]) => `${name}: ${value}`),
+          "```",
+          "",
+        );
+        withBody.forEach((request, index) =>
+          push(
+            `Body ${index + 1} at t = ${request.at} s, decoded without a schema (field numbers, not names):`,
+            "",
+            "```",
+            ...(request.decoded ?? [`<not a protobuf message: ${request.body}>`]),
+            "```",
+            "",
+          ),
+        );
       }
     }
   }

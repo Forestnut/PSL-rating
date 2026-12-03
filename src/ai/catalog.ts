@@ -47,7 +47,16 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     defaultBaseUrl: "http://127.0.0.1:11434",
     requiresKey: false,
     local: true,
-    visionModels: ["llava", "bakllava", "llama3.2-vision", "llama3.1-vision", "qwen2.5-vl", "minicpm-v", "gemma3", "moondream"],
+    visionModels: [
+      "llava",
+      "bakllava",
+      "llama3.2-vision",
+      "llama3.1-vision",
+      "qwen2.5-vl",
+      "minicpm-v",
+      "gemma3",
+      "moondream",
+    ],
     suggestedModels: ["llama3.2", "qwen2.5:7b", "llava:latest"],
     docsUrl: "https://ollama.com/library",
     notes:
@@ -117,7 +126,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
 ];
 
 export const PROVIDER_BY_ID: Readonly<Record<string, ProviderDefinition>> = Object.freeze(
-  Object.fromEntries(PROVIDERS.map((p) => [p.id, p]))
+  Object.fromEntries(PROVIDERS.map((p) => [p.id, p])),
 );
 
 export const supportsVision = (providerId: string, model: string): boolean => {

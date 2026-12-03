@@ -32,10 +32,8 @@ export const useImageUrl = (blobId: string | undefined): string | null => {
   return url;
 };
 
-export const findResult = (
-  results: readonly MetricResult[],
-  metricId: string
-): MetricResult | undefined => results.find((r) => r.metricId === metricId);
+export const findResult = (results: readonly MetricResult[], metricId: string): MetricResult | undefined =>
+  results.find((r) => r.metricId === metricId);
 
 export const byCategory = (results: readonly MetricResult[], category: MetricResult["category"]) =>
   results.filter((r) => r.category === category);

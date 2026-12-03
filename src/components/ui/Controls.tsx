@@ -25,23 +25,34 @@ export const Field = ({
       </label>
     )}
     {children}
-    {error ? <p className="text-sm leading-snug text-bad">{error}</p> : hint ? <p className="text-sm leading-snug text-faint">{hint}</p> : null}
+    {error ? (
+      <p className="text-sm leading-snug text-bad">{error}</p>
+    ) : hint ? (
+      <p className="text-sm leading-snug text-faint">{hint}</p>
+    ) : null}
   </div>
 );
 
 const CONTROL_BASE =
   "w-full rounded-md border border-line bg-canvas/80 px-2.5 text-md text-ink placeholder:text-faint transition-colors hover:border-faint/50 focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/30 disabled:text-muted";
 
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
-  function Input({ className, ...props }, ref) {
-    return <input ref={ref} className={cn(CONTROL_BASE, "h-8", className)} {...props} />;
-  }
-);
+export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input(
+  { className, ...props },
+  ref,
+) {
+  return <input ref={ref} className={cn(CONTROL_BASE, "h-8", className)} {...props} />;
+});
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
   function Textarea({ className, ...props }, ref) {
-    return <textarea ref={ref} className={cn(CONTROL_BASE, "min-h-[72px] resize-y py-2 leading-relaxed", className)} {...props} />;
-  }
+    return (
+      <textarea
+        ref={ref}
+        className={cn(CONTROL_BASE, "min-h-[72px] resize-y py-2 leading-relaxed", className)}
+        {...props}
+      />
+    );
+  },
 );
 
 /**
@@ -52,7 +63,11 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
  * The caller decides what Enter does; a line break typed or pasted is the caller's to refuse.
  * Unstyled apart from what the growing needs.
  */
-export const GrowingField = ({ className, value, ...props }: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, "rows">) => {
+export const GrowingField = ({
+  className,
+  value,
+  ...props
+}: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, "rows">) => {
   const ref = React.useRef<HTMLTextAreaElement | null>(null);
   const fit = React.useCallback(() => {
     const field = ref.current;
@@ -77,7 +92,15 @@ export const GrowingField = ({ className, value, ...props }: Omit<React.Textarea
     observer.observe(field);
     return () => observer.disconnect();
   }, [fit]);
-  return <textarea ref={ref} rows={1} value={value} className={cn("block resize-none overflow-hidden", className)} {...props} />;
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      className={cn("block resize-none overflow-hidden", className)}
+      {...props}
+    />
+  );
 };
 
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(
@@ -92,7 +115,7 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
         </span>
       </span>
     );
-  }
+  },
 );
 
 export const Switch = ({
@@ -128,13 +151,13 @@ export const Switch = ({
       className={cn(
         "relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition-colors focusring",
         checked ? "border-accent/50 bg-accent/30" : "border-line bg-raised",
-        disabled && "cursor-not-allowed"
+        disabled && "cursor-not-allowed",
       )}
     >
       <span
         className={cn(
           "absolute top-0.5 h-3.5 w-3.5 rounded-full transition-transform",
-          checked ? "left-0.5 translate-x-4 bg-accent" : "left-0.5 bg-faint"
+          checked ? "left-0.5 translate-x-4 bg-accent" : "left-0.5 bg-faint",
         )}
       />
     </button>
@@ -248,7 +271,7 @@ export const SegmentedControl = <T extends string>({
       "inline-flex items-center gap-0.5 rounded-md border border-line bg-canvas/60 p-0.5",
       fullWidth && "flex w-full",
       wrap && "max-w-full flex-wrap",
-      className
+      className,
     )}
   >
     {options.map((option) => {
@@ -265,7 +288,7 @@ export const SegmentedControl = <T extends string>({
             size === "sm" ? "h-6 text-sm" : "h-7 text-base",
             fullWidth && "flex-1",
             wrap && "flex-auto whitespace-nowrap",
-            active ? "bg-raised text-ink shadow-sm" : "text-faint hover:text-muted"
+            active ? "bg-raised text-ink shadow-sm" : "text-faint hover:text-muted",
           )}
         >
           {option.label}
@@ -308,7 +331,9 @@ export const NumberInput = ({
       }}
       className={cn(CONTROL_BASE, "numeric h-8", suffix && "pr-8")}
     />
-    {suffix && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-faint">{suffix}</span>}
+    {suffix && (
+      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-faint">{suffix}</span>
+    )}
   </div>
 );
 

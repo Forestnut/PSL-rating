@@ -42,7 +42,15 @@
         scene.add(head);
 
         // One place sets camera and head, so a picture and the geometry asked about it cannot disagree.
-        const applyPose = ({ yaw = 0, pitch = 0, roll = 0, size = 1024, targetY = 1.55, distance = 30, fov = 14 } = {}) => {
+        const applyPose = ({
+          yaw = 0,
+          pitch = 0,
+          roll = 0,
+          size = 1024,
+          targetY = 1.55,
+          distance = 30,
+          fov = 14,
+        } = {}) => {
           renderer.setSize(size, size);
           pivot.position.set(0, -targetY, 0);
           camera.fov = fov;
@@ -50,7 +58,11 @@
           camera.position.set(0, 0, distance);
           camera.lookAt(0, 0, 0);
           head.rotation.order = "ZXY";
-          head.rotation.set(THREE.MathUtils.degToRad(pitch), THREE.MathUtils.degToRad(yaw), THREE.MathUtils.degToRad(roll));
+          head.rotation.set(
+            THREE.MathUtils.degToRad(pitch),
+            THREE.MathUtils.degToRad(yaw),
+            THREE.MathUtils.degToRad(roll),
+          );
           return size;
         };
 
@@ -142,7 +154,9 @@
           const distance = camera.getWorldPosition(new THREE.Vector3()).length();
           return {
             unitsPerPixel: (2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / size,
-            triangles: mesh.geometry.index ? mesh.geometry.index.count / 3 : mesh.geometry.attributes.position.count / 3,
+            triangles: mesh.geometry.index
+              ? mesh.geometry.index.count / 3
+              : mesh.geometry.attributes.position.count / 3,
           };
         };
         window.__ready = true;

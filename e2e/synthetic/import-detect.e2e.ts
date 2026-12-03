@@ -12,7 +12,19 @@ import { keepEvidenceOnFailure, openSession, type Session, type Tab } from "../s
 import { E2E_ROOT, POSES } from "../support/env";
 import { applicationErrors } from "../support/network";
 import { DRIFT_TOLERANCE, type RecordFile } from "../support/pose-calibration";
-import { coreCompleteness, createAnalysis, detect, detectionState, landmarks, openEditor, stageImages, storedAnalysis, waitForDetection, waitForLandmarks, waitForSaved } from "../support/app";
+import {
+  coreCompleteness,
+  createAnalysis,
+  detect,
+  detectionState,
+  landmarks,
+  openEditor,
+  stageImages,
+  storedAnalysis,
+  waitForDetection,
+  waitForLandmarks,
+  waitForSaved,
+} from "../support/app";
 
 describe("import and detection (synthetic renders)", () => {
   let session: Session;
@@ -92,17 +104,31 @@ describe("import and detection (synthetic renders)", () => {
     // ties it to the app: the same pictures, through the app's import, preparation and detection,
     // must give the pose the record holds for them — yaw and pitch from the matrix, roll from the
     // line through the pupils, which is what `detectLandmarks` stores.
-    const record = JSON.parse(readFileSync(path.join(E2E_ROOT, "visibility", "pose-calibration.record.json"), "utf8")) as RecordFile;
+    const record = JSON.parse(
+      readFileSync(path.join(E2E_ROOT, "visibility", "pose-calibration.record.json"), "utf8"),
+    ) as RecordFile;
     const recorded = (yaw: number) => record.rows.find((row) => row.yaw === yaw && row.pitch === 0 && row.roll === 0)!;
     const stored = (await storedAnalysis(tab.page, id))!;
-    for (const [view, yaw] of [["front", POSES.front.yaw], ["threeQuarter", POSES.threeQuarter.yaw]] as const) {
+    for (const [view, yaw] of [
+      ["front", POSES.front.yaw],
+      ["threeQuarter", POSES.threeQuarter.yaw],
+    ] as const) {
       const pose = stored.pose[view];
       const row = recorded(yaw);
       expect(pose, `${view}: a pose is stored`).not.toBeNull();
       expect(row.face, `${view}: the record has a face at yaw ${yaw}°`).toBe(true);
-      expect(Math.abs(pose!.yaw - (row.readings["yaw.matrix"] as number)), `${view}: yaw ${pose!.yaw}° against ${row.readings["yaw.matrix"]}°`).toBeLessThanOrEqual(DRIFT_TOLERANCE);
-      expect(Math.abs(pose!.pitch - (row.readings["pitch.matrix"] as number)), `${view}: pitch ${pose!.pitch}° against ${row.readings["pitch.matrix"]}°`).toBeLessThanOrEqual(DRIFT_TOLERANCE);
-      expect(Math.abs(pose!.roll - (row.readings["roll.eyeLine"] as number)), `${view}: roll ${pose!.roll}° against ${row.readings["roll.eyeLine"]}°`).toBeLessThanOrEqual(DRIFT_TOLERANCE);
+      expect(
+        Math.abs(pose!.yaw - (row.readings["yaw.matrix"] as number)),
+        `${view}: yaw ${pose!.yaw}° against ${row.readings["yaw.matrix"]}°`,
+      ).toBeLessThanOrEqual(DRIFT_TOLERANCE);
+      expect(
+        Math.abs(pose!.pitch - (row.readings["pitch.matrix"] as number)),
+        `${view}: pitch ${pose!.pitch}° against ${row.readings["pitch.matrix"]}°`,
+      ).toBeLessThanOrEqual(DRIFT_TOLERANCE);
+      expect(
+        Math.abs(pose!.roll - (row.readings["roll.eyeLine"] as number)),
+        `${view}: roll ${pose!.roll}° against ${row.readings["roll.eyeLine"]}°`,
+      ).toBeLessThanOrEqual(DRIFT_TOLERANCE);
     }
     // The roll that is stored is the eye line's, not the matrix's: at 40° the two are 15° apart and count in opposite directions.
     const turned = recorded(POSES.threeQuarter.yaw);

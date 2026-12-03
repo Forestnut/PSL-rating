@@ -94,9 +94,13 @@ describe("landmark editor (synthetic render)", () => {
 
   it("clears the selection when the photograph itself is clicked", async () => {
     expect((await selectedLandmark(tab.page))?.id).toBe("menton");
-    expect(await testIdAt(tab.page, BACKGROUND), "the overlay is what a click on the photograph meets").toBe("image-overlay");
+    expect(await testIdAt(tab.page, BACKGROUND), "the overlay is what a click on the photograph meets").toBe(
+      "image-overlay",
+    );
     await clickPhotograph(tab.page, BACKGROUND);
-    await tab.page.waitForFunction(() => !document.querySelector('[data-testid="selected-landmark"]'), { timeout: 10_000 });
+    await tab.page.waitForFunction(() => !document.querySelector('[data-testid="selected-landmark"]'), {
+      timeout: 10_000,
+    });
   });
 
   it("pans the picture when its background is dragged, and moves no landmark", async () => {
@@ -128,12 +132,17 @@ describe("landmark editor (synthetic render)", () => {
     expect(await testIdAt(tab.page, BESIDE), "beside the photograph is still the overlay").toBe("image-overlay");
     await clickPhotograph(tab.page, BESIDE);
     await sleep(400);
-    expect(await tab.page.$('input[placeholder="Landmark name"]'), "no landmark can be created outside the picture").toBeNull();
+    expect(
+      await tab.page.$('input[placeholder="Landmark name"]'),
+      "no landmark can be created outside the picture",
+    ).toBeNull();
 
     await clickPhotograph(tab.page, BACKGROUND);
     await tab.page.waitForSelector('input[placeholder="Landmark name"]', { timeout: 10_000 });
     await tab.page.keyboard.press("Escape");
-    await tab.page.waitForFunction(() => !document.querySelector('input[placeholder="Landmark name"]'), { timeout: 10_000 });
+    await tab.page.waitForFunction(() => !document.querySelector('input[placeholder="Landmark name"]'), {
+      timeout: 10_000,
+    });
     expect((await landmarks(tab.page)).filter((point) => point.source === "custom")).toEqual([]);
     expect(applicationErrors(tab.console)).toEqual([]);
   });

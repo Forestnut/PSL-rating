@@ -3,12 +3,38 @@
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, Download, HardDrive, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  HardDrive,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  XCircle,
+} from "lucide-react";
 import { useSettingsStore } from "@/store/settings";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { toast } from "@/store/ui";
-import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, PROVIDERS, type AITask, type ModelInfo, type ProviderStatus } from "@/ai/catalog";
-import { clearProviderKey, fetchModels, fetchProviders, probeProvider, saveProviderCredentials, AIError } from "@/ai/client";
+import {
+  AI_TASK_DESCRIPTION,
+  AI_TASK_LABEL,
+  PROVIDER_BY_ID,
+  PROVIDERS,
+  type AITask,
+  type ModelInfo,
+  type ProviderStatus,
+} from "@/ai/catalog";
+import {
+  clearProviderKey,
+  fetchModels,
+  fetchProviders,
+  probeProvider,
+  saveProviderCredentials,
+  AIError,
+} from "@/ai/client";
 import {
   describeStorage,
   exportAllData,
@@ -18,7 +44,13 @@ import {
   type PortableExport,
   type StorageDescription,
 } from "@/lib/persistence";
-import { SETTINGS_BACKUP_KEY, TIMEOUT_SECONDS, clampTimeoutMs, settingsFromRecords, settingsToRecords } from "@/lib/settings";
+import {
+  SETTINGS_BACKUP_KEY,
+  TIMEOUT_SECONDS,
+  clampTimeoutMs,
+  settingsFromRecords,
+  settingsToRecords,
+} from "@/lib/settings";
 import { ENGINE_VERSION } from "@/domain/analysis/types";
 import { releaseAll } from "@/lib/imageCache";
 import { downloadJson } from "@/lib/export";
@@ -72,7 +104,10 @@ const ProviderCard = ({
       });
       setApiKey("");
       await onRefresh();
-      toast.success(`${definition.label} saved`, "The key is stored on the server and never sent to the browser again.");
+      toast.success(
+        `${definition.label} saved`,
+        "The key is stored on the server and never sent to the browser again.",
+      );
     } catch (error) {
       toast.error("Could not save credentials", error instanceof AIError ? error.message : "Unknown error");
     } finally {
@@ -88,12 +123,14 @@ const ProviderCard = ({
       setProbe(
         result.reachable
           ? `Reachable at ${result.baseUrl ?? baseUrl} · ${result.modelCount} models`
-          : result.detail ?? "Reachable check completed without a model list."
+          : (result.detail ?? "Reachable check completed without a model list."),
       );
       const list = await fetchModels(definition.id).catch(() => null);
       if (list) setModels(list.models.slice(0, 12));
     } catch (error) {
-      setProbe(error instanceof AIError ? `${error.message}${error.detail ? ` — ${error.detail}` : ""}` : "Connection failed");
+      setProbe(
+        error instanceof AIError ? `${error.message}${error.detail ? ` — ${error.detail}` : ""}` : "Connection failed",
+      );
     } finally {
       setTesting(false);
     }
@@ -122,7 +159,12 @@ const ProviderCard = ({
           </div>
           <p className="mt-0.5 max-w-lg text-xs leading-relaxed text-faint">{definition.notes}</p>
         </div>
-        <a href={definition.docsUrl} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline tap-link">
+        <a
+          href={definition.docsUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="text-xs text-accent hover:underline tap-link"
+        >
           docs
         </a>
       </div>
@@ -130,10 +172,17 @@ const ProviderCard = ({
       {!isDemo && (
         <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Field label="Base URL">
-            <Input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder={definition.defaultBaseUrl} />
+            <Input
+              value={baseUrl}
+              onChange={(event) => setBaseUrl(event.target.value)}
+              placeholder={definition.defaultBaseUrl}
+            />
           </Field>
           {definition.requiresKey && (
-            <Field label={status?.hasKey ? `API key (stored ${status.keyHint ?? ""})` : "API key"} hint="Sent once to the server; never persisted in the browser.">
+            <Field
+              label={status?.hasKey ? `API key (stored ${status.keyHint ?? ""})` : "API key"}
+              hint="Sent once to the server; never persisted in the browser."
+            >
               <Input
                 type="password"
                 value={apiKey}
@@ -145,7 +194,13 @@ const ProviderCard = ({
           )}
           {!definition.requiresKey && (
             <Field label="Authentication" hint="Ollama and local OpenAI-compatible servers usually need no key.">
-              <Input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="optional bearer token" autoComplete="off" />
+              <Input
+                type="password"
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                placeholder="optional bearer token"
+                autoComplete="off"
+              />
             </Field>
           )}
         </div>
@@ -154,10 +209,22 @@ const ProviderCard = ({
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {!isDemo && (
           <>
-            <Button size="xs" variant="primary" onClick={() => void save()} loading={saving} leadingIcon={!saving ? <KeyRound className="h-3 w-3" /> : undefined}>
+            <Button
+              size="xs"
+              variant="primary"
+              onClick={() => void save()}
+              loading={saving}
+              leadingIcon={!saving ? <KeyRound className="h-3 w-3" /> : undefined}
+            >
               Save
             </Button>
-            <Button size="xs" variant="secondary" onClick={() => void test()} loading={testing} leadingIcon={!testing ? <RefreshCw className="h-3 w-3" /> : undefined}>
+            <Button
+              size="xs"
+              variant="secondary"
+              onClick={() => void test()}
+              loading={testing}
+              leadingIcon={!testing ? <RefreshCw className="h-3 w-3" /> : undefined}
+            >
               Test connection
             </Button>
             {status?.hasKey && status.source === "vault" && (
@@ -171,7 +238,16 @@ const ProviderCard = ({
         {status?.updatedAt && <span className="text-2xs text-faint">updated {formatRelative(status.updatedAt)}</span>}
       </div>
 
-      {probe && <div className={cn("mt-1.5 rounded border px-2 py-1 text-xs", probe.startsWith("Reachable") ? "border-good/30 text-good" : "border-warn/30 text-warn")}>{probe}</div>}
+      {probe && (
+        <div
+          className={cn(
+            "mt-1.5 rounded border px-2 py-1 text-xs",
+            probe.startsWith("Reachable") ? "border-good/30 text-good" : "border-warn/30 text-warn",
+          )}
+        >
+          {probe}
+        </div>
+      )}
       {models && models.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {models.map((model) => (
@@ -228,7 +304,9 @@ export default function SettingsPage() {
 
   React.useEffect(() => {
     if (typeof navigator !== "undefined" && navigator.storage?.estimate) {
-      void navigator.storage.estimate().then((estimate) => setUsage({ used: estimate.usage ?? 0, quota: estimate.quota ?? 0 }));
+      void navigator.storage
+        .estimate()
+        .then((estimate) => setUsage({ used: estimate.usage ?? 0, quota: estimate.quota ?? 0 }));
     }
     void describeStorage()
       .then(setStorage)
@@ -248,13 +326,19 @@ export default function SettingsPage() {
   const bindingSelect = (task: AITask) => {
     const binding = settings.ai.taskBindings[task];
     const providerId = binding?.providerId ?? "";
-    const options = modelCache[providerId] ?? (providerId ? (PROVIDER_BY_ID[providerId]?.suggestedModels ?? []).map((id) => ({ id, label: id })) : []);
+    const options =
+      modelCache[providerId] ??
+      (providerId ? (PROVIDER_BY_ID[providerId]?.suggestedModels ?? []).map((id) => ({ id, label: id })) : []);
     return (
       <div key={task} className="rounded border border-line bg-canvas/30 p-2">
         <div className="flex items-center justify-between">
           <span className="text-sm text-ink">{AI_TASK_LABEL[task]}</span>
           {binding && (
-            <IconButton label="Clear binding" size="xs" onClick={() => update((draft) => void (draft.ai.taskBindings[task] = null))}>
+            <IconButton
+              label="Clear binding"
+              size="xs"
+              onClick={() => update((draft) => void (draft.ai.taskBindings[task] = null))}
+            >
               <XCircle className="h-3 w-3" />
             </IconButton>
           )}
@@ -282,7 +366,9 @@ export default function SettingsPage() {
           </Select>
           <Select
             value={binding?.model ?? ""}
-            onChange={(event) => update((draft) => void (draft.ai.taskBindings[task] = { providerId, model: event.target.value }))}
+            onChange={(event) =>
+              update((draft) => void (draft.ai.taskBindings[task] = { providerId, model: event.target.value }))
+            }
             className="h-7 w-full flex-1 text-xs sm:w-auto"
             disabled={!providerId}
           >
@@ -318,7 +404,7 @@ export default function SettingsPage() {
             aria-pressed={tab === item.id}
             className={cn(
               "rounded-md border px-2.5 py-1 text-sm transition-colors",
-              tab === item.id ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink"
+              tab === item.id ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink",
             )}
           >
             {item.label}
@@ -329,9 +415,9 @@ export default function SettingsPage() {
       {tab === "ai" && (
         <div className="space-y-3">
           <Callout tone="accent" title="Keys stay on the server" icon={<ShieldCheck className="h-4 w-4" />}>
-            FaceLab writes credentials to <code className="text-ink">.facelab/keys.json</code> (mode 0600, outside git) on the
-            machine running the app, or reads them from environment variables such as <code>FACELAB_OPENAI_KEY</code>.
-            The browser only learns a masked hint and whether a provider is configured.
+            FaceLab writes credentials to <code className="text-ink">.facelab/keys.json</code> (mode 0600, outside git)
+            on the machine running the app, or reads them from environment variables such as{" "}
+            <code>FACELAB_OPENAI_KEY</code>. The browser only learns a masked hint and whether a provider is configured.
           </Callout>
 
           {loadingProviders && (
@@ -356,7 +442,12 @@ export default function SettingsPage() {
               title="Task routing"
               subtitle="Which provider and model handle each task. “Auto” picks the first configured provider."
               action={
-                <Button size="xs" variant="ghost" onClick={() => void refreshProviders()} leadingIcon={<RefreshCw className="h-3 w-3" />}>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => void refreshProviders()}
+                  leadingIcon={<RefreshCw className="h-3 w-3" />}
+                >
                   Refresh
                 </Button>
               }
@@ -369,11 +460,26 @@ export default function SettingsPage() {
           <Panel>
             <PanelHeader title="Model behaviour" dense />
             <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
-              <Field label={`Temperature ${settings.ai.temperature.toFixed(2)}`} hint="Lower is more literal; useful for explanations.">
-                <Slider value={settings.ai.temperature} min={0} max={1} step={0.05} onChange={(value) => update((draft) => void (draft.ai.temperature = value))} />
+              <Field
+                label={`Temperature ${settings.ai.temperature.toFixed(2)}`}
+                hint="Lower is more literal; useful for explanations."
+              >
+                <Slider
+                  value={settings.ai.temperature}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(value) => update((draft) => void (draft.ai.temperature = value))}
+                />
               </Field>
               <Field label={`Max tokens ${settings.ai.maxTokens}`}>
-                <Slider value={settings.ai.maxTokens} min={200} max={4000} step={100} onChange={(value) => update((draft) => void (draft.ai.maxTokens = value))} />
+                <Slider
+                  value={settings.ai.maxTokens}
+                  min={200}
+                  max={4000}
+                  step={100}
+                  onChange={(value) => update((draft) => void (draft.ai.maxTokens = value))}
+                />
               </Field>
               <Field
                 label={`Request timeout ${Math.round(settings.ai.requestTimeoutMs / 1000)} s`}
@@ -384,7 +490,9 @@ export default function SettingsPage() {
                   min={TIMEOUT_SECONDS.min}
                   max={TIMEOUT_SECONDS.max}
                   step={TIMEOUT_SECONDS.step}
-                  onChange={(value) => update((draft) => void (draft.ai.requestTimeoutMs = clampTimeoutMs(value * 1000)))}
+                  onChange={(value) =>
+                    update((draft) => void (draft.ai.requestTimeoutMs = clampTimeoutMs(value * 1000)))
+                  }
                 />
               </Field>
               <Field label="External image processing">
@@ -416,7 +524,11 @@ export default function SettingsPage() {
       {tab === "defaults" && (
         <div className="space-y-3">
           <Panel>
-            <PanelHeader title="New analysis defaults" subtitle="Applied when you import images; every analysis can override them." dense />
+            <PanelHeader
+              title="New analysis defaults"
+              subtitle="Applied when you import images; every analysis can override them."
+              dense
+            />
             <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
               <Field label="Reference presentation">
                 <Select
@@ -435,25 +547,44 @@ export default function SettingsPage() {
                 </Select>
               </Field>
               <Field label="Auto-detect on import">
-                <Switch checked={settings.analysis.autoDetectOnUpload} onChange={(checked) => update((draft) => void (draft.analysis.autoDetectOnUpload = checked))} label="Run landmark detection automatically after import" />
+                <Switch
+                  checked={settings.analysis.autoDetectOnUpload}
+                  onChange={(checked) => update((draft) => void (draft.analysis.autoDetectOnUpload = checked))}
+                  label="Run landmark detection automatically after import"
+                />
               </Field>
               <Field label="Auto-snapshot on save">
-                <Switch checked={settings.analysis.autoSnapshotOnSave} onChange={(checked) => update((draft) => void (draft.analysis.autoSnapshotOnSave = checked))} label="Freeze a snapshot when changes are saved — at most one every 10 minutes" />
+                <Switch
+                  checked={settings.analysis.autoSnapshotOnSave}
+                  onChange={(checked) => update((draft) => void (draft.analysis.autoSnapshotOnSave = checked))}
+                  label="Freeze a snapshot when changes are saved — at most one every 10 minutes"
+                />
               </Field>
               <Field label="Default profile">
-                <Select value={settings.analysis.defaultProfileId} onChange={(event) => update((draft) => void (draft.analysis.defaultProfileId = event.target.value))}>
-                  {profiles.length === 0 && <option value={settings.analysis.defaultProfileId}>Built-in default</option>}
+                <Select
+                  value={settings.analysis.defaultProfileId}
+                  onChange={(event) => update((draft) => void (draft.analysis.defaultProfileId = event.target.value))}
+                >
+                  {profiles.length === 0 && (
+                    <option value={settings.analysis.defaultProfileId}>Built-in default</option>
+                  )}
                   {profiles.map((profile) => (
                     <option key={profile.id} value={profile.id}>
                       {profile.name} ({profile.scale.min}–{profile.scale.max})
                     </option>
                   ))}
                   {profiles.length > 0 && !profiles.some((p) => p.id === settings.analysis.defaultProfileId) && (
-                    <option value={settings.analysis.defaultProfileId}>Missing profile — {settings.analysis.defaultProfileId}</option>
+                    <option value={settings.analysis.defaultProfileId}>
+                      Missing profile — {settings.analysis.defaultProfileId}
+                    </option>
                   )}
                 </Select>
                 <p className="mt-1 text-2xs text-faint">
-                  Manage profiles in <Link href="/profiles" className="text-accent hover:underline">Scoring profiles</Link>.
+                  Manage profiles in{" "}
+                  <Link href="/profiles" className="text-accent hover:underline">
+                    Scoring profiles
+                  </Link>
+                  .
                 </p>
               </Field>
             </div>
@@ -464,13 +595,19 @@ export default function SettingsPage() {
       {tab === "privacy" && (
         <div className="space-y-3">
           <Panel>
-            <PanelHeader title="Local data" subtitle="Analyses, images, chats and settings live in this browser's IndexedDB." dense />
+            <PanelHeader
+              title="Local data"
+              subtitle="Analyses, images, chats and settings live in this browser's IndexedDB."
+              dense
+            />
             <div className="space-y-3 p-3">
               <div className="flex items-center gap-2">
                 <HardDrive className="h-3.5 w-3.5 text-faint" />
                 <span className="text-sm text-muted">Storage used</span>
                 <span className="numeric text-sm text-ink">
-                  {usage ? `${(usage.used / 1e6).toFixed(1)} MB of ${(usage.quota / 1e6).toFixed(0)} MB` : "not reported"}
+                  {usage
+                    ? `${(usage.used / 1e6).toFixed(1)} MB of ${(usage.quota / 1e6).toFixed(0)} MB`
+                    : "not reported"}
                 </span>
                 {usage && usage.quota > 0 && (
                   <span className="w-32">
@@ -480,8 +617,8 @@ export default function SettingsPage() {
               </div>
               {storage && (
                 <p className="numeric text-2xs text-faint">
-                  schema v{storage.schemaVersion} · {storage.counts.analyses} analyses · {storage.counts.images} images ·{" "}
-                  {storage.counts.profiles} profiles
+                  schema v{storage.schemaVersion} · {storage.counts.analyses} analyses · {storage.counts.images} images
+                  · {storage.counts.profiles} profiles
                   {storage.migratedAt ? ` · migrated ${formatRelative(storage.migratedAt)}` : ""}
                 </p>
               )}
@@ -495,12 +632,22 @@ export default function SettingsPage() {
                 </p>
               </div>
               <Field label="Remember conversations">
-                <Switch checked={settings.privacy.rememberChats} onChange={(checked) => update((draft) => void (draft.privacy.rememberChats = checked))} label="Store FaceGPT chats locally" />
+                <Switch
+                  checked={settings.privacy.rememberChats}
+                  onChange={(checked) => update((draft) => void (draft.privacy.rememberChats = checked))}
+                  label="Store FaceGPT chats locally"
+                />
               </Field>
               <Field label="Retention" hint="Deletes analyses older than the selected window when the app starts.">
                 <Select
                   value={settings.privacy.retentionDays ?? "never"}
-                  onChange={(event) => update((draft) => void (draft.privacy.retentionDays = event.target.value === "never" ? null : Number(event.target.value)))}
+                  onChange={(event) =>
+                    update(
+                      (draft) =>
+                        void (draft.privacy.retentionDays =
+                          event.target.value === "never" ? null : Number(event.target.value)),
+                    )
+                  }
                 >
                   <option value="never">keep everything</option>
                   <option value="30">30 days</option>
@@ -512,7 +659,11 @@ export default function SettingsPage() {
           </Panel>
 
           <Panel>
-            <PanelHeader title="Export & import" subtitle="A single JSON file contains analyses, images, profiles, chats and prompts." dense />
+            <PanelHeader
+              title="Export & import"
+              subtitle="A single JSON file contains analyses, images, profiles, chats and prompts."
+              dense
+            />
             <div className="flex flex-wrap gap-2 p-3">
               <Button
                 size="sm"
@@ -536,18 +687,18 @@ export default function SettingsPage() {
                     downloadJson(payload, `facelab-backup-${new Date().toISOString().slice(0, 10)}.json`);
                     toast.success(
                       "Backup exported",
-                      `Format v${payload.version} · ${payload.analyses.length} analyses · ${payload.images.length} images`
+                      `Format v${payload.version} · ${payload.analyses.length} analyses · ${payload.images.length} images`,
                     );
                     if (!pending.stored) {
                       toast.warn(
                         "Some changes are not in the file",
-                        `${pending.missing.slice(0, 3).join(", ")}${pending.missing.length > 3 ? "…" : ""} could not be written to local storage before the export, so the file has the last saved version.`
+                        `${pending.missing.slice(0, 3).join(", ")}${pending.missing.length > 3 ? "…" : ""} could not be written to local storage before the export, so the file has the last saved version.`,
                       );
                     }
                     if (payload.skipped.length) {
                       toast.warn(
                         "Some records were not exported",
-                        `${payload.skipped.length} unreadable record(s) were left out: ${payload.skipped[0].reason}`
+                        `${payload.skipped.length} unreadable record(s) were left out: ${payload.skipped[0].reason}`,
                       );
                     }
                   } catch (error) {
@@ -599,9 +750,16 @@ export default function SettingsPage() {
 
       {tab === "detection" && (
         <Panel>
-          <PanelHeader title="Landmark detection" subtitle="MediaPipe Face Landmarker runs in the browser via WASM." dense />
+          <PanelHeader
+            title="Landmark detection"
+            subtitle="MediaPipe Face Landmarker runs in the browser via WASM."
+            dense
+          />
           <div className="grid grid-cols-1 gap-3 p-3">
-            <Field label="Model URLs" hint="Tried in order. Leave empty to use the bundled path and the official CDN fallback.">
+            <Field
+              label="Model URLs"
+              hint="Tried in order. Leave empty to use the bundled path and the official CDN fallback."
+            >
               <Textarea
                 rows={3}
                 value={settings.detection.modelUrls.join("\n")}
@@ -637,7 +795,11 @@ export default function SettingsPage() {
               </Select>
             </Field>
             <Field label="Auto-run">
-              <Switch checked={settings.detection.autoRunOnOpen} onChange={(checked) => update((draft) => void (draft.detection.autoRunOnOpen = checked))} label="Detect automatically when the editor opens" />
+              <Switch
+                checked={settings.detection.autoRunOnOpen}
+                onChange={(checked) => update((draft) => void (draft.detection.autoRunOnOpen = checked))}
+                label="Detect automatically when the editor opens"
+              />
             </Field>
             <p className="text-xs leading-relaxed text-faint">
               The model file is downloaded once and cached by the browser. Without it, detection fails with an explicit
@@ -652,21 +814,30 @@ export default function SettingsPage() {
           <Panel>
             <PanelHeader title="Appearance" dense />
             <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
-              <Field label="Overlays" hint="Guides and metric constructions drawn over photographs outside the editor. The editor always draws them — that is its job.">
+              <Field
+                label="Overlays"
+                hint="Guides and metric constructions drawn over photographs outside the editor. The editor always draws them — that is its job."
+              >
                 <Switch
                   checked={settings.ui.showOverlays}
                   onChange={(checked) => update((draft) => void (draft.ui.showOverlays = checked))}
                   label="Show overlays on analysis photographs"
                 />
               </Field>
-              <Field label="Landmark labels" hint="Takes effect the next time the editor opens; the toolbar's eye button still overrides it for the session.">
+              <Field
+                label="Landmark labels"
+                hint="Takes effect the next time the editor opens; the toolbar's eye button still overrides it for the session."
+              >
                 <Switch
                   checked={settings.ui.showLandmarkLabels}
                   onChange={(checked) => update((draft) => void (draft.ui.showLandmarkLabels = checked))}
                   label="Label landmarks in the editor by default"
                 />
               </Field>
-              <Field label="Motion" hint="Animations shorten to almost nothing. Your operating system's own reduce-motion setting is always honoured, whatever this says.">
+              <Field
+                label="Motion"
+                hint="Animations shorten to almost nothing. Your operating system's own reduce-motion setting is always honoured, whatever this says."
+              >
                 <Switch
                   checked={settings.ui.reduceMotion}
                   onChange={(checked) => update((draft) => void (draft.ui.reduceMotion = checked))}
@@ -691,12 +862,26 @@ export default function SettingsPage() {
                     : "Shown whenever the library is empty."
                 }
               >
-                <Button size="xs" variant="secondary" onClick={() => update((draft) => void (draft.onboardingDismissed = false))}>
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => update((draft) => void (draft.onboardingDismissed = false))}
+                >
                   {settings.onboardingDismissed ? "Show the guided start again" : "Guided start is shown"}
                 </Button>
               </Field>
-              <Field label="Reset preferences" hint="Every preference on these tabs returns to its default. Analyses, images and profiles are untouched.">
-                <Button size="xs" variant="ghost" onClick={() => { reset(); toast.info("Preferences reset", "Analyses and images were not touched."); }}>
+              <Field
+                label="Reset preferences"
+                hint="Every preference on these tabs returns to its default. Analyses, images and profiles are untouched."
+              >
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => {
+                    reset();
+                    toast.info("Preferences reset", "Analyses and images were not touched.");
+                  }}
+                >
                   Restore defaults
                 </Button>
               </Field>
@@ -709,7 +894,9 @@ export default function SettingsPage() {
         <div className="space-y-3">
           <Panel className="p-3">
             <div className="text-base text-ink">FaceLab</div>
-            <div className="numeric text-xs text-faint">app 0.1.0 · engine {ENGINE_VERSION} · Next.js / React / TypeScript</div>
+            <div className="numeric text-xs text-faint">
+              app 0.1.0 · engine {ENGINE_VERSION} · Next.js / React / TypeScript
+            </div>
             <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted">
               An experimental facial anthropometry workbench. Geometry is computed deterministically from landmarks;
               models only explain what the engine already produced. Reference bands are drawn from clinical
@@ -717,12 +904,24 @@ export default function SettingsPage() {
               which.
             </p>
             <div className="mt-2 grid grid-cols-1 gap-1 text-xs text-faint sm:grid-cols-2">
-              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Deterministic measurements</div>
-              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Local-first storage</div>
-              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Provenance on every value</div>
-              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> No key in the browser</div>
-              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Optional AI, never required</div>
-              <div className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-good" /> Full export and deletion</div>
+              <div className="flex items-center gap-1">
+                <CheckCircle2 className="h-3 w-3 text-good" /> Deterministic measurements
+              </div>
+              <div className="flex items-center gap-1">
+                <CheckCircle2 className="h-3 w-3 text-good" /> Local-first storage
+              </div>
+              <div className="flex items-center gap-1">
+                <CheckCircle2 className="h-3 w-3 text-good" /> Provenance on every value
+              </div>
+              <div className="flex items-center gap-1">
+                <CheckCircle2 className="h-3 w-3 text-good" /> No key in the browser
+              </div>
+              <div className="flex items-center gap-1">
+                <CheckCircle2 className="h-3 w-3 text-good" /> Optional AI, never required
+              </div>
+              <div className="flex items-center gap-1">
+                <CheckCircle2 className="h-3 w-3 text-good" /> Full export and deletion
+              </div>
             </div>
           </Panel>
           <Panel className="p-3">
@@ -772,7 +971,7 @@ export default function SettingsPage() {
                   setPendingImport(null);
                   toast.success(
                     "Backup imported",
-                    `${summary.analyses} analyses · ${summary.images} images · ${summary.profiles} profiles`
+                    `${summary.analyses} analyses · ${summary.images} images · ${summary.profiles} profiles`,
                   );
                   if (summary.conflicts > 0) {
                     toast.info(
@@ -781,20 +980,20 @@ export default function SettingsPage() {
                         ? "Existing records were kept; nothing was overwritten."
                         : importPolicy === "replace"
                           ? "Existing records with the same id were replaced."
-                          : `${summary.copied.length} record(s) were imported as copies.`
+                          : `${summary.copied.length} record(s) were imported as copies.`,
                     );
                   }
                   if (summary.skipped.length) {
                     const first = summary.skipped[0];
                     toast.warn(
                       "Some records were skipped",
-                      `${summary.skipped.length} unreadable record(s), starting with ${first.kind} "${first.id}": ${first.reason}`
+                      `${summary.skipped.length} unreadable record(s), starting with ${first.kind} "${first.id}": ${first.reason}`,
                     );
                   }
                   if (summary.foreignOwners.length) {
                     toast.info(
                       "Imported from another owner",
-                      `${summary.foreignOwners.join(", ")} — ownership is preserved as recorded in the file.`
+                      `${summary.foreignOwners.join(", ")} — ownership is preserved as recorded in the file.`,
                     );
                   }
                 } catch (error) {
@@ -819,17 +1018,20 @@ export default function SettingsPage() {
               {
                 id: "skip" as ImportConflictPolicy,
                 title: "Keep mine (recommended)",
-                detail: "Existing records win; only new records are added. Merging someone else's backup cannot change your data.",
+                detail:
+                  "Existing records win; only new records are added. Merging someone else's backup cannot change your data.",
               },
               {
                 id: "copy" as ImportConflictPolicy,
                 title: "Keep both",
-                detail: "Matching records are imported under new ids, including their images, so both versions survive.",
+                detail:
+                  "Matching records are imported under new ids, including their images, so both versions survive.",
               },
               {
                 id: "replace" as ImportConflictPolicy,
                 title: "Replace mine",
-                detail: "Matching records are overwritten — what restoring your own backup usually means. Settings are restored too.",
+                detail:
+                  "Matching records are overwritten — what restoring your own backup usually means. Settings are restored too.",
               },
             ] as const
           ).map((option) => (
@@ -839,14 +1041,16 @@ export default function SettingsPage() {
               onClick={() => setImportPolicy(option.id)}
               className={cn(
                 "w-full rounded-md border px-2.5 py-2 text-left transition-colors",
-                importPolicy === option.id ? "border-accent/60 bg-accent/[0.07]" : "border-line hover:border-line/80 hover:bg-raised/40"
+                importPolicy === option.id
+                  ? "border-accent/60 bg-accent/[0.07]"
+                  : "border-line hover:border-line/80 hover:bg-raised/40",
               )}
             >
               <div className="flex items-center gap-2">
                 <span
                   className={cn(
                     "h-2.5 w-2.5 rounded-full border",
-                    importPolicy === option.id ? "border-accent bg-accent" : "border-line"
+                    importPolicy === option.id ? "border-accent bg-accent" : "border-line",
                   )}
                 />
                 <span className="text-sm text-ink">{option.title}</span>

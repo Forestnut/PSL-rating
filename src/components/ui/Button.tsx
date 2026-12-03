@@ -12,13 +12,13 @@ type Size = "xs" | "sm" | "md" | "lg";
  * disabled pair chosen to stay above 4.5:1 on every surface.
  */
 const VARIANTS: Record<Variant, string> = {
-  primary:
-    "bg-ink text-canvas hover:bg-white disabled:bg-raised disabled:text-muted border border-transparent",
+  primary: "bg-ink text-canvas hover:bg-white disabled:bg-raised disabled:text-muted border border-transparent",
   secondary:
     "bg-raised text-ink border border-line hover:border-faint/60 hover:bg-raised/80 disabled:border-line disabled:text-muted",
   ghost:
     "bg-transparent text-muted hover:bg-raised/70 hover:text-ink border border-transparent disabled:text-faint disabled:hover:bg-transparent",
-  danger: "bg-bad/15 text-bad border border-bad/30 hover:bg-bad/25 disabled:bg-raised disabled:text-muted disabled:border-line",
+  danger:
+    "bg-bad/15 text-bad border border-bad/30 hover:bg-bad/25 disabled:bg-raised disabled:text-muted disabled:border-line",
   outline:
     "bg-transparent text-ink border border-line hover:border-faint/70 hover:bg-raised/50 disabled:text-muted disabled:hover:bg-transparent",
 };
@@ -40,7 +40,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { className, variant = "secondary", size = "md", loading, leadingIcon, trailingIcon, children, disabled, ...props },
-  ref
+  ref,
 ) {
   return (
     <button
@@ -50,7 +50,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
         "inline-flex select-none items-center justify-center whitespace-nowrap font-medium transition-colors focusring",
         VARIANTS[variant],
         SIZES[size],
-        className
+        className,
       )}
       {...props}
     >
@@ -74,7 +74,7 @@ export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEl
 
 export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   { className, label, variant = "ghost", size = "sm", active, children, ...props },
-  ref
+  ref,
 ) {
   return (
     <button
@@ -86,7 +86,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
         VARIANTS[variant],
         SIZES[size],
         active && "border-accent/40 bg-accent/10 text-accent",
-        className
+        className,
       )}
       {...props}
     >

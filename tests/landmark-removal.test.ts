@@ -16,20 +16,38 @@ import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeAnalysis } from "../src/domain/analysis/compute";
 import { emptyAnalysis, type Analysis } from "../src/domain/analysis/types";
-import { forgetRemoval, isRemoved, placeLandmarkInSet, removalsBeside, removeLandmarkFromSet, removedIds, restoreRemovedLandmark } from "../src/domain/landmarks/removal";
+import {
+  forgetRemoval,
+  isRemoved,
+  placeLandmarkInSet,
+  removalsBeside,
+  removeLandmarkFromSet,
+  removedIds,
+  restoreRemovedLandmark,
+} from "../src/domain/landmarks/removal";
 import type { LandmarkPoint, LandmarkSet, LandmarkSource } from "../src/domain/landmarks/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "../src/domain/scoring/profiles";
 import { mergeDetection, type DetectionResult } from "../src/lib/detection";
 import { migrateAnalysis, repositories, resetDatabaseConnection } from "../src/lib/persistence";
 import { frontSet } from "./fixtures";
 
-const point = (x: number, y: number, source: LandmarkSource, confidence = 1): LandmarkPoint => ({ x, y, confidence, source });
+const point = (x: number, y: number, source: LandmarkSource, confidence = 1): LandmarkPoint => ({
+  x,
+  y,
+  confidence,
+  source,
+});
 
 const DETECTOR_IDS = ["nasion", "pronasale", "subnasale", "menton", "pupil.l", "pupil.r", "stomion"];
 
 /** A detector run that places `ids` at a recognisable position (x = 500 + index, y = 600 + index). */
 const detectionOf = (ids: string[] = DETECTOR_IDS): DetectionResult => ({
-  points: Object.fromEntries(ids.map((id, index) => [id, { x: 500 + index, y: 600 + index, z: -0.01, confidence: 0.9, source: "detected" as const }])),
+  points: Object.fromEntries(
+    ids.map((id, index) => [
+      id,
+      { x: 500 + index, y: 600 + index, z: -0.01, confidence: 0.9, source: "detected" as const },
+    ]),
+  ),
   pose: { yaw: 3, pitch: -2, roll: 1 },
   runtimeMs: 42,
   modelUrl: "/models/face_landmarker.task",
@@ -42,7 +60,16 @@ const detectionOf = (ids: string[] = DETECTOR_IDS): DetectionResult => ({
     delegate: "CPU",
     wasmBase: "/mediapipe/wasm",
     input: { width: 1000, height: 1000 },
-    environment: { userAgent: "test", secureContext: true, crossOriginIsolated: false, webAssembly: true, simd: true, webgl2: false, hardwareConcurrency: 2, deviceMemory: null },
+    environment: {
+      userAgent: "test",
+      secureContext: true,
+      crossOriginIsolated: false,
+      webAssembly: true,
+      simd: true,
+      webgl2: false,
+      hardwareConcurrency: 2,
+      deviceMemory: null,
+    },
   },
 });
 
@@ -57,7 +84,14 @@ const workedSet = (): LandmarkSet => ({
     "my.point": point(71, 72, "custom", 1),
   },
   customDefs: [{ id: "my.point", name: "My point", group: "custom", createdAt: 5 }],
-  detection: { provider: "mediapipe", model: "face_landmarker.task", at: 1, runtimeMs: 300, delegate: "CPU", requestedDelegate: "CPU" },
+  detection: {
+    provider: "mediapipe",
+    model: "face_landmarker.task",
+    at: 1,
+    runtimeMs: 300,
+    delegate: "CPU",
+    requestedDelegate: "CPU",
+  },
 });
 
 const freshDatabase = () => {
@@ -189,7 +223,9 @@ describe("ending a removal", () => {
   it("stores no empty record: a set without removals has no `removed` field at all", () => {
     const set = restoreRemovedLandmark(removeLandmarkFromSet(workedSet(), "nasion", 7), "nasion");
     expect("removed" in set).toBe(false);
-    expect(removalsBeside({ nasion: point(1, 1, "manual") }, { nasion: { at: 1, point: point(0, 0, "detected") } })).toBeUndefined();
+    expect(
+      removalsBeside({ nasion: point(1, 1, "manual") }, { nasion: { at: 1, point: point(0, 0, "detected") } }),
+    ).toBeUndefined();
     expect(removalsBeside({}, undefined)).toBeUndefined();
   });
 });
@@ -260,9 +296,14 @@ describe("Detect after a removal", () => {
 
   it("is replaced by the detector after it was put back as a detector point, and kept after it was put back as a corrected one", () => {
     const detected = restoreRemovedLandmark(removeLandmarkFromSet(workedSet(), "nasion", 7), "nasion");
-    expect(mergeDetection("front", detectionOf(), detected).set.points.nasion).toMatchObject({ x: 500, source: "detected" });
+    expect(mergeDetection("front", detectionOf(), detected).set.points.nasion).toMatchObject({
+      x: 500,
+      source: "detected",
+    });
     const corrected = restoreRemovedLandmark(removeLandmarkFromSet(workedSet(), "pronasale", 7), "pronasale");
-    expect(mergeDetection("front", detectionOf(), corrected).set.points.pronasale).toEqual(point(201.5, 212.25, "adjusted", 0.92));
+    expect(mergeDetection("front", detectionOf(), corrected).set.points.pronasale).toEqual(
+      point(201.5, 212.25, "adjusted", 0.92),
+    );
   });
 
   it("keeps a landmark placed by hand after its removal, like any hand-placed point", () => {
@@ -283,7 +324,10 @@ describe("Detect after a removal", () => {
 
   it("drops a record for a landmark that has a point after all, instead of keeping both", () => {
     // A set written by another build could carry a record next to a hand-placed point.
-    const inconsistent: LandmarkSet = { ...workedSet(), removed: { subnasale: { at: 1, point: point(0, 0, "detected") } } };
+    const inconsistent: LandmarkSet = {
+      ...workedSet(),
+      removed: { subnasale: { at: 1, point: point(0, 0, "detected") } },
+    };
     const merge = mergeDetection("front", detectionOf(), inconsistent);
     expect(merge.set.points.subnasale).toEqual(point(301, 312, "manual", 1));
     expect(merge.set.removed).toBeUndefined();
@@ -341,7 +385,10 @@ describe("undo and redo around a removal", () => {
     expect(editor.current).toEqual(workedSet());
     expect(isRemoved(editor.current, "nasion")).toBe(false);
     // The removal is undone, so the detector owns the point again and replaces it.
-    expect(mergeDetection("front", detectionOf(), editor.current).set.points.nasion).toMatchObject({ x: 500, source: "detected" });
+    expect(mergeDetection("front", detectionOf(), editor.current).set.points.nasion).toMatchObject({
+      x: 500,
+      source: "detected",
+    });
 
     editor.redo();
     expect(editor.current.points.nasion).toBeUndefined();
@@ -403,7 +450,9 @@ describe("undo and redo around a removal", () => {
     expect(editor.current.points.nasion).toEqual(point(150, 160, "adjusted", 0.92));
     expect("removed" in editor.current).toBe(false);
     // …and the moved point is a person's: the next run keeps it.
-    expect(mergeDetection("front", detectionOf(), editor.current).set.points.nasion).toEqual(point(150, 160, "adjusted", 0.92));
+    expect(mergeDetection("front", detectionOf(), editor.current).set.points.nasion).toEqual(
+      point(150, 160, "adjusted", 0.92),
+    );
   });
 
   it("after 'put back', a move and two undos the removal is the recorded one — 'put back' returns the point of then, not the moved one", () => {
@@ -440,7 +489,7 @@ describe("undo and redo around a removal", () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 2 ** 32;
     };
-    const pick = <T,>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
     const IDS = ["nasion", "pronasale", "subnasale", "menton", "my.point", "pupil.l", "stomion"] as const;
     let clock = 100;
     const operations: ((set: LandmarkSet) => LandmarkSet)[] = [
@@ -448,7 +497,12 @@ describe("undo and redo around a removal", () => {
       (set) => removeLandmarkFromSet(set, pick(IDS), (clock += 1)),
       (set) => restoreRemovedLandmark(set, pick(IDS)),
       (set) => forgetRemoval(set, pick(IDS)),
-      (set) => placeLandmarkInSet(set, pick(IDS), point(Math.round(random() * 1000), Math.round(random() * 1000), pick(["manual", "adjusted"] as const))),
+      (set) =>
+        placeLandmarkInSet(
+          set,
+          pick(IDS),
+          point(Math.round(random() * 1000), Math.round(random() * 1000), pick(["manual", "adjusted"] as const)),
+        ),
       (set) => mergeDetection("front", detectionOf(), set).set,
     ];
     let undone = 0;
@@ -457,7 +511,9 @@ describe("undo and redo around a removal", () => {
     for (let run = 0; run < 300; run += 1) {
       const editor = history(workedSet());
       // What the history must show: the states in order, and where in them the editor stands.
-      let timeline: { set: LandmarkSet; text: string }[] = [{ set: editor.current, text: JSON.stringify(editor.current) }];
+      let timeline: { set: LandmarkSet; text: string }[] = [
+        { set: editor.current, text: JSON.stringify(editor.current) },
+      ];
       let cursor = 0;
       for (let step = 0; step < 30; step += 1) {
         const roll = random();
@@ -479,7 +535,10 @@ describe("undo and redo around a removal", () => {
           const before = editor.current;
           editor.apply(pick(operations));
           if (editor.current !== before) {
-            timeline = [...timeline.slice(0, cursor + 1), { set: editor.current, text: JSON.stringify(editor.current) }];
+            timeline = [
+              ...timeline.slice(0, cursor + 1),
+              { set: editor.current, text: JSON.stringify(editor.current) },
+            ];
             cursor += 1;
           }
         }
@@ -635,9 +694,13 @@ describe("a removal survives storage", () => {
     expect(imported).toEqual(workedSet());
     const merge = mergeDetection("front", detectionOf(), imported);
     expect(merge.withheld).toEqual([]);
-    expect(Object.keys(merge.set.points).sort()).toEqual([...new Set([...Object.keys(workedSet().points), ...DETECTOR_IDS])].sort());
+    expect(Object.keys(merge.set.points).sort()).toEqual(
+      [...new Set([...Object.keys(workedSet().points), ...DETECTOR_IDS])].sort(),
+    );
     // …and the first removal in such an analysis starts the record.
-    expect(removeLandmarkFromSet(imported, "nasion", 7).removed).toEqual({ nasion: { at: 7, point: point(100, 110, "detected", 0.92) } });
+    expect(removeLandmarkFromSet(imported, "nasion", 7).removed).toEqual({
+      nasion: { at: 7, point: point(100, 110, "detected", 0.92) },
+    });
   });
 });
 
@@ -697,7 +760,9 @@ describe("removal records that cannot be relied on", () => {
 
   it("do not stop a backup with one such record from being imported", async () => {
     await repositories.analyses.save(analysisWith("damaged-3", sound()));
-    const backup = JSON.parse(JSON.stringify(await repositories.data.exportAll())) as { analyses: { landmarkSets: { front: { removed: Record<string, unknown> } } }[] };
+    const backup = JSON.parse(JSON.stringify(await repositories.data.exportAll())) as {
+      analyses: { landmarkSets: { front: { removed: Record<string, unknown> } } }[];
+    };
     backup.analyses[0].landmarkSets.front.removed.glabella = { at: 1, point: "nowhere" };
     freshDatabase();
     const summary = await repositories.data.importAll(backup);
@@ -722,14 +787,22 @@ describe("removing and placing through the store", () => {
       removeItem: (key: string) => void data.delete(key),
       clear: () => data.clear(),
     });
-    const [{ useAnalysisStore }, persistence] = await Promise.all([import("../src/store/analysis"), import("../src/lib/persistence")]);
+    const [{ useAnalysisStore }, persistence] = await Promise.all([
+      import("../src/store/analysis"),
+      import("../src/lib/persistence"),
+    ]);
     const store = () => useAnalysisStore.getState();
     await store().hydrate();
     const id = await store().createAnalysis({ name: "removal through the store" });
     await store().openAnalysis(id);
     store().setLandmarkSet("front", workedSet());
     await store().save();
-    return { store, id, stored: async () => (await persistence.repositories.analyses.load(id))!.landmarkSets.front!, front: () => store().active!.landmarkSets.front! };
+    return {
+      store,
+      id,
+      stored: async () => (await persistence.repositories.analyses.load(id))!.landmarkSets.front!,
+      front: () => store().active!.landmarkSets.front!,
+    };
   };
 
   afterEach(() => vi.unstubAllGlobals());
@@ -808,7 +881,19 @@ describe("a removal record changes no measurement and no score", () => {
   const profile = () => cloneProfile(BUILT_IN_PROFILES[0]);
   const withFront = (set: LandmarkSet): Analysis => {
     const analysis = emptyAnalysis("scores", profile());
-    analysis.images = [{ id: "image-front", blobId: "blob-front", role: "front", width: 1000, height: 1200, mimeType: "image/jpeg", sizeBytes: 1, addedAt: 1, transform: { rotation: 0 } }];
+    analysis.images = [
+      {
+        id: "image-front",
+        blobId: "blob-front",
+        role: "front",
+        width: 1000,
+        height: 1200,
+        mimeType: "image/jpeg",
+        sizeBytes: 1,
+        addedAt: 1,
+        transform: { rotation: 0 },
+      },
+    ];
     analysis.landmarkSets = { front: set };
     return analysis;
   };
@@ -830,13 +915,18 @@ describe("a removal record changes no measurement and no score", () => {
 
   it("the remembered point is not used: its coordinates do not reach any metric", () => {
     const removed = removeLandmarkFromSet(complete(), "exocanthion.l", 7);
-    const moved: LandmarkSet = { ...removed, removed: { "exocanthion.l": { at: 7, point: point(1, 1, "detected", 0.1) } } };
+    const moved: LandmarkSet = {
+      ...removed,
+      removed: { "exocanthion.l": { at: 7, point: point(1, 1, "detected", 0.1) } },
+    };
     expect(scoresOf(withFront(moved))).toEqual(scoresOf(withFront(removed)));
   });
 
   it("putting the landmark back restores every score exactly", () => {
     const before = scoresOf(withFront(complete()));
-    const after = scoresOf(withFront(restoreRemovedLandmark(removeLandmarkFromSet(complete(), "exocanthion.l", 7), "exocanthion.l")));
+    const after = scoresOf(
+      withFront(restoreRemovedLandmark(removeLandmarkFromSet(complete(), "exocanthion.l", 7), "exocanthion.l")),
+    );
     expect(after).toEqual(before);
   });
 });

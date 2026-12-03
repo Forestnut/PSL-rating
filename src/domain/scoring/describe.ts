@@ -24,7 +24,8 @@ export interface CoverageDescription {
   gaps: readonly CoverageGap[];
 }
 
-type CoverageFields = Pick<ScoreReport, "coverage" | "raw"> & Partial<Pick<ScoreReport, "photoCoverage" | "partial" | "gaps">>;
+type CoverageFields = Pick<ScoreReport, "coverage" | "raw"> &
+  Partial<Pick<ScoreReport, "photoCoverage" | "partial" | "gaps">>;
 
 export const describeCoverage = (report: CoverageFields): CoverageDescription => {
   const gaps = report.gaps ?? [];
@@ -51,7 +52,8 @@ export const describeCoverage = (report: CoverageFields): CoverageDescription =>
  * Read from the report, not from a version string: a report that carries photo coverage was made by
  * an engine that counts this way.
  */
-export const hasModelCoverage = (report: { photoCoverage?: number } | undefined | null): boolean => report?.photoCoverage !== undefined;
+export const hasModelCoverage = (report: { photoCoverage?: number } | undefined | null): boolean =>
+  report?.photoCoverage !== undefined;
 
 /** What to say next to a coverage figure that was counted the old way. */
 export const LEGACY_COVERAGE_NOTE =
@@ -60,5 +62,7 @@ export const LEGACY_COVERAGE_NOTE =
 /** "55% of the model · 71% of the supplied photographs" — both figures on one line. */
 export const coverageLine = (report: CoverageFields): string => {
   const described = describeCoverage(report);
-  return described.photo === null ? `${described.model} of the model` : `${described.model} of the model · ${described.photo} of the supplied photographs`;
+  return described.photo === null
+    ? `${described.model} of the model`
+    : `${described.model} of the model · ${described.photo} of the supplied photographs`;
 };

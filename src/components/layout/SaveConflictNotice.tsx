@@ -58,7 +58,8 @@ export const conflictOptions = (conflict: SaveConflict): Option[] =>
         {
           choice: "keep-mine",
           label: "Restore my version",
-          effect: "The analysis is stored again as this tab has it. Its photographs were deleted with it and are not restored.",
+          effect:
+            "The analysis is stored again as this tab has it. Its photographs were deleted with it and are not restored.",
           confirm: "Restore",
         },
       ];
@@ -90,9 +91,13 @@ const ConflictRow = ({ conflict, onResolve }: { conflict: SaveConflict; onResolv
     setBusy(true);
     try {
       await onResolve(conflict.id, option.choice);
-      if (option.choice === "keep-both") toast.success("Both versions kept", `Yours is “${conflict.name} (my version)”.`);
+      if (option.choice === "keep-both")
+        toast.success("Both versions kept", `Yours is “${conflict.name} (my version)”.`);
     } catch (error) {
-      toast.error("That did not work", error instanceof Error ? error.message : "Storage could not be written. Nothing was changed.");
+      toast.error(
+        "That did not work",
+        error instanceof Error ? error.message : "Storage could not be written. Nothing was changed.",
+      );
     } finally {
       setBusy(false);
       setArmed(null);
@@ -122,7 +127,13 @@ const ConflictRow = ({ conflict, onResolve }: { conflict: SaveConflict; onResolv
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         {armed ? (
           <>
-            <Button size="sm" variant="danger" loading={busy} data-confirm={armed.choice} onClick={() => void run(armed)}>
+            <Button
+              size="sm"
+              variant="danger"
+              loading={busy}
+              data-confirm={armed.choice}
+              onClick={() => void run(armed)}
+            >
               {armed.confirm}
             </Button>
             <Button size="sm" variant="ghost" disabled={busy} data-cancel onClick={() => setArmed(null)}>
@@ -158,10 +169,18 @@ const ConflictRow = ({ conflict, onResolve }: { conflict: SaveConflict; onResolv
 export const SaveConflictList = ({ conflicts, onResolve }: { conflicts: SaveConflict[]; onResolve: Resolve }) => {
   if (conflicts.length === 0) return null;
   return (
-    <div role="alert" className="no-print sticky top-14 z-20 border-b border-warn/30 bg-canvas" data-testid="save-conflicts">
+    <div
+      role="alert"
+      className="no-print sticky top-14 z-20 border-b border-warn/30 bg-canvas"
+      data-testid="save-conflicts"
+    >
       <div className="divide-y divide-warn/20 bg-warn/[0.08]">
         {conflicts.map((conflict) => (
-          <ConflictRow key={`${conflict.id}:${conflict.stored ? "changed" : "deleted"}`} conflict={conflict} onResolve={onResolve} />
+          <ConflictRow
+            key={`${conflict.id}:${conflict.stored ? "changed" : "deleted"}`}
+            conflict={conflict}
+            onResolve={onResolve}
+          />
         ))}
       </div>
     </div>

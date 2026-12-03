@@ -14,7 +14,8 @@ export async function POST(request: Request) {
     const body = await readJson<{ providerId?: string; apiKey?: string | null; baseUrl?: string | null }>(request);
     if (!body.providerId || !isVaultProvider(body.providerId)) return jsonError("Unknown provider id", 400);
     if (body.apiKey && body.apiKey.length > 4096) return jsonError("API key is implausibly long", 400);
-    if (body.baseUrl && !/^https?:\/\//i.test(body.baseUrl)) return jsonError("Base URL must start with http:// or https://", 400);
+    if (body.baseUrl && !/^https?:\/\//i.test(body.baseUrl))
+      return jsonError("Base URL must start with http:// or https://", 400);
 
     await setCredentials(body.providerId, { apiKey: body.apiKey, baseUrl: body.baseUrl });
     const providers = await providerStatuses();

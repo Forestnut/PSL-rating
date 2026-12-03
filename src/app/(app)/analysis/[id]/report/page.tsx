@@ -54,11 +54,15 @@ const MetricRows = ({ results }: { results: readonly MetricResult[] }) => (
           <td className="numeric px-2 py-1 text-faint" data-testid="report-row-reference">
             {plainReference(result.reference)}
           </td>
-          <td className="numeric px-2 py-1 text-right text-ink">{result.score === null ? "—" : Math.round(result.score)}</td>
+          <td className="numeric px-2 py-1 text-right text-ink">
+            {result.score === null ? "—" : Math.round(result.score)}
+          </td>
           <td className="hidden px-2 py-1 text-right sm:table-cell">
             <span className="text-2xs text-faint">{result.reference?.evidence ?? "—"}</span>
           </td>
-          <td className="numeric hidden px-2 py-1 text-right text-faint sm:table-cell">{Math.round(result.reliability * 100)}%</td>
+          <td className="numeric hidden px-2 py-1 text-right text-faint sm:table-cell">
+            {Math.round(result.reliability * 100)}%
+          </td>
         </tr>
       ))}
     </tbody>
@@ -84,16 +88,26 @@ const ReportContent = ({ id }: { id: string }) => {
       return true;
     });
   };
-  const harmonyFront = dedupe(computation.resultsByView.front.filter((r) => METRIC_COLLECTIONS["harmony.front"].metricIds.includes(r.metricId)));
-  const harmonySide = dedupe(computation.resultsByView.side.filter((r) => METRIC_COLLECTIONS["harmony.side"].metricIds.includes(r.metricId)));
-  const angularity = dedupe(computation.scoringResults.filter((r) => METRIC_COLLECTIONS.angularity.metricIds.includes(r.metricId)));
-  const dimorphism = dedupe(computation.scoringResults.filter((r) => METRIC_COLLECTIONS.dimorphism.metricIds.includes(r.metricId)));
+  const harmonyFront = dedupe(
+    computation.resultsByView.front.filter((r) => METRIC_COLLECTIONS["harmony.front"].metricIds.includes(r.metricId)),
+  );
+  const harmonySide = dedupe(
+    computation.resultsByView.side.filter((r) => METRIC_COLLECTIONS["harmony.side"].metricIds.includes(r.metricId)),
+  );
+  const angularity = dedupe(
+    computation.scoringResults.filter((r) => METRIC_COLLECTIONS.angularity.metricIds.includes(r.metricId)),
+  );
+  const dimorphism = dedupe(
+    computation.scoringResults.filter((r) => METRIC_COLLECTIONS.dimorphism.metricIds.includes(r.metricId)),
+  );
   const weakest = [...computation.scoringResults]
     .filter((r) => r.value !== null && r.score !== null)
     .sort((a, b) => (a.score ?? 0) - (b.score ?? 0))
     .slice(0, 6);
 
-  const evidenceUsed = [...new Set(computation.scoringResults.map((r) => r.reference?.evidence).filter(Boolean))] as string[];
+  const evidenceUsed = [
+    ...new Set(computation.scoringResults.map((r) => r.reference?.evidence).filter(Boolean)),
+  ] as string[];
 
   return (
     <Page width="report">
@@ -108,14 +122,25 @@ const ReportContent = ({ id }: { id: string }) => {
           <h1 className="text-lg font-medium tracking-tight text-ink">Assessment report</h1>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="secondary" leadingIcon={<Printer className="h-3.5 w-3.5" />} onClick={() => window.print()}>
+          <Button
+            size="sm"
+            variant="secondary"
+            leadingIcon={<Printer className="h-3.5 w-3.5" />}
+            onClick={() => window.print()}
+          >
             Print / save PDF
           </Button>
           <Button
             size="sm"
             variant="outline"
             leadingIcon={<FileText className="h-3.5 w-3.5" />}
-            onClick={() => downloadText(analysisToMarkdown(analysis, computation), `${slugify(analysis.name)}-report.md`, "text/markdown")}
+            onClick={() =>
+              downloadText(
+                analysisToMarkdown(analysis, computation),
+                `${slugify(analysis.name)}-report.md`,
+                "text/markdown",
+              )
+            }
           >
             Markdown
           </Button>
@@ -123,7 +148,9 @@ const ReportContent = ({ id }: { id: string }) => {
             size="sm"
             variant="outline"
             leadingIcon={<Download className="h-3.5 w-3.5" />}
-            onClick={() => downloadText(metricsToCsv(analysis, computation), `${slugify(analysis.name)}-metrics.csv`, "text/csv")}
+            onClick={() =>
+              downloadText(metricsToCsv(analysis, computation), `${slugify(analysis.name)}-metrics.csv`, "text/csv")
+            }
           >
             CSV
           </Button>
@@ -131,7 +158,12 @@ const ReportContent = ({ id }: { id: string }) => {
             size="sm"
             variant="outline"
             leadingIcon={<FileJson className="h-3.5 w-3.5" />}
-            onClick={() => downloadJson({ engineVersion: ENGINE_VERSION, exportedAt: Date.now(), analysis }, `${slugify(analysis.name)}.json`)}
+            onClick={() =>
+              downloadJson(
+                { engineVersion: ENGINE_VERSION, exportedAt: Date.now(), analysis },
+                `${slugify(analysis.name)}.json`,
+              )
+            }
           >
             JSON
           </Button>
@@ -145,7 +177,9 @@ const ReportContent = ({ id }: { id: string }) => {
             <h2 className="mt-0.5 text-xl font-medium tracking-tight text-ink">{analysis.name}</h2>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-faint">
               <Badge tone="neutral">engine {ENGINE_VERSION}</Badge>
-              <Badge tone="neutral">{scores.profileName} v{scores.profileVersion}</Badge>
+              <Badge tone="neutral">
+                {scores.profileName} v{scores.profileVersion}
+              </Badge>
               <span>updated {formatRelative(analysis.updatedAt)}</span>
               {analysis.snapshot && <span>snapshot {formatRelative(analysis.snapshot.createdAt)}</span>}
             </div>
@@ -162,7 +196,10 @@ const ReportContent = ({ id }: { id: string }) => {
         </header>
 
         {/* A printed score must carry its own caveat: the page may be read without the app. */}
-        <CoverageNote report={scores} className="rounded border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs leading-relaxed text-ink" />
+        <CoverageNote
+          report={scores}
+          className="rounded border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs leading-relaxed text-ink"
+        />
 
         <div className="rounded border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs leading-relaxed text-muted">
           <strong className="text-ink">This is an experimental aesthetic assessment, not a medical document.</strong> It
@@ -178,17 +215,27 @@ const ReportContent = ({ id }: { id: string }) => {
               { url: sideUrl, role: "Side" },
             ].map(({ url, role }) =>
               url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={role} src={url} alt={role} className="max-h-[220px] w-full rounded border border-line object-cover" />
-              ) : null
+                <img
+                  key={role}
+                  src={url}
+                  alt={role}
+                  className="max-h-[220px] w-full rounded border border-line object-cover"
+                />
+              ) : null,
             )}
           </div>
         )}
 
-        <Section title="Summary" subtitle="Pillars combine measured geometry, and for features, human or model ratings.">
+        <Section
+          title="Summary"
+          subtitle="Pillars combine measured geometry, and for features, human or model ratings."
+        >
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {scores.pillars.map((pillar) => (
-              <div key={pillar.id} className="flex items-center justify-between rounded border border-line/70 px-2 py-1 text-xs">
+              <div
+                key={pillar.id}
+                className="flex items-center justify-between rounded border border-line/70 px-2 py-1 text-xs"
+              >
                 <span className="text-muted">
                   {pillar.label}
                   {pillar.manualOverride && <span className="ml-1 text-manual">(manual)</span>}
@@ -202,13 +249,16 @@ const ReportContent = ({ id }: { id: string }) => {
           </div>
           <p className="mt-1.5 text-2xs leading-relaxed text-faint">
             Coverage: {coverageLine(scores)} · missing-data policy{" "}
-            {analysis.profile.missingData === "penalize" ? `penalty ${analysis.profile.missingPenalty}` : "renormalise"} · aggregation{" "}
-            {analysis.profile.aggregation}. {scores.explanation.at(-1)}
+            {analysis.profile.missingData === "penalize" ? `penalty ${analysis.profile.missingPenalty}` : "renormalise"}{" "}
+            · aggregation {analysis.profile.aggregation}. {scores.explanation.at(-1)}
           </p>
         </Section>
 
         {weakest.length > 0 && (
-          <Section title="Values furthest from their reference band" subtitle="Lowest scoring values first; these are comparisons, not defects.">
+          <Section
+            title="Values furthest from their reference band"
+            subtitle="Lowest scoring values first; these are comparisons, not defects."
+          >
             <MetricRows results={weakest} />
           </Section>
         )}
@@ -257,7 +307,10 @@ const ReportContent = ({ id }: { id: string }) => {
         )}
 
         {analysis.featureRatings.length > 0 && (
-          <Section title="Feature ratings" subtitle="Observational, partly subjective, and always attributed to a human or a model.">
+          <Section
+            title="Feature ratings"
+            subtitle="Observational, partly subjective, and always attributed to a human or a model."
+          >
             <table className="w-full border-collapse text-left text-xs">
               <tbody>
                 {analysis.featureRatings.map((rating) => (
@@ -277,11 +330,16 @@ const ReportContent = ({ id }: { id: string }) => {
         )}
 
         {analysis.interpretations && Object.keys(analysis.interpretations).length > 0 && (
-          <Section title="Model explanations" subtitle="AI-generated text, stored with provider and model. It explains the numbers above; it did not produce them.">
+          <Section
+            title="Model explanations"
+            subtitle="AI-generated text, stored with provider and model. It explains the numbers above; it did not produce them."
+          >
             <div className="space-y-2">
               {Object.entries(analysis.interpretations).map(([key, entry]) => (
                 <div key={key} className="rounded border border-line/70 px-2 py-1.5">
-                  <div className="text-xs text-muted">{key === "overall" ? "Overall" : METRIC_BY_ID[key]?.label ?? key}</div>
+                  <div className="text-xs text-muted">
+                    {key === "overall" ? "Overall" : (METRIC_BY_ID[key]?.label ?? key)}
+                  </div>
                   <p className="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-faint">{entry.text}</p>
                   <div className="mt-1 text-3xs uppercase tracking-wide text-faint">
                     {entry.provider} · {entry.model} · {formatRelative(entry.at)}
@@ -294,10 +352,22 @@ const ReportContent = ({ id }: { id: string }) => {
 
         <Section title="Method" subtitle="How every number above was produced.">
           <ul className="space-y-1 text-xs leading-relaxed text-faint">
-            <li>· Landmarks were placed manually, detected locally with MediaPipe Face Landmarker, or both. No image left the device unless you enabled remote vision explicitly.</li>
-            <li>· Every ratio, angle and distance is computed from those coordinates with deterministic arithmetic; no language model participates in measurement or scoring.</li>
-            <li>· Each metric declares its source landmarks, formula and reference band. Scores express distance from that band through a {analysis.profile.curve.kind} curve.</li>
-            <li>· The score is a property of the declared profile, not a standard. Profiles are editable data; the report records the exact version used.</li>
+            <li>
+              · Landmarks were placed manually, detected locally with MediaPipe Face Landmarker, or both. No image left
+              the device unless you enabled remote vision explicitly.
+            </li>
+            <li>
+              · Every ratio, angle and distance is computed from those coordinates with deterministic arithmetic; no
+              language model participates in measurement or scoring.
+            </li>
+            <li>
+              · Each metric declares its source landmarks, formula and reference band. Scores express distance from that
+              band through a {analysis.profile.curve.kind} curve.
+            </li>
+            <li>
+              · The score is a property of the declared profile, not a standard. Profiles are editable data; the report
+              records the exact version used.
+            </li>
             <li>· Missing landmarks either renormalise the weights or are penalised, according to the profile.</li>
           </ul>
         </Section>
@@ -307,7 +377,10 @@ const ReportContent = ({ id }: { id: string }) => {
             {evidenceUsed.map((level) => (
               <span key={level} className="rounded border border-line px-1.5 py-0.5 text-2xs text-muted">
                 <EvidenceBadge level={level as "established" | "contested" | "heuristic"} />{" "}
-                <span className="text-faint">{EVIDENCE_LABEL[level as "established" | "contested" | "heuristic"]} — {EVIDENCE_HINT[level as "established" | "contested" | "heuristic"]}</span>
+                <span className="text-faint">
+                  {EVIDENCE_LABEL[level as "established" | "contested" | "heuristic"]} —{" "}
+                  {EVIDENCE_HINT[level as "established" | "contested" | "heuristic"]}
+                </span>
               </span>
             ))}
             {evidenceUsed.length === 0 && <span className="text-xs text-faint">No references evaluated.</span>}

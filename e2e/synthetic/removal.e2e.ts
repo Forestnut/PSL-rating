@@ -62,7 +62,9 @@ describe("a removed landmark stays removed (synthetic render)", () => {
   let first: Record<string, Stored>;
 
   const read = async (): Promise<Record<string, Stored>> =>
-    Object.fromEntries((await landmarks(tab.page)).map((point) => [point.id, { x: point.x, y: point.y, source: point.source }]));
+    Object.fromEntries(
+      (await landmarks(tab.page)).map((point) => [point.id, { x: point.x, y: point.y, source: point.source }]),
+    );
   const said = () => tab.page.evaluate(() => document.body.innerText);
   const storedRemovals = async () => (await storedAnalysis(tab.page, id))?.removed.front ?? {};
 
@@ -222,8 +224,12 @@ describe("a removed landmark stays removed (synthetic render)", () => {
     expect(before?.removed.front[REMOVED]).toBe("detected");
 
     const backup = await exportBackup(tab.page, session.baseUrl);
-    const parsed = JSON.parse(backup) as { analyses: { id: string; landmarkSets: { front?: { removed?: Record<string, { point: { source: string } }> } } }[] };
-    expect(parsed.analyses.find((analysis) => analysis.id === id)?.landmarkSets.front?.removed?.[REMOVED]?.point.source).toBe("detected");
+    const parsed = JSON.parse(backup) as {
+      analyses: { id: string; landmarkSets: { front?: { removed?: Record<string, { point: { source: string } }> } } }[];
+    };
+    expect(
+      parsed.analyses.find((analysis) => analysis.id === id)?.landmarkSets.front?.removed?.[REMOVED]?.point.source,
+    ).toBe("detected");
     const file = path.join(mkdtempSync(path.join(os.tmpdir(), "facelab-backup-")), "backup.json");
     writeFileSync(file, backup);
 

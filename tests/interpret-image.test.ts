@@ -48,7 +48,9 @@ describe("image consent rules", () => {
   };
 
   it("sends nothing when no image was attached, whatever the settings say", () => {
-    expect(maySendImage({ providerId: "openai", model: "gpt-4o", hasImage: false, consent: false })).toEqual({ ok: true });
+    expect(maySendImage({ providerId: "openai", model: "gpt-4o", hasImage: false, consent: false })).toEqual({
+      ok: true,
+    });
   });
 
   it("sends nothing to a text-only model even with consent", () => {
@@ -63,11 +65,15 @@ describe("image consent rules", () => {
       ok: false,
       reason: "no-consent",
     });
-    expect(maySendImage({ providerId: "openai", model: "gpt-4o", hasImage: true, consent: true })).toEqual({ ok: true });
+    expect(maySendImage({ providerId: "openai", model: "gpt-4o", hasImage: true, consent: true })).toEqual({
+      ok: true,
+    });
   });
 
   it("lets a local provider keep the photograph on the machine without consent", () => {
-    expect(maySendImage({ providerId: "ollama", model: "llava:latest", hasImage: true, consent: false })).toEqual({ ok: true });
+    expect(maySendImage({ providerId: "ollama", model: "llava:latest", hasImage: true, consent: false })).toEqual({
+      ok: true,
+    });
   });
 });
 

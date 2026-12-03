@@ -39,8 +39,14 @@ export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; 
 
   const analysisMatch = pathname.match(/^\/analysis\/([^/]+)(?:\/([^/]+))?/);
   const analysisId = analysisMatch?.[1];
-  const section = analysisMatch?.[2] ? SECTIONS[analysisMatch[2]] ?? analysisMatch[2] : analysisId ? "Overview" : null;
-  const topLevel = !analysisId ? WORKSPACE_NAV.concat(CONFIG_NAV).find((n) => n.href === pathname)?.label ?? SECTIONS[pathname.slice(1)] : null;
+  const section = analysisMatch?.[2]
+    ? (SECTIONS[analysisMatch[2]] ?? analysisMatch[2])
+    : analysisId
+      ? "Overview"
+      : null;
+  const topLevel = !analysisId
+    ? (WORKSPACE_NAV.concat(CONFIG_NAV).find((n) => n.href === pathname)?.label ?? SECTIONS[pathname.slice(1)])
+    : null;
 
   return (
     <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/85 px-3 backdrop-blur-md supports-[backdrop-filter]:bg-canvas/70 lg:px-5">
@@ -62,7 +68,10 @@ export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; 
         </Link>
         {(analysisId || topLevel) && <span className="hidden text-line sm:block">/</span>}
         {analysisId ? (
-          <Link href={`/analysis/${analysisId}`} className="hidden max-w-[220px] truncate text-muted hover:text-ink sm:block">
+          <Link
+            href={`/analysis/${analysisId}`}
+            className="hidden max-w-[220px] truncate text-muted hover:text-ink sm:block"
+          >
             {active?.id === analysisId ? active.name : "Analysis"}
           </Link>
         ) : (
@@ -87,7 +96,17 @@ export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; 
           data-state={conflict ? "conflict" : saveError ? "error" : dirty ? "saving" : active ? "saved" : "idle"}
           data-analysis-id={active?.id ?? ""}
           role="status"
-          aria-label={conflict ? "Not saved: conflict with another tab" : saveError ? "Not saved" : dirty ? "Saving" : active ? "Saved locally" : "Nothing open"}
+          aria-label={
+            conflict
+              ? "Not saved: conflict with another tab"
+              : saveError
+                ? "Not saved"
+                : dirty
+                  ? "Saving"
+                  : active
+                    ? "Saved locally"
+                    : "Nothing open"
+          }
           title={
             conflict
               ? "A change made here is not saved: another tab changed the same analysis. Choose which version to keep in the notice below."
@@ -97,7 +116,17 @@ export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; 
           }
         >
           <StatusDot tone={conflict || saveError ? "bad" : dirty ? "warn" : active ? "good" : "neutral"} />
-          <span className="hidden md:inline">{conflict ? "Not saved · conflict" : saveError ? "Not saved" : dirty ? "Saving" : active ? "Saved locally" : "Idle"}</span>
+          <span className="hidden md:inline">
+            {conflict
+              ? "Not saved · conflict"
+              : saveError
+                ? "Not saved"
+                : dirty
+                  ? "Saving"
+                  : active
+                    ? "Saved locally"
+                    : "Idle"}
+          </span>
           {/* Words only when something is not as it should be; "saved" is the green dot, so the page title keeps its room. */}
           <span className="md:hidden" data-testid="save-status-short">
             {conflict ? "Conflict" : saveError ? "Not saved" : dirty ? "Saving" : ""}

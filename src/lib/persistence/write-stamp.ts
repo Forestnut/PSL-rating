@@ -19,11 +19,13 @@ export interface WriteStamped {
  * time is part of it because a tab running a build from before write ids writes the record back with
  * the id it read, unchanged — and `updatedAt` is the one field every build stamps on every edit.
  */
-export const writeToken = (record: WriteStamped): string => `${typeof record.writeId === "string" ? record.writeId : ""}@${record.updatedAt}`;
+export const writeToken = (record: WriteStamped): string =>
+  `${typeof record.writeId === "string" ? record.writeId : ""}@${record.updatedAt}`;
 
 const randomPart = (): string => {
   try {
-    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID().replace(/-/g, "");
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+      return crypto.randomUUID().replace(/-/g, "");
   } catch {
     // Not a secure context: fall through.
   }
@@ -66,7 +68,10 @@ const parse = (writeId: string | null | undefined): { session: string; count: nu
  * True when `candidate` was issued by the same page session as `reference`, after it. A session's
  * states form one line, so the later one was made with the earlier one in view.
  */
-export const isLaterWriteOfSameSession = (candidate: string | null | undefined, reference: string | null | undefined): boolean => {
+export const isLaterWriteOfSameSession = (
+  candidate: string | null | undefined,
+  reference: string | null | undefined,
+): boolean => {
   const later = parse(candidate);
   const earlier = parse(reference);
   return later !== null && earlier !== null && later.session === earlier.session && later.count > earlier.count;
@@ -74,4 +79,6 @@ export const isLaterWriteOfSameSession = (candidate: string | null | undefined, 
 
 /** The stored revision of a record; 0 for a record written before revisions existed. */
 export const revisionOf = (record: { revision?: unknown } | null | undefined): number =>
-  record && typeof record.revision === "number" && Number.isFinite(record.revision) && record.revision > 0 ? Math.floor(record.revision) : 0;
+  record && typeof record.revision === "number" && Number.isFinite(record.revision) && record.revision > 0
+    ? Math.floor(record.revision)
+    : 0;

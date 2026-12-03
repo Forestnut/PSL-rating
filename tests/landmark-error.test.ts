@@ -1,6 +1,12 @@
 /** The maths behind the real-photograph validation (`e2e/real`): no browser involved. */
 import { describe, expect, it } from "vitest";
-import { compareLandmarks, comparisonToMarkdown, faceSizeLength, parseManifest, scaleReference } from "../e2e/support/landmark-error";
+import {
+  compareLandmarks,
+  comparisonToMarkdown,
+  faceSizeLength,
+  parseManifest,
+  scaleReference,
+} from "../e2e/support/landmark-error";
 
 const reference = {
   "pupil.r": { x: 100, y: 100 },
@@ -12,8 +18,14 @@ const reference = {
 describe("face-size length", () => {
   it("prefers the pupils, then the outer canthi, then nasion–menton", () => {
     expect(faceSizeLength(reference)).toEqual({ length: 100, basis: "interpupillary distance" });
-    expect(faceSizeLength({ "exocanthion.r": { x: 0, y: 0 }, "exocanthion.l": { x: 30, y: 40 } })).toEqual({ length: 50, basis: "outer-canthal distance" });
-    expect(faceSizeLength({ nasion: { x: 0, y: 0 }, menton: { x: 0, y: 80 } })).toEqual({ length: 80, basis: "nasion–menton height" });
+    expect(faceSizeLength({ "exocanthion.r": { x: 0, y: 0 }, "exocanthion.l": { x: 30, y: 40 } })).toEqual({
+      length: 50,
+      basis: "outer-canthal distance",
+    });
+    expect(faceSizeLength({ nasion: { x: 0, y: 0 }, menton: { x: 0, y: 80 } })).toEqual({
+      length: 80,
+      basis: "nasion–menton height",
+    });
   });
 
   it("is unknown without any of those pairs", () => {
@@ -23,7 +35,12 @@ describe("face-size length", () => {
 
 describe("comparison with a reference", () => {
   it("reports errors in pixels and as a percentage of the reference's own face size", () => {
-    const detected = { ...reference, menton: { x: 153, y: 304 }, "pupil.l": { x: 200, y: 110 }, "gonion.l": { x: 1, y: 1 } };
+    const detected = {
+      ...reference,
+      menton: { x: 153, y: 304 },
+      "pupil.l": { x: 200, y: 110 },
+      "gonion.l": { x: 1, y: 1 },
+    };
     const result = compareLandmarks(detected, reference);
     expect(result.basis).toBe("interpupillary distance");
     expect(result.rows.map((row) => row.id)).toEqual(["pupil.l", "menton", "pupil.r", "nasion"]); // worst first
@@ -55,11 +72,17 @@ describe("comparison with a reference", () => {
   });
 
   it("maps reference coordinates onto a downscaled stored image", () => {
-    expect(scaleReference({ width: 4000, landmarks: { menton: [2000, 3000] } }, 1000)).toEqual({ menton: { x: 500, y: 750 } });
+    expect(scaleReference({ width: 4000, landmarks: { menton: [2000, 3000] } }, 1000)).toEqual({
+      menton: { x: 500, y: 750 },
+    });
   });
 
   it("writes a table that names what was not detected", () => {
-    const text = comparisonToMarkdown("a.jpg (front)", "ok", compareLandmarks({ nasion: { x: 150, y: 100 } }, reference));
+    const text = comparisonToMarkdown(
+      "a.jpg (front)",
+      "ok",
+      compareLandmarks({ nasion: { x: 150, y: 100 } }, reference),
+    );
     expect(text).toContain("| nasion | 5.0 | 5.0 |");
     expect(text).toContain("Not detected: ");
     expect(comparisonToMarkdown("b.jpg (side)", "no-face", null)).toContain("Detection: **no-face**");

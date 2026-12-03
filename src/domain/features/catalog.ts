@@ -9,16 +9,7 @@
 import type { EvidenceLevel } from "../metrics/reference";
 
 export type FeatureCategory =
-  | "skin"
-  | "underEye"
-  | "eyes"
-  | "brows"
-  | "nose"
-  | "lips"
-  | "teeth"
-  | "hair"
-  | "jawline"
-  | "symmetry";
+  "skin" | "underEye" | "eyes" | "brows" | "nose" | "lips" | "teeth" | "hair" | "jawline" | "symmetry";
 
 export const FEATURE_CATEGORY_LABEL: Record<FeatureCategory, string> = {
   skin: "Skin",
@@ -82,10 +73,22 @@ export const FEATURES: readonly FeatureDef[] = [
     label: "Skin clarity (acne & blemishes)",
     category: "skin",
     description: "Presence and severity of active inflammatory lesions and blemishes.",
-    lookFor: ["Active papules or pustules", "Cystic lesions", "Post-inflammatory redness", "Blemish frequency across the face"],
-    anchors: [S(0, "Widespread active acne"), S(25, "Several active lesions"), S(50, "Occasional blemishes"), S(75, "Mostly clear"), S(100, "Clear skin")],
+    lookFor: [
+      "Active papules or pustules",
+      "Cystic lesions",
+      "Post-inflammatory redness",
+      "Blemish frequency across the face",
+    ],
+    anchors: [
+      S(0, "Widespread active acne"),
+      S(25, "Several active lesions"),
+      S(50, "Occasional blemishes"),
+      S(75, "Mostly clear"),
+      S(100, "Clear skin"),
+    ],
     evidence: "established",
-    aiHint: "Count and grade visible inflammatory lesions. Distinguish active inflammation from flat post-inflammatory marks.",
+    aiHint:
+      "Count and grade visible inflammatory lesions. Distinguish active inflammation from flat post-inflammatory marks.",
     region: "skin",
     weight: 1,
     domains: ["skincare", "clinical"],
@@ -95,7 +98,12 @@ export const FEATURES: readonly FeatureDef[] = [
     label: "Tone uniformity",
     category: "skin",
     description: "Evenness of skin tone across the face — redness, hyperpigmentation and colour banding.",
-    lookFor: ["Cheek redness", "Perioral or periorbital darkening", "Patchy pigmentation", "Sun-exposed colour differences"],
+    lookFor: [
+      "Cheek redness",
+      "Perioral or periorbital darkening",
+      "Patchy pigmentation",
+      "Sun-exposed colour differences",
+    ],
     anchors: STANDARD_ANCHORS,
     evidence: "contested",
     aiHint: "Assess colour evenness only. Ignore lighting gradients from the photograph's own illumination.",
@@ -137,7 +145,8 @@ export const FEATURES: readonly FeatureDef[] = [
     lookFor: ["Specular sheen", "Dullness", "Flaking", "Overall luminosity"],
     anchors: STANDARD_ANCHORS,
     evidence: "heuristic",
-    aiHint: "Note that oily shine and healthy radiance look similar; describe what you see rather than inferring skin type.",
+    aiHint:
+      "Note that oily shine and healthy radiance look similar; describe what you see rather than inferring skin type.",
     region: "skin",
     weight: 0.5,
     domains: ["skincare", "lifestyle"],
@@ -202,7 +211,13 @@ export const FEATURES: readonly FeatureDef[] = [
     category: "eyes",
     description: "Visible lid space above the iris (a 'hunter' versus 'round' eye descriptor).",
     lookFor: ["Lid show above the iris", "Hooding", "Crease position"],
-    anchors: [S(0, "No visible lid space"), S(25, "Minimal"), S(50, "Moderate"), S(75, "Pronounced"), S(100, "Extensive lid show")],
+    anchors: [
+      S(0, "No visible lid space"),
+      S(25, "Minimal"),
+      S(50, "Moderate"),
+      S(75, "Pronounced"),
+      S(100, "Extensive lid show"),
+    ],
     evidence: "heuristic",
     aiHint: "Estimate the fraction of the upper lid visible with the eye in neutral gaze.",
     region: "eyes",
@@ -284,7 +299,8 @@ export const FEATURES: readonly FeatureDef[] = [
     lookFor: ["Hump", "Deviation", "Bridge width", "Saddle"],
     anchors: STANDARD_ANCHORS,
     evidence: "heuristic",
-    aiHint: "A profile or three-quarter view is required to judge the dorsum; state the limitation if only a front view is available.",
+    aiHint:
+      "A profile or three-quarter view is required to judge the dorsum; state the limitation if only a front view is available.",
     region: "mid",
     weight: 0.9,
     domains: ["clinical"],
@@ -505,7 +521,7 @@ export const FEATURES: readonly FeatureDef[] = [
 ];
 
 export const FEATURE_BY_ID: Readonly<Record<string, FeatureDef>> = Object.freeze(
-  Object.fromEntries(FEATURES.map((f) => [f.id, f]))
+  Object.fromEntries(FEATURES.map((f) => [f.id, f])),
 );
 
 export const FEATURE_CATEGORIES: readonly FeatureCategory[] = [

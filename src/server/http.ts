@@ -14,7 +14,7 @@ export const providerErrorResponse = (error: unknown) => {
         providerId: error.providerId,
         detail: error.detail,
       },
-      { status: error.status >= 400 && error.status < 600 ? error.status : 502 }
+      { status: error.status >= 400 && error.status < 600 ? error.status : 502 },
     );
   }
   const message = error instanceof Error ? error.message : "Unexpected server error";

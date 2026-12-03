@@ -49,7 +49,7 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
       pruned.length === 1
         ? `“${pruned[0].name}” was removed by the retention rule`
         : `${pruned.length} analyses were removed by the retention rule`,
-      "Settings → Privacy & data → Retention deletes analyses untouched for longer than the chosen window. Export a backup first if this was not intended."
+      "Settings → Privacy & data → Retention deletes analyses untouched for longer than the chosen window. Export a backup first if this was not intended.",
     );
   }, [pruned]);
 
@@ -59,7 +59,7 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
       "Unsaved change restored",
       recovered.length === 1
         ? "The last edit of one analysis had not reached storage. It has been restored from the recovery copy."
-        : `The last edits of ${recovered.length} analyses had not reached storage. They have been restored from the recovery copy.`
+        : `The last edits of ${recovered.length} analyses had not reached storage. They have been restored from the recovery copy.`,
     );
   }, [recovered]);
 
@@ -87,11 +87,11 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <>
-    {children}
-    <Toaster />
-    <CommandPalette onShowShortcuts={() => setShortcutsOpen(true)} />
-    <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-    <MetricDetailDrawer />
+      {children}
+      <Toaster />
+      <CommandPalette onShowShortcuts={() => setShortcutsOpen(true)} />
+      <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <MetricDetailDrawer />
     </>
   );
 };

@@ -108,9 +108,13 @@ describe("two tabs, as it is today: what the conflict check does not cover", () 
     const copyInSecond = second.analyses().profiles.find((candidate) => candidate.id === profile.id);
     expect(copyInSecond?.name).toBe("shared profile");
 
-    await first.analyses().saveProfile({ ...profile, name: "renamed in the first tab", updatedAt: profile.updatedAt + 1000 });
+    await first
+      .analyses()
+      .saveProfile({ ...profile, name: "renamed in the first tab", updatedAt: profile.updatedAt + 1000 });
     // The second tab saves a copy that is older than what is stored.
-    await second.analyses().saveProfile({ ...copyInSecond!, name: "renamed in the second tab", updatedAt: profile.updatedAt + 500 });
+    await second
+      .analyses()
+      .saveProfile({ ...copyInSecond!, name: "renamed in the second tab", updatedAt: profile.updatedAt + 500 });
 
     const stored = (await first.persistence.listCustomProfiles()).find((candidate) => candidate.id === profile.id);
     expect(stored?.name).toBe("renamed in the second tab");
@@ -119,16 +123,35 @@ describe("two tabs, as it is today: what the conflict check does not cover", () 
     expect(first.analyses().conflicts).toEqual([]);
     expect(second.analyses().conflicts).toEqual([]);
     // And the first tab goes on showing its own version.
-    expect(first.analyses().profiles.find((candidate) => candidate.id === profile.id)?.name).toBe("renamed in the first tab");
+    expect(first.analyses().profiles.find((candidate) => candidate.id === profile.id)?.name).toBe(
+      "renamed in the first tab",
+    );
   });
 
   it("a conversation stored from two tabs: the later write replaces the earlier one, whichever is newer", async () => {
     const first = await openTab();
     const second = await openTab();
-    const chat: ChatRecord = { id: "chat-1", title: "one conversation", createdAt: 1000, updatedAt: 1000, analysisId: null, provider: null, model: null, messages: [] };
+    const chat: ChatRecord = {
+      id: "chat-1",
+      title: "one conversation",
+      createdAt: 1000,
+      updatedAt: 1000,
+      analysisId: null,
+      provider: null,
+      model: null,
+      messages: [],
+    };
     await first.persistence.saveChat(chat);
-    await first.persistence.saveChat({ ...chat, updatedAt: 3000, messages: [{ id: "m1", role: "user", content: "asked in the first tab", at: 3000 }] });
-    await second.persistence.saveChat({ ...chat, updatedAt: 2000, messages: [{ id: "m2", role: "user", content: "asked in the second tab", at: 2000 }] });
+    await first.persistence.saveChat({
+      ...chat,
+      updatedAt: 3000,
+      messages: [{ id: "m1", role: "user", content: "asked in the first tab", at: 3000 }],
+    });
+    await second.persistence.saveChat({
+      ...chat,
+      updatedAt: 2000,
+      messages: [{ id: "m2", role: "user", content: "asked in the second tab", at: 2000 }],
+    });
 
     const [stored] = await first.persistence.listChats();
     expect(stored.updatedAt).toBe(2000);
@@ -139,7 +162,16 @@ describe("two tabs, as it is today: what the conflict check does not cover", () 
     const first = await openTab();
     const profile = first.cloneBuiltIn(first.builtIn[0].id, "a profile");
     await first.analyses().saveProfile(profile);
-    await first.persistence.saveChat({ id: "chat-2", title: "t", createdAt: 1, updatedAt: 1, analysisId: null, provider: null, model: null, messages: [] });
+    await first.persistence.saveChat({
+      id: "chat-2",
+      title: "t",
+      createdAt: 1,
+      updatedAt: 1,
+      analysisId: null,
+      provider: null,
+      model: null,
+      messages: [],
+    });
     first.settings().update((draft) => void (draft.analysis.autoDetectOnUpload = !draft.analysis.autoDetectOnUpload));
     const storage = (globalThis as unknown as { localStorage: ReturnType<typeof memoryStorage> }).localStorage;
     expect([...storage.data.keys()].filter((key) => key.startsWith("facelab.unsaved."))).toEqual([]);

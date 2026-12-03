@@ -29,7 +29,11 @@ export interface ScreenPoint {
  * distance the earlier one is returned, so the answer does not depend on floating-point noise in a
  * later one. A radius of zero or less never hits.
  */
-export const nearestWithin = (candidates: readonly (ScreenPoint & { id: string })[], at: ScreenPoint, radius: number): string | null => {
+export const nearestWithin = (
+  candidates: readonly (ScreenPoint & { id: string })[],
+  at: ScreenPoint,
+  radius: number,
+): string | null => {
   if (!(radius > 0)) return null;
   let best: string | null = null;
   let bestDistance = Infinity;
@@ -62,7 +66,11 @@ const distance = (a: ScreenPoint, b: ScreenPoint): number => Math.hypot(b.x - a.
  *
  * Fingers that start on one spot give no ratio to work with: the view is only moved.
  */
-export const pinchViewport = (origin: Viewport, start: readonly [ScreenPoint, ScreenPoint], now: readonly [ScreenPoint, ScreenPoint]): Viewport => {
+export const pinchViewport = (
+  origin: Viewport,
+  start: readonly [ScreenPoint, ScreenPoint],
+  now: readonly [ScreenPoint, ScreenPoint],
+): Viewport => {
   const from = midpoint(start[0], start[1]);
   const to = midpoint(now[0], now[1]);
   const before = distance(start[0], start[1]);

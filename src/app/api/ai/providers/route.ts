@@ -22,7 +22,10 @@ export async function POST(request: Request) {
     const body = await readJson<{ providerId?: string }>(request);
     if (!body.providerId) return jsonError("Unknown provider id", 400);
     if (body.providerId === "demo") {
-      return NextResponse.json({ ok: true, reachable: true, models: 1, detail: "Offline provider, always available." }, { headers: NO_STORE });
+      return NextResponse.json(
+        { ok: true, reachable: true, models: 1, detail: "Offline provider, always available." },
+        { headers: NO_STORE },
+      );
     }
     if (!isVaultProvider(body.providerId)) return jsonError("Unknown provider id", 400);
     const [creds, models] = await Promise.all([resolveCredentials(body.providerId), listModels(body.providerId)]);
@@ -35,7 +38,7 @@ export async function POST(request: Request) {
         modelSource: models.source,
         detail: models.detail,
       },
-      { headers: NO_STORE }
+      { headers: NO_STORE },
     );
   } catch (error) {
     return providerErrorResponse(error);

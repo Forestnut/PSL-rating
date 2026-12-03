@@ -32,7 +32,10 @@ import type { AnalysisImage } from "@/domain/analysis/types";
 const label = viewLabel;
 
 /** Reads a file the way the new-analysis screen does, and stores it under a fresh blob id. */
-const storeFile = async (file: File, view: ViewType): Promise<{ image: AnalysisImage; quality: ReturnType<typeof composeQuality> }> => {
+const storeFile = async (
+  file: File,
+  view: ViewType,
+): Promise<{ image: AnalysisImage; quality: ReturnType<typeof composeQuality> }> => {
   const decoded = await decodeFile(file);
   const stats = pixelStats(decoded.bitmap);
   const quality = composeQuality({ stats, set: null, imageWidth: decoded.width, imageHeight: decoded.height });
@@ -66,7 +69,8 @@ const storeFile = async (file: File, view: ViewType): Promise<{ image: AnalysisI
   return { image, quality };
 };
 
-type Pending = { analysisId: string; view: ViewType; file: File } | { analysisId: string; view: ViewType; remove: true };
+type Pending =
+  { analysisId: string; view: ViewType; file: File } | { analysisId: string; view: ViewType; remove: true };
 
 const consequence = (counts: { landmarks: number; measurements: number; interpretations: number }): string =>
   impactSummary({ landmarks: counts.landmarks, dropped: counts.measurements, interpretations: counts.interpretations });
@@ -83,7 +87,8 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
 
   if (!analysis) return null;
   const image = analysis.images.find((candidate) => candidate.role === view);
-  const undoRecord = lastChange && lastChange.analysisId === analysis.id && lastChange.view === view ? lastChange : null;
+  const undoRecord =
+    lastChange && lastChange.analysisId === analysis.id && lastChange.view === view ? lastChange : null;
 
   const run = async (change: Pending) => {
     setPending(null);
@@ -103,17 +108,30 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
         toast.error("Nothing was changed", result.message ?? undefined);
       } else if (result.ok) {
         toast.success(
-          result.report.replacedImage ? `${label(change.view)} photograph changed` : `${label(change.view)} photograph added`,
-          result.report.removedLandmarkPoints > 0 ? "Landmarks written on the earlier photograph were cleared. Use Undo to bring them back." : undefined
+          result.report.replacedImage
+            ? `${label(change.view)} photograph changed`
+            : `${label(change.view)} photograph added`,
+          result.report.removedLandmarkPoints > 0
+            ? "Landmarks written on the earlier photograph were cleared. Use Undo to bring them back."
+            : undefined,
         );
       } else if (result.reason === "conflict") {
-        toast.warn("Changed here, not stored yet", "Another tab changed this analysis. Settle the notice at the top; nothing here was lost.");
+        toast.warn(
+          "Changed here, not stored yet",
+          "Another tab changed this analysis. Settle the notice at the top; nothing here was lost.",
+        );
       } else {
-        toast.error("Could not save the change", result.message ?? "Storage refused the write. The change is in this tab and will be retried.");
+        toast.error(
+          "Could not save the change",
+          result.message ?? "Storage refused the write. The change is in this tab and will be retried.",
+        );
       }
     } catch (error) {
       if (createdBlobId) await deleteImage(createdBlobId).catch(() => undefined);
-      toast.error("Could not read that file", error instanceof Error ? error.message : "The image could not be decoded.");
+      toast.error(
+        "Could not read that file",
+        error instanceof Error ? error.message : "The image could not be decoded.",
+      );
     } finally {
       setBusy(false);
     }
@@ -126,7 +144,8 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
       const result = await undoImageChange(targetAnalysisId);
       if (!result.report) toast.error("Nothing to undo", result.message ?? undefined);
       else if (result.ok) toast.success("Undone", "The photograph and everything measured on it are back.");
-      else if (result.reason === "conflict") toast.warn("Restored here, not stored yet", "Another tab changed this analysis.");
+      else if (result.reason === "conflict")
+        toast.warn("Restored here, not stored yet", "Another tab changed this analysis.");
       else toast.error("Could not save the undo", result.message ?? undefined);
     } finally {
       setBusy(false);
@@ -166,7 +185,12 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
           >
             Replace
           </Button>
-          <IconButton label={`Remove the ${label(view)}`} size="xs" disabled={busy} onClick={() => setPending({ analysisId: analysis.id, view, remove: true })}>
+          <IconButton
+            label={`Remove the ${label(view)}`}
+            size="xs"
+            disabled={busy}
+            onClick={() => setPending({ analysisId: analysis.id, view, remove: true })}
+          >
             <Trash2 className="h-3.5 w-3.5" />
           </IconButton>
         </div>
@@ -185,15 +209,30 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
       {undoRecord && (
         <Callout tone="accent" icon={<Undo2 className="h-4 w-4" />} className="mt-1 py-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>{undoRecord.label}. The earlier photograph is still in this browser, so the undo restores it with its landmarks and measurements.</span>
-            <Button size="xs" variant="secondary" disabled={busy} onClick={undo} leadingIcon={<Undo2 className="h-3 w-3" />}>
+            <span>
+              {undoRecord.label}. The earlier photograph is still in this browser, so the undo restores it with its
+              landmarks and measurements.
+            </span>
+            <Button
+              size="xs"
+              variant="secondary"
+              disabled={busy}
+              onClick={undo}
+              leadingIcon={<Undo2 className="h-3 w-3" />}
+            >
               Undo
             </Button>
           </div>
         </Callout>
       )}
 
-      <ConfirmChange pending={pending} existingFileName={image?.fileName} existingBlobId={image?.blobId} onCancel={() => setPending(null)} onConfirm={run} />
+      <ConfirmChange
+        pending={pending}
+        existingFileName={image?.fileName}
+        existingBlobId={image?.blobId}
+        onCancel={() => setPending(null)}
+        onConfirm={run}
+      />
     </>
   );
 };
@@ -218,7 +257,11 @@ const ConfirmChange = ({
   onConfirm: (change: Pending) => void;
 }) => {
   const analysis = useActiveAnalysis();
-  const [counts, setCounts] = React.useState<{ landmarks: number; measurements: number; interpretations: number } | null>(null);
+  const [counts, setCounts] = React.useState<{
+    landmarks: number;
+    measurements: number;
+    interpretations: number;
+  } | null>(null);
   const [thumbnail, setThumbnail] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -286,7 +329,6 @@ const ConfirmChange = ({
       <div className="space-y-3">
         {thumbnail && (
           <div className="flex items-center gap-3 rounded-lg border border-line bg-raised/40 p-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={thumbnail} alt="" className="h-12 w-12 rounded object-cover" />
             <span className="text-xs text-muted">{existingFileName ?? "Current photograph"}</span>
           </div>
@@ -303,9 +345,7 @@ const ConfirmChange = ({
             </div>
           </div>
         ) : counts ? (
-          <p className="text-sm leading-relaxed text-muted">
-            Nothing is measured on this view, so nothing is lost.
-          </p>
+          <p className="text-sm leading-relaxed text-muted">Nothing is measured on this view, so nothing is lost.</p>
         ) : (
           <p className="flex items-center gap-2 text-sm text-faint">
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking what this affects…

@@ -77,7 +77,10 @@ describe("pan bounds", () => {
     const scale = 4;
     const clamped = clampViewport({ scale, x: 99999, y: 99999 }, bounds);
     // Half of the overhang may be panned away per side, plus the slack.
-    expect(clamped.x).toBeCloseTo((bounds.containerWidth * scale - bounds.containerWidth) / 2 + bounds.containerWidth * 0.15, 5);
+    expect(clamped.x).toBeCloseTo(
+      (bounds.containerWidth * scale - bounds.containerWidth) / 2 + bounds.containerWidth * 0.15,
+      5,
+    );
     expect(clamped.x).toBeLessThan(bounds.containerWidth * scale);
   });
 

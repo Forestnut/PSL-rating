@@ -55,13 +55,14 @@ export const OverlayPreview = ({
     }
   }
 
-  const points = drawLandmarks && analysis?.landmarkSets[view]
-    ? Object.entries(analysis.landmarkSets[view]!.points).map(([id, point]) => ({
-        id,
-        point,
-        tone: point.source === "detected" ? ("ground" as const) : ("manual" as const),
-      }))
-    : [];
+  const points =
+    drawLandmarks && analysis?.landmarkSets[view]
+      ? Object.entries(analysis.landmarkSets[view]!.points).map(([id, point]) => ({
+          id,
+          point,
+          tone: point.source === "detected" ? ("ground" as const) : ("manual" as const),
+        }))
+      : [];
 
   return (
     <div className={cn("overflow-hidden rounded-lg border border-line bg-panel", className)}>

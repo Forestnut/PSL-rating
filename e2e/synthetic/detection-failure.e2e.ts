@@ -2,7 +2,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keepEvidenceOnFailure, openSession, type Session, type Tab } from "../support/context";
 import { applicationErrors } from "../support/network";
-import { createAnalysis, detect, landmarks, openEditor, stageImages, waitForDetection, waitForLandmarks, waitForSaved } from "../support/app";
+import {
+  createAnalysis,
+  detect,
+  landmarks,
+  openEditor,
+  stageImages,
+  waitForDetection,
+  waitForLandmarks,
+  waitForSaved,
+} from "../support/app";
 
 describe("detection failures (synthetic render)", () => {
   let session: Session;
@@ -36,8 +45,14 @@ describe("detection failures (synthetic render)", () => {
   });
 
   it("explains what to do and offers the manual path", async () => {
-    await tab.page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role="tab"], button')].find((element) => element.textContent?.trim() === "Quality")?.click());
-    await tab.page.waitForFunction(() => document.body.innerText.includes("Detection is not available"), { timeout: 30_000 });
+    await tab.page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[role="tab"], button')]
+        .find((element) => element.textContent?.trim() === "Quality")
+        ?.click(),
+    );
+    await tab.page.waitForFunction(() => document.body.innerText.includes("Detection is not available"), {
+      timeout: 30_000,
+    });
     const text = await tab.page.evaluate(() => document.body.innerText);
     expect(text).toContain("public/models/");
     expect(text).toContain("Copy diagnostics");

@@ -43,19 +43,16 @@ export const useAI = () => {
     void refresh();
   }, [refresh]);
 
-  const toBinding = React.useCallback(
-    (providerId: string, model: string | undefined): ResolvedBinding | null => {
-      const definition = PROVIDER_BY_ID[providerId];
-      if (!definition) return null;
-      return {
-        providerId,
-        model: model?.trim() || definition.suggestedModels[0] || "",
-        label: definition.label,
-        local: definition.local,
-      };
-    },
-    []
-  );
+  const toBinding = React.useCallback((providerId: string, model: string | undefined): ResolvedBinding | null => {
+    const definition = PROVIDER_BY_ID[providerId];
+    if (!definition) return null;
+    return {
+      providerId,
+      model: model?.trim() || definition.suggestedModels[0] || "",
+      label: definition.label,
+      local: definition.local,
+    };
+  }, []);
 
   const bindingFor = React.useCallback(
     (task: AITask): ResolvedBinding | null => {
@@ -69,12 +66,12 @@ export const useAI = () => {
       const fallback = resolveTaskBinding(
         settings,
         task,
-        providers.map((p) => ({ providerId: p.id, hasKey: p.hasKey, kind: p.kind }))
+        providers.map((p) => ({ providerId: p.id, hasKey: p.hasKey, kind: p.kind })),
       );
       if (!fallback) return null;
       return toBinding(fallback.providerId, fallback.model);
     },
-    [providers, settings, toBinding]
+    [providers, settings, toBinding],
   );
 
   const taskLabel = (task: AITask) => AI_TASK_LABEL[task];

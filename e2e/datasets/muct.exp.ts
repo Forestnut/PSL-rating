@@ -35,8 +35,30 @@ import { launchBrowser, resolveChrome, type ChromeChoice } from "../support/brow
 import { ensureModel } from "../support/fixtures";
 import { serveStatic, type StaticServer } from "../support/static-server";
 import type { Point } from "../support/landmark-error";
-import { biasAndScatter, distanceToPolyline, isCovered, otherSide, shareAbove, summarise, transformGeometry, type CoverBox, type Offset, type PictureTransform } from "./evaluation";
-import { MUCT_OUTLINES, MUCT_PUPILS, MUCT_SIZE, MUCT_TO_FACELAB, parseMuctCsv, referenceLandmarks, referenceOutlines, sessionKey, type MuctCamera, type MuctImage } from "./muct";
+import {
+  biasAndScatter,
+  distanceToPolyline,
+  isCovered,
+  otherSide,
+  shareAbove,
+  summarise,
+  transformGeometry,
+  type CoverBox,
+  type Offset,
+  type PictureTransform,
+} from "./evaluation";
+import {
+  MUCT_OUTLINES,
+  MUCT_PUPILS,
+  MUCT_SIZE,
+  MUCT_TO_FACELAB,
+  parseMuctCsv,
+  referenceLandmarks,
+  referenceOutlines,
+  sessionKey,
+  type MuctCamera,
+  type MuctImage,
+} from "./muct";
 
 const number = (value: string | undefined, fallback: number): number => {
   const parsed = Number(value);
@@ -47,7 +69,9 @@ const settings = {
   folder: process.env.FACELAB_MUCT_DIR ? path.resolve(process.env.FACELAB_MUCT_DIR) : null,
   delegate: (process.env.FACELAB_EVAL_DELEGATE ?? "CPU") as "CPU" | "GPU",
   limit: number(process.env.FACELAB_EVAL_LIMIT, 0),
-  conditions: process.env.FACELAB_EVAL_CONDITIONS ? process.env.FACELAB_EVAL_CONDITIONS.split(",").map((id) => id.trim()) : null,
+  conditions: process.env.FACELAB_EVAL_CONDITIONS
+    ? process.env.FACELAB_EVAL_CONDITIONS.split(",").map((id) => id.trim())
+    : null,
   degraded: (process.env.FACELAB_EVAL_DEGRADED ?? "subjects") as "subjects" | "all",
 };
 const csvFile = settings.folder ? path.join(settings.folder, "muct-landmarks", "muct76-opencv.csv") : null;
@@ -69,7 +93,11 @@ interface Condition {
 }
 
 const at = (image: MuctImage, index: number): Point => image.points[index]!;
-const ipdOf = (image: MuctImage): number => Math.hypot(at(image, MUCT_PUPILS.right).x - at(image, MUCT_PUPILS.left).x, at(image, MUCT_PUPILS.right).y - at(image, MUCT_PUPILS.left).y);
+const ipdOf = (image: MuctImage): number =>
+  Math.hypot(
+    at(image, MUCT_PUPILS.right).x - at(image, MUCT_PUPILS.left).x,
+    at(image, MUCT_PUPILS.right).y - at(image, MUCT_PUPILS.left).y,
+  );
 
 /** Opaque rectangles placed from the reference points of a frontal photograph. */
 const covers = {
@@ -103,25 +131,139 @@ const covers = {
 
 const CONDITIONS: Condition[] = [
   { id: "original", label: "the photograph as it is", scope: "all", transform: () => ({}), synthetic: false },
-  { id: "mirrored", label: "mirrored left to right", scope: "all", transform: () => ({ mirror: true }), synthetic: true },
-  { id: "size-50", label: "half the size (pupils about 45 px apart)", scope: "frontal", transform: () => ({ scale: 0.5 }), synthetic: true },
-  { id: "size-25", label: "a quarter of the size (pupils about 22 px apart)", scope: "frontal", transform: () => ({ scale: 0.25 }), synthetic: true },
-  { id: "size-12", label: "an eighth of the size (pupils about 11 px apart)", scope: "frontal", transform: () => ({ scale: 0.125 }), synthetic: true },
-  { id: "jpeg-10", label: "re-saved as JPEG at quality 10 %", scope: "frontal", transform: () => ({ jpeg: 0.1 }), synthetic: true },
-  { id: "blur-2", label: "blurred, standard deviation 2 px", scope: "frontal", transform: () => ({ blur: 2 }), synthetic: true },
-  { id: "blur-5", label: "blurred, standard deviation 5 px", scope: "frontal", transform: () => ({ blur: 5 }), synthetic: true },
-  { id: "dark", label: "underexposed (brightness × 0.25)", scope: "frontal", transform: () => ({ brightness: 0.25 }), synthetic: true },
-  { id: "very-dark", label: "strongly underexposed (brightness × 0.08)", scope: "frontal", transform: () => ({ brightness: 0.08 }), synthetic: true },
-  { id: "bright", label: "overexposed (brightness × 2.2)", scope: "frontal", transform: () => ({ brightness: 2.2 }), synthetic: true },
-  { id: "low-contrast", label: "flat (contrast × 0.3)", scope: "frontal", transform: () => ({ contrast: 0.3 }), synthetic: true },
-  { id: "wide-frame", label: "in the middle of a 1920 × 1080 frame (face small, landscape)", scope: "frontal", transform: () => ({ canvas: { width: 1920, height: 1080 } }), synthetic: true },
-  { id: "tall-frame", label: "in the middle of a 1080 × 1920 frame (face small, portrait)", scope: "frontal", transform: () => ({ canvas: { width: 1080, height: 1920 } }), synthetic: true },
-  { id: "roll-20", label: "head tilted 20° (picture rotated)", scope: "frontal", transform: () => ({ rotate: 20 }), synthetic: true },
-  { id: "roll-45", label: "head tilted 45° (picture rotated)", scope: "frontal", transform: () => ({ rotate: 45 }), synthetic: true },
-  { id: "roll-90", label: "picture on its side (rotated 90°)", scope: "frontal", transform: () => ({ rotate: 90 }), synthetic: true },
-  { id: "cover-eyes", label: "a dark bar over both eyes", scope: "frontal", transform: (image) => ({ cover: covers.eyes(image) }), synthetic: true },
-  { id: "cover-lower-face", label: "the face covered from under the nose down", scope: "frontal", transform: (image) => ({ cover: covers.lowerFace(image) }), synthetic: true },
-  { id: "cover-half", label: "the picture's left half of the face covered", scope: "frontal", transform: (image) => ({ cover: covers.half(image) }), synthetic: true },
+  {
+    id: "mirrored",
+    label: "mirrored left to right",
+    scope: "all",
+    transform: () => ({ mirror: true }),
+    synthetic: true,
+  },
+  {
+    id: "size-50",
+    label: "half the size (pupils about 45 px apart)",
+    scope: "frontal",
+    transform: () => ({ scale: 0.5 }),
+    synthetic: true,
+  },
+  {
+    id: "size-25",
+    label: "a quarter of the size (pupils about 22 px apart)",
+    scope: "frontal",
+    transform: () => ({ scale: 0.25 }),
+    synthetic: true,
+  },
+  {
+    id: "size-12",
+    label: "an eighth of the size (pupils about 11 px apart)",
+    scope: "frontal",
+    transform: () => ({ scale: 0.125 }),
+    synthetic: true,
+  },
+  {
+    id: "jpeg-10",
+    label: "re-saved as JPEG at quality 10 %",
+    scope: "frontal",
+    transform: () => ({ jpeg: 0.1 }),
+    synthetic: true,
+  },
+  {
+    id: "blur-2",
+    label: "blurred, standard deviation 2 px",
+    scope: "frontal",
+    transform: () => ({ blur: 2 }),
+    synthetic: true,
+  },
+  {
+    id: "blur-5",
+    label: "blurred, standard deviation 5 px",
+    scope: "frontal",
+    transform: () => ({ blur: 5 }),
+    synthetic: true,
+  },
+  {
+    id: "dark",
+    label: "underexposed (brightness × 0.25)",
+    scope: "frontal",
+    transform: () => ({ brightness: 0.25 }),
+    synthetic: true,
+  },
+  {
+    id: "very-dark",
+    label: "strongly underexposed (brightness × 0.08)",
+    scope: "frontal",
+    transform: () => ({ brightness: 0.08 }),
+    synthetic: true,
+  },
+  {
+    id: "bright",
+    label: "overexposed (brightness × 2.2)",
+    scope: "frontal",
+    transform: () => ({ brightness: 2.2 }),
+    synthetic: true,
+  },
+  {
+    id: "low-contrast",
+    label: "flat (contrast × 0.3)",
+    scope: "frontal",
+    transform: () => ({ contrast: 0.3 }),
+    synthetic: true,
+  },
+  {
+    id: "wide-frame",
+    label: "in the middle of a 1920 × 1080 frame (face small, landscape)",
+    scope: "frontal",
+    transform: () => ({ canvas: { width: 1920, height: 1080 } }),
+    synthetic: true,
+  },
+  {
+    id: "tall-frame",
+    label: "in the middle of a 1080 × 1920 frame (face small, portrait)",
+    scope: "frontal",
+    transform: () => ({ canvas: { width: 1080, height: 1920 } }),
+    synthetic: true,
+  },
+  {
+    id: "roll-20",
+    label: "head tilted 20° (picture rotated)",
+    scope: "frontal",
+    transform: () => ({ rotate: 20 }),
+    synthetic: true,
+  },
+  {
+    id: "roll-45",
+    label: "head tilted 45° (picture rotated)",
+    scope: "frontal",
+    transform: () => ({ rotate: 45 }),
+    synthetic: true,
+  },
+  {
+    id: "roll-90",
+    label: "picture on its side (rotated 90°)",
+    scope: "frontal",
+    transform: () => ({ rotate: 90 }),
+    synthetic: true,
+  },
+  {
+    id: "cover-eyes",
+    label: "a dark bar over both eyes",
+    scope: "frontal",
+    transform: (image) => ({ cover: covers.eyes(image) }),
+    synthetic: true,
+  },
+  {
+    id: "cover-lower-face",
+    label: "the face covered from under the nose down",
+    scope: "frontal",
+    transform: (image) => ({ cover: covers.lowerFace(image) }),
+    synthetic: true,
+  },
+  {
+    id: "cover-half",
+    label: "the picture's left half of the face covered",
+    scope: "frontal",
+    transform: (image) => ({ cover: covers.half(image) }),
+    synthetic: true,
+  },
 ];
 
 // ---------------------------------------------------------------------------------- page types
@@ -142,7 +284,10 @@ interface Detection {
 interface DetectorWindow {
   detector: {
     create(delegate: string): Promise<{ ok: boolean; error?: string }>;
-    detect(url: string, options?: { transform?: PictureTransform; luma?: { x: number; y: number; width: number; height: number } }): Promise<Detection>;
+    detect(
+      url: string,
+      options?: { transform?: PictureTransform; luma?: { x: number; y: number; width: number; height: number } },
+    ): Promise<Detection>;
     close(): string | null;
   };
 }
@@ -163,7 +308,6 @@ const GROUPS: Record<string, string[]> = {
   mouth: ["chelion.r", "chelion.l", "labrale.superius", "labrale.inferius", "stomion"],
   chin: ["menton"],
 };
-const groupOf = (id: string): string => Object.entries(GROUPS).find(([, ids]) => ids.includes(id))?.[0] ?? "other";
 const LANDMARKS = Object.keys(MUCT_TO_FACELAB);
 
 interface ImageResult {
@@ -191,8 +335,10 @@ interface ImageResult {
   mean: number | null;
 }
 
-const fixed = (value: number | null | undefined, digits = 1): string => (value === null || value === undefined || !Number.isFinite(value) ? "—" : value.toFixed(digits));
-const percent = (value: number | null | undefined, digits = 1): string => (value === null || value === undefined || !Number.isFinite(value) ? "—" : `${(value * 100).toFixed(digits)} %`);
+const fixed = (value: number | null | undefined, digits = 1): string =>
+  value === null || value === undefined || !Number.isFinite(value) ? "—" : value.toFixed(digits);
+const percent = (value: number | null | undefined, digits = 1): string =>
+  value === null || value === undefined || !Number.isFinite(value) ? "—" : `${(value * 100).toFixed(digits)} %`;
 const median = (values: number[]): number | null => summarise(values)?.median ?? null;
 
 let chrome: ChromeChoice;
@@ -219,13 +365,19 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
   });
 
   it("measures every landmark the two markups share, per view and per condition", async () => {
-    const libraryVersion = (JSON.parse(readFileSync(path.join(REPO_ROOT, "node_modules", "@mediapipe", "tasks-vision", "package.json"), "utf8")) as { version: string }).version;
+    const libraryVersion = (
+      JSON.parse(
+        readFileSync(path.join(REPO_ROOT, "node_modules", "@mediapipe", "tasks-vision", "package.json"), "utf8"),
+      ) as { version: string }
+    ).version;
     const everything = parseMuctCsv(readFileSync(csvFile!, "utf8"));
     expect(everything.length).toBe(3755);
 
     // The length every error is expressed against: the distance between the pupils in the frontal
     // photograph taken at the same instant. It does not shrink when the head is turned.
-    const frontalOf = new Map<string, MuctImage>(everything.filter((image) => image.camera === "a").map((image) => [sessionKey(image), image]));
+    const frontalOf = new Map<string, MuctImage>(
+      everything.filter((image) => image.camera === "a").map((image) => [sessionKey(image), image]),
+    );
     const sizeOf = (image: MuctImage): number => ipdOf(frontalOf.get(sessionKey(image))!);
 
     const perCamera = (images: MuctImage[]): MuctImage[] => {
@@ -248,10 +400,15 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
     page.on("pageerror", (error) => pageErrors.push(String(error)));
     await page.goto(`${server.url}/detect.html`);
     await page.waitForFunction("window.__detectorReady === true", { timeout: 60_000 });
-    const created = await page.evaluate((delegate: string) => (window as unknown as DetectorWindow).detector.create(delegate), settings.delegate);
+    const created = await page.evaluate(
+      (delegate: string) => (window as unknown as DetectorWindow).detector.create(delegate),
+      settings.delegate,
+    );
     expect(created.ok, created.error).toBe(true);
 
-    const conditions = CONDITIONS.filter((condition) => !settings.conditions || settings.conditions.includes(condition.id));
+    const conditions = CONDITIONS.filter(
+      (condition) => !settings.conditions || settings.conditions.includes(condition.id),
+    );
     const results: Record<string, ImageResult[]> = {};
     const started = Date.now();
 
@@ -272,9 +429,12 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
           height: Math.max(...outline.map((point) => point.y)) - Math.min(...outline.map((point) => point.y)),
         };
         const detection = await page.evaluate(
-          (url: string, options: { transform?: PictureTransform; luma?: { x: number; y: number; width: number; height: number } }) => (window as unknown as DetectorWindow).detector.detect(url, options),
+          (
+            url: string,
+            options: { transform?: PictureTransform; luma?: { x: number; y: number; width: number; height: number } },
+          ) => (window as unknown as DetectorWindow).detector.detect(url, options),
           `${server.url}/images/${image.file}`,
-          { transform, luma: condition.id === "original" ? box : undefined }
+          { transform, luma: condition.id === "original" ? box : undefined },
         );
         const result: ImageResult = {
           name: image.name,
@@ -299,7 +459,12 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
           expect(detection.width).toBe(geometry.size.width);
           expect(detection.height).toBe(geometry.size.height);
           const mesh: { x: number; y: number; z: number }[] = [];
-          for (let index = 0; index < detection.landmarks.length; index += 3) mesh.push({ x: detection.landmarks[index], y: detection.landmarks[index + 1], z: detection.landmarks[index + 2] });
+          for (let index = 0; index < detection.landmarks.length; index += 3)
+            mesh.push({
+              x: detection.landmarks[index],
+              y: detection.landmarks[index + 1],
+              z: detection.landmarks[index + 2],
+            });
           // The app's own mapping. The view only sets confidences; positions do not depend on it.
           const detected = mapMeshToLandmarks(mesh, detection.width, detection.height, "front").points;
           const pose = detection.matrix ? poseFromMatrix(detection.matrix) : null;
@@ -317,7 +482,8 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
             if (!found) continue;
             const target = geometry.map(truth);
             result.errors[id] = (Math.hypot(found.x - target.x, found.y - target.y) / size) * 100;
-            if (condition.id === "original") result.offsets[id] = { dx: ((found.x - target.x) / size) * 100, dy: ((found.y - target.y) / size) * 100 };
+            if (condition.id === "original")
+              result.offsets[id] = { dx: ((found.x - target.x) / size) * 100, dy: ((found.y - target.y) / size) * 100 };
             if (isCovered(truth, transform.cover)) result.covered.push(id);
           }
           for (const id of Object.keys(MUCT_OUTLINES)) {
@@ -333,7 +499,9 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
       }
       results[condition.id] = list;
       const found = list.filter((result) => result.outcome === "ok");
-      console.log(`${condition.id}: ${found.length} / ${list.length} faces, median error ${fixed(median(found.flatMap((result) => Object.values(result.errors))))} % of the interpupillary distance (${Math.round((Date.now() - started) / 1000)} s so far)`);
+      console.log(
+        `${condition.id}: ${found.length} / ${list.length} faces, median error ${fixed(median(found.flatMap((result) => Object.values(result.errors))))} % of the interpupillary distance (${Math.round((Date.now() - started) / 1000)} s so far)`,
+      );
     }
     const closed = await page.evaluate(() => (window as unknown as DetectorWindow).detector.close());
     await page.close();
@@ -341,20 +509,55 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
     // ---- report ---------------------------------------------------------------------------
     const lines: string[] = [];
     const table = (header: string[], rows: (string | number)[][]) => {
-      lines.push(`| ${header.join(" | ")} |`, `| ${header.map((_, index) => (index === 0 ? "---" : "---:")).join(" | ")} |`, ...rows.map((row) => `| ${row.join(" | ")} |`), "");
+      lines.push(
+        `| ${header.join(" | ")} |`,
+        `| ${header.map((_, index) => (index === 0 ? "---" : "---:")).join(" | ")} |`,
+        ...rows.map((row) => `| ${row.join(" | ")} |`),
+        "",
+      );
     };
-    const errorsOf = (list: ImageResult[], ids: string[] = LANDMARKS, keep: (result: ImageResult, id: string) => boolean = () => true): number[] =>
-      list.flatMap((result) => ids.filter((id) => result.errors[id] !== undefined && keep(result, id)).map((id) => result.errors[id]));
+    const errorsOf = (
+      list: ImageResult[],
+      ids: string[] = LANDMARKS,
+      keep: (result: ImageResult, id: string) => boolean = () => true,
+    ): number[] =>
+      list.flatMap((result) =>
+        ids.filter((id) => result.errors[id] !== undefined && keep(result, id)).map((id) => result.errors[id]),
+      );
     const row = (label: string, list: ImageResult[], values: number[]): (string | number)[] => {
       const summary = summarise(values);
       const found = list.filter((result) => result.outcome === "ok");
       const means = found.map((result) => result.mean).filter((value): value is number => value !== null);
-      return [label, list.length, `${found.length} (${percent(list.length ? found.length / list.length : null)})`, fixed(summary?.median), fixed(summary?.mean), fixed(summary?.p90), fixed(summary?.p95), percent(shareAbove(values, 10)), percent(shareAbove(means, 10))];
+      return [
+        label,
+        list.length,
+        `${found.length} (${percent(list.length ? found.length / list.length : null)})`,
+        fixed(summary?.median),
+        fixed(summary?.mean),
+        fixed(summary?.p90),
+        fixed(summary?.p95),
+        percent(shareAbove(values, 10)),
+        percent(shareAbove(means, 10)),
+      ];
     };
-    const HEADER = ["", "Photographs", "Face found", "Median", "Mean", "90th pct", "95th pct", "Points off by > 10 %", "Photographs with a mean > 10 %"];
+    const HEADER = [
+      "",
+      "Photographs",
+      "Face found",
+      "Median",
+      "Mean",
+      "90th pct",
+      "95th pct",
+      "Points off by > 10 %",
+      "Photographs with a mean > 10 %",
+    ];
 
     const original = results.original ?? [];
-    const ratio = median(frontalAll.map((image) => Math.hypot(at(image, 27).x - at(image, 32).x, at(image, 27).y - at(image, 32).y) / ipdOf(image)));
+    const ratio = median(
+      frontalAll.map(
+        (image) => Math.hypot(at(image, 27).x - at(image, 32).x, at(image, 27).y - at(image, 32).y) / ipdOf(image),
+      ),
+    );
     const ipds = frontalAll.map(ipdOf);
 
     lines.push(
@@ -366,7 +569,7 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
       "This report holds aggregate figures and file names of the dataset; it is not for the repository.",
       "",
       "## Setting",
-      ""
+      "",
     );
     table(
       ["", ""],
@@ -375,33 +578,69 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
         ["delegate", settings.delegate],
         ["browser", `${await browser.version()} (${chrome.source}), GPU mode ${env.gpu}`],
         ["machine", `${os.cpus()[0]?.model ?? "?"}, ${os.platform()} ${os.arch()}, node ${process.version}`],
-        ["photographs", `${everything.length} in the dataset, 480 × 640 px; ${all.length} used for the whole-dataset conditions, ${frontal.length} frontal ones for the made-up conditions`],
-        ["interpupillary distance, frontal", `median ${fixed(median(ipds))} px (${fixed(Math.min(...ipds))} – ${fixed(Math.max(...ipds))})`],
+        [
+          "photographs",
+          `${everything.length} in the dataset, 480 × 640 px; ${all.length} used for the whole-dataset conditions, ${frontal.length} frontal ones for the made-up conditions`,
+        ],
+        [
+          "interpupillary distance, frontal",
+          `median ${fixed(median(ipds))} px (${fixed(Math.min(...ipds))} – ${fixed(Math.max(...ipds))})`,
+        ],
         ["landmarks compared point to point", `${LANDMARKS.length}: ${LANDMARKS.join(", ")}`],
         ["landmarks compared with an annotated line", Object.keys(MUCT_OUTLINES).join(", ")],
-        ["detection time", `median ${fixed(median(Object.values(results).flat().map((result) => result.milliseconds)), 0)} ms per photograph`],
-      ]
+        [
+          "detection time",
+          `median ${fixed(
+            median(
+              Object.values(results)
+                .flat()
+                .map((result) => result.milliseconds),
+            ),
+            0,
+          )} ms per photograph`,
+        ],
+      ],
     );
 
     if (original.length) {
       const cameras: MuctCamera[] = ["a", "b", "c", "d", "e"];
-      const CAMERA_LABEL: Record<MuctCamera, string> = { a: "a — frontal", b: "b — to the subject's right, slight", c: "c — to the subject's right, more", d: "d — from above", e: "e — from below" };
+      const CAMERA_LABEL: Record<MuctCamera, string> = {
+        a: "a — frontal",
+        b: "b — to the subject's right, slight",
+        c: "c — to the subject's right, more",
+        d: "d — from above",
+        e: "e — from below",
+      };
       const byCamera = (camera: MuctCamera) => original.filter((result) => result.camera === camera);
 
-      lines.push("## The photographs as they are, by camera", "", "All point-to-point landmarks pooled. *Pose read*: the median of what the app derives from the detector's matrix — not a measurement of the camera's position.", "");
+      lines.push(
+        "## The photographs as they are, by camera",
+        "",
+        "All point-to-point landmarks pooled. *Pose read*: the median of what the app derives from the detector's matrix — not a measurement of the camera's position.",
+        "",
+      );
       table(
         [...HEADER, "Pose read: yaw", "pitch"],
         [
           ...cameras.map((camera) => {
             const list = byCamera(camera);
             const found = list.filter((result) => result.outcome === "ok");
-            return [...row(CAMERA_LABEL[camera], list, errorsOf(list)), fixed(median(found.map((result) => result.yaw!).filter((value) => value !== null))), fixed(median(found.map((result) => result.pitch!).filter((value) => value !== null)))];
+            return [
+              ...row(CAMERA_LABEL[camera], list, errorsOf(list)),
+              fixed(median(found.map((result) => result.yaw!).filter((value) => value !== null))),
+              fixed(median(found.map((result) => result.pitch!).filter((value) => value !== null))),
+            ];
           }),
           [...row("all five", original, errorsOf(original)), "", ""],
-        ]
+        ],
       );
 
-      lines.push("## By part of the face and camera", "", "Median / 90th percentile, percent of the interpupillary distance.", "");
+      lines.push(
+        "## By part of the face and camera",
+        "",
+        "Median / 90th percentile, percent of the interpupillary distance.",
+        "",
+      );
       table(
         ["Part", ...cameras.map((camera) => `Camera ${camera}`)],
         Object.keys(GROUPS).map((group) => [
@@ -410,26 +649,55 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
             const summary = summarise(errorsOf(byCamera(camera), GROUPS[group]));
             return `${fixed(summary?.median)} / ${fixed(summary?.p90)}`;
           }),
-        ])
+        ]),
       );
 
       lines.push(
         "## By landmark, frontal camera",
         "",
         "*Offset*: the mean displacement of the detected point from the reference (x to the picture's right, y down). *Scatter*: the root-mean-square distance from that mean. A large offset with a small scatter is a consistent difference — of the detector or of the two definitions of the landmark; it cannot be told which from here.",
-        ""
+        "",
       );
       table(
-        ["Landmark", "Definition match", "n", "Median", "90th pct", "Max", "Offset x", "Offset y", "Offset length", "Scatter"],
+        [
+          "Landmark",
+          "Definition match",
+          "n",
+          "Median",
+          "90th pct",
+          "Max",
+          "Offset x",
+          "Offset y",
+          "Offset length",
+          "Scatter",
+        ],
         LANDMARKS.map((id) => {
           const list = byCamera("a");
           const summary = summarise(errorsOf(list, [id]));
-          const split = biasAndScatter(list.map((result) => result.offsets[id]).filter((offset): offset is Offset => offset !== undefined));
-          return [id, MUCT_TO_FACELAB[id].match, summary?.n ?? 0, fixed(summary?.median), fixed(summary?.p90), fixed(summary?.max), fixed(split?.biasX), fixed(split?.biasY), fixed(split?.bias), fixed(split?.scatter)];
-        })
+          const split = biasAndScatter(
+            list.map((result) => result.offsets[id]).filter((offset): offset is Offset => offset !== undefined),
+          );
+          return [
+            id,
+            MUCT_TO_FACELAB[id].match,
+            summary?.n ?? 0,
+            fixed(summary?.median),
+            fixed(summary?.p90),
+            fixed(summary?.max),
+            fixed(split?.biasX),
+            fixed(split?.biasY),
+            fixed(split?.bias),
+            fixed(split?.scatter),
+          ];
+        }),
       );
 
-      lines.push("## By landmark and camera", "", "Median error; in brackets the number of photographs in which the annotators marked the point unavailable (hidden by the nose or the side of the face).", "");
+      lines.push(
+        "## By landmark and camera",
+        "",
+        "Median error; in brackets the number of photographs in which the annotators marked the point unavailable (hidden by the nose or the side of the face).",
+        "",
+      );
       table(
         ["Landmark", ...cameras.map((camera) => `Camera ${camera}`)],
         LANDMARKS.map((id) => [
@@ -439,30 +707,44 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
             const hidden = list.filter((result) => result.unavailable.includes(id)).length;
             return `${fixed(median(errorsOf(list, [id])))}${hidden ? ` (${hidden})` : ""}`;
           }),
-        ])
+        ]),
       );
 
       lines.push(
         "## Near side and far side in the turned views",
         "",
         "Cameras b and c stand to the subject's right: the subject's left side is turned away. Paired landmarks only; median / 90th percentile.",
-        ""
+        "",
       );
       const paired = LANDMARKS.filter((id) => id.endsWith(".r") || id.endsWith(".l"));
       table(
         ["Camera", "Near side (subject's right)", "Far side (subject's left)"],
         (["a", "b", "c"] as MuctCamera[]).map((camera) => {
-          const near = summarise(errorsOf(byCamera(camera), paired.filter((id) => id.endsWith(".r"))));
-          const far = summarise(errorsOf(byCamera(camera), paired.filter((id) => id.endsWith(".l"))));
-          return [CAMERA_LABEL[camera], `${fixed(near?.median)} / ${fixed(near?.p90)}`, `${fixed(far?.median)} / ${fixed(far?.p90)}`];
-        })
+          const near = summarise(
+            errorsOf(
+              byCamera(camera),
+              paired.filter((id) => id.endsWith(".r")),
+            ),
+          );
+          const far = summarise(
+            errorsOf(
+              byCamera(camera),
+              paired.filter((id) => id.endsWith(".l")),
+            ),
+          );
+          return [
+            CAMERA_LABEL[camera],
+            `${fixed(near?.median)} / ${fixed(near?.p90)}`,
+            `${fixed(far?.median)} / ${fixed(far?.p90)}`,
+          ];
+        }),
       );
 
       lines.push(
         "## Points people could not place, and what the detector does with them",
         "",
         "The annotators marked a point *unavailable* when the nose or the side of the face hides it. Only the landmarks FaceLab shares with MUCT are counted.",
-        ""
+        "",
       );
       table(
         ["Camera", "Reference points marked unavailable", "…that FaceLab returned as detected", "By landmark"],
@@ -471,53 +753,90 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
           const unavailable = list.reduce((sum, result) => sum + result.unavailable.length, 0);
           const reported = list.reduce((sum, result) => sum + result.unavailableReported.length, 0);
           const byLandmark = new Map<string, number>();
-          for (const result of list) for (const id of result.unavailableReported) byLandmark.set(id, (byLandmark.get(id) ?? 0) + 1);
-          return [CAMERA_LABEL[camera], unavailable, `${reported}${unavailable ? ` (${percent(reported / unavailable, 0)})` : ""}`, [...byLandmark.entries()].map(([id, count]) => `${id} ${count}`).join(", ") || "—"];
-        })
+          for (const result of list)
+            for (const id of result.unavailableReported) byLandmark.set(id, (byLandmark.get(id) ?? 0) + 1);
+          return [
+            CAMERA_LABEL[camera],
+            unavailable,
+            `${reported}${unavailable ? ` (${percent(reported / unavailable, 0)})` : ""}`,
+            [...byLandmark.entries()].map(([id, count]) => `${id} ${count}`).join(", ") || "—",
+          ];
+        }),
       );
 
-      lines.push("## Landmarks that must lie on an annotated line", "", "Distance to the outline of the face (zygion, gonion, mid-jaw) or to the upper edge of the eyebrow (brow peak). Median / 90th percentile. It says the landmark is on the line, not where along it.", "");
+      lines.push(
+        "## Landmarks that must lie on an annotated line",
+        "",
+        "Distance to the outline of the face (zygion, gonion, mid-jaw) or to the upper edge of the eyebrow (brow peak). Median / 90th percentile. It says the landmark is on the line, not where along it.",
+        "",
+      );
       table(
         ["Landmark", ...cameras.map((camera) => `Camera ${camera}`)],
         Object.keys(MUCT_OUTLINES).map((id) => [
           id,
           ...cameras.map((camera) => {
-            const summary = summarise(byCamera(camera).map((result) => result.outline[id]).filter((value): value is number => value !== undefined));
+            const summary = summarise(
+              byCamera(camera)
+                .map((result) => result.outline[id])
+                .filter((value): value is number => value !== undefined),
+            );
             return `${fixed(summary?.median)} / ${fixed(summary?.p90)}`;
           }),
-        ])
+        ]),
       );
 
       lines.push(
         "## Lighting sets",
         "",
         "The dataset names ten lighting set-ups by letter. *Luma*: mean brightness of the face region (0–255); *uneven*: the brighter half of the face over the darker. Frontal camera, then all cameras.",
-        ""
+        "",
       );
       table(
-        ["Set", "Photographs (frontal)", "Luma", "Uneven", "Median (frontal)", "90th pct (frontal)", "Median (all cameras)", "90th pct (all cameras)", "Face found (all cameras)"],
+        [
+          "Set",
+          "Photographs (frontal)",
+          "Luma",
+          "Uneven",
+          "Median (frontal)",
+          "90th pct (frontal)",
+          "Median (all cameras)",
+          "90th pct (all cameras)",
+          "Face found (all cameras)",
+        ],
         [...new Set(original.map((result) => result.lighting))].sort().map((lighting) => {
           const front = byCamera("a").filter((result) => result.lighting === lighting);
           const every = original.filter((result) => result.lighting === lighting);
-          const lumas = front.map((result) => result.luma).filter((luma): luma is { left: number; right: number } => Boolean(luma));
+          const lumas = front
+            .map((result) => result.luma)
+            .filter((luma): luma is { left: number; right: number } => Boolean(luma));
           const a = summarise(errorsOf(front));
           const b = summarise(errorsOf(every));
           return [
             lighting,
             front.length,
             fixed(median(lumas.map((luma) => (luma.left + luma.right) / 2)), 0),
-            fixed(median(lumas.map((luma) => Math.max(luma.left, luma.right) / Math.max(1, Math.min(luma.left, luma.right)))), 2),
+            fixed(
+              median(
+                lumas.map((luma) => Math.max(luma.left, luma.right) / Math.max(1, Math.min(luma.left, luma.right))),
+              ),
+              2,
+            ),
             fixed(a?.median),
             fixed(a?.p90),
             fixed(b?.median),
             fixed(b?.p90),
             percent(every.length ? every.filter((result) => result.outcome === "ok").length / every.length : null),
           ];
-        })
+        }),
       );
 
       const eyeIds = [...GROUPS["eye corners"], ...GROUPS.pupils, ...GROUPS.eyelids];
-      lines.push("## Glasses, and women and men", "", "All five cameras. *Eye region*: corners, pupils and eyelids.", "");
+      lines.push(
+        "## Glasses, and women and men",
+        "",
+        "All five cameras. *Eye region*: corners, pupils and eyelids.",
+        "",
+      );
       table(
         ["", "Photographs", "Face found", "All landmarks: median", "90th pct", "Eye region: median", "90th pct"],
         (
@@ -531,14 +850,35 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
           const list = original.filter(keep);
           const everything2 = summarise(errorsOf(list));
           const eyes = summarise(errorsOf(list, eyeIds));
-          return [label, list.length, percent(list.length ? list.filter((result) => result.outcome === "ok").length / list.length : null), fixed(everything2?.median), fixed(everything2?.p90), fixed(eyes?.median), fixed(eyes?.p90)];
-        })
+          return [
+            label,
+            list.length,
+            percent(list.length ? list.filter((result) => result.outcome === "ok").length / list.length : null),
+            fixed(everything2?.median),
+            fixed(everything2?.p90),
+            fixed(eyes?.median),
+            fixed(eyes?.p90),
+          ];
+        }),
       );
 
-      const worst = [...original].filter((result) => result.mean !== null).sort((a, b) => b.mean! - a.mean!).slice(0, 25);
-      lines.push("## The 25 photographs with the largest mean error", "", worst.map((result) => `${result.name} ${fixed(result.mean)} %`).join("; "), "");
+      const worst = [...original]
+        .filter((result) => result.mean !== null)
+        .sort((a, b) => b.mean! - a.mean!)
+        .slice(0, 25);
+      lines.push(
+        "## The 25 photographs with the largest mean error",
+        "",
+        worst.map((result) => `${result.name} ${fixed(result.mean)} %`).join("; "),
+        "",
+      );
       const missed = original.filter((result) => result.outcome !== "ok");
-      lines.push("## Photographs in which no face was found", "", missed.length ? missed.map((result) => `${result.name} (${result.outcome})`).join("; ") : "none", "");
+      lines.push(
+        "## Photographs in which no face was found",
+        "",
+        missed.length ? missed.map((result) => `${result.name} (${result.outcome})`).join("; ") : "none",
+        "",
+      );
     }
 
     const made = conditions.filter((condition) => condition.id !== "original");
@@ -547,9 +887,11 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
         "## Conditions made from the photographs",
         "",
         "Each row changes the photograph and nothing else. They are real faces under a made-up degradation — a probe, not a substitute for photographs that are dark, small or covered to begin with. The first row is the same photographs unchanged.",
-        ""
+        "",
       );
-      const baselineNames = new Set((results[made.find((condition) => condition.scope === "frontal")?.id ?? ""] ?? []).map((result) => result.name));
+      const baselineNames = new Set(
+        (results[made.find((condition) => condition.scope === "frontal")?.id ?? ""] ?? []).map((result) => result.name),
+      );
       const rows: (string | number)[][] = [];
       if (original.length && baselineNames.size) {
         const list = original.filter((result) => baselineNames.has(result.name));
@@ -557,15 +899,33 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
       }
       for (const condition of made) {
         const list = results[condition.id];
-        rows.push(row(`${condition.id} — ${condition.label}${condition.scope === "all" ? " (all cameras)" : ""}`, list, errorsOf(list)));
+        rows.push(
+          row(
+            `${condition.id} — ${condition.label}${condition.scope === "all" ? " (all cameras)" : ""}`,
+            list,
+            errorsOf(list),
+          ),
+        );
       }
       table(HEADER, rows);
 
       const covering = made.filter((condition) => condition.id.startsWith("cover-"));
       if (covering.length) {
-        lines.push("### Covered and uncovered landmarks", "", "A landmark counts as covered when its reference point lies under the rectangle. Median / 90th percentile.", "");
+        lines.push(
+          "### Covered and uncovered landmarks",
+          "",
+          "A landmark counts as covered when its reference point lies under the rectangle. Median / 90th percentile.",
+          "",
+        );
         table(
-          ["Condition", "Face found", "Covered landmarks", "Uncovered landmarks", "The same landmarks, photograph unchanged: covered set", "uncovered set"],
+          [
+            "Condition",
+            "Face found",
+            "Covered landmarks",
+            "Uncovered landmarks",
+            "The same landmarks, photograph unchanged: covered set",
+            "uncovered set",
+          ],
           covering.map((condition) => {
             const list = results[condition.id];
             const covered = summarise(errorsOf(list, LANDMARKS, (result, id) => result.covered.includes(id)));
@@ -573,19 +933,41 @@ describe.skipIf(!available)("detection against hand-placed landmarks: MUCT", () 
             const coveredOf = new Map(list.map((result) => [result.name, new Set(result.covered)]));
             const same = original.filter((result) => coveredOf.has(result.name));
             const before = summarise(errorsOf(same, LANDMARKS, (result, id) => coveredOf.get(result.name)!.has(id)));
-            const beforeOpen = summarise(errorsOf(same, LANDMARKS, (result, id) => !coveredOf.get(result.name)!.has(id)));
+            const beforeOpen = summarise(
+              errorsOf(same, LANDMARKS, (result, id) => !coveredOf.get(result.name)!.has(id)),
+            );
             const found = list.filter((result) => result.outcome === "ok").length;
-            return [condition.id, `${found} / ${list.length}`, `${fixed(covered?.median)} / ${fixed(covered?.p90)}`, `${fixed(uncovered?.median)} / ${fixed(uncovered?.p90)}`, `${fixed(before?.median)} / ${fixed(before?.p90)}`, `${fixed(beforeOpen?.median)} / ${fixed(beforeOpen?.p90)}`];
-          })
+            return [
+              condition.id,
+              `${found} / ${list.length}`,
+              `${fixed(covered?.median)} / ${fixed(covered?.p90)}`,
+              `${fixed(uncovered?.median)} / ${fixed(uncovered?.p90)}`,
+              `${fixed(before?.median)} / ${fixed(before?.p90)}`,
+              `${fixed(beforeOpen?.median)} / ${fixed(beforeOpen?.p90)}`,
+            ];
+          }),
         );
       }
     }
-    if (pageErrors.length || closed) lines.push("## Page errors", "", ...pageErrors.map((error) => `- ${error}`), ...(closed ? [`- close: ${closed}`] : []), "");
+    if (pageErrors.length || closed)
+      lines.push(
+        "## Page errors",
+        "",
+        ...pageErrors.map((error) => `- ${error}`),
+        ...(closed ? [`- close: ${closed}`] : []),
+        "",
+      );
 
     writeFileSync(path.join(OUT, "report.md"), lines.join("\n"));
     writeFileSync(
       path.join(OUT, "results.json"),
-      JSON.stringify({ generatedAt: new Date().toISOString(), settings: { ...settings, folder: undefined }, libraryVersion, conditions: conditions.map(({ id, label, scope, synthetic }) => ({ id, label, scope, synthetic })), results })
+      JSON.stringify({
+        generatedAt: new Date().toISOString(),
+        settings: { ...settings, folder: undefined },
+        libraryVersion,
+        conditions: conditions.map(({ id, label, scope, synthetic }) => ({ id, label, scope, synthetic })),
+        results,
+      }),
     );
     console.log(`MUCT evaluation written to ${path.join(OUT, "report.md")}`);
     expect(pageErrors).toEqual([]);
@@ -598,7 +980,7 @@ if (!available) {
       settings.folder
         ? `skipped: ${csvFile} or ${imageFolder} does not exist`
         : "skipped: set FACELAB_MUCT_DIR to the unpacked MUCT database (see docs/research/real-photo-evaluation.md)",
-      () => undefined
+      () => undefined,
     );
   });
 }

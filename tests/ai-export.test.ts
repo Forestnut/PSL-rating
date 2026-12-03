@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildFeaturePrompt, buildMetricPrompt, parseFeatureResponse, interpretationSystem } from "../src/server/prompts";
+import {
+  buildFeaturePrompt,
+  buildMetricPrompt,
+  parseFeatureResponse,
+  interpretationSystem,
+} from "../src/server/prompts";
 import { buildGrounding, suggestedPrompts } from "../src/ai/grounding";
 import { analysisToMarkdown, measurementsToCsv, metricsToCsv, slugify } from "../src/lib/export";
 import { computeAnalysis } from "../src/domain/analysis/compute";
@@ -84,7 +89,7 @@ describe("AI prompt construction", () => {
           aiHint: "grade lesions",
         },
       ],
-      "front"
+      "front",
     );
     expect(prompt).toContain("skin.clarity");
     expect(prompt).toContain("papules");
@@ -104,7 +109,7 @@ describe("feature response parsing", () => {
         ],
         imageNotes: "soft light",
       }),
-      allowed
+      allowed,
     );
     expect(result.error).toBeUndefined();
     expect(result.ratings).toEqual([{ featureId: "skin.clarity", value: 100, confidence: 1, rationale: "clear" }]);
@@ -112,11 +117,17 @@ describe("feature response parsing", () => {
   });
 
   it("strips markdown fences and nested prose", () => {
-    const fenced = parseFeatureResponse('```json\n{"ratings":[{"featureId":"eyes.brightness","value":64}]}\n```', allowed);
+    const fenced = parseFeatureResponse(
+      '```json\n{"ratings":[{"featureId":"eyes.brightness","value":64}]}\n```',
+      allowed,
+    );
     expect(fenced.ratings[0]?.value).toBe(64);
     expect(fenced.ratings[0]?.confidence).toBe(0.5);
 
-    const prose = parseFeatureResponse('Here you go: {"ratings":[{"featureId":"eyes.brightness","value":40,"confidence":0.3}]} thanks', allowed);
+    const prose = parseFeatureResponse(
+      'Here you go: {"ratings":[{"featureId":"eyes.brightness","value":40,"confidence":0.3}]} thanks',
+      allowed,
+    );
     expect(prose.ratings).toHaveLength(1);
   });
 

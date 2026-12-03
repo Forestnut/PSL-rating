@@ -9,13 +9,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { useElementWidth } from "@/hooks/useElementWidth";
-import {
-  defaultSigma,
-  formatValue,
-  positionOnRange,
-  scoreBand,
-  type ReferenceRange,
-} from "@/domain/metrics/reference";
+import { defaultSigma, formatValue, scoreBand, type ReferenceRange } from "@/domain/metrics/reference";
 
 export const scoreColor = (score: number | null): string => {
   if (score === null) return "rgb(var(--faint))";
@@ -115,11 +109,29 @@ export const RangeBar = ({
       </div>
       {showLabels && (
         <div className="mt-1 flex items-center justify-between text-xs text-faint">
-          <span className="numeric">{formatValue(reference.kind === "band" ? (reference.min ?? domain.lo) : reference.kind === "minimum" ? (reference.min ?? 0) : domain.lo, unit)}</span>
+          <span className="numeric">
+            {formatValue(
+              reference.kind === "band"
+                ? (reference.min ?? domain.lo)
+                : reference.kind === "minimum"
+                  ? (reference.min ?? 0)
+                  : domain.lo,
+              unit,
+            )}
+          </span>
           <span className="text-xs uppercase tracking-[0.1em]">
             {score === null || score === undefined ? "unscored" : scoreBand(score)}
           </span>
-          <span className="numeric">{formatValue(reference.kind === "band" ? (reference.max ?? domain.hi) : reference.kind === "maximum" ? (reference.max ?? 0) : domain.hi, unit)}</span>
+          <span className="numeric">
+            {formatValue(
+              reference.kind === "band"
+                ? (reference.max ?? domain.hi)
+                : reference.kind === "maximum"
+                  ? (reference.max ?? 0)
+                  : domain.hi,
+              unit,
+            )}
+          </span>
         </div>
       )}
     </div>
@@ -203,7 +215,12 @@ export const ScoreDial = ({
             x="50%"
             y="63%"
             textAnchor="middle"
-            style={{ fill: "rgb(var(--faint))", fontSize: size * 0.085, letterSpacing: "0.12em", textTransform: "uppercase" }}
+            style={{
+              fill: "rgb(var(--faint))",
+              fontSize: size * 0.085,
+              letterSpacing: "0.12em",
+              textTransform: "uppercase",
+            }}
           >
             {label}
           </text>
@@ -214,7 +231,9 @@ export const ScoreDial = ({
           {tier && <span className="text-sm font-medium text-muted">{tier}</span>}
           {coverage !== undefined && (
             <span
-              className={partial ? "numeric text-center text-xs font-medium text-warn" : "numeric text-center text-xs text-faint"}
+              className={
+                partial ? "numeric text-center text-xs font-medium text-warn" : "numeric text-center text-xs text-faint"
+              }
               data-testid="score-coverage"
               data-partial={partial ? "true" : "false"}
             >
@@ -253,7 +272,14 @@ export const Sparkline = ({
     const y = v === null ? null : height - ((v - min) / span) * (height - 4) - 2;
     return { x, y };
   });
-  const color = tone === "ai" ? "rgb(var(--ai))" : tone === "manual" ? "rgb(var(--manual))" : tone === "muted" ? "rgb(var(--faint))" : "rgb(var(--measured))";
+  const color =
+    tone === "ai"
+      ? "rgb(var(--ai))"
+      : tone === "manual"
+        ? "rgb(var(--manual))"
+        : tone === "muted"
+          ? "rgb(var(--faint))"
+          : "rgb(var(--measured))";
   const path = points
     .filter((p): p is { x: number; y: number } => p.y !== null)
     .map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
@@ -261,9 +287,7 @@ export const Sparkline = ({
   const last = points.filter((p): p is { x: number; y: number } => p.y !== null).at(-1);
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible" aria-hidden>
-      {showArea && (
-        <path d={`${path} L${width},${height} L0,${height} Z`} fill={color} opacity={0.1} />
-      )}
+      {showArea && <path d={`${path} L${width},${height} L0,${height} Z`} fill={color} opacity={0.1} />}
       <path d={path} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
       {last && <circle cx={last.x} cy={last.y} r={2} fill={color} />}
     </svg>
@@ -304,7 +328,7 @@ export const RadarChart = ({
       const reach = Math.abs(Math.cos(angleFor(index))) * LABEL_REACH;
       if (reach < 0.05) return limit; // the label is centred above or below the chart
       return Math.min(limit, (width / 2 - 2 - labelWidth(item.label)) / reach);
-    }, nominal)
+    }, nominal),
   );
   const centerX = width / 2;
   const centerY = 14 + radius * LABEL_REACH;
@@ -320,57 +344,65 @@ export const RadarChart = ({
 
   return (
     <div ref={ref} className={cn("flex w-full justify-center", className)} data-testid="radar-chart">
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Pillar profile">
-      {[0.25, 0.5, 0.75, 1].map((ring) => (
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Pillar profile">
+        {[0.25, 0.5, 0.75, 1].map((ring) => (
+          <polygon
+            key={ring}
+            points={items
+              .map((_, index) => {
+                const p = pointFor(index, max * ring);
+                return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+              })
+              .join(" ")}
+            fill="none"
+            stroke="rgb(var(--line))"
+            strokeWidth={1}
+          />
+        ))}
+        {items.map((item, index) => {
+          const p = pointFor(index, max);
+          return (
+            <line key={item.id} x1={centerX} y1={centerY} x2={p.x} y2={p.y} stroke="rgb(var(--line))" strokeWidth={1} />
+          );
+        })}
         <polygon
-          key={ring}
-          points={items
-            .map((_, index) => {
-              const p = pointFor(index, max * ring);
-              return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-            })
-            .join(" ")}
-          fill="none"
-          stroke="rgb(var(--line))"
-          strokeWidth={1}
+          points={polygon}
+          fill="rgb(var(--measured) / 0.14)"
+          stroke="rgb(var(--measured))"
+          strokeWidth={1.5}
+          strokeLinejoin="round"
         />
-      ))}
-      {items.map((item, index) => {
-        const p = pointFor(index, max);
-        return <line key={item.id} x1={centerX} y1={centerY} x2={p.x} y2={p.y} stroke="rgb(var(--line))" strokeWidth={1} />;
-      })}
-      <polygon points={polygon} fill="rgb(var(--measured) / 0.14)" stroke="rgb(var(--measured))" strokeWidth={1.5} strokeLinejoin="round" />
-      {items.map((item, index) => {
-        const p = pointFor(index, item.value ?? 0);
-        const labelP = pointFor(index, max * LABEL_REACH);
-        const anchor = labelP.x > centerX + 4 ? "start" : labelP.x < centerX - 4 ? "end" : "middle";
-        return (
-          <g key={item.id}>
-            {item.value !== null && <circle cx={p.x} cy={p.y} r={2.5} fill="rgb(var(--measured))" />}
-            <text
-              x={labelP.x}
-              y={labelP.y}
-              textAnchor={anchor}
-              dominantBaseline="middle"
-              data-radar-label={item.id}
-              style={{ fill: "rgb(var(--muted))", fontSize: LABEL_SIZE, letterSpacing: "0.02em" }}
-            >
-              {item.label}
-            </text>
-            <text
-              x={labelP.x}
-              y={labelP.y + 11}
-              textAnchor={anchor}
-              dominantBaseline="middle"
-              className="numeric"
-              style={{ fill: "rgb(var(--faint))", fontSize: 8.5 }}
-            >
-              {item.value === null ? "—" : item.value.toFixed(0)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+        {items.map((item, index) => {
+          const p = pointFor(index, item.value ?? 0);
+          const labelP = pointFor(index, max * LABEL_REACH);
+          const anchor = labelP.x > centerX + 4 ? "start" : labelP.x < centerX - 4 ? "end" : "middle";
+          return (
+            <g key={item.id}>
+              {item.value !== null && <circle cx={p.x} cy={p.y} r={2.5} fill="rgb(var(--measured))" />}
+              <text
+                x={labelP.x}
+                y={labelP.y}
+                textAnchor={anchor}
+                dominantBaseline="middle"
+                data-radar-label={item.id}
+                style={{ fill: "rgb(var(--muted))", fontSize: LABEL_SIZE, letterSpacing: "0.02em" }}
+              >
+                {item.label}
+              </text>
+              <text
+                x={labelP.x}
+                y={labelP.y + 11}
+                textAnchor={anchor}
+                dominantBaseline="middle"
+                className="numeric"
+                style={{ fill: "rgb(var(--faint))", fontSize: 8.5 }}
+              >
+                {item.value === null ? "—" : item.value.toFixed(0)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 };
@@ -454,8 +486,21 @@ export const TrendChart = ({
       >
         {ticks.map((tick) => (
           <g key={tick}>
-            <line x1={padding.left} x2={width - padding.right} y1={yFor(tick)} y2={yFor(tick)} stroke="rgb(var(--line))" strokeWidth={1} />
-            <text x={padding.left - 6} y={yFor(tick) + 3} textAnchor="end" style={{ fill: "rgb(var(--faint))", fontSize: labelSize }} className="numeric">
+            <line
+              x1={padding.left}
+              x2={width - padding.right}
+              y1={yFor(tick)}
+              y2={yFor(tick)}
+              stroke="rgb(var(--line))"
+              strokeWidth={1}
+            />
+            <text
+              x={padding.left - 6}
+              y={yFor(tick) + 3}
+              textAnchor="end"
+              style={{ fill: "rgb(var(--faint))", fontSize: labelSize }}
+              className="numeric"
+            >
               {formatY(tick)}
             </text>
           </g>
@@ -463,12 +508,29 @@ export const TrendChart = ({
         {series.map((s) => {
           const pts = s.points.filter((p) => p.value !== null) as { t: number; value: number }[];
           if (pts.length === 0) return null;
-          const path = pts.map((p, i) => `${i === 0 ? "M" : "L"}${xFor(p.t).toFixed(1)},${yFor(p.value).toFixed(1)}`).join(" ");
+          const path = pts
+            .map((p, i) => `${i === 0 ? "M" : "L"}${xFor(p.t).toFixed(1)},${yFor(p.value).toFixed(1)}`)
+            .join(" ");
           return (
             <g key={s.id}>
-              <path d={path} fill="none" stroke={s.color} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
+              <path
+                d={path}
+                fill="none"
+                stroke={s.color}
+                strokeWidth={1.75}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
               {pts.map((p) => (
-                <circle key={`${s.id}-${p.t}`} cx={xFor(p.t)} cy={yFor(p.value)} r={2.6} fill={s.color} stroke="rgb(var(--panel))" strokeWidth={1} />
+                <circle
+                  key={`${s.id}-${p.t}`}
+                  cx={xFor(p.t)}
+                  cy={yFor(p.value)}
+                  r={2.6}
+                  fill={s.color}
+                  stroke="rgb(var(--panel))"
+                  strokeWidth={1}
+                />
               ))}
             </g>
           );
@@ -476,10 +538,24 @@ export const TrendChart = ({
         <text x={padding.left} y={height - 6} style={{ fill: "rgb(var(--faint))", fontSize: labelSize }}>
           {formatX ? formatX(xMin) : new Date(xMin).toLocaleDateString()}
         </text>
-        <text x={width - padding.right} y={height - 6} textAnchor="end" style={{ fill: "rgb(var(--faint))", fontSize: labelSize }}>
+        <text
+          x={width - padding.right}
+          y={height - 6}
+          textAnchor="end"
+          style={{ fill: "rgb(var(--faint))", fontSize: labelSize }}
+        >
           {formatX ? formatX(xMax) : new Date(xMax).toLocaleDateString()}
         </text>
-        {hover && <line x1={hover.x} x2={hover.x} y1={padding.top} y2={height - padding.bottom} stroke="rgb(var(--faint))" strokeDasharray="3 3" />}
+        {hover && (
+          <line
+            x1={hover.x}
+            x2={hover.x}
+            y1={padding.top}
+            y2={height - padding.bottom}
+            stroke="rgb(var(--faint))"
+            strokeDasharray="3 3"
+          />
+        )}
       </svg>
       <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-faint">
         {series.map((s) => (
@@ -520,11 +596,25 @@ export const Dumbbell = ({
                 style={{ left: `${Math.min(pa, pb)}%`, width: `${Math.max(0.5, Math.abs(pb - pa))}%` }}
               />
             )}
-            {pa !== null && <span className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-faint ring-2 ring-panel" style={{ left: `${pa}%` }} />}
-            {pb !== null && <span className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-measured ring-2 ring-panel" style={{ left: `${pb}%` }} />}
+            {pa !== null && (
+              <span
+                className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-faint ring-2 ring-panel"
+                style={{ left: `${pa}%` }}
+              />
+            )}
+            {pb !== null && (
+              <span
+                className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-measured ring-2 ring-panel"
+                style={{ left: `${pb}%` }}
+              />
+            )}
           </div>
-          <span className="numeric w-12 shrink-0 text-right text-sm text-muted sm:w-16">{row.a === null ? "—" : row.a.toFixed(1)}</span>
-          <span className="numeric w-12 shrink-0 text-right text-sm text-ink sm:w-16">{row.b === null ? "—" : row.b.toFixed(1)}</span>
+          <span className="numeric w-12 shrink-0 text-right text-sm text-muted sm:w-16">
+            {row.a === null ? "—" : row.a.toFixed(1)}
+          </span>
+          <span className="numeric w-12 shrink-0 text-right text-sm text-ink sm:w-16">
+            {row.b === null ? "—" : row.b.toFixed(1)}
+          </span>
         </div>
       );
     })}
@@ -545,9 +635,14 @@ export const MiniBars = ({
         <div key={item.id} className="flex items-center gap-3">
           <span className="w-32 shrink-0 truncate text-sm text-muted">{item.label}</span>
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line/70">
-            <div className="h-full rounded-full" style={{ width: `${pct}%`, background: item.tone ?? scoreColor(item.value) }} />
+            <div
+              className="h-full rounded-full"
+              style={{ width: `${pct}%`, background: item.tone ?? scoreColor(item.value) }}
+            />
           </div>
-          <span className="numeric w-10 text-right text-sm text-ink">{item.value === null ? "—" : item.value.toFixed(0)}</span>
+          <span className="numeric w-10 text-right text-sm text-ink">
+            {item.value === null ? "—" : item.value.toFixed(0)}
+          </span>
         </div>
       );
     })}

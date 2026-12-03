@@ -157,7 +157,10 @@ const mergePrivacySettings = (base: AppSettings["privacy"], input: unknown): App
   const merged = { ...base };
   if (!input || typeof input !== "object") return merged;
   const source = input as Record<string, unknown>;
-  if (source.retentionDays === null || (typeof source.retentionDays === "number" && Number.isFinite(source.retentionDays))) {
+  if (
+    source.retentionDays === null ||
+    (typeof source.retentionDays === "number" && Number.isFinite(source.retentionDays))
+  ) {
     merged.retentionDays = source.retentionDays;
   }
   if (typeof source.rememberChats === "boolean") merged.rememberChats = source.rememberChats;
@@ -183,7 +186,10 @@ const mergeUiSettings = (base: AppSettings["ui"], input: unknown): AppSettings["
  * A stored delegate counts only when it was chosen (`delegateChosen`) and is a value the detector
  * knows. Anything else — the pre-2026-11-12 default `GPU`, a damaged value — reads as the default.
  */
-const mergeDetectionSettings = (base: AppSettings["detection"], input: Partial<AppSettings["detection"]> | undefined): AppSettings["detection"] => {
+const mergeDetectionSettings = (
+  base: AppSettings["detection"],
+  input: Partial<AppSettings["detection"]> | undefined,
+): AppSettings["detection"] => {
   const merged = { ...base, ...(input ?? {}) };
   const chosen = input?.delegateChosen === true && (input.delegate === "GPU" || input.delegate === "CPU");
   if (!chosen) {
@@ -261,17 +267,23 @@ export const writeSettings = (settings: AppSettings) => {
 export const resolveTaskBinding = (
   settings: AppSettings,
   task: AITask,
-  available: { providerId: string; hasKey: boolean; kind: string }[]
+  available: { providerId: string; hasKey: boolean; kind: string }[],
 ): TaskBinding | null => {
   const explicit = settings.ai.taskBindings[task];
   if (explicit) {
     const provider = available.find((p) => p.providerId === explicit.providerId);
-    if (provider && (provider.hasKey || provider.kind === "ollama" || provider.kind === "demo" || provider.kind === "openai-compatible")) {
+    if (
+      provider &&
+      (provider.hasKey ||
+        provider.kind === "ollama" ||
+        provider.kind === "demo" ||
+        provider.kind === "openai-compatible")
+    ) {
       return explicit;
     }
   }
   const fallback = available.find(
-    (p) => p.hasKey || p.kind === "ollama" || p.kind === "demo" || p.kind === "openai-compatible"
+    (p) => p.hasKey || p.kind === "ollama" || p.kind === "demo" || p.kind === "openai-compatible",
   );
   if (!fallback) return null;
   return { providerId: fallback.providerId, model: "" };

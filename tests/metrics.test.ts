@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { METRIC_BY_ID, ALL_METRICS, METRIC_COLLECTIONS, validateRegistry } from "../src/domain/metrics/registry";
 import { evaluateMetric, evaluateMetrics } from "../src/domain/metrics/evaluate";
 import { frontResolver, sideResolver } from "./fixtures";
+import { LandmarkResolver } from "../src/domain/landmarks/resolver";
 
 const value = (id: string, resolver = frontResolver(), view: "front" | "side" = "front") => {
   const def = METRIC_BY_ID[id];
@@ -135,10 +136,21 @@ describe("extended harmony, profile and symmetry registry", () => {
   });
 
   it("computes every definition without throwing on the synthetic faces", () => {
-    const front = evaluateMetrics(frontResolver(), ALL_METRICS.map((m) => m.id), { view: "front" });
-    const side = evaluateMetrics(sideResolver(), ALL_METRICS.map((m) => m.id), { view: "side" });
+    const front = evaluateMetrics(
+      frontResolver(),
+      ALL_METRICS.map((m) => m.id),
+      { view: "front" },
+    );
+    const side = evaluateMetrics(
+      sideResolver(),
+      ALL_METRICS.map((m) => m.id),
+      { view: "side" },
+    );
     for (const result of [...front, ...side]) {
-      expect(result.value === null || Number.isFinite(result.value), `${result.metricId} produced a non-finite value`).toBe(true);
+      expect(
+        result.value === null || Number.isFinite(result.value),
+        `${result.metricId} produced a non-finite value`,
+      ).toBe(true);
     }
     // The synthetic front view is fully populated, so most front metrics must resolve.
     const resolvedFront = front.filter((r) => r.value !== null).length;
@@ -155,7 +167,12 @@ describe("extended harmony, profile and symmetry registry", () => {
   });
 
   it("keeps new proportions in sane ranges", () => {
-    for (const id of ["harmony.thirds.upperToMiddle", "harmony.philtrumShare", "harmony.chinShare", "harmony.noseToMouthWidth"]) {
+    for (const id of [
+      "harmony.thirds.upperToMiddle",
+      "harmony.philtrumShare",
+      "harmony.chinShare",
+      "harmony.noseToMouthWidth",
+    ]) {
       const v = value(id);
       expect(v).not.toBeNull();
       expect(v!).toBeGreaterThan(0);
@@ -178,7 +195,11 @@ describe("degenerate inputs", () => {
   });
 
   it("only evaluates metrics valid for the view", () => {
-    const results = evaluateMetrics(frontResolver(), ALL_METRICS.map((m) => m.id), { view: "front" });
+    const results = evaluateMetrics(
+      frontResolver(),
+      ALL_METRICS.map((m) => m.id),
+      { view: "front" },
+    );
     expect(results.every((r) => r.view === "front")).toBe(true);
     expect(results.find((r) => r.metricId === "profile.gonialAngle")).toBeUndefined();
   });
@@ -188,7 +209,7 @@ describe("degenerate inputs", () => {
     const confident = evaluateMetric(METRIC_BY_ID["harmony.intercanthalEyeWidth"], resolver, { view: "front" });
     const set = resolver.set;
     for (const p of Object.values(set.points)) p.confidence = 0.2;
-    const shaky = evaluateMetric(METRIC_BY_ID["harmony.intercanthalEyeWidth"], new (resolver.constructor as any)(set), {
+    const shaky = evaluateMetric(METRIC_BY_ID["harmony.intercanthalEyeWidth"], new LandmarkResolver(set), {
       view: "front",
     });
     expect(shaky.reliability).toBeLessThan(confident.reliability);

@@ -2,16 +2,23 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronDown, MessageSquarePlus, Send, Sparkles, Trash2, Eye, AlertTriangle } from "lucide-react";
-import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
+import { ChevronDown, MessageSquarePlus, Send, Trash2, Eye, AlertTriangle } from "lucide-react";
+import { useAnalysisLibrary } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { useAI } from "@/hooks/useAI";
-import { toast } from "@/store/ui";
 import { buildGrounding, suggestedPrompts } from "@/ai/grounding";
 import { computeAnalysis } from "@/domain/analysis/compute";
 import { chatWithFaceGPT, fetchModels, AIError } from "@/ai/client";
 import { PROVIDER_BY_ID, type ModelInfo } from "@/ai/catalog";
-import { deleteChat, listChats, listPrompts, saveChat, type ChatMessageRecord, type ChatRecord, type SavedPrompt } from "@/lib/persistence";
+import {
+  deleteChat,
+  listChats,
+  listPrompts,
+  saveChat,
+  type ChatMessageRecord,
+  type ChatRecord,
+  type SavedPrompt,
+} from "@/lib/persistence";
 import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
@@ -22,19 +29,27 @@ const MessageBubble = ({ message }: { message: ChatMessageRecord }) => {
   const isUser = message.role === "user";
   return (
     <div className={cn("flex gap-2", isUser ? "justify-end" : "justify-start")}>
-      {!isUser && <span className="mt-1 h-5 w-5 shrink-0 rounded-full border border-ai/40 bg-ai/10 text-center text-2xs leading-[18px] text-ai">AI</span>}
+      {!isUser && (
+        <span className="mt-1 h-5 w-5 shrink-0 rounded-full border border-ai/40 bg-ai/10 text-center text-2xs leading-[18px] text-ai">
+          AI
+        </span>
+      )}
       <div className={cn("max-w-[78%] space-y-1", isUser && "text-right")}>
         <div
           className={cn(
             "whitespace-pre-wrap rounded-lg px-3 py-2 text-base leading-relaxed",
-            isUser ? "bg-raised text-ink" : "border border-ai/25 bg-ai/[0.04] text-muted"
+            isUser ? "bg-raised text-ink" : "border border-ai/25 bg-ai/[0.04] text-muted",
           )}
         >
           {message.content}
         </div>
         <div className={cn("flex items-center gap-1.5 text-2xs text-faint", isUser ? "justify-end" : "justify-start")}>
           {message.error && <span className="text-bad">error</span>}
-          {!isUser && message.model && <span>{message.provider} · {message.model}</span>}
+          {!isUser && message.model && (
+            <span>
+              {message.provider} · {message.model}
+            </span>
+          )}
           <span>{formatRelative(message.at)}</span>
         </div>
       </div>
@@ -44,7 +59,6 @@ const MessageBubble = ({ message }: { message: ChatMessageRecord }) => {
 
 export default function FaceGPTPage() {
   const library = useAnalysisLibrary();
-  const hydrated = useAnalysisStore((s) => s.hydrated);
   const settings = useSettingsStore((s) => s.settings);
   const ai = useAI();
 
@@ -67,7 +81,8 @@ export default function FaceGPTPage() {
   const activeAnalysis = library.find((analysis) => analysis.id === analysisId) ?? null;
 
   const grounding = React.useMemo(() => {
-    if (!activeAnalysis) return "No analysis is selected. Answer only general questions and say that no measurements are loaded.";
+    if (!activeAnalysis)
+      return "No analysis is selected. Answer only general questions and say that no measurements are loaded.";
     return buildGrounding(activeAnalysis, computeAnalysis(activeAnalysis));
   }, [activeAnalysis]);
 
@@ -138,7 +153,11 @@ export default function FaceGPTPage() {
     const id = activeId ?? uid("chat");
     const record: ChatRecord = {
       id,
-      title: title ?? chats.find((chat) => chat.id === id)?.title ?? nextMessages.find((m) => m.role === "user")?.content.slice(0, 60) ?? "New conversation",
+      title:
+        title ??
+        chats.find((chat) => chat.id === id)?.title ??
+        nextMessages.find((m) => m.role === "user")?.content.slice(0, 60) ??
+        "New conversation",
       createdAt: chats.find((chat) => chat.id === id)?.createdAt ?? Date.now(),
       updatedAt: Date.now(),
       analysisId,
@@ -147,7 +166,9 @@ export default function FaceGPTPage() {
       messages: nextMessages,
     };
     await saveChat(record);
-    setChats((current) => [record, ...current.filter((chat) => chat.id !== id)].sort((a, b) => b.updatedAt - a.updatedAt));
+    setChats((current) =>
+      [record, ...current.filter((chat) => chat.id !== id)].sort((a, b) => b.updatedAt - a.updatedAt),
+    );
     if (!activeId) setActiveId(id);
   };
 
@@ -168,7 +189,9 @@ export default function FaceGPTPage() {
       const response = await chatWithFaceGPT({
         providerId,
         model,
-        messages: history.filter((message) => message.role !== "system" && !message.error).map((message) => ({ role: message.role as "user" | "assistant", content: message.content })),
+        messages: history
+          .filter((message) => message.role !== "system" && !message.error)
+          .map((message) => ({ role: message.role as "user" | "assistant", content: message.content })),
         grounding,
         temperature: settings.ai.temperature,
         maxTokens: settings.ai.maxTokens,
@@ -188,7 +211,11 @@ export default function FaceGPTPage() {
       await persist(next);
     } catch (err) {
       const message =
-        err instanceof AIError ? `${err.message}${err.detail ? `\n\n${err.detail}` : ""}` : err instanceof Error ? err.message : "Unknown error";
+        err instanceof AIError
+          ? `${err.message}${err.detail ? `\n\n${err.detail}` : ""}`
+          : err instanceof Error
+            ? err.message
+            : "Unknown error";
       setError(message);
       const failure: ChatMessageRecord = {
         id: uid("msg"),
@@ -214,7 +241,9 @@ export default function FaceGPTPage() {
     setInput("");
   };
 
-  const providerOptions = ai.providers.filter((provider) => provider.hasKey || !PROVIDER_BY_ID[provider.id]?.requiresKey);
+  const providerOptions = ai.providers.filter(
+    (provider) => provider.hasKey || !PROVIDER_BY_ID[provider.id]?.requiresKey,
+  );
 
   // The saved conversations and prompts, written once and shown twice: as a column beside the chat
   // from `lg`, and folded above it below that — where the column used to be left out altogether, so a
@@ -225,7 +254,10 @@ export default function FaceGPTPage() {
       {chats.map((chat) => (
         <div
           key={chat.id}
-          className={cn("group flex items-start gap-1 border-b border-line/50 px-2 py-1.5", activeId === chat.id && "bg-raised/50")}
+          className={cn(
+            "group flex items-start gap-1 border-b border-line/50 px-2 py-1.5",
+            activeId === chat.id && "bg-raised/50",
+          )}
           data-testid="conversation"
           data-chat-id={chat.id}
         >
@@ -242,7 +274,9 @@ export default function FaceGPTPage() {
           >
             {/* One line in the 220 px column; the whole title where there is the width of the screen. */}
             <div className="break-words text-sm text-ink lg:truncate">{chat.title}</div>
-            <div className="text-2xs text-faint">{formatRelative(chat.updatedAt)} · {chat.messages.length} msg</div>
+            <div className="text-2xs text-faint">
+              {formatRelative(chat.updatedAt)} · {chat.messages.length} msg
+            </div>
           </button>
           <IconButton
             label="Delete conversation"
@@ -301,7 +335,11 @@ export default function FaceGPTPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Select value={analysisId ?? ""} onChange={(event) => setAnalysisId(event.target.value)} className="h-7 w-[150px] text-sm">
+          <Select
+            value={analysisId ?? ""}
+            onChange={(event) => setAnalysisId(event.target.value)}
+            className="h-7 w-[150px] text-sm"
+          >
             {library.length === 0 && <option value="">No analysis</option>}
             {library.map((analysis) => (
               <option key={analysis.id} value={analysis.id}>
@@ -309,7 +347,14 @@ export default function FaceGPTPage() {
               </option>
             ))}
           </Select>
-          <Select value={providerId} onChange={(event) => { setProviderId(event.target.value); setModel(""); }} className="h-7 w-[140px] text-sm">
+          <Select
+            value={providerId}
+            onChange={(event) => {
+              setProviderId(event.target.value);
+              setModel("");
+            }}
+            className="h-7 w-[140px] text-sm"
+          >
             {providerOptions.length === 0 && <option value="">No provider</option>}
             {providerOptions.map((provider) => (
               <option key={provider.id} value={provider.id}>
@@ -326,13 +371,22 @@ export default function FaceGPTPage() {
             ))}
             {!loadingModels && models.length === 0 && model && <option value={model}>{model}</option>}
           </Select>
-          <Button size="sm" variant="secondary" onClick={newChat} leadingIcon={<MessageSquarePlus className="h-3.5 w-3.5" />}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={newChat}
+            leadingIcon={<MessageSquarePlus className="h-3.5 w-3.5" />}
+          >
             New
           </Button>
         </div>
       </div>
 
-      <details ref={foldRef} className="rounded-lg border border-line bg-panel/60 lg:hidden" data-testid="conversations-fold">
+      <details
+        ref={foldRef}
+        className="rounded-lg border border-line bg-panel/60 lg:hidden"
+        data-testid="conversations-fold"
+      >
         <summary className="cursor-pointer select-none px-3 py-2 text-sm leading-6 text-muted">
           Conversations <span className="numeric text-faint">· {chats.length} saved</span>
           {prompts.length > 0 && <span className="numeric text-faint"> · {prompts.length} prompts</span>}

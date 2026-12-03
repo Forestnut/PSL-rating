@@ -58,7 +58,9 @@ describe("every score equals what engine 0.5.1 produced", () => {
 
   for (const profile of PROFILE_IDS) {
     for (const policy of POLICY_CASES) {
-      const scenarios = SCORE_SCENARIOS.filter((scenario) => scenario.profile === profile && scenario.policy === policy.id);
+      const scenarios = SCORE_SCENARIOS.filter(
+        (scenario) => scenario.profile === profile && scenario.policy === policy.id,
+      );
       it(`${profile}, ${policy.id}: ${scenarios.length} scenarios`, () => {
         expect(scenarios.length).toBeGreaterThan(0);
         for (const scenario of scenarios) {

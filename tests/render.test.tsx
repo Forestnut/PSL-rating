@@ -1,8 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import * as React from "react";
-import { RangeBar, ScoreDial, TrendChart, RadarChart, MiniBars, Dumbbell, Sparkline, CompositionBar } from "../src/components/ui/DataViz";
-import { ScorePill, ConfidenceBar, ProvenanceBadge, EvidenceBadge, Badge, Delta } from "../src/components/ui/Indicators";
+import {
+  RangeBar,
+  ScoreDial,
+  TrendChart,
+  RadarChart,
+  MiniBars,
+  Dumbbell,
+  Sparkline,
+  CompositionBar,
+} from "../src/components/ui/DataViz";
+import {
+  ScorePill,
+  ConfidenceBar,
+  ProvenanceBadge,
+  EvidenceBadge,
+  Badge,
+  Delta,
+} from "../src/components/ui/Indicators";
 import { MetricTable, MetricHighlights } from "../src/components/metric/MetricTable";
 import { MetricExplorer } from "../src/components/metric/MetricExplorer";
 import { FeatureCard } from "../src/components/features/FeatureCard";
@@ -75,7 +91,7 @@ describe("component rendering (server)", () => {
         <Badge tone="manual">manual</Badge>
         <Delta value={2.4} />
         <Delta value={null} />
-      </div>
+      </div>,
     );
     expect(html).toContain("88");
     expect(html).toContain("measured");
@@ -84,16 +100,31 @@ describe("component rendering (server)", () => {
   it("renders charts including null and empty inputs", () => {
     const html = renderToString(
       <div>
-        <RangeBar value={1.42} reference={{ kind: "band", min: 1.3, max: 1.55, evidence: "contested" }} unit="ratio" score={88} />
+        <RangeBar
+          value={1.42}
+          reference={{ kind: "band", min: 1.3, max: 1.55, evidence: "contested" }}
+          unit="ratio"
+          score={88}
+        />
         <ScoreDial score={null} display="—" label="0–10" coverage={0} />
         <Sparkline values={[1, 2, 3]} />
         <Sparkline values={[]} />
-        <MiniBars items={[{ id: "a", label: "A", value: 70 }, { id: "b", label: "B", value: null }]} />
+        <MiniBars
+          items={[
+            { id: "a", label: "A", value: 70 },
+            { id: "b", label: "B", value: null },
+          ]}
+        />
         <Dumbbell rows={[{ id: "x", label: "X", a: 50, b: null }]} />
-        <RadarChart items={[{ id: "p", label: "P", value: 70 }, { id: "q", label: "Q", value: null }]} />
+        <RadarChart
+          items={[
+            { id: "p", label: "P", value: 70 },
+            { id: "q", label: "Q", value: null },
+          ]}
+        />
         <CompositionBar parts={[{ id: "measured", label: "measured", value: 80, color: "cyan" }]} />
         <TrendChart series={[]} />
-      </div>
+      </div>,
     );
     expect(html).toContain("No stored snapshots");
   });
@@ -103,10 +134,26 @@ describe("component rendering (server)", () => {
     const html = renderToString(
       <TrendChart
         series={[
-          { id: "a", label: "Overall", color: "red", points: [{ t: now - 1000, value: 70 }, { t: now, value: 74 }] },
-          { id: "b", label: "Pillar", color: "blue", points: [{ t: now - 1000, value: null }, { t: now, value: 68 }] },
+          {
+            id: "a",
+            label: "Overall",
+            color: "red",
+            points: [
+              { t: now - 1000, value: 70 },
+              { t: now, value: 74 },
+            ],
+          },
+          {
+            id: "b",
+            label: "Pillar",
+            color: "blue",
+            points: [
+              { t: now - 1000, value: null },
+              { t: now, value: 68 },
+            ],
+          },
         ]}
-      />
+      />,
     );
     expect(html).toContain("<svg");
   });
@@ -121,7 +168,7 @@ describe("component rendering (server)", () => {
         onNote={() => undefined}
         onAssess={() => undefined}
         assessing={false}
-      />
+      />,
     );
     expect(html).toContain("Skin clarity");
     expect(html).toContain("Not rated");
@@ -140,7 +187,7 @@ describe("component rendering (server)", () => {
         ]}
         points={[{ id: "menton", point: { x: 500, y: 900 }, label: "Me", selected: true }]}
         showLabels
-      />
+      />,
     );
     expect(html).toContain('viewBox="0 0 1000 1200"');
     expect(html).toContain("120.0 px");
@@ -156,7 +203,7 @@ describe("component rendering (server)", () => {
     const overlayTag = (html: string) => html.match(/<svg[^>]*data-testid="image-overlay"[^>]*>/)?.[0] ?? "";
     const readOnly = overlayTag(renderToString(<ImageWithOverlay src={null} width={1000} height={1200} />));
     const interactive = overlayTag(
-      renderToString(<ImageWithOverlay src={null} width={1000} height={1200} onSurfacePointerDown={() => undefined} />)
+      renderToString(<ImageWithOverlay src={null} width={1000} height={1200} onSurfacePointerDown={() => undefined} />),
     );
     expect(readOnly).toContain("pointer-events-none");
     expect(readOnly).not.toContain("pointer-events-auto");
@@ -192,7 +239,7 @@ describe("component rendering (server)", () => {
         focusedId="m-render"
         onFocus={() => undefined}
         onToggleVisible={() => undefined}
-      />
+      />,
     );
     expect(html).toContain("Interpupillary distance");
     expect(html).toContain("220.0 px");
@@ -211,7 +258,7 @@ describe("component rendering (server)", () => {
         hasConstruction={false}
         onClear={() => undefined}
         onOpenDetail={() => undefined}
-      />
+      />,
     );
     expect(html).toContain(definition.label);
     expect(html).toContain(result.formatted);
@@ -231,7 +278,7 @@ describe("component rendering (server)", () => {
         onToggleGroup={() => undefined}
         onNudge={() => undefined}
         affectedMetrics={{}}
-      />
+      />,
     );
     expect(html).toContain("Core completeness");
     expect(html).toContain("Menton");

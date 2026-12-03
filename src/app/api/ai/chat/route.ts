@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     if (body.images?.length && !providerIsLocal(body.providerId) && !body.consentExternalImages) {
       return jsonError(
         "Sending an image to a remote provider needs explicit consent. Enable it in Settings → AI, or use a local provider.",
-        403
+        403,
       );
     }
 

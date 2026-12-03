@@ -54,10 +54,15 @@ export const imageChangeImpact = (analysis: Analysis, view: ViewType): ImageChan
   }
 
   const interpretations = Object.keys(analysis.interpretations).filter(
-    (key) => key === view || key === `view:${view}` || onView.has(key)
+    (key) => key === view || key === `view:${view}` || onView.has(key),
   );
 
-  return { landmarks: landmarkIds.length, interpretations: interpretations.length, droppedMeasurements, keptMeasurements };
+  return {
+    landmarks: landmarkIds.length,
+    interpretations: interpretations.length,
+    droppedMeasurements,
+    keptMeasurements,
+  };
 };
 
 /** The interpretations to delete, by key. Separate, because deleting needs the keys themselves. */
@@ -65,12 +70,14 @@ export const interpretationsOfView = (analysis: Analysis, view: ViewType): strin
   const set = analysis.landmarkSets[view];
   const onView = new Set(set ? Object.keys(set.points) : []);
   return Object.keys(analysis.interpretations).filter(
-    (key) => key === view || key === `view:${view}` || onView.has(key)
+    (key) => key === view || key === `view:${view}` || onView.has(key),
   );
 };
 
 /** One clause, for a dialog that has to say what is about to go. */
-export const impactSummary = (impact: Pick<ImageChangeImpact, "landmarks" | "interpretations"> & { dropped: number }): string => {
+export const impactSummary = (
+  impact: Pick<ImageChangeImpact, "landmarks" | "interpretations"> & { dropped: number },
+): string => {
   const items: string[] = [];
   if (impact.landmarks > 0) items.push(`${impact.landmarks} landmark${impact.landmarks === 1 ? "" : "s"}`);
   if (impact.dropped > 0) items.push(`${impact.dropped} line measurement${impact.dropped === 1 ? "" : "s"}`);

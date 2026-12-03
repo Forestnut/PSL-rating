@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+public/
+package-lock.json
+pnpm-lock.yaml
+e2e/.cache/
+e2e/.artifacts/
+tests/golden/
+*.md

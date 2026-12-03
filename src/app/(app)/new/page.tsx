@@ -84,7 +84,7 @@ export default function NewAnalysisPage() {
             decoded,
             role: assignRole(
               current.map((entry) => entry.role),
-              suggested
+              suggested,
             ),
             quality,
           },
@@ -210,7 +210,7 @@ export default function NewAnalysisPage() {
             }}
             className={cn(
               "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center transition-colors",
-              dragging ? "border-accent/60 bg-accent/[0.04]" : "border-line bg-panel/40 hover:border-faint/50"
+              dragging ? "border-accent/60 bg-accent/[0.04]" : "border-line bg-panel/40 hover:border-faint/50",
             )}
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-raised text-muted">
@@ -218,7 +218,12 @@ export default function NewAnalysisPage() {
             </div>
             <div className="text-md text-ink">Drop images here</div>
             <div className="text-sm text-faint">or choose files from your device — JPEG, PNG or WebP</div>
-            <Button size="sm" variant="secondary" onClick={() => inputRef.current?.click()} leadingIcon={<ImagePlus className="h-3.5 w-3.5" />}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => inputRef.current?.click()}
+              leadingIcon={<ImagePlus className="h-3.5 w-3.5" />}
+            >
               Choose files
             </Button>
             <input
@@ -244,8 +249,13 @@ export default function NewAnalysisPage() {
               />
               <div className="divide-y divide-line">
                 {staged.map((entry) => (
-                  <div key={entry.key} className="flex gap-3 p-3" data-testid="staged-image" data-file={entry.decoded.fileName ?? ""} data-role={entry.role}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <div
+                    key={entry.key}
+                    className="flex gap-3 p-3"
+                    data-testid="staged-image"
+                    data-file={entry.decoded.fileName ?? ""}
+                    data-role={entry.role}
+                  >
                     <img
                       src={entry.decoded.objectUrl}
                       alt=""
@@ -302,9 +312,16 @@ export default function NewAnalysisPage() {
             <PanelHeader title="Analysis setup" dense />
             <div className="space-y-3 p-3">
               <Field label="Name" hint="Used in history, compare and reports.">
-                <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={`Analysis ${new Date().toLocaleDateString()}`} />
+                <Input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder={`Analysis ${new Date().toLocaleDateString()}`}
+                />
               </Field>
-              <Field label="Scoring profile" hint="The profile is snapshotted into the analysis; editing it later will not rewrite this record.">
+              <Field
+                label="Scoring profile"
+                hint="The profile is snapshotted into the analysis; editing it later will not rewrite this record."
+              >
                 <Select value={profileId} onChange={(event) => setProfileId(event.target.value)}>
                   {profiles.map((profile) => (
                     <option key={profile.id} value={profile.id}>
@@ -313,10 +330,15 @@ export default function NewAnalysisPage() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Target sex-typical reference" hint="Used only for dimorphism ranges. Choose “Not specified” to score dimorphism neutrally.">
+              <Field
+                label="Target sex-typical reference"
+                hint="Used only for dimorphism ranges. Choose “Not specified” to score dimorphism neutrally."
+              >
                 <Select
                   value={targetSex ?? "none"}
-                  onChange={(event) => setTargetSex(event.target.value === "none" ? null : (event.target.value as "male" | "female"))}
+                  onChange={(event) =>
+                    setTargetSex(event.target.value === "none" ? null : (event.target.value as "male" | "female"))
+                  }
                 >
                   <option value="none">Not specified</option>
                   <option value="male">Male-typical</option>
@@ -349,7 +371,11 @@ export default function NewAnalysisPage() {
             manual placement and tells you exactly which points are missing.
           </Callout>
 
-          <Callout tone="warn" title="Photography matters more than the model" icon={<AlertTriangle className="h-4 w-4" />}>
+          <Callout
+            tone="warn"
+            title="Photography matters more than the model"
+            icon={<AlertTriangle className="h-4 w-4" />}
+          >
             Head rotation inflates asymmetry, close-ups widen the nose and narrow the face, and a neutral expression is
             required for lip metrics. Check the quality report before trusting any score.
           </Callout>

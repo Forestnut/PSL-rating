@@ -56,14 +56,20 @@ describe("the first automatic snapshot, as it is today", () => {
   /** A page: the store and the persistence layer loaded afresh over the same IndexedDB and localStorage. */
   const page = async () => {
     vi.resetModules();
-    const [{ useAnalysisStore }, persistence] = await Promise.all([import("../src/store/analysis"), import("../src/lib/persistence")]);
+    const [{ useAnalysisStore }, persistence] = await Promise.all([
+      import("../src/store/analysis"),
+      import("../src/lib/persistence"),
+    ]);
     const store = () => useAnalysisStore.getState();
     await store().hydrate();
     return { store, stored: async (id: string) => (await persistence.loadAnalysis(id))! };
   };
 
   /** What the "New analysis" page does with one photograph: create, add the image and an empty landmark set, save once. */
-  const createAsThePageDoes = async (store: Awaited<ReturnType<typeof page>>["store"], views: ViewType[] = ["front"]): Promise<string> => {
+  const createAsThePageDoes = async (
+    store: Awaited<ReturnType<typeof page>>["store"],
+    views: ViewType[] = ["front"],
+  ): Promise<string> => {
     const id = await store().createAnalysis({ name: "new" });
     for (const view of views) {
       store().patch((draft) => {
@@ -163,7 +169,7 @@ describe("the first automatic snapshot, as it is today", () => {
     // The tests above hold the rule with a clock: nothing at minute 9, one after minute 10. The
     // label is text in a page; this ties the two together, so that neither moves alone.
     const settingsPage = readFileSync(path.join(ROOT, "src/app/(app)/settings/page.tsx"), "utf8");
-    const label = /autoSnapshotOnSave = checked\)\)\} label="([^"]+)"/.exec(settingsPage)?.[1];
+    const label = /autoSnapshotOnSave = checked\)\)\}\s+label="([^"]+)"/.exec(settingsPage)?.[1];
     expect(label).toBe("Freeze a snapshot when changes are saved — at most one every 10 minutes");
     expect(settingsPage).not.toContain("each time you save");
     const store = readFileSync(path.join(ROOT, "src/store/analysis.ts"), "utf8");

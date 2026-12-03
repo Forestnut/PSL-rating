@@ -18,14 +18,24 @@ describe("point helpers", () => {
   });
 
   it("computes a centroid, ignoring nothing", () => {
-    const c = centroid([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 6 }]);
+    const c = centroid([
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 5, y: 6 },
+    ]);
     expect(c).not.toBeNull();
     expect(c!.x).toBeCloseTo(5);
     expect(c!.y).toBeCloseTo(2);
   });
 
   it("weights the centroid by confidence", () => {
-    const c = weightedCentroid([{ x: 0, y: 0 }, { x: 10, y: 0 }], [3, 1]);
+    const c = weightedCentroid(
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      [3, 1],
+    );
     expect(c!.x).toBeCloseTo(2.5);
   });
 
@@ -75,7 +85,10 @@ describe("projection", () => {
     expect(hit).not.toBeNull();
     expect(hit!.x).toBeCloseTo(5);
     expect(hit!.y).toBeCloseTo(0);
-    const parallel = intersectLines({ a: { x: 0, y: 0 }, b: { x: 10, y: 0 } }, { a: { x: 0, y: 2 }, b: { x: 10, y: 2 } });
+    const parallel = intersectLines(
+      { a: { x: 0, y: 0 }, b: { x: 10, y: 0 } },
+      { a: { x: 0, y: 2 }, b: { x: 10, y: 2 } },
+    );
     expect(parallel).toBeNull();
   });
 });

@@ -92,9 +92,18 @@ const cutText = (page: Page): Promise<string[]> =>
     [...document.body.querySelectorAll<HTMLElement>("*")]
       .filter((element) => {
         const style = getComputedStyle(element);
-        return style.textOverflow === "ellipsis" && style.display !== "none" && element.getClientRects().length > 0 && element.checkVisibility() && element.scrollWidth > element.clientWidth + 1;
+        return (
+          style.textOverflow === "ellipsis" &&
+          style.display !== "none" &&
+          element.getClientRects().length > 0 &&
+          element.checkVisibility() &&
+          element.scrollWidth > element.clientWidth + 1
+        );
       })
-      .map((element) => `“${(element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 48)}” shown ${element.clientWidth} of ${element.scrollWidth} px`)
+      .map(
+        (element) =>
+          `“${(element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 48)}” shown ${element.clientWidth} of ${element.scrollWidth} px`,
+      ),
   );
 
 /**
@@ -111,7 +120,10 @@ const squeezedText = (page: Page): Promise<string[]> =>
       const style = getComputedStyle(element);
       const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.3;
       const lines = Math.round(element.getBoundingClientRect().height / lineHeight);
-      if (lines >= words.length && lines >= 3) found.push(`“${words.join(" ").slice(0, 48)}” on ${lines} lines, ${Math.round(element.getBoundingClientRect().width)} px wide`);
+      if (lines >= words.length && lines >= 3)
+        found.push(
+          `“${words.join(" ").slice(0, 48)}” on ${lines} lines, ${Math.round(element.getBoundingClientRect().width)} px wide`,
+        );
     }
     return found;
   });
@@ -120,12 +132,19 @@ const squeezedText = (page: Page): Promise<string[]> =>
  * A group of parts — the blocks of a metric table, the rows of a comparison. Each of the first
  * `limit` groups must have every named part, with a size, inside the screen, and not empty.
  */
-const parts = (page: Page, group: string, named: string[], limit = 12): Promise<{ groups: number; problems: string[] }> =>
+const parts = (
+  page: Page,
+  group: string,
+  named: string[],
+  limit = 12,
+): Promise<{ groups: number; problems: string[] }> =>
   page.evaluate(
     (query, wanted, most) => {
       const screen = document.documentElement.clientWidth;
       const problems: string[] = [];
-      const groups = [...document.querySelectorAll<HTMLElement>(query)].filter((element) => element.getClientRects().length > 0);
+      const groups = [...document.querySelectorAll<HTMLElement>(query)].filter(
+        (element) => element.getClientRects().length > 0,
+      );
       groups.slice(0, most).forEach((element, index) => {
         const id = Object.values(element.dataset).find((value) => value && value !== "true") ?? `#${index}`;
         for (const part of wanted) {
@@ -136,16 +155,19 @@ const parts = (page: Page, group: string, named: string[], limit = 12): Promise<
           }
           const box = found.getBoundingClientRect();
           if (box.width < 1 || box.height < 1) problems.push(`${id}: ${part} has no size`);
-          else if (box.left < -0.5 || box.right > screen + 0.5) problems.push(`${id}: ${part} is outside the screen (${Math.round(box.left)}…${Math.round(box.right)})`);
-          else if (!(found.textContent ?? "").trim() && !found.querySelector("svg, div, span")) problems.push(`${id}: ${part} is empty`);
-          else if (getComputedStyle(found).overflowX !== "visible" && found.scrollWidth > found.clientWidth + 1) problems.push(`${id}: ${part} is cut off`);
+          else if (box.left < -0.5 || box.right > screen + 0.5)
+            problems.push(`${id}: ${part} is outside the screen (${Math.round(box.left)}…${Math.round(box.right)})`);
+          else if (!(found.textContent ?? "").trim() && !found.querySelector("svg, div, span"))
+            problems.push(`${id}: ${part} is empty`);
+          else if (getComputedStyle(found).overflowX !== "visible" && found.scrollWidth > found.clientWidth + 1)
+            problems.push(`${id}: ${part} is cut off`);
         }
       });
       return { groups: groups.length, problems };
     },
     group,
     named,
-    limit
+    limit,
   );
 
 /**
@@ -153,13 +175,19 @@ const parts = (page: Page, group: string, named: string[], limit = 12): Promise<
  * drawn at `minimum` px or more. (A chart with a fixed viewBox, scaled down to fit, shrinks its
  * labels with it — the trend chart's were under 4 px at 320.)
  */
-const drawings = (page: Page, selector: string, minimum = 8): Promise<{ drawn: number; labels: number; problems: string[] }> =>
+const drawings = (
+  page: Page,
+  selector: string,
+  minimum = 8,
+): Promise<{ drawn: number; labels: number; problems: string[] }> =>
   page.evaluate(
     (query, smallest) => {
       const screen = document.documentElement.clientWidth;
       const problems: string[] = [];
       let labels = 0;
-      const charts = [...document.querySelectorAll<HTMLElement>(query)].filter((element) => element.getClientRects().length > 0);
+      const charts = [...document.querySelectorAll<HTMLElement>(query)].filter(
+        (element) => element.getClientRects().length > 0,
+      );
       for (const chart of charts) {
         const svg = chart.matches("svg") ? (chart as unknown as SVGSVGElement) : chart.querySelector("svg");
         if (!svg) {
@@ -168,7 +196,8 @@ const drawings = (page: Page, selector: string, minimum = 8): Promise<{ drawn: n
         }
         const box = svg.getBoundingClientRect();
         if (box.width < 120) problems.push(`the drawing is ${Math.round(box.width)} px wide`);
-        if (box.left < -0.5 || box.right > screen + 0.5) problems.push(`the drawing is outside the screen (${Math.round(box.left)}…${Math.round(box.right)})`);
+        if (box.left < -0.5 || box.right > screen + 0.5)
+          problems.push(`the drawing is outside the screen (${Math.round(box.left)}…${Math.round(box.right)})`);
         const view = svg.viewBox.baseVal;
         const scale = view && view.width > 0 ? box.width / view.width : 1;
         for (const text of Array.from(svg.querySelectorAll("text"))) {
@@ -178,13 +207,14 @@ const drawings = (page: Page, selector: string, minimum = 8): Promise<{ drawn: n
           const size = parseFloat(getComputedStyle(text).fontSize) * scale;
           if (size < smallest) problems.push(`${label} is drawn at ${size.toFixed(1)} px`);
           const at = text.getBoundingClientRect();
-          if (at.left < box.left - 1 || at.right > box.right + 1 || at.top < box.top - 1 || at.bottom > box.bottom + 1) problems.push(`${label} is cut by the edge of its drawing`);
+          if (at.left < box.left - 1 || at.right > box.right + 1 || at.top < box.top - 1 || at.bottom > box.bottom + 1)
+            problems.push(`${label} is cut by the edge of its drawing`);
         }
       }
       return { drawn: charts.length, labels, problems };
     },
     selector,
-    minimum
+    minimum,
   );
 
 /** How many elements matching `selector` are shown, with a size, inside the width of the screen. */
@@ -193,7 +223,13 @@ const shown = (page: Page, selector: string): Promise<number> =>
     const screen = document.documentElement.clientWidth;
     return [...document.querySelectorAll<HTMLElement>(query)].filter((element) => {
       const box = element.getBoundingClientRect();
-      return element.getClientRects().length > 0 && box.width >= 1 && box.height >= 1 && box.left >= -0.5 && box.right <= screen + 0.5;
+      return (
+        element.getClientRects().length > 0 &&
+        box.width >= 1 &&
+        box.height >= 1 &&
+        box.left >= -0.5 &&
+        box.right <= screen + 0.5
+      );
     }).length;
   }, selector);
 
@@ -208,7 +244,10 @@ const switchesOutOfReach = (page: Page): Promise<string[]> =>
       const middle = box.left + box.width / 2;
       for (const y of [box.top - 9, box.bottom + 9]) {
         const hit = document.elementFromPoint(middle, y);
-        if (hit !== control) problems.push(`a touch ${y < box.top ? "above" : "below"} the switch “${control.getAttribute("aria-label") ?? control.parentElement?.textContent?.trim().slice(0, 24) ?? ""}” lands on ${hit?.tagName.toLowerCase() ?? "nothing"}`);
+        if (hit !== control)
+          problems.push(
+            `a touch ${y < box.top ? "above" : "below"} the switch “${control.getAttribute("aria-label") ?? control.parentElement?.textContent?.trim().slice(0, 24) ?? ""}” lands on ${hit?.tagName.toLowerCase() ?? "nothing"}`,
+          );
       }
     }
     return problems;
@@ -231,7 +270,10 @@ const stateProblems = async (page: Page, width: number, state: string): Promise<
 
 const CANVAS = '[data-testid="canvas-surface"]';
 
-const box = (page: Page, selector: string): Promise<{ left: number; top: number; right: number; bottom: number; width: number; height: number } | null> =>
+const box = (
+  page: Page,
+  selector: string,
+): Promise<{ left: number; top: number; right: number; bottom: number; width: number; height: number } | null> =>
   page.evaluate((query) => {
     const element = document.querySelector(query);
     if (!element || element.getClientRects().length === 0) return null;
@@ -248,10 +290,12 @@ const canvasInView = async (page: Page) => {
   return found;
 };
 
-const zoomShown = (page: Page): Promise<number> => page.$eval('[data-testid="canvas-zoom"]', (element) => Number((element.textContent ?? "").replace("%", "")));
+const zoomShown = (page: Page): Promise<number> =>
+  page.$eval('[data-testid="canvas-zoom"]', (element) => Number((element.textContent ?? "").replace("%", "")));
 
 /** Stored positions of every landmark drawn, by id. */
-const drawnPositions = async (page: Page): Promise<Record<string, At>> => Object.fromEntries((await landmarks(page)).map((point) => [point.id, { x: point.x, y: point.y }]));
+const drawnPositions = async (page: Page): Promise<Record<string, At>> =>
+  Object.fromEntries((await landmarks(page)).map((point) => [point.id, { x: point.x, y: point.y }]));
 
 /** The rule the canvas follows for a touch, written out again: the nearest landmark within 22 px, or none. */
 const nearestTo = (points: LandmarkOnScreen[], at: At, reachPx = 22): string | null => {
@@ -296,7 +340,10 @@ const dismissNotifications = async (page: Page, finger: Awaited<ReturnType<typeo
       return { x: left + width / 2, y: top + height / 2, width, height };
     }, BUTTON);
     if (!at) break;
-    if (at.width < 40 || at.height < 40) throw new Error(`The button that closes a notification is ${Math.round(at.width)} × ${Math.round(at.height)} px.`);
+    if (at.width < 40 || at.height < 40)
+      throw new Error(
+        `The button that closes a notification is ${Math.round(at.width)} × ${Math.round(at.height)} px.`,
+      );
     await finger.tap(at);
     await sleep(120);
     closed += 1;
@@ -309,7 +356,9 @@ const dismissNotifications = async (page: Page, finger: Awaited<ReturnType<typeo
 const buttonNamed = async (page: Page, name: string): Promise<string> => {
   const marked = await page.evaluate((label) => {
     const button = [...document.querySelectorAll<HTMLElement>("button")].find(
-      (candidate) => candidate.getClientRects().length > 0 && (candidate.textContent?.trim() === label || (candidate.getAttribute("aria-label") ?? "").startsWith(label))
+      (candidate) =>
+        candidate.getClientRects().length > 0 &&
+        (candidate.textContent?.trim() === label || (candidate.getAttribute("aria-label") ?? "").startsWith(label)),
     );
     if (!button) return false;
     document.querySelectorAll("[data-e2e-target]").forEach((element) => element.removeAttribute("data-e2e-target"));
@@ -422,7 +471,12 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
      * columns — and the three of them it drops below 1280 px. The wide table is not shown beside it.
      */
     const metricBlocks = async (atLeast: number): Promise<string[]> => {
-      const blocks = await parts(page, "[data-metric-block]", ["name", "score", "value", "reference", "reliability", "source"], 16);
+      const blocks = await parts(
+        page,
+        "[data-metric-block]",
+        ["name", "score", "value", "reference", "reliability", "source"],
+        16,
+      );
       const pressed = await reach(page, "[data-metric-block] > button", { limit: 6 });
       return [
         ...(blocks.groups < atLeast ? [`${blocks.groups} metric blocks`] : []),
@@ -440,7 +494,8 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         ready: `a[href="/analysis/${full}"]`,
         purpose: async () => {
           const problems: string[] = [];
-          if ((await shown(page, `a[href="/analysis/${full}"], a[href="/analysis/${other}"]`)) < 2) problems.push("both analyses are not listed inside the screen");
+          if ((await shown(page, `a[href="/analysis/${full}"], a[href="/analysis/${other}"]`)) < 2)
+            problems.push("both analyses are not listed inside the screen");
           const start = await reach(page, 'main a[href="/new"] button');
           if (start.found === 0) problems.push("no “New analysis” button");
           problems.push(...start.problems);
@@ -465,7 +520,11 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           // The name is the title of the page: all of it is on the screen, in a field wide enough to edit it in.
           const name = await page.$eval('[aria-label="Analysis name"]', (element) => {
             const field = element as HTMLTextAreaElement;
-            return { value: field.value, width: field.getBoundingClientRect().width, whole: field.scrollHeight <= field.clientHeight + 1 && field.scrollWidth <= field.clientWidth + 1 };
+            return {
+              value: field.value,
+              width: field.getBoundingClientRect().width,
+              whole: field.scrollHeight <= field.clientHeight + 1 && field.scrollWidth <= field.clientWidth + 1,
+            };
           });
           if (name.value !== LONG_NAME) problems.push(`the name reads “${name.value}”`);
           if (name.width < width * 0.6) problems.push(`the name field is ${Math.round(name.width)} px wide`);
@@ -478,7 +537,8 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           const steps = await reach(page, "a.tap-row");
           if (steps.found === 0) problems.push("no next step is offered");
           problems.push(...steps.problems);
-          if ((await shown(page, 'main img, main [role="img"], main svg')) === 0) problems.push("no photograph is shown");
+          if ((await shown(page, 'main img, main [role="img"], main svg')) === 0)
+            problems.push("no photograph is shown");
           return problems;
         },
       },
@@ -493,16 +553,29 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           if (canvas.width < width - 24) problems.push(`the canvas is ${Math.round(canvas.width)} px wide`);
           if (canvas.height < 240) problems.push(`the canvas is ${Math.round(canvas.height)} px high`);
           // The photograph gets the width the screen has; a box of a fixed height showed it smaller.
-          if (!photograph || photograph.width < width - 44) problems.push(`the photograph is shown ${Math.round(photograph?.width ?? 0)} px wide`);
+          if (!photograph || photograph.width < width - 44)
+            problems.push(`the photograph is shown ${Math.round(photograph?.width ?? 0)} px wide`);
           // The view controls are under the photograph, not on it.
           const bar = await box(page, '[data-testid="canvas-bar"]');
           if (!bar) problems.push("no view controls");
-          else if (bar.top < canvas.bottom - 0.5) problems.push(`the view controls lie over the canvas (${Math.round(canvas.bottom - bar.top)} px)`);
+          else if (bar.top < canvas.bottom - 0.5)
+            problems.push(`the view controls lie over the canvas (${Math.round(canvas.bottom - bar.top)} px)`);
           const controls = await reach(page, '[data-testid="canvas-controls"] button');
           if (controls.found !== 4) problems.push(`${controls.found} view controls`);
           problems.push(...controls.problems);
           if ((await shown(page, '[data-testid="canvas-zoom"]')) !== 1) problems.push("the zoom is not shown");
-          for (const name of ["Select", "Add point", "Delete point", "Detect", "Save", "Undo", "Redo", "Landmarks", "Measure", "Quality"]) {
+          for (const name of [
+            "Select",
+            "Add point",
+            "Delete point",
+            "Detect",
+            "Save",
+            "Undo",
+            "Redo",
+            "Landmarks",
+            "Measure",
+            "Quality",
+          ]) {
             const control = await reach(page, await buttonNamed(page, name));
             problems.push(...control.problems.map((problem) => `${name}: ${problem}`));
           }
@@ -514,7 +587,9 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
             await page.$eval(`[data-panel-tab="${panel}"]`, (button) => (button as HTMLElement).click());
             await page.waitForSelector(`[data-panel-tab="${panel}"][aria-pressed="true"]`, { timeout: 10_000 });
             // With every folded section of the tab opened: what it holds has to fit as well.
-            await page.$$eval("main details", (sections) => sections.forEach((section) => ((section as HTMLDetailsElement).open = true)));
+            await page.$$eval("main details", (sections) =>
+              sections.forEach((section) => ((section as HTMLDetailsElement).open = true)),
+            );
             await sleep(250);
             problems.push(...(await stateProblems(page, width, `${panel} tab`)));
           }
@@ -538,22 +613,34 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
                   const at = cell.getBoundingClientRect();
                   return at.width < 1 || at.left < -0.5 || at.right > screen + 0.5;
                 })
-                .map((cell) => `${row.querySelector("td")?.textContent?.trim().slice(0, 30)}: “${cell.textContent?.trim().slice(0, 20)}”`)
+                .map(
+                  (cell) =>
+                    `${row.querySelector("td")?.textContent?.trim().slice(0, 30)}: “${cell.textContent?.trim().slice(0, 20)}”`,
+                ),
             );
-            const references = [...document.querySelectorAll<HTMLElement>('[data-testid="report-row-reference"]')].map((cell) => (cell.textContent ?? "").trim());
+            const references = [...document.querySelectorAll<HTMLElement>('[data-testid="report-row-reference"]')].map(
+              (cell) => (cell.textContent ?? "").trim(),
+            );
             const evidence = document.querySelectorAll('[data-testid="report-row-evidence"]').length;
-            const scrolls = [...document.querySelectorAll<HTMLElement>("main *")].filter((element) => element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).overflowX !== "visible").length;
+            const scrolls = [...document.querySelectorAll<HTMLElement>("main *")].filter(
+              (element) =>
+                element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).overflowX !== "visible",
+            ).length;
             return { rows: rows.length, outside, references, evidence, scrolls };
           });
           if (cells.rows < 30) problems.push(`${cells.rows} rows`);
           problems.push(...cells.outside.slice(0, 5).map((cell) => `a cell is outside the screen — ${cell}`));
           if (cells.scrolls > 0) problems.push(`${cells.scrolls} part(s) of the report scroll sideways`);
-          if (cells.references.length < 30 || cells.references.some((text) => !text)) problems.push("a row has no reference range");
+          if (cells.references.length < 30 || cells.references.some((text) => !text))
+            problems.push("a row has no reference range");
           // 0.33999999999999997–0.88 was printed where 0.34–0.88 was declared.
           const noisy = cells.references.filter((text) => /\d\.\d{7,}/.test(text));
           if (noisy.length > 0) problems.push(`reference printed with arithmetic noise: ${noisy[0]}`);
           if (cells.evidence < 30) problems.push(`${cells.evidence} rows say how well their reference is founded`);
-          for (const name of ["Print / save PDF", "Markdown", "CSV", "JSON"]) problems.push(...(await reach(page, await buttonNamed(page, name))).problems.map((problem) => `${name}: ${problem}`));
+          for (const name of ["Print / save PDF", "Markdown", "CSV", "JSON"])
+            problems.push(
+              ...(await reach(page, await buttonNamed(page, name))).problems.map((problem) => `${name}: ${problem}`),
+            );
           return problems;
         },
       },
@@ -576,15 +663,30 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           await page.$eval("[data-pillar] button", (button) => (button as HTMLElement).click());
           await page.waitForSelector("[data-contribution-row]", { timeout: 10_000 });
           await sleep(250);
-          const rows = await parts(page, "[data-contribution-row]", ["name", "weight", "source", "reliability", "score"], 12);
+          const rows = await parts(
+            page,
+            "[data-contribution-row]",
+            ["name", "weight", "source", "reliability", "score"],
+            12,
+          );
           if (rows.groups < 4) problems.push(`${rows.groups} contributions in the opened pillar`);
           problems.push(...rows.problems);
           problems.push(...(await stateProblems(page, width, "pillar opened")));
           return problems;
         },
       },
-      { name: "harmony", path: `/analysis/${full}/harmony`, ready: "[data-metric-block]", purpose: () => metricBlocks(20) },
-      { name: "angularity", path: `/analysis/${full}/angularity`, ready: "[data-metric-block]", purpose: () => metricBlocks(5) },
+      {
+        name: "harmony",
+        path: `/analysis/${full}/harmony`,
+        ready: "[data-metric-block]",
+        purpose: () => metricBlocks(20),
+      },
+      {
+        name: "angularity",
+        path: `/analysis/${full}/angularity`,
+        ready: "[data-metric-block]",
+        purpose: () => metricBlocks(5),
+      },
       {
         name: "dimorphism",
         path: `/analysis/${full}/dimorphism`,
@@ -613,7 +715,8 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           const rows = await parts(page, '[data-testid="history-row"]', ["name"], 8);
           if (rows.groups < 2) problems.push(`${rows.groups} snapshots are listed`);
           problems.push(...rows.problems);
-          if ((await shown(page, '[data-testid="history-stats"] > *')) !== 4) problems.push("the four figures above the list are not all shown");
+          if ((await shown(page, '[data-testid="history-stats"] > *')) !== 4)
+            problems.push("the four figures above the list are not all shown");
           const chart = await drawings(page, '[data-testid="trend-chart"]');
           problems.push(...chart.problems.map((problem) => `trend chart: ${problem}`));
           return problems;
@@ -629,9 +732,18 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           if (choices.found < 4) problems.push(`${choices.found} choices of what to compare`);
           problems.push(...choices.problems);
           // Everything, not only what changed: the layout has to hold for a metric that did not move too.
-          await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent?.trim() === "Only changes")?.click());
+          await page.evaluate(() =>
+            [...document.querySelectorAll<HTMLElement>("button")]
+              .find((button) => button.textContent?.trim() === "Only changes")
+              ?.click(),
+          );
           await sleep(300);
-          const blocks = await parts(page, "[data-compare-block]", ["name", "left", "right", "value-delta", "score-delta"], 12);
+          const blocks = await parts(
+            page,
+            "[data-compare-block]",
+            ["name", "left", "right", "value-delta", "score-delta"],
+            12,
+          );
           if (blocks.groups < 10) problems.push(`${blocks.groups} metrics are compared`);
           problems.push(...blocks.problems);
           if ((await shown(page, "main table")) > 0) problems.push("the wide table is shown as well");
@@ -660,13 +772,18 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         ready: "[data-settings-tab]",
         purpose: async () => {
           const problems = await switchesOutOfReach(page);
-          const tabs = await page.$$eval("[data-settings-tab]", (buttons) => buttons.map((button) => (button as HTMLElement).dataset.settingsTab ?? ""));
+          const tabs = await page.$$eval("[data-settings-tab]", (buttons) =>
+            buttons.map((button) => (button as HTMLElement).dataset.settingsTab ?? ""),
+          );
           if (tabs.length !== 6) problems.push(`${tabs.length} sections of settings`);
           for (const section of tabs.slice(1)) {
             await page.$eval(`[data-settings-tab="${section}"]`, (button) => (button as HTMLElement).click());
             await page.waitForSelector(`[data-settings-tab="${section}"][aria-pressed="true"]`, { timeout: 10_000 });
             await sleep(250);
-            problems.push(...(await stateProblems(page, width, section)), ...(await switchesOutOfReach(page)).map((problem) => `${section}: ${problem}`));
+            problems.push(
+              ...(await stateProblems(page, width, section)),
+              ...(await switchesOutOfReach(page)).map((problem) => `${section}: ${problem}`),
+            );
           }
           return problems;
         },
@@ -680,20 +797,29 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           // The conversation has a height of its own. It used to get what the heading, the three
           // fields and the composer left of one screen: a strip a few lines high on a short phone.
           const conversation = await box(page, '[data-testid="chat-messages"]');
-          if (!conversation || conversation.height < 200) problems.push(`the conversation is ${Math.round(conversation?.height ?? 0)} px high`);
+          if (!conversation || conversation.height < 200)
+            problems.push(`the conversation is ${Math.round(conversation?.height ?? 0)} px high`);
           // What to choose, what to ask, and how to send it.
-          if ((await shown(page, "main select")) !== 3) problems.push(`${await shown(page, "main select")} of the three fields (analysis, provider, model) are shown`);
+          if ((await shown(page, "main select")) !== 3)
+            problems.push(
+              `${await shown(page, "main select")} of the three fields (analysis, provider, model) are shown`,
+            );
           const composer = await reach(page, 'main textarea[aria-label="Message"]');
           if (composer.found !== 1) problems.push("no field for the message");
           problems.push(...composer.problems);
-          if ((await shown(page, '[data-testid="conversations-fold"] summary')) !== 1) problems.push("the saved conversations are not offered");
+          if ((await shown(page, '[data-testid="conversations-fold"] summary')) !== 1)
+            problems.push("the saved conversations are not offered");
           // The button that shows what the model is given is one line, not a column of single words.
           const toggle = await page.evaluate(() => {
-            const button = [...document.querySelectorAll<HTMLElement>("main button")].find((candidate) => /what the model sees/.test(candidate.textContent ?? ""));
+            const button = [...document.querySelectorAll<HTMLElement>("main button")].find((candidate) =>
+              /what the model sees/.test(candidate.textContent ?? ""),
+            );
             if (!button) return null;
             const range = document.createRange();
             range.selectNodeContents(button);
-            return new Set([...range.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top / 4))).size;
+            return new Set(
+              [...range.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top / 4)),
+            ).size;
           });
           if (toggle === null) problems.push("no button that shows what the model is given");
           else if (toggle > 2) problems.push(`“Show what the model sees” is broken over ${toggle} lines`);
@@ -723,20 +849,28 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         reports.set(route.name, { fit, controls: controls.problems, cut, squeezed, purpose });
         if (SHOTS) {
           await page.evaluate(() => window.scrollTo(0, 0));
-          await page.screenshot({ path: path.join(SHOTS, `${route.name}-${width}.png`) as `${string}.png`, fullPage: true }).catch(() => undefined);
+          await page
+            .screenshot({ path: path.join(SHOTS, `${route.name}-${width}.png`) as `${string}.png`, fullPage: true })
+            .catch(() => undefined);
         }
       }
     }, 600_000);
 
     /** One line per finding, with the page it was found on. */
-    const findings = (pick: (report: RouteReport) => string[]): string[] => [...reports.entries()].flatMap(([name, report]) => pick(report).map((problem) => `${name}: ${problem}`));
+    const findings = (pick: (report: RouteReport) => string[]): string[] =>
+      [...reports.entries()].flatMap(([name, report]) => pick(report).map((problem) => `${name}: ${problem}`));
 
     it("is treated as a phone by the browser: laid out at this width and the height of such a phone, with a finger for a pointer", () => {
       expect(reports.size).toBe(17);
       // The same seventeen views, by the same addresses, as the widths above a phone are checked on.
       expect(routes().map(({ name, path, ready }) => ({ name, path, ready }))).toEqual(places(full));
       for (const [name, { fit }] of reports) {
-        expect({ name, clientWidth: fit.clientWidth, height: fit.innerHeight, coarse: fit.coarsePointer }).toEqual({ name, clientWidth: width, height: PHONE_HEIGHTS[width], coarse: true });
+        expect({ name, clientWidth: fit.clientWidth, height: fit.innerHeight, coarse: fit.coarsePointer }).toEqual({
+          name,
+          clientWidth: width,
+          height: PHONE_HEIGHTS[width],
+          coarse: true,
+        });
       }
     });
 
@@ -746,7 +880,7 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           ...(fit.scrollWidth > width ? [`${fit.scrollWidth} px wide`] : []),
           ...(fit.innerWidth !== width || fit.zoom !== 1 ? [`shown at ${fit.innerWidth} px, zoom ${fit.zoom}`] : []),
           ...fit.beyond.map((element) => `past the edge — ${element}`),
-        ])
+        ]),
       ).toEqual([]);
     });
 
@@ -785,7 +919,12 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
             inside: panel.left >= 0 && panel.right <= screen,
             links: [...document.querySelectorAll<HTMLElement>(`${query} nav a`)].map((link) => {
               const at = link.getBoundingClientRect();
-              return { text: link.textContent?.trim() ?? "", href: link.getAttribute("href") ?? "", height: Math.round(at.height), inside: at.left >= 0 && at.right <= screen };
+              return {
+                text: link.textContent?.trim() ?? "",
+                href: link.getAttribute("href") ?? "",
+                height: Math.round(at.height),
+                inside: at.left >= 0 && at.right <= screen,
+              };
             }),
           };
         }, DRAWER);
@@ -837,8 +976,20 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
       await page.waitForSelector('[data-testid="save-status"][data-state="saved"]', { timeout: 60_000 });
       // Below `md` the status used to be hidden altogether: a phone never said that a save had failed.
       expect(await shown(page, '[data-testid="save-status"]')).toBe(1);
-      expect((await reach(page, 'header button[aria-label="Search metrics"], header a[href="/new"] button, header button[aria-label="Open navigation"]')).problems).toEqual([]);
-      expect(await shown(page, 'header button[aria-label="Search metrics"], header a[href="/new"] button, header button[aria-label="Open navigation"]')).toBe(3);
+      expect(
+        (
+          await reach(
+            page,
+            'header button[aria-label="Search metrics"], header a[href="/new"] button, header button[aria-label="Open navigation"]',
+          )
+        ).problems,
+      ).toEqual([]);
+      expect(
+        await shown(
+          page,
+          'header button[aria-label="Search metrics"], header a[href="/new"] button, header button[aria-label="Open navigation"]',
+        ),
+      ).toBe(3);
     });
 
     it("opens a metric from its block with a tap: the detail fits the screen and can be closed", async () => {
@@ -869,17 +1020,25 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
       expect(staged).toHaveLength(2);
       await sleep(300);
       const fit = await pageFit(page);
-      expect({ width: fit.scrollWidth, zoom: fit.zoom, beyond: fit.beyond, small: fit.small }).toEqual({ width, zoom: 1, beyond: [], small: [] });
+      expect({ width: fit.scrollWidth, zoom: fit.zoom, beyond: fit.beyond, small: fit.small }).toEqual({
+        width,
+        zoom: 1,
+        beyond: [],
+        small: [],
+      });
       expect((await reach(page, CONTROLS, { limit: 80 })).problems).toEqual([]);
       expect(await cutText(page)).toEqual([]);
       // The three roles of each photograph are all on the screen, not cut off at its edge.
       const roles = await page.evaluate(() => {
         const screen = document.documentElement.clientWidth;
-        return [...document.querySelectorAll<HTMLElement>('[data-testid="staged-image"]')].map((row) =>
-          [...row.querySelectorAll<HTMLElement>("button")].filter((button) => {
-            const at = button.getBoundingClientRect();
-            return /front|side|three/i.test(button.textContent ?? "") && at.width > 0 && at.left >= 0 && at.right <= screen;
-          }).length
+        return [...document.querySelectorAll<HTMLElement>('[data-testid="staged-image"]')].map(
+          (row) =>
+            [...row.querySelectorAll<HTMLElement>("button")].filter((button) => {
+              const at = button.getBoundingClientRect();
+              return (
+                /front|side|three/i.test(button.textContent ?? "") && at.width > 0 && at.left >= 0 && at.right <= screen
+              );
+            }).length,
         );
       });
       expect(roles).toEqual([3, 3]);
@@ -887,16 +1046,27 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
       const finger = await fingers(page);
       try {
         // Changing a role with a finger changes it.
-        const before = await page.$eval('[data-testid="staged-image"]:nth-of-type(2)', (row) => (row as HTMLElement).dataset.role);
+        const before = await page.$eval(
+          '[data-testid="staged-image"]:nth-of-type(2)',
+          (row) => (row as HTMLElement).dataset.role,
+        );
         const wanted = before === "threeQuarter" ? "Side" : "Three";
         await page.evaluate((label) => {
           const row = document.querySelectorAll<HTMLElement>('[data-testid="staged-image"]')[1];
-          const button = [...row.querySelectorAll<HTMLElement>("button")].find((candidate) => (candidate.textContent ?? "").trim().startsWith(label));
-          document.querySelectorAll("[data-e2e-target]").forEach((element) => element.removeAttribute("data-e2e-target"));
+          const button = [...row.querySelectorAll<HTMLElement>("button")].find((candidate) =>
+            (candidate.textContent ?? "").trim().startsWith(label),
+          );
+          document
+            .querySelectorAll("[data-e2e-target]")
+            .forEach((element) => element.removeAttribute("data-e2e-target"));
           button?.setAttribute("data-e2e-target", "1");
         }, wanted);
         await tapElement(page, finger, '[data-e2e-target="1"]');
-        await page.waitForFunction((was) => document.querySelectorAll<HTMLElement>('[data-testid="staged-image"]')[1]?.dataset.role !== was, { timeout: 10_000 }, before);
+        await page.waitForFunction(
+          (was) => document.querySelectorAll<HTMLElement>('[data-testid="staged-image"]')[1]?.dataset.role !== was,
+          { timeout: 10_000 },
+          before,
+        );
         const create = await reach(page, await buttonNamed(page, "Create analysis"));
         expect(create).toEqual({ found: 1, problems: [] });
       } finally {
@@ -928,7 +1098,11 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         ],
       });
       await page.reload({ waitUntil: "domcontentloaded" });
-      await page.waitForFunction((query) => /1 saved/.test(document.querySelector(query)?.textContent ?? ""), { timeout: 60_000 }, `${FOLD} summary`);
+      await page.waitForFunction(
+        (query) => /1 saved/.test(document.querySelector(query)?.textContent ?? ""),
+        { timeout: 60_000 },
+        `${FOLD} summary`,
+      );
       const isOpen = () => page.$eval(FOLD, (fold) => (fold as HTMLDetailsElement).open);
       const finger = await fingers(page);
       try {
@@ -937,7 +1111,11 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         expect((await reach(page, ROW, { hit: false })).found).toBe(0);
         expect(await reach(page, `${FOLD} summary`)).toEqual({ found: 1, problems: [] });
         await tapElement(page, finger, `${FOLD} summary`);
-        await page.waitForFunction((query) => (document.querySelector(query) as HTMLDetailsElement).open, { timeout: 10_000 }, FOLD);
+        await page.waitForFunction(
+          (query) => (document.querySelector(query) as HTMLDetailsElement).open,
+          { timeout: 10_000 },
+          FOLD,
+        );
         await sleep(150);
 
         // The title in full, and the button that deletes the conversation drawn — it used to appear
@@ -945,7 +1123,12 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         expect(await reach(page, `${ROW}, ${ROW} button`)).toEqual({ found: 3, problems: [] });
         expect(await page.$eval(`${ROW} button`, (button) => button.textContent)).toContain(title);
         const fit = await pageFit(page);
-        expect({ width: fit.scrollWidth, zoom: fit.zoom, beyond: fit.beyond, small: fit.small }).toEqual({ width, zoom: 1, beyond: [], small: [] });
+        expect({ width: fit.scrollWidth, zoom: fit.zoom, beyond: fit.beyond, small: fit.small }).toEqual({
+          width,
+          zoom: 1,
+          beyond: [],
+          small: [],
+        });
 
         // A tap opens the conversation and folds the list away: the conversation is what is on the screen.
         await tapElement(page, finger, `${ROW} button:not([aria-label])`);
@@ -954,11 +1137,19 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
 
         // Deleted with its button: gone from the list and from the store.
         await tapElement(page, finger, `${FOLD} summary`);
-        await page.waitForFunction((query) => (document.querySelector(query) as HTMLDetailsElement).open, { timeout: 10_000 }, FOLD);
+        await page.waitForFunction(
+          (query) => (document.querySelector(query) as HTMLDetailsElement).open,
+          { timeout: 10_000 },
+          FOLD,
+        );
         await sleep(150);
         await tapElement(page, finger, `${ROW} button[aria-label="Delete conversation"]`);
         await page.waitForFunction((query) => !document.querySelector(query), { timeout: 10_000 }, ROW);
-        await page.waitForFunction((query) => /0 saved/.test(document.querySelector(query)?.textContent ?? ""), { timeout: 10_000 }, `${FOLD} summary`);
+        await page.waitForFunction(
+          (query) => /0 saved/.test(document.querySelector(query)?.textContent ?? ""),
+          { timeout: 10_000 },
+          `${FOLD} summary`,
+        );
         expect((await storedChats(page)).map((chat) => chat.id)).toEqual([]);
         expect(await page.evaluate((text) => document.body.innerText.includes(text), answer)).toBe(false);
       } finally {
@@ -980,10 +1171,20 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
       };
       /** Landmarks whose marker is on the canvas with room around it for a gesture. */
       const within = (points: LandmarkOnScreen[], margin = 30) =>
-        points.filter((point) => point.screenX > canvas.left + margin && point.screenX < canvas.right - margin && point.screenY > canvas.top + margin && point.screenY < canvas.bottom - margin);
+        points.filter(
+          (point) =>
+            point.screenX > canvas.left + margin &&
+            point.screenX < canvas.right - margin &&
+            point.screenY > canvas.top + margin &&
+            point.screenY < canvas.bottom - margin,
+        );
       const chooseToolByTap = async (name: "Select" | "Add point" | "Delete point", tool: string) => {
         await tapElement(page, finger, await buttonNamed(page, name));
-        await page.waitForFunction((wanted) => document.querySelector<HTMLElement>('[data-testid="landmark-editor"]')?.dataset.tool === wanted, { timeout: 10_000 }, tool);
+        await page.waitForFunction(
+          (wanted) => document.querySelector<HTMLElement>('[data-testid="landmark-editor"]')?.dataset.tool === wanted,
+          { timeout: 10_000 },
+          tool,
+        );
         canvas = await canvasInView(page);
       };
 
@@ -1008,19 +1209,32 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         // Beside a landmark, on the side away from its neighbours: 10 px from it, outside the 7 px marker.
         const candidates = within(points).map((point) => {
           const others = points.filter((candidate) => candidate.id !== point.id);
-          const nearest = others.reduce((best, candidate) => (distance(onScreen(candidate), onScreen(point)) < distance(onScreen(best), onScreen(point)) ? candidate : best));
+          const nearest = others.reduce((best, candidate) =>
+            distance(onScreen(candidate), onScreen(point)) < distance(onScreen(best), onScreen(point))
+              ? candidate
+              : best,
+          );
           const gap = distance(onScreen(nearest), onScreen(point));
-          const away = { x: (point.screenX - nearest.screenX) / (gap || 1), y: (point.screenY - nearest.screenY) / (gap || 1) };
+          const away = {
+            x: (point.screenX - nearest.screenX) / (gap || 1),
+            y: (point.screenY - nearest.screenY) / (gap || 1),
+          };
           return { point, at: { x: point.screenX + away.x * 10, y: point.screenY + away.y * 10 } };
         });
-        const beside = candidates.find(({ point, at }) => nearestTo(points, at) === point.id && at.x > canvas.left + 12 && at.x < canvas.right - 12);
+        const beside = candidates.find(
+          ({ point, at }) => nearestTo(points, at) === point.id && at.x > canvas.left + 12 && at.x < canvas.right - 12,
+        );
         expect(beside, "a landmark with room beside it").toBeDefined();
         await finger.tap(beside!.at);
         expect((await selectedLandmark(page))?.id).toBe(beside!.point.id);
 
         // Between two landmarks that a fingertip covers both of: the nearer one, each way.
         const pair = within(points, 12)
-          .flatMap((first) => points.filter((second) => second.id > first.id).map((second) => ({ first, second, gap: distance(onScreen(first), onScreen(second)) })))
+          .flatMap((first) =>
+            points
+              .filter((second) => second.id > first.id)
+              .map((second) => ({ first, second, gap: distance(onScreen(first), onScreen(second)) })),
+          )
           .filter(({ gap }) => gap >= 6 && gap <= 20)
           .sort((one, two) => two.gap - one.gap)[0];
         expect(pair, "two landmarks closer together than a fingertip is wide").toBeDefined();
@@ -1028,10 +1242,16 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           [pair.first, pair.second],
           [pair.second, pair.first],
         ]) {
-          const at = { x: near.screenX + (far.screenX - near.screenX) * 0.3, y: near.screenY + (far.screenY - near.screenY) * 0.3 };
+          const at = {
+            x: near.screenX + (far.screenX - near.screenX) * 0.3,
+            y: near.screenY + (far.screenY - near.screenY) * 0.3,
+          };
           const expected = nearestTo(points, at);
           await finger.tap(at);
-          expect((await selectedLandmark(page))?.id, `a tap ${distance(at, onScreen(near)).toFixed(1)} px from ${near.id} and ${distance(at, onScreen(far)).toFixed(1)} px from ${far.id}`).toBe(expected);
+          expect(
+            (await selectedLandmark(page))?.id,
+            `a tap ${distance(at, onScreen(near)).toFixed(1)} px from ${near.id} and ${distance(at, onScreen(far)).toFixed(1)} px from ${far.id}`,
+          ).toBe(expected);
         }
 
         // Out of reach of every landmark: the photograph, which lets go of the selection.
@@ -1107,7 +1327,9 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         expect(moved.source).toBe("adjusted");
         // Nothing else moved; the view did not move; the page did not scroll or zoom.
         const after = await drawnPositions(page);
-        expect(Object.keys(after).filter((id) => after[id].x !== before[id].x || after[id].y !== before[id].y)).toEqual([target.id]);
+        expect(Object.keys(after).filter((id) => after[id].x !== before[id].x || after[id].y !== before[id].y)).toEqual(
+          [target.id],
+        );
         expect(await zoomShown(page)).toBe(100);
         expect(await pagePosition(page)).toEqual(pageBefore);
 
@@ -1118,16 +1340,20 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         // Storing the change did not shift the canvas under the finger either (the toolbar above it
         // used to gain or lose a row when "1 min ago" turned into "just now").
         const canvasAfter = await box(page, CANVAS);
-        expect({ top: Math.round(canvasAfter!.top), left: Math.round(canvasAfter!.left) }).toEqual({ top: Math.round(canvas.top), left: Math.round(canvas.left) });
+        expect({ top: Math.round(canvasAfter!.top), left: Math.round(canvasAfter!.left) }).toEqual({
+          top: Math.round(canvas.top),
+          left: Math.round(canvas.left),
+        });
 
         // Undo is a button a finger reaches: the landmark is back where it was, in the store as well.
         expect((await history(page)).canUndo).toBe(true);
         await tapElement(page, finger, await buttonNamed(page, "Undo"));
         await page.waitForFunction(
-          (id, x) => Math.abs(Number(document.querySelector<SVGGElement>(`[data-point-id="${id}"]`)?.dataset.x) - x) < 0.01,
+          (id, x) =>
+            Math.abs(Number(document.querySelector<SVGGElement>(`[data-point-id="${id}"]`)?.dataset.x) - x) < 0.01,
           { timeout: 10_000 },
           target.id,
-          before[target.id].x
+          before[target.id].x,
         );
         await waitForSaved(page);
         expect(await stored(target.id)).toEqual(before[target.id]);
@@ -1161,10 +1387,17 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         const points = within(await landmarks(page), 30);
         const pageBefore = await pagePosition(page);
         const centre = { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 };
-        const watched = points.reduce((best, point) => (distance(onScreen(point), centre) < distance(onScreen(best), centre) ? point : best));
+        const watched = points.reduce((best, point) =>
+          distance(onScreen(point), centre) < distance(onScreen(best), centre) ? point : best,
+        );
 
         // 60 px apart, opened to 120 px: twice the size.
-        await finger.pinch({ x: centre.x - 30, y: centre.y }, { x: centre.x + 30, y: centre.y }, { x: centre.x - 60, y: centre.y }, { x: centre.x + 60, y: centre.y });
+        await finger.pinch(
+          { x: centre.x - 30, y: centre.y },
+          { x: centre.x + 30, y: centre.y },
+          { x: centre.x - 60, y: centre.y },
+          { x: centre.x + 60, y: centre.y },
+        );
         expect(await zoomShown(page)).toBe(200);
         const zoomed = await landmark(page, watched.id);
         // What was between the fingers is still there; everything else is twice as far from it.
@@ -1174,7 +1407,12 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         expect(await pagePosition(page)).toEqual(pageBefore); // the browser did not zoom or scroll the page itself
 
         // Closed again to the distance they started at.
-        await finger.pinch({ x: centre.x - 60, y: centre.y }, { x: centre.x + 60, y: centre.y }, { x: centre.x - 30, y: centre.y }, { x: centre.x + 30, y: centre.y });
+        await finger.pinch(
+          { x: centre.x - 60, y: centre.y },
+          { x: centre.x + 60, y: centre.y },
+          { x: centre.x - 30, y: centre.y },
+          { x: centre.x + 30, y: centre.y },
+        );
         expect(await zoomShown(page)).toBe(100);
         expect(await drawnPositions(page)).toEqual(before);
         expect(await saveState(page)).toBe("saved");
@@ -1183,17 +1421,30 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
       it("removes the landmark that is tapped with the delete tool, and places it again exactly under the finger — next to its neighbours", async () => {
         const points = within(await landmarks(page), 30);
         // A landmark with a neighbour within reach of a fingertip: the placing tap must not select that neighbour instead.
-        const crowded = points.filter((point) => point.id !== "menton" && points.some((candidate) => candidate.id !== point.id && distance(onScreen(candidate), onScreen(point)) < 18));
+        const crowded = points.filter(
+          (point) =>
+            point.id !== "menton" &&
+            points.some(
+              (candidate) => candidate.id !== point.id && distance(onScreen(candidate), onScreen(point)) < 18,
+            ),
+        );
         // …and, of those, one whose description is longer than the 110 characters a wide screen shows of it.
         const target = crowded.find((point) => (LANDMARK_BY_ID[point.id]?.description.length ?? 0) > 110);
-        expect(target, "a landmark with a neighbour closer than a fingertip and a description of more than 110 characters").toBeDefined();
+        expect(
+          target,
+          "a landmark with a neighbour closer than a fingertip and a description of more than 110 characters",
+        ).toBeDefined();
         const id = target!.id;
         const was = { x: target!.x, y: target!.y };
         const total = (await landmarks(page)).length;
 
         await chooseToolByTap("Delete point", "delete");
         await finger.tap(onScreen(await landmark(page, id)));
-        await page.waitForFunction((pointId) => !document.querySelector(`[data-point-id="${pointId}"]`), { timeout: 10_000 }, id);
+        await page.waitForFunction(
+          (pointId) => !document.querySelector(`[data-point-id="${pointId}"]`),
+          { timeout: 10_000 },
+          id,
+        );
         expect((await landmarks(page)).length).toBe(total - 1); // that one, and only that one
         await chooseToolByTap("Select", "select");
 
@@ -1210,10 +1461,19 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         // The banner says which landmark, and where it is — the whole description (on a wide screen it
         // is one line, cut after 110 characters), on the screen, with a button to stop that a finger can press.
         const description = LANDMARK_BY_ID[id].description;
-        expect(await page.$eval('[data-testid="guided-placement-description"]', (element) => element.textContent?.trim())).toBe(description);
-        expect(await reach(page, '[data-testid="guided-placement-description"], [data-testid="guided-placement"] button')).toEqual({ found: 2, problems: [] });
+        expect(
+          await page.$eval('[data-testid="guided-placement-description"]', (element) => element.textContent?.trim()),
+        ).toBe(description);
+        expect(
+          await reach(page, '[data-testid="guided-placement-description"], [data-testid="guided-placement"] button'),
+        ).toEqual({ found: 2, problems: [] });
         const placing = await pageFit(page);
-        expect({ width: placing.scrollWidth, zoom: placing.zoom, beyond: placing.beyond, small: placing.small }).toEqual({ width, zoom: 1, beyond: [], small: [] });
+        expect({
+          width: placing.scrollWidth,
+          zoom: placing.zoom,
+          beyond: placing.beyond,
+          small: placing.small,
+        }).toEqual({ width, zoom: 1, beyond: [], small: [] });
 
         // What to place is said in a line above the photograph as well, not in a note lying on it.
         canvas = await canvasInView(page);
@@ -1232,18 +1492,24 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
             const mapped = point.matrixTransform(overlay.getScreenCTM()!);
             return { x: mapped.x, y: mapped.y };
           },
-          was
+          was,
         );
         expect(nearestTo(await landmarks(page), spot)).not.toBeNull();
         await finger.tap(spot);
-        await page.waitForFunction((pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`), { timeout: 10_000 }, id);
+        await page.waitForFunction(
+          (pointId) => !!document.querySelector(`[data-point-id="${pointId}"]`),
+          { timeout: 10_000 },
+          id,
+        );
         const placed = await landmark(page, id);
         const scale = await canvasScale(page);
         expect(Math.abs(placed.x - was.x) * scale).toBeLessThan(1.5);
         expect(Math.abs(placed.y - was.y) * scale).toBeLessThan(1.5);
         expect(placed.source).toBe("manual");
         expect((await landmarks(page)).length).toBe(total);
-        await page.waitForFunction(() => !document.querySelector('[data-testid="guided-placement"]'), { timeout: 10_000 });
+        await page.waitForFunction(() => !document.querySelector('[data-testid="guided-placement"]'), {
+          timeout: 10_000,
+        });
         await waitForSaved(page);
         expect(await stored(id)).toEqual({ x: placed.x, y: placed.y });
         await chooseToolByTap("Select", "select");
@@ -1260,7 +1526,10 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         let neighbour: LandmarkOnScreen | null = null;
         for (const point of within(all, 40)) {
           for (const angle of [0, 45, 90, 135, 180, 225, 270, 315]) {
-            const at = { x: point.screenX + 10 * Math.cos((angle * Math.PI) / 180), y: point.screenY + 10 * Math.sin((angle * Math.PI) / 180) };
+            const at = {
+              x: point.screenX + 10 * Math.cos((angle * Math.PI) / 180),
+              y: point.screenY + 10 * Math.sin((angle * Math.PI) / 180),
+            };
             if (all.every((other) => distance(onScreen(other), at) >= 9.5)) {
               spot = at;
               neighbour = point;
@@ -1289,11 +1558,20 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         expect(await page.$('input[placeholder="Landmark name"]'), "the dialog that asks for the name").not.toBeNull();
         expect((await landmarks(page)).length).toBe(all.length);
         const fit = await pageFit(page);
-        expect({ width: fit.scrollWidth, zoom: fit.zoom, beyond: fit.beyond, small: fit.small }).toEqual({ width, zoom: 1, beyond: [], small: [] });
+        expect({ width: fit.scrollWidth, zoom: fit.zoom, beyond: fit.beyond, small: fit.small }).toEqual({
+          width,
+          zoom: 1,
+          beyond: [],
+          small: [],
+        });
         expect((await reach(page, '[role="dialog"] button, [role="dialog"] input')).problems).toEqual([]);
         await field!.type("Scar");
         await tapElement(page, finger, await buttonNamed(page, "Add landmark"));
-        await page.waitForFunction((count) => document.querySelectorAll("[data-point-id]").length === count + 1, { timeout: 10_000 }, all.length);
+        await page.waitForFunction(
+          (count) => document.querySelectorAll("[data-point-id]").length === count + 1,
+          { timeout: 10_000 },
+          all.length,
+        );
         const added = (await landmarks(page)).find((point) => !known.has(point.id));
         expect(added, "the new landmark").toBeDefined();
         // Under the finger — and the neighbour is where it was.
@@ -1308,7 +1586,11 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         // Taken away with the delete tool: of two markers 10 px apart, the one that is tapped.
         await chooseToolByTap("Delete point", "delete");
         await finger.tap(onScreen(await landmark(page, added!.id)));
-        await page.waitForFunction((pointId) => !document.querySelector(`[data-point-id="${pointId}"]`), { timeout: 10_000 }, added!.id);
+        await page.waitForFunction(
+          (pointId) => !document.querySelector(`[data-point-id="${pointId}"]`),
+          { timeout: 10_000 },
+          added!.id,
+        );
         expect((await landmarks(page)).map((point) => point.id).sort()).toEqual([...known].sort());
         await chooseToolByTap("Select", "select");
         await waitForSaved(page);
@@ -1319,7 +1601,9 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         await chooseToolByTap("Select", "select");
         const hint = await box(page, HINT);
         expect(hint, "the hint for a finger").not.toBeNull();
-        expect(await page.$eval(HINT, (element) => element.textContent)).toMatch(/Tap a landmark to select it, then drag it\..*two fingers zoom/);
+        expect(await page.$eval(HINT, (element) => element.textContent)).toMatch(
+          /Tap a landmark to select it, then drag it\..*two fingers zoom/,
+        );
         // A line above the photograph — none of it on the photograph or past the edge of the screen.
         expect(hint!.bottom).toBeLessThanOrEqual(canvas.top + 0.5);
         expect(hint!.left).toBeGreaterThanOrEqual(0);
@@ -1331,7 +1615,9 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         // With a task in hand, the task is what the line says: one line, not two.
         await chooseToolByTap("Add point", "add");
         expect(await shown(page, HINT)).toBe(0);
-        expect(await page.$eval('[data-testid="canvas-hint"]', (element) => element.textContent)).toMatch(/place a custom landmark/);
+        expect(await page.$eval('[data-testid="canvas-hint"]', (element) => element.textContent)).toMatch(
+          /place a custom landmark/,
+        );
         await chooseToolByTap("Select", "select");
 
         // The field beside the layers says what it chooses ("None" — of what?).
@@ -1341,7 +1627,9 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         expect(label!.right).toBeLessThanOrEqual(width);
         const field = await box(page, 'select[aria-label="Focus a metric construction"]');
         expect(field, "the metric focus field").not.toBeNull();
-        expect(Math.abs((label!.top + label!.bottom) / 2 - (field!.top + field!.bottom) / 2)).toBeLessThan(field!.height / 2); // on the field's row
+        expect(Math.abs((label!.top + label!.bottom) / 2 - (field!.top + field!.bottom) / 2)).toBeLessThan(
+          field!.height / 2,
+        ); // on the field's row
       });
 
       it("measures a distance with two taps, lists it with its buttons in sight, and deletes it with a tap", async () => {
@@ -1354,20 +1642,30 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         expect(await page.$$eval(ROW, (rows) => rows.length)).toBe(0);
         expect((await reach(page, "[data-measure-tool]")).problems).toEqual([]);
         await tapElement(page, finger, '[data-measure-tool="distance"]');
-        await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-testid="landmark-editor"]')?.dataset.tool === "distance", { timeout: 10_000 });
+        await page.waitForFunction(
+          () => document.querySelector<HTMLElement>('[data-testid="landmark-editor"]')?.dataset.tool === "distance",
+          { timeout: 10_000 },
+        );
 
         // Back at the photograph, the line above it says what to do.
         canvas = await canvasInView(page);
-        expect(await page.$eval('[data-testid="canvas-hint"]', (element) => element.textContent)).toMatch(/Distance: pick 2 landmarks/);
+        expect(await page.$eval('[data-testid="canvas-hint"]', (element) => element.textContent)).toMatch(
+          /Distance: pick 2 landmarks/,
+        );
         const before = await drawnPositions(page);
         const points = within(await landmarks(page), 30);
         const first = points.find((point) => point.id === "menton") ?? points[0];
-        const second = points.reduce((best, point) => (distance(onScreen(point), onScreen(first)) > distance(onScreen(best), onScreen(first)) ? point : best));
+        const second = points.reduce((best, point) =>
+          distance(onScreen(point), onScreen(first)) > distance(onScreen(best), onScreen(first)) ? point : best,
+        );
         // Each tap lands 9 px beside its landmark, as a finger does, and is still that landmark's.
         const beside = (point: LandmarkOnScreen): At => ({ x: point.screenX + 6, y: point.screenY + 7 });
         expect(nearestTo(await landmarks(page), beside(first))).toBe(first.id);
         await finger.tap(beside(first));
-        await page.waitForFunction(() => /1 of 2 picked/.test(document.querySelector('[data-testid="canvas-hint"]')?.textContent ?? ""), { timeout: 10_000 });
+        await page.waitForFunction(
+          () => /1 of 2 picked/.test(document.querySelector('[data-testid="canvas-hint"]')?.textContent ?? ""),
+          { timeout: 10_000 },
+        );
         const again = await landmark(page, second.id);
         expect(nearestTo(await landmarks(page), beside(again))).toBe(second.id);
         await finger.tap(beside(again));
@@ -1375,7 +1673,9 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         // Picking is not editing: no landmark moved, none was selected for a move.
         expect(await drawnPositions(page)).toEqual(before);
         // The notification says what was made; it lies over the lower edge, where the list is, and is closed with its button.
-        expect(await page.$eval('[data-testid="toasts"]', (toasts) => toasts.textContent)).toContain("Measurement created");
+        expect(await page.$eval('[data-testid="toasts"]', (toasts) => toasts.textContent)).toContain(
+          "Measurement created",
+        );
         expect(await dismissNotifications(page, finger)).toBeGreaterThanOrEqual(1);
 
         // The measurement is in the list: its name whole, its value, and both of its buttons drawn
@@ -1389,7 +1689,12 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
         expect(row.text).toMatch(/\d/);
         expect(row.buttons).toEqual(["Hide measurement on image", "Delete measurement"]);
         expect((await reach(page, `${ROW} button, ${ROW} [data-part="name"]`)).problems).toEqual([]);
-        const sizes = await page.$$eval(`${ROW} button`, (buttons) => buttons.map((button) => ({ width: Math.round(button.getBoundingClientRect().width), height: Math.round(button.getBoundingClientRect().height) })));
+        const sizes = await page.$$eval(`${ROW} button`, (buttons) =>
+          buttons.map((button) => ({
+            width: Math.round(button.getBoundingClientRect().width),
+            height: Math.round(button.getBoundingClientRect().height),
+          })),
+        );
         for (const size of sizes) {
           expect(size.width).toBeGreaterThanOrEqual(40);
           expect(size.height).toBeGreaterThanOrEqual(40);
@@ -1440,7 +1745,7 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
           ...(fit.clientWidth !== width ? [`${name}: laid out at ${fit.clientWidth} px`] : []),
           ...(fit.scrollWidth > width ? [`${name}: ${fit.scrollWidth} px wide`] : []),
           ...fit.beyond.map((element) => `${name}: past the edge — ${element}`),
-        ])
+        ]),
       ).toEqual([]);
     });
   });

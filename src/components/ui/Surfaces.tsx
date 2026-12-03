@@ -42,7 +42,7 @@ export const PanelHeader = ({
     className={cn(
       "flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-line",
       dense ? "px-3 py-2" : "px-4 py-3",
-      className
+      className,
     )}
   >
     <div className="min-w-[min(100%,11rem)] flex-1">
@@ -79,7 +79,10 @@ export const SectionHeader = ({
 );
 
 export const Divider = ({ className, dotted }: { className?: string; dotted?: boolean }) => (
-  <div className={cn("h-px w-full", dotted ? "border-t border-dashed border-line" : "bg-line", className)} role="separator" />
+  <div
+    className={cn("h-px w-full", dotted ? "border-t border-dashed border-line" : "bg-line", className)}
+    role="separator"
+  />
 );
 
 export const EmptyState = ({
@@ -96,7 +99,11 @@ export const EmptyState = ({
   className?: string;
 }) => (
   <div className={cn("flex flex-col items-center justify-center gap-3 px-6 py-14 text-center", className)}>
-    {icon && <div className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-raised text-muted">{icon}</div>}
+    {icon && (
+      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-raised text-muted">
+        {icon}
+      </div>
+    )}
     <div>
       <div className="text-md font-medium text-ink">{title}</div>
       {description && <div className="mx-auto mt-1 max-w-md text-base leading-relaxed text-muted">{description}</div>}
@@ -129,7 +136,9 @@ export const Callout = ({
   icon?: React.ReactNode;
   className?: string;
 }) => (
-  <div className={cn("flex gap-3 rounded-lg border px-3.5 py-3 text-base leading-relaxed", CALLOUT_TONE[tone], className)}>
+  <div
+    className={cn("flex gap-3 rounded-lg border px-3.5 py-3 text-base leading-relaxed", CALLOUT_TONE[tone], className)}
+  >
     {icon && <div className="mt-0.5 shrink-0 text-muted">{icon}</div>}
     <div className="min-w-0">
       {title && <div className="mb-0.5 text-md font-medium text-ink">{title}</div>}

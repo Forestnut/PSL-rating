@@ -4,7 +4,13 @@
  * and `two-tabs.test.ts`.
  */
 import { describe, expect, it } from "vitest";
-import { createWriteIds, isLaterWriteOfSameSession, revisionOf, standaloneWriteId, writeToken } from "../src/lib/persistence/write-stamp";
+import {
+  createWriteIds,
+  isLaterWriteOfSameSession,
+  revisionOf,
+  standaloneWriteId,
+  writeToken,
+} from "../src/lib/persistence/write-stamp";
 
 describe("write token", () => {
   it("names a stored state by the write that produced it and the edit time it carries", () => {
@@ -74,6 +80,7 @@ describe("revision", () => {
     expect(revisionOf({})).toBe(0);
     expect(revisionOf({ revision: 3 })).toBe(3);
     expect(revisionOf({ revision: 3.9 })).toBe(3);
-    for (const odd of ["3", -1, 0, Number.NaN, Number.POSITIVE_INFINITY, null]) expect(revisionOf({ revision: odd }), String(odd)).toBe(0);
+    for (const odd of ["3", -1, 0, Number.NaN, Number.POSITIVE_INFINITY, null])
+      expect(revisionOf({ revision: odd }), String(odd)).toBe(0);
   });
 });

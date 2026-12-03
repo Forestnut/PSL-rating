@@ -30,8 +30,8 @@ export const AppShell = ({ children }: { children: React.ReactNode }) => {
     first?.focus({ preventScroll: true });
     const trap = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !container) return;
-      const items = [...container.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')].filter(
-        (node) => node.offsetParent !== null
+      const items = [...container.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")].filter(
+        (node) => node.offsetParent !== null,
       );
       if (items.length === 0) return;
       const first = items[0];

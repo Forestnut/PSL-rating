@@ -29,7 +29,10 @@ export interface StaticServer {
  * `isolate` adds the COOP/COEP headers that make the page cross-origin isolated, which
  * `performance.measureUserAgentSpecificMemory()` requires.
  */
-export const serveStatic = (mounts: Record<string, string>, options: { isolate?: boolean } = {}): Promise<StaticServer> =>
+export const serveStatic = (
+  mounts: Record<string, string>,
+  options: { isolate?: boolean } = {},
+): Promise<StaticServer> =>
   new Promise((resolve) => {
     const prefixes = Object.keys(mounts).sort((a, b) => b.length - a.length);
     const server = http.createServer((request, response) => {
@@ -62,10 +65,11 @@ export const serveStatic = (mounts: Record<string, string>, options: { isolate?:
       const { port } = server.address() as AddressInfo;
       resolve({
         url: `http://127.0.0.1:${port}`,
-        close: () => new Promise<void>((done) => {
-          server.closeAllConnections?.();
-          server.close(() => done());
-        }),
+        close: () =>
+          new Promise<void>((done) => {
+            server.closeAllConnections?.();
+            server.close(() => done());
+          }),
       });
     });
   });

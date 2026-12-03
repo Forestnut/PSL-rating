@@ -15,16 +15,32 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { emptyAnalysis, type Analysis } from "../src/domain/analysis/types";
 import type { LandmarkPoint, LandmarkSet, LandmarkSource } from "../src/domain/landmarks/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "../src/domain/scoring/profiles";
-import { detectionStillApplies, isDetectorOwned, mergeDetection, toLandmarkSet, type DetectionResult } from "../src/lib/detection";
+import {
+  detectionStillApplies,
+  isDetectorOwned,
+  mergeDetection,
+  toLandmarkSet,
+  type DetectionResult,
+} from "../src/lib/detection";
 import { migrateAnalysis, repositories, resetDatabaseConnection } from "../src/lib/persistence";
 
 const ALL_SOURCES: LandmarkSource[] = ["detected", "manual", "adjusted", "custom", "template"];
 
-const point = (x: number, y: number, source: LandmarkSource, confidence = 1): LandmarkPoint => ({ x, y, confidence, source });
+const point = (x: number, y: number, source: LandmarkSource, confidence = 1): LandmarkPoint => ({
+  x,
+  y,
+  confidence,
+  source,
+});
 
 /** A detector run that places `ids` at a recognisable position (x = 500 + index, y = 600 + index). */
 const detectionOf = (ids: string[], overrides: Partial<DetectionResult> = {}): DetectionResult => ({
-  points: Object.fromEntries(ids.map((id, index) => [id, { x: 500 + index, y: 600 + index, z: -0.01, confidence: 0.9, source: "detected" as const }])),
+  points: Object.fromEntries(
+    ids.map((id, index) => [
+      id,
+      { x: 500 + index, y: 600 + index, z: -0.01, confidence: 0.9, source: "detected" as const },
+    ]),
+  ),
   pose: { yaw: 3, pitch: -2, roll: 1 },
   runtimeMs: 42,
   modelUrl: "/models/face_landmarker.task",
@@ -37,7 +53,16 @@ const detectionOf = (ids: string[], overrides: Partial<DetectionResult> = {}): D
     delegate: "CPU",
     wasmBase: "/mediapipe/wasm",
     input: { width: 1000, height: 1000 },
-    environment: { userAgent: "test", secureContext: true, crossOriginIsolated: false, webAssembly: true, simd: true, webgl2: false, hardwareConcurrency: 2, deviceMemory: null },
+    environment: {
+      userAgent: "test",
+      secureContext: true,
+      crossOriginIsolated: false,
+      webAssembly: true,
+      simd: true,
+      webgl2: false,
+      hardwareConcurrency: 2,
+      deviceMemory: null,
+    },
   },
   ...overrides,
 });
@@ -67,7 +92,14 @@ const editedSet = (): LandmarkSet => ({
     "gonion.l": point(21, 22, "detected", 0.7),
   },
   customDefs: [{ id: "my.point", name: "My point", group: "custom", createdAt: 5 }],
-  detection: { provider: "mediapipe", model: "old.task", at: 1, runtimeMs: 900, delegate: "GPU", requestedDelegate: "GPU" },
+  detection: {
+    provider: "mediapipe",
+    model: "old.task",
+    at: 1,
+    runtimeMs: 900,
+    delegate: "GPU",
+    requestedDelegate: "GPU",
+  },
   pose: { yaw: 20, pitch: 0, roll: 0 },
 });
 
@@ -86,7 +118,13 @@ describe("which points a detection run may replace", () => {
 
   it("covers every source the type knows", () => {
     // If a source is added to LandmarkSource, this list and the rule have to be revisited.
-    const exhaustive: Record<LandmarkSource, true> = { detected: true, manual: true, adjusted: true, custom: true, template: true };
+    const exhaustive: Record<LandmarkSource, true> = {
+      detected: true,
+      manual: true,
+      adjusted: true,
+      custom: true,
+      template: true,
+    };
     expect(Object.keys(exhaustive).sort()).toEqual([...ALL_SOURCES].sort());
   });
 });
@@ -185,8 +223,18 @@ describe("mergeDetection", () => {
   });
 
   it("describes the new run: model, delegate, duration, pose", () => {
-    const { set } = mergeDetection("front", detectionOf(DETECTOR_IDS, { delegate: "CPU", requestedDelegate: "GPU", runtimeMs: 77 }), editedSet());
-    expect(set.detection).toMatchObject({ provider: "mediapipe", model: "face_landmarker.task", runtimeMs: 77, delegate: "CPU", requestedDelegate: "GPU" });
+    const { set } = mergeDetection(
+      "front",
+      detectionOf(DETECTOR_IDS, { delegate: "CPU", requestedDelegate: "GPU", runtimeMs: 77 }),
+      editedSet(),
+    );
+    expect(set.detection).toMatchObject({
+      provider: "mediapipe",
+      model: "face_landmarker.task",
+      runtimeMs: 77,
+      delegate: "CPU",
+      requestedDelegate: "GPU",
+    });
     expect(set.detection!.at).toBeGreaterThan(1);
     expect(set.pose).toEqual({ yaw: 3, pitch: -2, roll: 1 });
     expect(set.view).toBe("front");
@@ -224,7 +272,8 @@ describe("mergeDetection", () => {
       set = mergeDetection("front", detectionOf(DETECTOR_IDS, { runtimeMs: run }), set).set;
     }
     const original = editedSet();
-    for (const id of ["pronasale", "subnasale", "menton", "my.point", "tragion.l"]) expect(set.points[id]).toEqual(original.points[id]);
+    for (const id of ["pronasale", "subnasale", "menton", "my.point", "tragion.l"])
+      expect(set.points[id]).toEqual(original.points[id]);
   });
 
   // Until 2026-11-22 this test was called "lets the detector place a landmark again once the
@@ -249,12 +298,15 @@ describe("mergeDetection", () => {
     expect(viaHelper.customDefs).toEqual(viaMerge.customDefs);
   });
 
-  it.each(ALL_SOURCES)("a point with source '%s' on a landmark the detector places: kept unless the detector owned it", (source) => {
-    const before: LandmarkSet = { view: "front", points: { nasion: point(1, 2, source, 0.33) }, customDefs: [] };
-    const { set } = mergeDetection("front", detectionOf(["nasion"]), before);
-    if (source === "detected") expect(set.points.nasion).toMatchObject({ x: 500, y: 600, source: "detected" });
-    else expect(set.points.nasion).toEqual({ x: 1, y: 2, confidence: 0.33, source });
-  });
+  it.each(ALL_SOURCES)(
+    "a point with source '%s' on a landmark the detector places: kept unless the detector owned it",
+    (source) => {
+      const before: LandmarkSet = { view: "front", points: { nasion: point(1, 2, source, 0.33) }, customDefs: [] };
+      const { set } = mergeDetection("front", detectionOf(["nasion"]), before);
+      if (source === "detected") expect(set.points.nasion).toMatchObject({ x: 500, y: 600, source: "detected" });
+      else expect(set.points.nasion).toEqual({ x: 1, y: 2, confidence: 0.33, source });
+    },
+  );
 
   it.each(["front", "side", "threeQuarter"] as const)("applies to the %s view alike", (view) => {
     const before = { ...editedSet(), view };
@@ -297,7 +349,10 @@ describe("undo and redo around a detection run", () => {
   it("an edit after the run is not lost by a later run", () => {
     const first = mergeDetection("front", detectionOf(DETECTOR_IDS), null).set;
     // The editor's drag: same point, new position, detected → adjusted, confidence unchanged.
-    const edited: LandmarkSet = { ...first, points: { ...first.points, stomion: { ...first.points.stomion, x: 9, y: 8, source: "adjusted" } } };
+    const edited: LandmarkSet = {
+      ...first,
+      points: { ...first.points, stomion: { ...first.points.stomion, x: 9, y: 8, source: "adjusted" } },
+    };
     const second = mergeDetection("front", detectionOf(DETECTOR_IDS), edited).set;
     expect(second.points.stomion).toMatchObject({ x: 9, y: 8, source: "adjusted", confidence: 0.9 });
   });
@@ -376,7 +431,15 @@ describe("a result that arrives after the photograph changed", () => {
   const open = (id: string, images: { id: string; role: string }[]) => ({ id, images });
 
   it("is written when the same image is still this view's image in the same analysis", () => {
-    expect(detectionStillApplies(startedOn, open("a1", [{ id: "img-front", role: "front" }, { id: "img-side", role: "side" }]))).toBe(true);
+    expect(
+      detectionStillApplies(
+        startedOn,
+        open("a1", [
+          { id: "img-front", role: "front" },
+          { id: "img-side", role: "side" },
+        ]),
+      ),
+    ).toBe(true);
   });
 
   it("is not written into another analysis", () => {
@@ -402,6 +465,8 @@ describe("a result that arrives after the photograph changed", () => {
   });
 
   it("is not written for a run that started without an open analysis", () => {
-    expect(detectionStillApplies({ ...startedOn, analysisId: undefined }, open("a1", [{ id: "img-front", role: "front" }]))).toBe(false);
+    expect(
+      detectionStillApplies({ ...startedOn, analysisId: undefined }, open("a1", [{ id: "img-front", role: "front" }])),
+    ).toBe(false);
   });
 });

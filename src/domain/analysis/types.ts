@@ -97,14 +97,7 @@ export interface AnalysisImage {
 }
 
 export type MeasurementKind =
-  | "distance"
-  | "angle"
-  | "ratio"
-  | "line"
-  | "parallel"
-  | "perpendicular"
-  | "midpoint"
-  | "symmetry";
+  "distance" | "angle" | "ratio" | "line" | "parallel" | "perpendicular" | "midpoint" | "symmetry";
 
 export interface Measurement {
   id: string;
@@ -238,11 +231,7 @@ export interface Analysis {
  */
 export const ENGINE_VERSION = "0.5.2";
 
-export const emptyAnalysis = (
-  id: string,
-  profile: ScoringProfile,
-  ownerId: string = LOCAL_OWNER_ID
-): Analysis => ({
+export const emptyAnalysis = (id: string, profile: ScoringProfile, ownerId: string = LOCAL_OWNER_ID): Analysis => ({
   schemaVersion: ANALYSIS_SCHEMA_VERSION,
   ownerId,
   visibility: "private",

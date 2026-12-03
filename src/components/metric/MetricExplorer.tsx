@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Filter, Search } from "lucide-react";
+import { Filter } from "lucide-react";
 import type { MetricResult } from "@/domain/metrics/types";
 import type { ViewType } from "@/domain/landmarks/types";
 import { MetricTable } from "./MetricTable";
@@ -42,7 +42,7 @@ export const MetricExplorer = ({
       low: results.filter((r) => r.value !== null && r.reliability < 0.55).length,
       missing: results.filter((r) => r.value === null).length,
     }),
-    [results]
+    [results],
   );
 
   const filtered = React.useMemo(() => {
@@ -98,7 +98,11 @@ export const MetricExplorer = ({
             }))}
           />
           {showViewFilter && views.length > 1 && (
-            <Select value={view} onChange={(event) => setView(event.target.value as ViewType | "all")} className="h-7 w-[130px] text-sm">
+            <Select
+              value={view}
+              onChange={(event) => setView(event.target.value as ViewType | "all")}
+              className="h-7 w-[130px] text-sm"
+            >
               <option value="all">All views</option>
               {views.map((v) => (
                 <option key={v} value={v}>
@@ -111,7 +115,11 @@ export const MetricExplorer = ({
             <span className="hidden items-center gap-1 text-xs text-faint sm:inline-flex">
               <Filter className="h-3 w-3" /> sort
             </span>
-            <Select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className="h-7 w-[150px] text-sm">
+            <Select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as SortKey)}
+              className="h-7 w-[150px] text-sm"
+            >
               <option value="group">Grouped</option>
               <option value="score-asc">Worst score first</option>
               <option value="score-desc">Best score first</option>

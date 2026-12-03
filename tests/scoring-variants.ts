@@ -111,7 +111,12 @@ export const buildAnalysis = (face: Face, photos: PhotoSet, options: CaseOptions
   }
   analysis.images = [...VIEWS_OF[photos], ...(options.unmarked ?? [])].map(image);
   if (options.rated) {
-    analysis.featureRatings = FEATURES.slice(0, options.rated.count).map((feature) => ({ featureId: feature.id, value: options.rated!.value, source: "manual" as const, at: 1 }));
+    analysis.featureRatings = FEATURES.slice(0, options.rated.count).map((feature) => ({
+      featureId: feature.id,
+      value: options.rated!.value,
+      source: "manual" as const,
+      at: 1,
+    }));
   }
   return analysis;
 };
@@ -126,7 +131,12 @@ export const penalize =
 // ------------------------------------------------------------------------- a second aggregation
 
 /** What an input brings to an aggregate: a score with a weight, or nothing. */
-export type Rule = (input: { contribution: Contribution; layer: "pillar" | "region"; evaluated: boolean; profile: ScoringProfile }) => { score: number; weight: number } | null;
+export type Rule = (input: {
+  contribution: Contribution;
+  layer: "pillar" | "region";
+  evaluated: boolean;
+  profile: ScoringProfile;
+}) => { score: number; weight: number } | null;
 
 const present = (c: Contribution) => c.present && c.score !== null;
 
@@ -178,26 +188,50 @@ export const reaggregate = (analysis: Analysis, computation: AnalysisComputation
   const inputs = (contributions: readonly Contribution[], layer: "pillar" | "region") =>
     contributions
       .filter((c) => c.weight > 0)
-      .map((contribution) => rule({ contribution, layer, evaluated: contribution.kind !== "metric" || evaluatedIds.has(contribution.id), profile }))
+      .map((contribution) =>
+        rule({
+          contribution,
+          layer,
+          evaluated: contribution.kind !== "metric" || evaluatedIds.has(contribution.id),
+          profile,
+        }),
+      )
       .filter((item): item is { score: number; weight: number } => item !== null);
 
   const pillars = report.pillars.map((pillar) => ({
     id: pillar.id,
     weight: pillar.weight,
-    score: aggregateScores(inputs(pillar.contributions, "pillar"), profile.categories.find((category) => category.id === pillar.id)!.aggregation),
+    score: aggregateScores(
+      inputs(pillar.contributions, "pillar"),
+      profile.categories.find((category) => category.id === pillar.id)!.aggregation,
+    ),
   }));
-  const regions = report.regions.map((region) => ({ id: region.id, weight: region.weight, score: aggregateScores(inputs(region.contributions, "region"), profile.aggregation) }));
+  const regions = report.regions.map((region) => ({
+    id: region.id,
+    weight: region.weight,
+    score: aggregateScores(inputs(region.contributions, "region"), profile.aggregation),
+  }));
   const layer = (owners: { weight: number; score: number | null }[]) =>
     aggregateScores(
-      owners.filter((owner) => owner.score !== null).map((owner) => ({ score: owner.score as number, weight: owner.weight })),
-      profile.aggregation
+      owners
+        .filter((owner) => owner.score !== null)
+        .map((owner) => ({ score: owner.score as number, weight: owner.weight })),
+      profile.aggregation,
     );
   const layers = { pillars: layer(pillars), regions: layer(regions) };
   const blend: { score: number; weight: number }[] = [];
-  if (layers.pillars !== null && profile.layers.pillars > 0) blend.push({ score: layers.pillars, weight: profile.layers.pillars });
-  if (layers.regions !== null && profile.layers.regions > 0) blend.push({ score: layers.regions, weight: profile.layers.regions });
+  if (layers.pillars !== null && profile.layers.pillars > 0)
+    blend.push({ score: layers.pillars, weight: profile.layers.pillars });
+  if (layers.regions !== null && profile.layers.regions > 0)
+    blend.push({ score: layers.regions, weight: profile.layers.regions });
   const raw = aggregateScores(blend, profile.aggregation);
-  return { raw, display: scaleScore(raw, profile.scale), layers, pillars: pillars.map(({ id, score }) => ({ id, score })), regions: regions.map(({ id, score }) => ({ id, score })) };
+  return {
+    raw,
+    display: scaleScore(raw, profile.scale),
+    layers,
+    pillars: pillars.map(({ id, score }) => ({ id, score })),
+    regions: regions.map(({ id, score }) => ({ id, score })),
+  };
 };
 
 // ------------------------------------------------------------------------------ D5: confidence
@@ -231,7 +265,9 @@ export const asDetected =
     const points: Record<string, LandmarkPoint> = {};
     for (const [id, point] of Object.entries(set.points)) {
       const fromMesh = !!LANDMARK_BY_ID[id]?.mesh && !(view === "side" && options.sideByHand);
-      points[id] = fromMesh ? { ...point, source: "detected", confidence: detectorConfidence(id, view) } : { ...point, source: "manual", confidence: 1 };
+      points[id] = fromMesh
+        ? { ...point, source: "detected", confidence: detectorConfidence(id, view) }
+        : { ...point, source: "manual", confidence: 1 };
     }
     return { ...set, points };
   };
@@ -250,7 +286,8 @@ const isCorrected = (which: Corrected, id: string, point: LandmarkPoint): boolea
 export type ConfidenceRule = "keep" | "one" | "at-least-detected";
 
 /** The confidence a corrected point carries under each variant of D5. */
-export const correctedConfidence = (rule: ConfidenceRule, detector: number): number => (rule === "keep" ? detector : rule === "one" ? 1 : Math.max(detector, 0.92));
+export const correctedConfidence = (rule: ConfidenceRule, detector: number): number =>
+  rule === "keep" ? detector : rule === "one" ? 1 : Math.max(detector, 0.92);
 
 export const withCorrections =
   (which: Corrected, rule: ConfidenceRule, base = asDetected()) =>
@@ -258,7 +295,9 @@ export const withCorrections =
     const detected = base(set, view);
     const points: Record<string, LandmarkPoint> = {};
     for (const [id, point] of Object.entries(detected.points)) {
-      points[id] = isCorrected(which, id, point) ? { ...point, source: "adjusted", confidence: correctedConfidence(rule, point.confidence) } : point;
+      points[id] = isCorrected(which, id, point)
+        ? { ...point, source: "adjusted", confidence: correctedConfidence(rule, point.confidence) }
+        : point;
     }
     return { ...detected, points };
   };
@@ -295,7 +334,9 @@ export const basisOf = (analysis: Analysis): Basis => {
   const computation = computeAnalysis(analysis);
   const report = computation.scores;
   const seen = new Map<string, Contribution>();
-  for (const owner of [...report.pillars, ...report.regions]) for (const c of owner.contributions) if (!seen.has(`${c.kind}:${c.id}`) || c.present) seen.set(`${c.kind}:${c.id}`, c);
+  for (const owner of [...report.pillars, ...report.regions])
+    for (const c of owner.contributions)
+      if (!seen.has(`${c.kind}:${c.id}`) || c.present) seen.set(`${c.kind}:${c.id}`, c);
   const all = [...seen.values()];
   const count = (kind: string, scored: boolean) => all.filter((c) => c.kind === kind && (!scored || c.present)).length;
   return {
@@ -306,7 +347,10 @@ export const basisOf = (analysis: Analysis): Basis => {
     coverage: report.coverage,
     photoCoverage: report.photoCoverage ?? 0,
     partial: report.partial ?? false,
-    range: { low: reaggregate(analysis, computation, absentScoredAt(0)).display, high: reaggregate(analysis, computation, absentScoredAt(100)).display },
+    range: {
+      low: reaggregate(analysis, computation, absentScoredAt(0)).display,
+      high: reaggregate(analysis, computation, absentScoredAt(100)).display,
+    },
     gaps: (report.gaps ?? []).map((gap) => gap.action),
   };
 };

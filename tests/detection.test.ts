@@ -202,9 +202,11 @@ describe("model asset probing", () => {
   it("reports the HTTP status and content type of a reachable model", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(null, { status: 200, headers: { "content-type": "application/octet-stream" } })
-      )
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(null, { status: 200, headers: { "content-type": "application/octet-stream" } }),
+        ),
     );
     await clearDetectionCaches();
     const probe = await probeModelAsset("/models/probe-ok.task");
@@ -215,7 +217,7 @@ describe("model asset probing", () => {
     // The probe itself reports what the server said; diagnostics is what turns `text/html` into a failure.
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(new Response(null, { status: 200, headers: { "content-type": "text/html" } }))
+      vi.fn().mockResolvedValue(new Response(null, { status: 200, headers: { "content-type": "text/html" } })),
     );
     await clearDetectionCaches();
     const probe = await probeModelAsset("/models/probe-html.task");

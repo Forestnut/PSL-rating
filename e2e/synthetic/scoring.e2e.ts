@@ -54,7 +54,9 @@ describe("scoring pages (synthetic renders)", () => {
     await tab.page.goto(`${session.baseUrl}/analysis/${id}`, { waitUntil: "domcontentloaded" });
     await tab.page.waitForFunction(() => /inputs missing/.test(document.body.innerText), { timeout: 60_000 });
     const text = await tab.page.evaluate(() => {
-      const details = [...document.querySelectorAll("details")].find((element) => /inputs missing/.test(element.textContent ?? ""));
+      const details = [...document.querySelectorAll("details")].find((element) =>
+        /inputs missing/.test(element.textContent ?? ""),
+      );
       details?.querySelector("summary")?.click();
       return details?.textContent ?? "";
     });
@@ -102,7 +104,12 @@ describe("scoring pages (synthetic renders)", () => {
       expect(summary.actions[0]).toBe("Add a side photograph: 30 inputs need one.");
       expect(summary.actions).toContain("Rate the features: 32 features are not rated.");
       // The pillar shows what it is waiting for instead of being empty.
-      expect(summary.pillars.find((pillar) => pillar.id === "harmony.side")).toEqual({ id: "harmony.side", present: 0, asked: 19, coverage: 0 });
+      expect(summary.pillars.find((pillar) => pillar.id === "harmony.side")).toEqual({
+        id: "harmony.side",
+        present: 0,
+        asked: 19,
+        coverage: 0,
+      });
       const angularity = summary.pillars.find((pillar) => pillar.id === "angularity")!;
       expect(angularity.asked).toBe(13);
       expect(angularity.present).toBeLessThanOrEqual(7); // its six side metrics cannot be among them
@@ -122,8 +129,12 @@ describe("scoring pages (synthetic renders)", () => {
         await tab.page.goto(`${session.baseUrl}/analysis/${frontOnly}${route}`, { waitUntil: "domcontentloaded" });
         await tab.page.waitForSelector('[data-testid="coverage-note"]', { timeout: 60_000 });
         const note = await tab.page.$eval('[data-testid="coverage-note"]', (element) => element.textContent ?? "");
-        expect(note, route || "overview").toMatch(/^Partial model: \d+% of it was evaluated — 30 inputs need a side photograph/);
-        expect(await tab.page.$eval('[data-testid="score-coverage"]', (element) => (element as HTMLElement).dataset.partial)).toBe("true");
+        expect(note, route || "overview").toMatch(
+          /^Partial model: \d+% of it was evaluated — 30 inputs need a side photograph/,
+        );
+        expect(
+          await tab.page.$eval('[data-testid="score-coverage"]', (element) => (element as HTMLElement).dataset.partial),
+        ).toBe("true");
       }
     });
 
@@ -131,7 +142,9 @@ describe("scoring pages (synthetic renders)", () => {
       await tab.page.goto(`${session.baseUrl}/analysis/${frontOnly}`, { waitUntil: "domcontentloaded" });
       await tab.page.waitForSelector('[data-testid="side-view-waiting"]', { timeout: 60_000 });
       // The notice used to read "0 side-view metrics cannot be evaluated".
-      expect(await tab.page.$eval('[data-testid="side-view-waiting"]', (element) => element.textContent)).toBe("30 side-view metrics cannot be evaluated.");
+      expect(await tab.page.$eval('[data-testid="side-view-waiting"]', (element) => element.textContent)).toBe(
+        "30 side-view metrics cannot be evaluated.",
+      );
     });
 
     it("fits a phone screen, with the reason of every missing input readable", async () => {
@@ -145,7 +158,11 @@ describe("scoring pages (synthetic renders)", () => {
           return elements.map((row) => {
             const reason = row.querySelector<HTMLElement>("[data-reason]")!;
             const box = reason.getBoundingClientRect();
-            return { inside: box.left >= panel.left && box.right <= panel.right + 0.5, cut: reason.scrollWidth > reason.clientWidth, text: reason.textContent?.trim() ?? "" };
+            return {
+              inside: box.left >= panel.left && box.right <= panel.right + 0.5,
+              cut: reason.scrollWidth > reason.clientWidth,
+              text: reason.textContent?.trim() ?? "",
+            };
           });
         });
         expect(rows).toHaveLength(62);
@@ -153,7 +170,9 @@ describe("scoring pages (synthetic renders)", () => {
         expect(rows.filter((row) => row.text === "Needs a side photograph")).toHaveLength(30);
         expect(rows.filter((row) => row.text === "Not rated")).toHaveLength(32);
         // A pillar keeps its name: the controls wrap under it.
-        const names = await tab.page.$$eval("[data-pillar] button span", (labels) => labels.map((label) => ({ text: label.textContent ?? "", cut: label.scrollWidth > label.clientWidth })));
+        const names = await tab.page.$$eval("[data-pillar] button span", (labels) =>
+          labels.map((label) => ({ text: label.textContent ?? "", cut: label.scrollWidth > label.clientWidth })),
+        );
         expect(names.filter((name) => name.cut)).toEqual([]);
       } finally {
         await tab.page.setViewport({ width: 1280, height: 900 });

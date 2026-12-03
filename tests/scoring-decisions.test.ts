@@ -50,7 +50,8 @@ const shown = (face: Face, photos: PhotoSet, options: CaseOptions, rule: Rule): 
   return reaggregate(analysis, computeAnalysis(analysis), rule).display;
 };
 
-const engine = (face: Face, photos: PhotoSet, options: CaseOptions = {}) => computeAnalysis(buildAnalysis(face, photos, options)).scores;
+const engine = (face: Face, photos: PhotoSet, options: CaseOptions = {}) =>
+  computeAnalysis(buildAnalysis(face, photos, options)).scores;
 
 describe("the second aggregation is the engine's", () => {
   it("reproduces every layer, pillar, region and overall score of the engine as it is", () => {
@@ -97,7 +98,9 @@ describe("the second aggregation is the engine's", () => {
 
   it("the scores of both faces are spread out, so a change of weights has something to move", () => {
     for (const face of FACES) {
-      const scores = computeAnalysis(buildAnalysis(face, "front+threeQuarter+side")).scoringResults.flatMap((result) => (result.score === null ? [] : [result.score]));
+      const scores = computeAnalysis(buildAnalysis(face, "front+threeQuarter+side")).scoringResults.flatMap((result) =>
+        result.score === null ? [] : [result.score],
+      );
       expect(scores.length).toBe(90);
       expect(scores.filter((score) => score < 50).length).toBeGreaterThanOrEqual(25);
       expect(scores.filter((score) => score > 99.5).length).toBeGreaterThanOrEqual(50);
@@ -145,7 +148,11 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
     expect(variants("ideal", "front", options)).toEqual({ today: 7.66, exempt: 7.92, penalised: 7.14 });
     expect(variants("ideal", "front+threeQuarter", options)).toEqual({ today: 7.66, exempt: 7.92, penalised: 7.14 });
     expect(variants("ideal", "front+side", options)).toEqual({ today: 7.07, exempt: 7.07, penalised: 7.07 });
-    expect(variants("ideal", "front+threeQuarter+side", options)).toEqual({ today: 7.07, exempt: 7.07, penalised: 7.07 });
+    expect(variants("ideal", "front+threeQuarter+side", options)).toEqual({
+      today: 7.07,
+      exempt: 7.07,
+      penalised: 7.07,
+    });
     expect(variants("uneven", "front", options)).toEqual({ today: 7.47, exempt: 7.7, penalised: 6.94 });
     expect(variants("uneven", "front+side", options)).toEqual({ today: 6.78, exempt: 6.78, penalised: 6.78 });
   });
@@ -167,8 +174,14 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
     // Today's pillar layer is the exempting one, today's region layer the penalising one.
     expect(today.layers.pillars).toBeCloseTo(exempt.layers.pillars as number, 9);
     expect(today.layers.regions).toBeCloseTo(penalised.layers.regions as number, 9);
-    expect([today.layers.pillars, today.layers.regions].map((value) => (value as number).toFixed(2))).toEqual(["83.02", "69.20"]);
-    expect([exempt.layers.regions, penalised.layers.pillars].map((value) => (value as number).toFixed(2))).toEqual(["73.61", "66.44"]);
+    expect([today.layers.pillars, today.layers.regions].map((value) => (value as number).toFixed(2))).toEqual([
+      "83.02",
+      "69.20",
+    ]);
+    expect([exempt.layers.regions, penalised.layers.pillars].map((value) => (value as number).toFixed(2))).toEqual([
+      "73.61",
+      "66.44",
+    ]);
     // 30 inputs wait for a side photograph; the "Side harmony" pillar has nothing else.
     expect(computation.scores.missing.filter((input) => input.state === "no-view").length).toBe(30);
     expect(today.pillars.find((pillar) => pillar.id === "harmony.side")?.score).toBeNull();
@@ -223,11 +236,20 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
   it("the detector's confidence is a table by landmark group and view, the same for every photograph", () => {
     // A mesh with every vertex somewhere else: the confidence does not depend on where.
     for (const spread of [0.31, 0.77]) {
-      const mesh = Array.from({ length: 478 }, (_, index) => ({ x: ((index * spread) % 1) * 0.9 + 0.05, y: ((index * 0.37 * spread) % 1) * 0.9 + 0.05, z: 0 }));
+      const mesh = Array.from({ length: 478 }, (_, index) => ({
+        x: ((index * spread) % 1) * 0.9 + 0.05,
+        y: ((index * 0.37 * spread) % 1) * 0.9 + 0.05,
+        z: 0,
+      }));
       for (const view of ["front", "threeQuarter", "side"] as ViewType[]) {
         const { points } = mapMeshToLandmarks(mesh, 1000, 1200, view);
         expect(Object.keys(points).length).toBeGreaterThan(40);
-        for (const [id, point] of Object.entries(points)) expect({ id, view, confidence: point.confidence }).toEqual({ id, view, confidence: detectorConfidence(id, view) });
+        for (const [id, point] of Object.entries(points))
+          expect({ id, view, confidence: point.confidence }).toEqual({
+            id,
+            view,
+            confidence: detectorConfidence(id, view),
+          });
       }
     }
     expect(detectorConfidence("menton", "front")).toBe(0.92);
@@ -257,29 +279,66 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
     // 2. Fourteen paired mesh landmarks keep 0.92 under the side role — on a profile one of each
     //    pair is behind the face. A side metric reads two of them, the gonion pair, and takes the
     //    left one when it is there.
-    const pairedAtFull = withMesh.filter((def) => def.side !== "midline" && !["eye", "brow", "ear"].includes(def.group));
+    const pairedAtFull = withMesh.filter(
+      (def) => def.side !== "midline" && !["eye", "brow", "ear"].includes(def.group),
+    );
     expect(pairedAtFull.map((def) => def.id).sort()).toEqual(
-      ["alare.l", "alare.r", "chelion.l", "chelion.r", "gonion.l", "gonion.r", "jaw.mid.l", "jaw.mid.r", "malar.l", "malar.r", "subalare.l", "subalare.r", "zygion.l", "zygion.r"].sort()
+      [
+        "alare.l",
+        "alare.r",
+        "chelion.l",
+        "chelion.r",
+        "gonion.l",
+        "gonion.r",
+        "jaw.mid.l",
+        "jaw.mid.r",
+        "malar.l",
+        "malar.r",
+        "subalare.l",
+        "subalare.r",
+        "zygion.l",
+        "zygion.r",
+      ].sort(),
     );
     for (const def of pairedAtFull) expect(detectorConfidence(def.id, "side")).toBe(0.92);
-    expect(pairedAtFull.filter((def) => read.has(def.id)).map((def) => def.id).sort()).toEqual(["gonion.l", "gonion.r"]);
+    expect(
+      pairedAtFull
+        .filter((def) => read.has(def.id))
+        .map((def) => def.id)
+        .sort(),
+    ).toEqual(["gonion.l", "gonion.r"]);
 
     // 3. So the flag would change a score only where it were set on a landmark a side metric reads:
     //    the gonion pair, the ear (already 0.6) or one of the ten midline points.
     const meshReadBySide = withMesh.filter((def) => read.has(def.id));
     expect(meshReadBySide.filter((def) => def.side === "midline").length).toBe(10);
-    expect(meshReadBySide.filter((def) => def.side !== "midline").map((def) => def.id).sort()).toEqual(["gonion.l", "gonion.r", "tragion.l", "tragion.r"]);
+    expect(
+      meshReadBySide
+        .filter((def) => def.side !== "midline")
+        .map((def) => def.id)
+        .sort(),
+    ).toEqual(["gonion.l", "gonion.r", "tragion.l", "tragion.r"]);
 
     // 4. The mapping writes every mesh landmark onto a picture given the side role, whatever views
     //    the catalogue lists for it: 29 of the 45 do not list the side view.
     expect(withMesh.filter((def) => !def.views.includes("side")).length).toBe(29);
-    const mesh = Array.from({ length: 478 }, (_, index) => ({ x: ((index * 0.31) % 1) * 0.9 + 0.05, y: ((index * 0.11) % 1) * 0.9 + 0.05, z: 0 }));
+    const mesh = Array.from({ length: 478 }, (_, index) => ({
+      x: ((index * 0.31) % 1) * 0.9 + 0.05,
+      y: ((index * 0.11) % 1) * 0.9 + 0.05,
+      z: 0,
+    }));
     const { points } = mapMeshToLandmarks(mesh, 1000, 1200, "side");
-    expect(withMesh.filter((def) => !def.views.includes("side")).every((def) => points[def.id]?.source === "detected")).toBe(true);
+    expect(
+      withMesh.filter((def) => !def.views.includes("side")).every((def) => points[def.id]?.source === "detected"),
+    ).toBe(true);
 
     // 5. What "not observable on a profile" is done with instead: six landmarks have no mesh
     //    vertices and are placed by hand.
-    expect(LANDMARK_CATALOG.filter((def) => def.manualOnly).map((def) => def.id).sort()).toEqual(["cervicale", "cheekbone.side", "condylion", "forehead.side", "orbitale", "submental"]);
+    expect(
+      LANDMARK_CATALOG.filter((def) => def.manualOnly)
+        .map((def) => def.id)
+        .sort(),
+    ).toEqual(["cervicale", "cheekbone.side", "condylion", "forehead.side", "orbitale", "submental"]);
     expect(LANDMARK_CATALOG.filter((def) => def.manualOnly && def.mesh)).toEqual([]);
   });
 
@@ -313,7 +372,9 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
 
   it("the same confidence on every input cancels out: only differences between inputs move a score", () => {
     for (const face of FACES) {
-      const scores = [0.3, 0.45, 0.7, 0.92, 1].map((confidence) => engine(face, "front", { landmarks: withUniformConfidence(confidence) }).raw as number);
+      const scores = [0.3, 0.45, 0.7, 0.92, 1].map(
+        (confidence) => engine(face, "front", { landmarks: withUniformConfidence(confidence) }).raw as number,
+      );
       for (const score of scores) expect(score).toBeCloseTo(scores[0], 9);
     }
     // With a side photograph the hand-placed profile points (confidence 1) stand beside the detected
@@ -324,11 +385,11 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
     expect((high.raw as number) - (low.raw as number)).toBeCloseTo(0.537, 2);
   });
 
-  it("the pages' \"low confidence\" mark (reliability under 0.55) cannot appear for points the detector returned", () => {
+  it('the pages\' "low confidence" mark (reliability under 0.55) cannot appear for points the detector returned', () => {
     // The lowest reliability the table allows: every landmark of a metric at the table's lowest value.
     const reliability = (confidence: number, factor = 1) => (0.25 + 0.75 * confidence) * factor;
     expect(reliability(0.45)).toBeCloseTo(0.5875, 12); // a metric's own view: eye and brow points on a profile
-    expect(reliability(0.7, 0.9 * 0.88)).toBeCloseTo(0.61380, 5); // read from a three-quarter image: the hairline
+    expect(reliability(0.7, 0.9 * 0.88)).toBeCloseTo(0.6138, 5); // read from a three-quarter image: the hairline
     expect(reliability(0.45)).toBeGreaterThan(0.55);
     expect(reliability(0.7, 0.9 * 0.88)).toBeGreaterThan(0.55);
     // And in the engine, on every set of photographs, with the landmarks as detection leaves them.
@@ -336,13 +397,19 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
     for (const photos of PHOTO_SETS) {
       const computation = computeAnalysis(buildAnalysis("ideal", photos, { landmarks: asDetected() }));
       for (const view of ["front", "threeQuarter", "side"] as ViewType[]) {
-        const values = computation.resultsByView[view].filter((result) => result.value !== null).map((result) => result.reliability);
+        const values = computation.resultsByView[view]
+          .filter((result) => result.value !== null)
+          .map((result) => result.reliability);
         if (values.length === 0) continue;
         expect(values.filter((value) => value < 0.55)).toEqual([]);
         lowest[view] = Math.min(lowest[view] ?? 1, ...values);
       }
     }
-    expect(Object.fromEntries(Object.entries(lowest).map(([view, value]) => [view, value.toFixed(3)]))).toEqual({ front: "0.885", threeQuarter: "0.683", side: "0.856" });
+    expect(Object.fromEntries(Object.entries(lowest).map(([view, value]) => [view, value.toFixed(3)]))).toEqual({
+      front: "0.885",
+      threeQuarter: "0.683",
+      side: "0.856",
+    });
   });
 
   it("today: correcting a point changes its source and nothing in any score", () => {
@@ -351,7 +418,9 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
         for (const photos of PHOTO_SETS) {
           const untouched = engine(face, photos, { profile, landmarks: asDetected() });
           for (const which of ["all", "uncertain", "trichion"] as Corrected[]) {
-            expect(engine(face, photos, { profile, landmarks: withCorrections(which, "keep") }).raw).toBe(untouched.raw);
+            expect(engine(face, photos, { profile, landmarks: withCorrections(which, "keep") }).raw).toBe(
+              untouched.raw,
+            );
           }
         }
       }
@@ -359,20 +428,34 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
   });
 
   it("the three rules on the corrected point itself", () => {
-    expect((["keep", "one", "at-least-detected"] as ConfidenceRule[]).map((rule) => correctedConfidence(rule, 0.7))).toEqual([0.7, 1, 0.92]);
-    expect((["keep", "one", "at-least-detected"] as ConfidenceRule[]).map((rule) => correctedConfidence(rule, 0.92))).toEqual([0.92, 1, 0.92]);
-    expect((["keep", "one", "at-least-detected"] as ConfidenceRule[]).map((rule) => correctedConfidence(rule, 0.45))).toEqual([0.45, 1, 0.92]);
+    expect(
+      (["keep", "one", "at-least-detected"] as ConfidenceRule[]).map((rule) => correctedConfidence(rule, 0.7)),
+    ).toEqual([0.7, 1, 0.92]);
+    expect(
+      (["keep", "one", "at-least-detected"] as ConfidenceRule[]).map((rule) => correctedConfidence(rule, 0.92)),
+    ).toEqual([0.92, 1, 0.92]);
+    expect(
+      (["keep", "one", "at-least-detected"] as ConfidenceRule[]).map((rule) => correctedConfidence(rule, 0.45)),
+    ).toEqual([0.45, 1, 0.92]);
   });
 
-  const d5 = (face: Face, photos: PhotoSet, which: Corrected, options: { profile?: string; sideByHand?: boolean } = {}) => {
+  const d5 = (
+    face: Face,
+    photos: PhotoSet,
+    which: Corrected,
+    options: { profile?: string; sideByHand?: boolean } = {},
+  ) => {
     const base = asDetected({ sideByHand: options.sideByHand });
-    const of = (rule: ConfidenceRule) => engine(face, photos, { profile: options.profile, landmarks: withCorrections(which, rule, base) });
+    const of = (rule: ConfidenceRule) =>
+      engine(face, photos, { profile: options.profile, landmarks: withCorrections(which, rule, base) });
     const keep = of("keep");
     const one = of("one");
     const floor = of("at-least-detected");
     return {
       shown: [keep.display, one.display, floor.display],
-      moved: [(one.raw as number) - (keep.raw as number), (floor.raw as number) - (keep.raw as number)].map((value) => Number(value.toFixed(3))),
+      moved: [(one.raw as number) - (keep.raw as number), (floor.raw as number) - (keep.raw as number)].map((value) =>
+        Number(value.toFixed(3)),
+      ),
     };
   };
 
@@ -380,12 +463,21 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
     expect(d5("ideal", "front", "all")).toEqual({ shown: [9.34, 9.35, 9.35], moved: [0.023, 0.023] });
     expect(d5("ideal", "front+threeQuarter", "all")).toEqual({ shown: [9.34, 9.35, 9.35], moved: [0.023, 0.023] });
     expect(d5("ideal", "front+side", "all")).toEqual({ shown: [8.07, 8.07, 8.06], moved: [-0.066, -0.109] });
-    expect(d5("ideal", "front+threeQuarter+side", "all")).toEqual({ shown: [8.07, 8.07, 8.06], moved: [-0.066, -0.109] });
+    expect(d5("ideal", "front+threeQuarter+side", "all")).toEqual({
+      shown: [8.07, 8.07, 8.06],
+      moved: [-0.066, -0.109],
+    });
     // The usual profile: the detector found no face on it and every point of it was placed by hand.
-    expect(d5("ideal", "front+side", "all", { sideByHand: true })).toEqual({ shown: [8.04, 8.07, 8.05], moved: [0.29, 0.054] });
+    expect(d5("ideal", "front+side", "all", { sideByHand: true })).toEqual({
+      shown: [8.04, 8.07, 8.05],
+      moved: [0.29, 0.054],
+    });
     expect(d5("uneven", "front", "all")).toEqual({ shown: [9, 9, 9], moved: [0.02, 0.02] });
     expect(d5("uneven", "front+side", "all")).toEqual({ shown: [7.64, 7.64, 7.63], moved: [-0.028, -0.084] });
-    expect(d5("uneven", "front+side", "all", { sideByHand: true })).toEqual({ shown: [7.61, 7.64, 7.61], moved: [0.304, 0.055] });
+    expect(d5("uneven", "front+side", "all", { sideByHand: true })).toEqual({
+      shown: [7.61, 7.64, 7.61],
+      moved: [0.304, 0.055],
+    });
   });
 
   it("PSL: only the hairline corrected, and only the points the table calls uncertain", () => {
@@ -429,15 +521,25 @@ describe("coverage without a threshold", () => {
     expect(PARTIAL_MODEL_THRESHOLD).toBe(0.8);
   });
 
-  it("a front photograph alone stops being \"partial\" once the features are rated — with 30 inputs and a whole pillar missing", () => {
+  it('a front photograph alone stops being "partial" once the features are rated — with 30 inputs and a whole pillar missing', () => {
     const before = basisOf(buildAnalysis("ideal", "front"));
-    expect({ score: before.score, inputs: before.inputs, partial: before.partial }).toEqual({ score: 9.35, inputs: { scored: 61, asked: 123 }, partial: true });
+    expect({ score: before.score, inputs: before.inputs, partial: before.partial }).toEqual({
+      score: 9.35,
+      inputs: { scored: 61, asked: 123 },
+      partial: true,
+    });
     expect([before.coverage, before.photoCoverage].map((value) => (value * 100).toFixed(1))).toEqual(["55.1", "71.2"]);
     expect(before.range).toEqual({ low: 5.52, high: 9.57 });
 
     const rated = buildAnalysis("ideal", "front", { rated: { count: 32, value: 70 } });
     const after = basisOf(rated);
-    expect({ score: after.score, inputs: after.inputs, metrics: after.metrics, features: after.features, partial: after.partial }).toEqual({
+    expect({
+      score: after.score,
+      inputs: after.inputs,
+      metrics: after.metrics,
+      features: after.features,
+      partial: after.partial,
+    }).toEqual({
       score: 8.7,
       inputs: { scored: 93, asked: 123 },
       metrics: { scored: 61, asked: 91 },
@@ -454,25 +556,43 @@ describe("coverage without a threshold", () => {
   it("one feature rating flips the label: 96 of 123 inputs is partial, 97 is not; the score is the same", () => {
     const six = basisOf(buildAnalysis("ideal", "front+side", { rated: { count: 6, value: 70 } }));
     const seven = basisOf(buildAnalysis("ideal", "front+side", { rated: { count: 7, value: 70 } }));
-    expect({ score: six.score, inputs: six.inputs, partial: six.partial, coverage: (six.coverage * 100).toFixed(1) }).toEqual({ score: 8.01, inputs: { scored: 96, asked: 123 }, partial: true, coverage: "79.5" });
-    expect({ score: seven.score, inputs: seven.inputs, partial: seven.partial, coverage: (seven.coverage * 100).toFixed(1) }).toEqual({ score: 8.01, inputs: { scored: 97, asked: 123 }, partial: false, coverage: "80.3" });
+    expect({
+      score: six.score,
+      inputs: six.inputs,
+      partial: six.partial,
+      coverage: (six.coverage * 100).toFixed(1),
+    }).toEqual({ score: 8.01, inputs: { scored: 96, asked: 123 }, partial: true, coverage: "79.5" });
+    expect({
+      score: seven.score,
+      inputs: seven.inputs,
+      partial: seven.partial,
+      coverage: (seven.coverage * 100).toFixed(1),
+    }).toEqual({ score: 8.01, inputs: { scored: 97, asked: 123 }, partial: false, coverage: "80.3" });
     expect(six.range).toEqual({ low: 6.48, high: 8.32 });
     expect(seven.range).toEqual({ low: 6.53, high: 8.3 });
   });
 
-  it("what the headline says today, in the app's own words: the same \"80%\" with and without the label, and \"100%\" with an input missing", () => {
+  it('what the headline says today, in the app\'s own words: the same "80%" with and without the label, and "100%" with an input missing', () => {
     const said = (photos: PhotoSet, rated: number) => {
       const described = describeCoverage(engine("ideal", photos, { rated: { count: rated, value: 70 } }));
       return described.note ?? `${described.model} of the model`;
     };
-    expect(said("front", 0)).toBe("Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated.");
-    expect(said("front+side", 0)).toBe("Partial model: 74% of it was evaluated — 1 input is missing landmarks, 32 features are not rated.");
+    expect(said("front", 0)).toBe(
+      "Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated.",
+    );
+    expect(said("front+side", 0)).toBe(
+      "Partial model: 74% of it was evaluated — 1 input is missing landmarks, 32 features are not rated.",
+    );
     // One rating apart: the page prints 80% for both, and calls one of them partial.
-    expect(said("front+side", 6)).toBe("Partial model: 80% of it was evaluated — 1 input is missing landmarks, 26 features are not rated.");
+    expect(said("front+side", 6)).toBe(
+      "Partial model: 80% of it was evaluated — 1 input is missing landmarks, 26 features are not rated.",
+    );
     expect(said("front+side", 7)).toBe("80% of the model");
     // No side photograph, and nothing on the headline says so.
     expect(said("front", 32)).toBe("81% of the model");
-    expect(describeCoverage(engine("ideal", "front", { rated: { count: 32, value: 70 } })).actions).toEqual(["Add a side photograph: 30 inputs need one."]);
+    expect(describeCoverage(engine("ideal", "front", { rated: { count: 32, value: 70 } })).actions).toEqual([
+      "Add a side photograph: 30 inputs need one.",
+    ]);
     // 122 of 123 inputs is printed as 100%.
     expect(said("front+side", 32)).toBe("100% of the model");
     expect(engine("ideal", "front+side", { rated: { count: 32, value: 70 } }).missing).toHaveLength(1);

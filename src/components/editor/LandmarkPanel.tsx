@@ -4,7 +4,13 @@ import * as React from "react";
 import { Crosshair, Eye, EyeOff, MapPin, MapPinOff, Trash2 } from "lucide-react";
 import { LANDMARK_CATALOG, LANDMARK_GROUPS, CORE_LANDMARKS_BY_VIEW } from "@/domain/landmarks/catalog";
 import { isRemoved } from "@/domain/landmarks/removal";
-import { GROUP_LABEL, type LandmarkGroup, type LandmarkPoint, type LandmarkSet, type ViewType } from "@/domain/landmarks/types";
+import {
+  GROUP_LABEL,
+  type LandmarkGroup,
+  type LandmarkPoint,
+  type LandmarkSet,
+  type ViewType,
+} from "@/domain/landmarks/types";
 import { cn } from "@/lib/utils";
 import { Badge, ConfidenceBar } from "@/components/ui/Indicators";
 import { IconButton } from "@/components/ui/Button";
@@ -170,7 +176,13 @@ export const LandmarkPanel = ({
                 {btn.label}
               </button>
             ))}
-            <IconButton label="Delete landmark" size="xs" variant="ghost" className="ml-auto" onClick={() => onDelete(selectedId)}>
+            <IconButton
+              label="Delete landmark"
+              size="xs"
+              variant="ghost"
+              className="ml-auto"
+              onClick={() => onDelete(selectedId)}
+            >
               <Trash2 className="h-3 w-3" />
             </IconButton>
           </div>
@@ -190,7 +202,12 @@ export const LandmarkPanel = ({
       )}
 
       {selectedRemoval && selectedId && (
-        <div className="border-b border-line bg-canvas/40 p-2.5" data-testid="removed-landmark" data-landmark-id={selectedId} data-source={selectedRemoval.point.source}>
+        <div
+          className="border-b border-line bg-canvas/40 p-2.5"
+          data-testid="removed-landmark"
+          data-landmark-id={selectedId}
+          data-source={selectedRemoval.point.source}
+        >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-base text-ink">{selectedDef?.name ?? selectedId}</div>
@@ -199,7 +216,8 @@ export const LandmarkPanel = ({
             <Badge tone="warn">removed</Badge>
           </div>
           <p className="mt-2 text-xs leading-snug text-muted">
-            You removed this landmark. Detect leaves it out until you place it by hand, put it back, or allow detection for it.
+            You removed this landmark. Detect leaves it out until you place it by hand, put it back, or allow detection
+            for it.
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {onRestore && (
@@ -248,7 +266,7 @@ export const LandmarkPanel = ({
               onClick={() => onToggleGroup(group)}
               className={cn(
                 "rounded border px-1.5 py-0.5 text-2xs uppercase tracking-wide transition-colors",
-                hidden ? "border-line/60 text-faint line-through" : "border-line text-muted hover:text-ink"
+                hidden ? "border-line/60 text-faint line-through" : "border-line text-muted hover:text-ink",
               )}
               title={hidden ? `Show ${GROUP_LABEL[group]}` : `Hide ${GROUP_LABEL[group]}`}
             >
@@ -280,7 +298,7 @@ export const LandmarkPanel = ({
                   data-state={point ? "placed" : removed ? "removed" : "absent"}
                   className={cn(
                     "flex w-full items-center gap-2 border-l-2 px-2.5 py-1 text-left transition-colors",
-                    selectedId === def.id ? "border-accent bg-raised/70" : "border-transparent hover:bg-raised/40"
+                    selectedId === def.id ? "border-accent bg-raised/70" : "border-transparent hover:bg-raised/40",
                   )}
                 >
                   {removed ? (
@@ -319,7 +337,7 @@ export const LandmarkPanel = ({
                 onClick={() => onSelect(def.id)}
                 className={cn(
                   "flex w-full items-center gap-2 border-l-2 px-2.5 py-1 text-left transition-colors",
-                  selectedId === def.id ? "border-manual bg-raised/70" : "border-transparent hover:bg-raised/40"
+                  selectedId === def.id ? "border-manual bg-raised/70" : "border-transparent hover:bg-raised/40",
                 )}
               >
                 <span className="h-2 w-2 rounded-full bg-manual" />

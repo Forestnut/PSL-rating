@@ -68,7 +68,8 @@ import {
 } from "../support/mesh-visibility";
 import { serveStatic, type StaticServer } from "../support/static-server";
 
-const number = (value: string | undefined, fallback: number): number => (value !== undefined && Number.isFinite(Number(value)) ? Number(value) : fallback);
+const number = (value: string | undefined, fallback: number): number =>
+  value !== undefined && Number.isFinite(Number(value)) ? Number(value) : fallback;
 
 const settings = {
   delegate: (process.env.FACELAB_VIS_DELEGATE ?? "CPU") as "CPU" | "GPU",
@@ -93,7 +94,8 @@ const SAMPLES = 9;
 
 // ------------------------------------------------------------------------------------- poses
 
-const poseName = (pose: Pose): string => `yaw ${pose.yaw ?? 0}${pose.pitch ? `, pitch ${pose.pitch > 0 ? "+" : ""}${pose.pitch}` : ""}`;
+const poseName = (pose: Pose): string =>
+  `yaw ${pose.yaw ?? 0}${pose.pitch ? `, pitch ${pose.pitch > 0 ? "+" : ""}${pose.pitch}` : ""}`;
 const POSE_LIST: Pose[] = [];
 for (let yaw = -settings.yawMax; yaw <= settings.yawMax; yaw += settings.yawStep) POSE_LIST.push({ yaw });
 for (const yaw of [0, 30, -30]) for (const pitch of [15, -15]) POSE_LIST.push({ yaw, pitch });
@@ -113,17 +115,37 @@ interface NamedRule {
 const percent = (value: number): string => `${Math.round(value * 100)}`;
 const RULES: NamedRule[] = [
   { id: "today", label: "nothing is ever hidden (what the app does today)", family: "baseline", rule: () => ({}) },
-  { id: "design", label: "§5.2 as written: a triangle around it faces away, or anything lies in front", family: "design", rule: () => DESIGN_RULE },
-  ...[0, 0.1, 0.2, 0.3, 0.4, 0.5].map((c): NamedRule => ({ id: `triangles≤${c}`, label: `a triangle around it has a facing cosine ≤ ${c}`, family: "triangles", rule: () => ({ leastFacing: c }) })),
-  ...[0, 0.1, 0.2, 0.3, 0.4, 0.5].map((c): NamedRule => ({ id: `normal≤${c}`, label: `its vertex normal has a facing cosine ≤ ${c}`, family: "normal", rule: () => ({ facing: c }) })),
-  ...[0, 0.01, 0.02, 0.05, 0.1].map((t): NamedRule => ({ id: `depth>${percent(t)}%`, label: `it lies more than ${percent(t)} % of the interpupillary distance behind a covering triangle`, family: "depth", rule: (ipd) => ({ depthBehind: t * ipd }) })),
+  {
+    id: "design",
+    label: "§5.2 as written: a triangle around it faces away, or anything lies in front",
+    family: "design",
+    rule: () => DESIGN_RULE,
+  },
+  ...[0, 0.1, 0.2, 0.3, 0.4, 0.5].map((c): NamedRule => ({
+    id: `triangles≤${c}`,
+    label: `a triangle around it has a facing cosine ≤ ${c}`,
+    family: "triangles",
+    rule: () => ({ leastFacing: c }),
+  })),
+  ...[0, 0.1, 0.2, 0.3, 0.4, 0.5].map((c): NamedRule => ({
+    id: `normal≤${c}`,
+    label: `its vertex normal has a facing cosine ≤ ${c}`,
+    family: "normal",
+    rule: () => ({ facing: c }),
+  })),
+  ...[0, 0.01, 0.02, 0.05, 0.1].map((t): NamedRule => ({
+    id: `depth>${percent(t)}%`,
+    label: `it lies more than ${percent(t)} % of the interpupillary distance behind a covering triangle`,
+    family: "depth",
+    rule: (ipd) => ({ depthBehind: t * ipd }),
+  })),
   ...[0, 0.2, 0.4].flatMap((c) =>
     [0.02, 0.05].map((t): NamedRule => ({
       id: `triangles≤${c}+depth>${percent(t)}%`,
       label: `a triangle around it has a facing cosine ≤ ${c}, or it lies more than ${percent(t)} % of the interpupillary distance behind a covering triangle`,
       family: "combined",
       rule: (ipd) => ({ leastFacing: c, depthBehind: t * ipd }),
-    }))
+    })),
   ),
 ];
 
@@ -239,9 +261,12 @@ type RendererWindow = {
 
 // ----------------------------------------------------------------------------------- helpers
 
-const chunked = <T,>(items: T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
-const mean = (values: number[]): number | null => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
-const fixed = (value: number | null | undefined, digits = 1): string => (value === null || value === undefined ? "—" : value.toFixed(digits));
+const chunked = <T>(items: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
+const mean = (values: number[]): number | null =>
+  values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+const fixed = (value: number | null | undefined, digits = 1): string =>
+  value === null || value === undefined ? "—" : value.toFixed(digits);
 const share = (part: number, whole: number): string => (whole === 0 ? "—" : `${((part / whole) * 100).toFixed(1)} %`);
 const count = (part: number, whole: number): string => `${part} / ${whole}`;
 
@@ -249,7 +274,12 @@ const toVertices = (detection: Detection): MeshVertex[] => {
   const flat = detection.landmarks ?? [];
   const vertices: MeshVertex[] = [];
   // z "uses roughly the same scale as x" (MediaPipe): scaled by the width, like x.
-  for (let index = 0; index < flat.length; index += 3) vertices.push({ x: flat[index] * detection.width, y: flat[index + 1] * detection.height, z: flat[index + 2] * detection.width });
+  for (let index = 0; index < flat.length; index += 3)
+    vertices.push({
+      x: flat[index] * detection.width,
+      y: flat[index + 1] * detection.height,
+      z: flat[index + 2] * detection.width,
+    });
   return vertices;
 };
 
@@ -295,7 +325,11 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
   });
 
   it("reports false-visible and false-occluded per pose", async () => {
-    const libraryVersion = (JSON.parse(readFileSync(path.join(REPO_ROOT, "node_modules", "@mediapipe", "tasks-vision", "package.json"), "utf8")) as { version: string }).version;
+    const libraryVersion = (
+      JSON.parse(
+        readFileSync(path.join(REPO_ROOT, "node_modules", "@mediapipe", "tasks-vision", "package.json"), "utf8"),
+      ) as { version: string }
+    ).version;
     const imageUrl = (name: string): string => `${server.url}/images/${path.basename(images[name].file)}`;
 
     // ---- 2. the detector's mesh for every pose ---------------------------------------------
@@ -304,15 +338,23 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     page.on("pageerror", (error) => pageErrors.push(String(error)));
     await page.goto(`${server.url}/detect.html`);
     await page.waitForFunction("window.__detectorReady === true", { timeout: 60_000 });
-    const created = await page.evaluate((delegate: string) => (window as unknown as DetectorWindow).detector.create(delegate), settings.delegate);
+    const created = await page.evaluate(
+      (delegate: string) => (window as unknown as DetectorWindow).detector.create(delegate),
+      settings.delegate,
+    );
     expect(created.ok, created.error).toBe(true);
-    const triangles: Triangle[] = trianglesFromConnections((created.connections ?? []).map(([start, end]) => ({ start, end })));
+    const triangles: Triangle[] = trianglesFromConnections(
+      (created.connections ?? []).map(([start, end]) => ({ start, end })),
+    );
     const topology = describeTopology(triangles);
     expect(topology.inconsistentEdges).toBe(0);
 
     const detections: Record<string, Detection> = {};
     for (const name of Object.keys(POSES)) {
-      detections[name] = await page.evaluate((url: string) => (window as unknown as DetectorWindow).detector.detect(url), imageUrl(name));
+      detections[name] = await page.evaluate(
+        (url: string) => (window as unknown as DetectorWindow).detector.detect(url),
+        imageUrl(name),
+      );
     }
     const frontal = detections[FRONTAL];
     expect(frontal.faces, "the frontal picture must give a face: everything is traced from it").toBe(1);
@@ -322,11 +364,16 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
 
     const frontSign = frontSignOf(frontalVertices, triangles);
     const frontalMeasures = measureVisibility(frontalVertices, triangles, frontSign);
-    const frontalFacing = frontalMeasures.filter((measure) => measure.triangles > 0 && (measure.facing ?? 0) > 0).length;
+    const frontalFacing = frontalMeasures.filter(
+      (measure) => measure.triangles > 0 && (measure.facing ?? 0) > 0,
+    ).length;
     // The sign is only meaningful if the frontal mesh overwhelmingly faces the viewer under it.
     expect(frontalFacing / topology.vertices).toBeGreaterThan(0.9);
 
-    const ipd = Math.hypot(frontalVertices[468].x - frontalVertices[473].x, frontalVertices[468].y - frontalVertices[473].y);
+    const ipd = Math.hypot(
+      frontalVertices[468].x - frontalVertices[473].x,
+      frontalVertices[468].y - frontalVertices[473].y,
+    );
     const radius = (settings.radiusPercent / 100) * ipd;
 
     // ---- 3. ground truth -------------------------------------------------------------------
@@ -344,35 +391,69 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     const renderer = await openRenderer(browser);
     const results: PoseResult[] = [];
     let scale: { unitsPerPixel: number; triangles: number };
-    let spots: (Spot | null)[] = [];
+    const spots: (Spot | null)[] = [];
     try {
       const frontalOptions = renderOptions(POSES[FRONTAL]);
-      scale = await renderer.page.evaluate((options: object) => (window as unknown as RendererWindow).scanScale(options), frontalOptions);
+      scale = await renderer.page.evaluate(
+        (options: object) => (window as unknown as RendererWindow).scanScale(options),
+        frontalOptions,
+      );
       for (const part of chunked(pixels, 1500)) {
-        spots.push(...(await renderer.page.evaluate((options: object, list: [number, number][]) => (window as unknown as RendererWindow).scanPointsAt(options, list), frontalOptions, part)));
+        spots.push(
+          ...(await renderer.page.evaluate(
+            (options: object, list: [number, number][]) =>
+              (window as unknown as RendererWindow).scanPointsAt(options, list),
+            frontalOptions,
+            part,
+          )),
+        );
       }
 
       for (const name of Object.keys(POSES)) {
         const options = renderOptions(POSES[name]);
         const views: (SpotView | null)[] = [];
         for (const part of chunked(spots, 1500)) {
-          views.push(...(await renderer.page.evaluate((o: object, list: (Spot | null)[]) => (window as unknown as RendererWindow).scanVisibilityAt(o, list), options, part)));
+          views.push(
+            ...(await renderer.page.evaluate(
+              (o: object, list: (Spot | null)[]) => (window as unknown as RendererWindow).scanVisibilityAt(o, list),
+              options,
+              part,
+            )),
+          );
         }
         const seen = (view: SpotView | null): boolean =>
-          view !== null && view.inFront !== null && Math.abs(view.inFront) <= settings.epsilon && view.x >= 0 && view.x <= IMAGE_SIZE && view.y >= 0 && view.y <= IMAGE_SIZE;
+          view !== null &&
+          view.inFront !== null &&
+          Math.abs(view.inFront) <= settings.epsilon &&
+          view.x >= 0 &&
+          view.x <= IMAGE_SIZE &&
+          view.y >= 0 &&
+          view.y <= IMAGE_SIZE;
 
         const truth: Record<string, TargetTruth> = {};
         for (const target of targets) {
           const centre = views[target.first];
           if (!centre) {
-            truth[target.id] = { truth: null, majority: null, centre: null, facing: null, x: null, y: null, inFront: null };
+            truth[target.id] = {
+              truth: null,
+              majority: null,
+              centre: null,
+              facing: null,
+              x: null,
+              y: null,
+              inFront: null,
+            };
             continue;
           }
-          const flags = views.slice(target.first, target.first + SAMPLES).filter((view) => view !== null).map(seen);
+          const flags = views
+            .slice(target.first, target.first + SAMPLES)
+            .filter((view) => view !== null)
+            .map(seen);
           const seenCount = flags.filter(Boolean).length;
           truth[target.id] = {
             truth: flags.every(Boolean) ? "visible" : flags.some(Boolean) ? "borderline" : "occluded",
-            majority: seenCount * 2 > flags.length || (seenCount * 2 === flags.length && seen(centre)) ? "visible" : "occluded",
+            majority:
+              seenCount * 2 > flags.length || (seenCount * 2 === flags.length && seen(centre)) ? "visible" : "occluded",
             centre: seen(centre) ? "visible" : "occluded",
             facing: centre.facing,
             x: centre.x,
@@ -404,7 +485,12 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
         const errors = vertices
           ? targets
               .filter((target) => target.kind === "vertex" && truth[target.id].truth === "visible")
-              .map((target) => Math.hypot(vertices[target.vertices[0]].x - truth[target.id].x!, vertices[target.vertices[0]].y - truth[target.id].y!))
+              .map((target) =>
+                Math.hypot(
+                  vertices[target.vertices[0]].x - truth[target.id].x!,
+                  vertices[target.vertices[0]].y - truth[target.id].y!,
+                ),
+              )
           : [];
         const matrixPose = detection.matrix ? poseFromMatrix(detection.matrix) : null;
         results.push({
@@ -412,7 +498,9 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
           pose: images[name].pose,
           faceFound,
           matrixYaw: matrixPose ? matrixPose.yaw : null,
-          canthalYaw: vertices ? (Math.atan2(vertices[263].z - vertices[33].z, vertices[263].x - vertices[33].x) * 180) / Math.PI : null,
+          canthalYaw: vertices
+            ? (Math.atan2(vertices[263].z - vertices[33].z, vertices[263].x - vertices[33].x) * 180) / Math.PI
+            : null,
           truth,
           vertices,
           measures,
@@ -431,7 +519,9 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     for (const target of anchored) {
       const back = frontalResult.truth[target.id];
       // Traced from this very picture: the spot must land on the pixel it came from and be seen there.
-      expect(Math.hypot(back.x! - target.pixel[0], back.y! - target.pixel[1]), `${target.id} round trip`).toBeLessThan(0.05);
+      expect(Math.hypot(back.x! - target.pixel[0], back.y! - target.pixel[1]), `${target.id} round trip`).toBeLessThan(
+        0.05,
+      );
       expect(back.centre, `${target.id} is seen where it was traced`).toBe("visible");
     }
     expect(anchored.filter((target) => target.kind === "vertex").length).toBeGreaterThan(400);
@@ -439,13 +529,26 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     // ---- 5. tables ---------------------------------------------------------------------------
     const withFace = results.filter((result) => result.faceFound);
     type TruthMode = "unanimous" | "majority" | "centre";
-    const truthIn = (state: TargetTruth, mode: TruthMode): Truth | null => (mode === "unanimous" ? state.truth : mode === "majority" ? state.majority : state.centre);
+    const truthIn = (state: TargetTruth, mode: TruthMode): Truth | null =>
+      mode === "unanimous" ? state.truth : mode === "majority" ? state.majority : state.centre;
 
     /** Every pose with a face, one rule, one reading of the truth; optionally with the regressed depth stretched. */
-    const compare = (rule: VisibilityRule, mode: TruthMode, depthScale = 1, only: (result: PoseResult) => boolean = () => true) => {
+    const compare = (
+      rule: VisibilityRule,
+      mode: TruthMode,
+      depthScale = 1,
+      only: (result: PoseResult) => boolean = () => true,
+    ) => {
       const sum = { vertex: emptyConfusion(), landmark: emptyConfusion() };
       for (const result of withFace.filter(only)) {
-        const measures = depthScale === 1 ? result.measures! : measureVisibility(result.vertices!.map((vertex) => ({ ...vertex, z: vertex.z * depthScale })), triangles, frontSign);
+        const measures =
+          depthScale === 1
+            ? result.measures!
+            : measureVisibility(
+                result.vertices!.map((vertex) => ({ ...vertex, z: vertex.z * depthScale })),
+                triangles,
+                frontSign,
+              );
         const verdicts = measures.map((measure) => classifyVertex(measure, rule));
         for (const target of targets) {
           const state = truthIn(result.truth[target.id], mode);
@@ -455,10 +558,18 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
       }
       return sum;
     };
-    const pooled = (ruleId: string, kind: "vertex" | "landmark", only: (result: PoseResult) => boolean = () => true): Confusion =>
-      withFace.filter(only).reduce((sum, result) => addConfusion(sum, result.confusion[ruleId][kind]), emptyConfusion());
-    const falseVisibleOf = (c: Confusion): string => `${count(c.falseVisible, c.falseVisible + c.occludedCorrect)} (${share(c.falseVisible, c.falseVisible + c.occludedCorrect)})`;
-    const falseOccludedOf = (c: Confusion): string => `${count(c.falseOccluded, c.falseOccluded + c.visibleCorrect)} (${share(c.falseOccluded, c.falseOccluded + c.visibleCorrect)})`;
+    const pooled = (
+      ruleId: string,
+      kind: "vertex" | "landmark",
+      only: (result: PoseResult) => boolean = () => true,
+    ): Confusion =>
+      withFace
+        .filter(only)
+        .reduce((sum, result) => addConfusion(sum, result.confusion[ruleId][kind]), emptyConfusion());
+    const falseVisibleOf = (c: Confusion): string =>
+      `${count(c.falseVisible, c.falseVisible + c.occludedCorrect)} (${share(c.falseVisible, c.falseVisible + c.occludedCorrect)})`;
+    const falseOccludedOf = (c: Confusion): string =>
+      `${count(c.falseOccluded, c.falseOccluded + c.visibleCorrect)} (${share(c.falseOccluded, c.falseOccluded + c.visibleCorrect)})`;
 
     const truthCounts = (result: PoseResult, kind: Target["kind"]) => {
       const states = targets.filter((target) => target.kind === kind).map((target) => result.truth[target.id].truth);
@@ -472,24 +583,45 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     // Which half of the design rule finds a truly hidden vertex, and how far behind the occluder the missed ones are.
     const caughtBy = { both: 0, trianglesOnly: 0, depthOnly: 0, neither: 0 };
     const DEPTH_BINS = ["under 10 %", "10 … 20 %", "20 … 50 %", "over 50 %"] as const;
-    const depthBin = (percentOfIpd: number): (typeof DEPTH_BINS)[number] => (percentOfIpd < 10 ? "under 10 %" : percentOfIpd < 20 ? "10 … 20 %" : percentOfIpd < 50 ? "20 … 50 %" : "over 50 %");
-    const hiddenByDepth = Object.fromEntries(DEPTH_BINS.map((bin) => [bin, { hidden: 0, calledVisible: 0 }])) as Record<(typeof DEPTH_BINS)[number], { hidden: number; calledVisible: number }>;
+    const depthBin = (percentOfIpd: number): (typeof DEPTH_BINS)[number] =>
+      percentOfIpd < 10
+        ? "under 10 %"
+        : percentOfIpd < 20
+          ? "10 … 20 %"
+          : percentOfIpd < 50
+            ? "20 … 50 %"
+            : "over 50 %";
+    const hiddenByDepth = Object.fromEntries(DEPTH_BINS.map((bin) => [bin, { hidden: 0, calledVisible: 0 }])) as Record<
+      (typeof DEPTH_BINS)[number],
+      { hidden: number; calledVisible: number }
+    >;
     // Truly seen vertices the design rule hides, by how squarely the scan's surface faces the camera there.
     const FACING_BINS = ["facing ≥ 0.5", "0.2 … 0.5", "< 0.2 (nearly edge-on)"] as const;
-    const facingBin = (facing: number): (typeof FACING_BINS)[number] => (facing >= 0.5 ? "facing ≥ 0.5" : facing >= 0.2 ? "0.2 … 0.5" : "< 0.2 (nearly edge-on)");
-    const seenByFacing = Object.fromEntries(FACING_BINS.map((bin) => [bin, { seen: 0, calledHidden: 0 }])) as Record<(typeof FACING_BINS)[number], { seen: number; calledHidden: number }>;
+    const facingBin = (facing: number): (typeof FACING_BINS)[number] =>
+      facing >= 0.5 ? "facing ≥ 0.5" : facing >= 0.2 ? "0.2 … 0.5" : "< 0.2 (nearly edge-on)";
+    const seenByFacing = Object.fromEntries(FACING_BINS.map((bin) => [bin, { seen: 0, calledHidden: 0 }])) as Record<
+      (typeof FACING_BINS)[number],
+      { seen: number; calledHidden: number }
+    >;
     const falseVisibleVertices = new Map<string, number>();
     // Where on the face the wrong answers are: the FaceLab landmark nearest to the vertex in the frontal picture,
     // and whether that side of the face is turned towards the camera or away from it.
     const landmarkTargets = targets.filter((target) => target.kind === "landmark");
-    const sideOfLandmark = new Map<string, LandmarkSide>(LANDMARK_CATALOG.map((def) => [def.id, def.side as LandmarkSide]));
-    const turnedSide = (side: LandmarkSide, yaw: number): string => (side === "midline" ? "midline" : yaw === 0 ? "no turn" : side === farSideAt(yaw) ? "far side" : "near side");
+    const sideOfLandmark = new Map<string, LandmarkSide>(
+      LANDMARK_CATALOG.map((def) => [def.id, def.side as LandmarkSide]),
+    );
+    const turnedSide = (side: LandmarkSide, yaw: number): string =>
+      side === "midline" ? "midline" : yaw === 0 ? "no turn" : side === farSideAt(yaw) ? "far side" : "near side";
     const nearestLandmark = new Map<string, string>();
     for (const target of targets) {
       if (target.kind !== "vertex") continue;
       let best = landmarkTargets[0];
       for (const candidate of landmarkTargets) {
-        if (Math.hypot(candidate.pixel[0] - target.pixel[0], candidate.pixel[1] - target.pixel[1]) < Math.hypot(best.pixel[0] - target.pixel[0], best.pixel[1] - target.pixel[1])) best = candidate;
+        if (
+          Math.hypot(candidate.pixel[0] - target.pixel[0], candidate.pixel[1] - target.pixel[1]) <
+          Math.hypot(best.pixel[0] - target.pixel[0], best.pixel[1] - target.pixel[1])
+        )
+          best = candidate;
       }
       nearestLandmark.set(target.id, best.id);
     }
@@ -509,9 +641,14 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
         const byTriangles = classifyVertex(measure, { leastFacing: 0 }) === "hidden";
         const byDepth = classifyVertex(measure, { depthBehind: 0 }) === "hidden";
         if (state.truth === "occluded") {
-          caughtBy[byTriangles && byDepth ? "both" : byTriangles ? "trianglesOnly" : byDepth ? "depthOnly" : "neither"] += 1;
+          caughtBy[
+            byTriangles && byDepth ? "both" : byTriangles ? "trianglesOnly" : byDepth ? "depthOnly" : "neither"
+          ] += 1;
           // How far in front of the spot the camera's ray is stopped, as a share of the interpupillary distance.
-          const bin = hiddenByDepth[depthBin((Math.abs(state.inFront ?? Number.POSITIVE_INFINITY) / scale!.unitsPerPixel / ipd) * 100)];
+          const bin =
+            hiddenByDepth[
+              depthBin((Math.abs(state.inFront ?? Number.POSITIVE_INFINITY) / scale!.unitsPerPixel / ipd) * 100)
+            ];
           bin.hidden += 1;
           if (!byTriangles && !byDepth) {
             bin.calledVisible += 1;
@@ -530,7 +667,8 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     }
 
     // Per landmark, under the design rule. The side is the subject's own, as the catalogue names it.
-    const designVerdict = (result: PoseResult, target: Target): MeshVerdict => combineVerdicts(target.vertices.map((index) => classifyVertex(result.measures![index], DESIGN_RULE)));
+    const designVerdict = (result: PoseResult, target: Target): MeshVerdict =>
+      combineVerdicts(target.vertices.map((index) => classifyVertex(result.measures![index], DESIGN_RULE)));
     const reasonOf = (result: PoseResult, target: Target): string => {
       const measures = target.vertices.map((index) => result.measures![index]);
       const byTriangles = measures.some((measure) => classifyVertex(measure, { leastFacing: 0 }) === "hidden");
@@ -563,8 +701,10 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
             continue;
           }
           const where = `${result.name} (${turnedSide(row.side, result.pose.yaw)})`;
-          if (result.truth[target.id].majority === "occluded" && verdict === "visible") row.falseVisibleByMajority.push(where);
-          if (result.truth[target.id].majority === "visible" && verdict === "hidden") row.falseOccludedByMajority.push(where);
+          if (result.truth[target.id].majority === "occluded" && verdict === "visible")
+            row.falseVisibleByMajority.push(where);
+          if (result.truth[target.id].majority === "visible" && verdict === "hidden")
+            row.falseOccludedByMajority.push(where);
           if (state === "borderline") row.borderline += 1;
           else if (state === "occluded") {
             row.occludedPoses += 1;
@@ -590,14 +730,35 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     // "Far side" is taken from the renderer's convention; the truth has to bear it out.
     for (const result of results) {
       if (result.pose.pitch !== 0 || Math.abs(result.pose.yaw) < 30) continue;
-      const hiddenOn = (side: LandmarkSide) => landmarkTargets.filter((target) => sideOfLandmark.get(target.id) === side && result.truth[target.id].majority === "occluded").length;
+      const hiddenOn = (side: LandmarkSide) =>
+        landmarkTargets.filter(
+          (target) => sideOfLandmark.get(target.id) === side && result.truth[target.id].majority === "occluded",
+        ).length;
       const far = farSideAt(result.pose.yaw)!;
-      expect(hiddenOn(far), `${result.name}: more is hidden on the far side`).toBeGreaterThan(hiddenOn(far === "left" ? "right" : "left"));
+      expect(hiddenOn(far), `${result.name}: more is hidden on the far side`).toBeGreaterThan(
+        hiddenOn(far === "left" ? "right" : "left"),
+      );
     }
 
-    type Combined = { table: Confusion; mesh: Confusion; both: Confusion; meshCatches: number; meshMisses: number; meshCosts: number; meshKeeps: number };
+    type Combined = {
+      table: Confusion;
+      mesh: Confusion;
+      both: Confusion;
+      meshCatches: number;
+      meshMisses: number;
+      meshCosts: number;
+      meshKeeps: number;
+    };
     const combine = (mode: TruthMode): Combined => {
-      const sum: Combined = { table: emptyConfusion(), mesh: emptyConfusion(), both: emptyConfusion(), meshCatches: 0, meshMisses: 0, meshCosts: 0, meshKeeps: 0 };
+      const sum: Combined = {
+        table: emptyConfusion(),
+        mesh: emptyConfusion(),
+        both: emptyConfusion(),
+        meshCatches: 0,
+        meshMisses: 0,
+        meshCosts: 0,
+        meshKeeps: 0,
+      };
       for (const result of withFace) {
         for (const target of landmarkTargets) {
           const state = truthIn(result.truth[target.id], mode);
@@ -624,7 +785,9 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
         if (result.truth[target.id].majority !== "occluded" || designVerdict(result, target) !== "visible") continue;
         if (tableVerdict(target.id, sideOfLandmark.get(target.id)!, result.pose.yaw) !== "visible") continue;
         const side = sideOfLandmark.get(target.id)!;
-        escapes.push(`\`${target.id}\` at ${result.name} (${turnedSide(side, result.pose.yaw)}${result.truth[target.id].truth === "borderline" ? ", borderline" : ""})`);
+        escapes.push(
+          `\`${target.id}\` at ${result.name} (${turnedSide(side, result.pose.yaw)}${result.truth[target.id].truth === "borderline" ? ", borderline" : ""})`,
+        );
       }
     }
 
@@ -642,10 +805,23 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
       const side = sideOfLandmark.get(target.id)!;
       const positive = yawOnly.filter((result) => result.pose.yaw > 0);
       const negative = yawOnly.filter((result) => result.pose.yaw < 0);
-      if (side === "midline") return [target.id, "midline", `${MIDLINE_ESTIMATED_FROM}°`, `${firstHidden(target, positive)} / ${firstHidden(target, negative)}`, "—"];
+      if (side === "midline")
+        return [
+          target.id,
+          "midline",
+          `${MIDLINE_ESTIMATED_FROM}°`,
+          `${firstHidden(target, positive)} / ${firstHidden(target, negative)}`,
+          "—",
+        ];
       const farTurns = side === "left" ? positive : negative;
       const nearTurns = side === "left" ? negative : positive;
-      return [target.id, side, `${estimatedFromOf(target.id, side)}°`, firstHidden(target, farTurns), firstHidden(target, nearTurns)];
+      return [
+        target.id,
+        side,
+        `${estimatedFromOf(target.id, side)}°`,
+        firstHidden(target, farTurns),
+        firstHidden(target, nearTurns),
+      ];
     });
 
     // ---- pictures: the truth, and the outcome of the design rule ------------------------------
@@ -656,18 +832,29 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
       const truthColour = { visible: "#22c55e", occluded: "#ef4444", borderline: "#facc15" } as const;
       const truthMarks = targets
         .filter((target) => target.kind === "vertex" && result.truth[target.id].truth !== null)
-        .map((target): [number, number, string, number, boolean] => [result.truth[target.id].x!, result.truth[target.id].y!, truthColour[result.truth[target.id].truth!], 3, true]);
+        .map((target): [number, number, string, number, boolean] => [
+          result.truth[target.id].x!,
+          result.truth[target.id].y!,
+          truthColour[result.truth[target.id].truth!],
+          3,
+          true,
+        ]);
       const save = async (file: string, marks: [number, number, string, number, boolean][], caption: string) => {
         const dataUrl = await page.evaluate(
-          (url: string, list: [number, number, string, number, boolean][], text: string) => (window as unknown as DetectorWindow).detector.overlay(url, list, text),
+          (url: string, list: [number, number, string, number, boolean][], text: string) =>
+            (window as unknown as DetectorWindow).detector.overlay(url, list, text),
           imageUrl(result.name),
           marks,
-          caption
+          caption,
         );
         writeFileSync(path.join(OUT, file), Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64"));
         pictures.push(file);
       };
-      await save(`truth-yaw${yaw}.png`, truthMarks, `${result.name} — where the frontal mesh's spots are on the scan\ngreen seen · red hidden · yellow borderline`);
+      await save(
+        `truth-yaw${yaw}.png`,
+        truthMarks,
+        `${result.name} — where the frontal mesh's spots are on the scan\ngreen seen · red hidden · yellow borderline`,
+      );
       if (!result.faceFound) continue;
       const vertices = toVertices(detections[result.name]);
       const outcomeMarks = targets
@@ -678,13 +865,18 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
           const verdict = designVerdict(result, target);
           if (verdict === "not-judged" || state === null) return [vertex.x, vertex.y, "#ffffff", 3, false];
           if (state === "borderline") return [vertex.x, vertex.y, "#9ca3af", 2, true];
-          if (state === "visible") return verdict === "visible" ? [vertex.x, vertex.y, "#22c55e", 3, true] : [vertex.x, vertex.y, "#f97316", 5, true];
-          return verdict === "hidden" ? [vertex.x, vertex.y, "#3b82f6", 3, true] : [vertex.x, vertex.y, "#ef4444", 5, true];
+          if (state === "visible")
+            return verdict === "visible"
+              ? [vertex.x, vertex.y, "#22c55e", 3, true]
+              : [vertex.x, vertex.y, "#f97316", 5, true];
+          return verdict === "hidden"
+            ? [vertex.x, vertex.y, "#3b82f6", 3, true]
+            : [vertex.x, vertex.y, "#ef4444", 5, true];
         });
       await save(
         `outcome-yaw${yaw}.png`,
         outcomeMarks,
-        `${result.name} — the detector's vertices, judged by the mesh test (§5.2 as written)\ngreen seen, called visible · blue hidden, called hidden · RED hidden, called visible · ORANGE seen, called hidden · grey borderline`
+        `${result.name} — the detector's vertices, judged by the mesh test (§5.2 as written)\ngreen seen, called visible · blue hidden, called hidden · RED hidden, called visible · ORANGE seen, called hidden · grey borderline`,
       );
     }
     const closed = await page.evaluate(() => (window as unknown as DetectorWindow).detector.close());
@@ -694,7 +886,12 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     const design = compare(DESIGN_RULE, "unanimous");
     const lines: string[] = [];
     const table = (header: string[], rows: (string | number)[][]) => {
-      lines.push(`| ${header.join(" | ")} |`, `| ${header.map((_, index) => (index === 0 ? "---" : "---:")).join(" | ")} |`, ...rows.map((row) => `| ${row.join(" | ")} |`), "");
+      lines.push(
+        `| ${header.join(" | ")} |`,
+        `| ${header.map((_, index) => (index === 0 ? "---" : "---:")).join(" | ")} |`,
+        ...rows.map((row) => `| ${row.join(" | ")} |`),
+        "",
+      );
     };
 
     lines.push(
@@ -705,7 +902,7 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
       "*False-visible*: truly hidden, called visible — counted against all truly hidden. *False-occluded*: truly seen, called hidden — counted against all truly seen.",
       "",
       "## Setting",
-      ""
+      "",
     );
     table(
       ["", ""],
@@ -715,35 +912,93 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
         ["model", `${MODEL.name} sha256 ${MODEL.sha256.slice(0, 12)}…`],
         ["browser", `${await browser.version()} (${chrome.source}), GPU mode ${env.gpu}`],
         ["machine", `${os.cpus()[0]?.model ?? "unknown"}, ${os.platform()} ${os.arch()}, node ${process.version}`],
-        ["pictures", `${IMAGE_SIZE} × ${IMAGE_SIZE} px; ${Object.keys(POSES).length} poses; a face was found in ${withFace.length}`],
-        ["triangulation", `${topology.triangles} triangles, ${topology.vertices} vertices, ${topology.boundaryEdges} rim edges, ${topology.inconsistentEdges} inconsistently wound`],
+        [
+          "pictures",
+          `${IMAGE_SIZE} × ${IMAGE_SIZE} px; ${Object.keys(POSES).length} poses; a face was found in ${withFace.length}`,
+        ],
+        [
+          "triangulation",
+          `${topology.triangles} triangles, ${topology.vertices} vertices, ${topology.boundaryEdges} rim edges, ${topology.inconsistentEdges} inconsistently wound`,
+        ],
         ["scan", `${scale!.triangles} triangles; one pixel is ${scale!.unitsPerPixel.toFixed(5)} scene units`],
         ["interpupillary distance, frontal", `${ipd.toFixed(1)} px`],
-        ["traces per point", `${SAMPLES}: its pixel and ${SAMPLES - 1} on a circle of ${radius.toFixed(2)} px (${settings.radiusPercent} % of the interpupillary distance)`],
-        ["vertices with a spot on the scan", `${anchored.filter((t) => t.kind === "vertex").length} of 478 (no spot: ${unanchored.filter((t) => t.kind === "vertex").map((t) => t.id).join(", ") || "none"})`],
-        ["landmarks with a spot on the scan", `${anchored.filter((t) => t.kind === "landmark").length} of ${targets.filter((t) => t.kind === "landmark").length} (no spot: ${unanchored.filter((t) => t.kind === "landmark").map((t) => t.id).join(", ") || "none"})`],
+        [
+          "traces per point",
+          `${SAMPLES}: its pixel and ${SAMPLES - 1} on a circle of ${radius.toFixed(2)} px (${settings.radiusPercent} % of the interpupillary distance)`,
+        ],
+        [
+          "vertices with a spot on the scan",
+          `${anchored.filter((t) => t.kind === "vertex").length} of 478 (no spot: ${
+            unanchored
+              .filter((t) => t.kind === "vertex")
+              .map((t) => t.id)
+              .join(", ") || "none"
+          })`,
+        ],
+        [
+          "landmarks with a spot on the scan",
+          `${anchored.filter((t) => t.kind === "landmark").length} of ${targets.filter((t) => t.kind === "landmark").length} (no spot: ${
+            unanchored
+              .filter((t) => t.kind === "landmark")
+              .map((t) => t.id)
+              .join(", ") || "none"
+          })`,
+        ],
         ["frontal mesh: vertices whose normal faces the viewer", `${frontalFacing} of ${topology.vertices}`],
-      ]
+      ],
     );
 
     lines.push(
       "## Poses",
       "",
       `Truth counts are mesh vertices: all nine traces seen, all nine hidden, or mixed (borderline). *Landmarks hidden*: of the ${landmarkTargets.length} FaceLab landmarks the mesh maps, those whose centre trace is hidden. *Placement error*: mean distance between a truly seen vertex as the detector placed it and its traced spot, in percent of the interpupillary distance. The two yaw columns are what the detector's output reads for a known turn — raw readings, nothing is fitted to them here.`,
-      ""
+      "",
     );
     table(
-      ["Pose", "Face", "Yaw from matrix", "Yaw from outer canthi", "Seen", "Hidden", "Borderline", "Landmarks hidden", "Placement error"],
+      [
+        "Pose",
+        "Face",
+        "Yaw from matrix",
+        "Yaw from outer canthi",
+        "Seen",
+        "Hidden",
+        "Borderline",
+        "Landmarks hidden",
+        "Placement error",
+      ],
       results.map((result) => {
         const counts = truthCounts(result, "vertex");
-        const landmarksHidden = landmarkTargets.filter((target) => result.truth[target.id].centre === "occluded").length;
-        return [result.name, result.faceFound ? "yes" : "**no**", fixed(result.matrixYaw), fixed(result.canthalYaw), counts.visible, counts.occluded, counts.borderline, landmarksHidden, result.placementErrorPercent === null ? "—" : `${fixed(result.placementErrorPercent)} %`];
-      })
+        const landmarksHidden = landmarkTargets.filter(
+          (target) => result.truth[target.id].centre === "occluded",
+        ).length;
+        return [
+          result.name,
+          result.faceFound ? "yes" : "**no**",
+          fixed(result.matrixYaw),
+          fixed(result.canthalYaw),
+          counts.visible,
+          counts.occluded,
+          counts.borderline,
+          landmarksHidden,
+          result.placementErrorPercent === null ? "—" : `${fixed(result.placementErrorPercent)} %`,
+        ];
+      }),
     );
 
-    lines.push("## The rule as written in §5.2 — summary", "", "Three readings of the same nine traces per point. Only the first has a borderline class, which it leaves out.", "");
+    lines.push(
+      "## The rule as written in §5.2 — summary",
+      "",
+      "Three readings of the same nine traces per point. Only the first has a borderline class, which it leaves out.",
+      "",
+    );
     table(
-      ["Truth taken from", "Vertices false-visible", "Vertices false-occluded", "Landmarks false-visible", "Landmarks false-occluded"],
+      [
+        "Truth taken from",
+        "Vertices false-visible",
+        "Vertices false-occluded",
+        "Landmarks false-visible",
+        "Landmarks false-occluded",
+      ],
       (
         [
           ["all nine traces agree (borderline left out)", "unanimous"],
@@ -752,68 +1007,121 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
         ] as [string, TruthMode][]
       ).map(([label, mode]) => {
         const c = compare(DESIGN_RULE, mode);
-        return [label, falseVisibleOf(c.vertex), falseOccludedOf(c.vertex), falseVisibleOf(c.landmark), falseOccludedOf(c.landmark)];
-      })
+        return [
+          label,
+          falseVisibleOf(c.vertex),
+          falseOccludedOf(c.vertex),
+          falseVisibleOf(c.landmark),
+          falseOccludedOf(c.landmark),
+        ];
+      }),
     );
     {
       const borderline = { vertex: design.vertex.borderline, landmark: design.landmark.borderline };
-      const judged = (c: Confusion) => c.visibleCorrect + c.falseOccluded + c.occludedCorrect + c.falseVisible + c.borderline;
-      lines.push(`Borderline, left out of the first row: ${count(borderline.vertex, judged(design.vertex))} vertex-poses (${share(borderline.vertex, judged(design.vertex))}), ${count(borderline.landmark, judged(design.landmark))} landmark-poses (${share(borderline.landmark, judged(design.landmark))}).`, "");
+      const judged = (c: Confusion) =>
+        c.visibleCorrect + c.falseOccluded + c.occludedCorrect + c.falseVisible + c.borderline;
+      lines.push(
+        `Borderline, left out of the first row: ${count(borderline.vertex, judged(design.vertex))} vertex-poses (${share(borderline.vertex, judged(design.vertex))}), ${count(borderline.landmark, judged(design.landmark))} landmark-poses (${share(borderline.landmark, judged(design.landmark))}).`,
+        "",
+      );
     }
 
     lines.push("## The rule as written, per pose", "", "Truth: all nine traces agree.", "");
     table(
-      ["Pose", "Vertices false-visible", "Vertices false-occluded", "Landmarks false-visible", "Landmarks false-occluded"],
+      [
+        "Pose",
+        "Vertices false-visible",
+        "Vertices false-occluded",
+        "Landmarks false-visible",
+        "Landmarks false-occluded",
+      ],
       withFace.map((result) => {
         const v = result.confusion.design.vertex;
         const l = result.confusion.design.landmark;
-        return [result.name, count(v.falseVisible, v.falseVisible + v.occludedCorrect), count(v.falseOccluded, v.falseOccluded + v.visibleCorrect), count(l.falseVisible, l.falseVisible + l.occludedCorrect), count(l.falseOccluded, l.falseOccluded + l.visibleCorrect)];
-      })
+        return [
+          result.name,
+          count(v.falseVisible, v.falseVisible + v.occludedCorrect),
+          count(v.falseOccluded, v.falseOccluded + v.visibleCorrect),
+          count(l.falseVisible, l.falseVisible + l.occludedCorrect),
+          count(l.falseOccluded, l.falseOccluded + l.visibleCorrect),
+        ];
+      }),
     );
 
     lines.push("## The rule as written, by size of the turn", "", "Truth: all nine traces agree.", "");
     table(
-      ["|yaw|", "Vertices false-visible", "Vertices false-occluded", "Landmarks false-visible", "Landmarks false-occluded"],
+      [
+        "|yaw|",
+        "Vertices false-visible",
+        "Vertices false-occluded",
+        "Landmarks false-visible",
+        "Landmarks false-occluded",
+      ],
       [...BANDS, "all"].map((band) => {
         const only = (result: PoseResult) => band === "all" || yawBand(result.pose.yaw) === band;
         const v = pooled("design", "vertex", only);
         const l = pooled("design", "landmark", only);
         return [band, falseVisibleOf(v), falseOccludedOf(v), falseVisibleOf(l), falseOccludedOf(l)];
-      })
+      }),
     );
 
     lines.push(
       "## Every rule tried, all poses pooled",
       "",
       "The whole list was written down before the first run; only the second row is the proposal. Picking the best-looking row afterwards would be a choice made on this one head. Truth: all nine traces agree; in brackets, the majority of the nine.",
-      ""
+      "",
     );
     table(
-      ["Rule: a vertex is hidden when…", "Vertices false-visible", "Vertices false-occluded", "Landmarks false-visible", "Landmarks false-occluded"],
+      [
+        "Rule: a vertex is hidden when…",
+        "Vertices false-visible",
+        "Vertices false-occluded",
+        "Landmarks false-visible",
+        "Landmarks false-occluded",
+      ],
       RULES.map((rule) => {
         const a = compare(rule.rule(ipd), "unanimous");
         const b = compare(rule.rule(ipd), "majority");
         const cell = (x: Confusion, y: Confusion, key: "falseVisible" | "falseOccluded") => {
-          const whole = (c: Confusion) => (key === "falseVisible" ? c.falseVisible + c.occludedCorrect : c.falseOccluded + c.visibleCorrect);
+          const whole = (c: Confusion) =>
+            key === "falseVisible" ? c.falseVisible + c.occludedCorrect : c.falseOccluded + c.visibleCorrect;
           return `${share(x[key], whole(x))} (${share(y[key], whole(y))})`;
         };
-        return [rule.label, cell(a.vertex, b.vertex, "falseVisible"), cell(a.vertex, b.vertex, "falseOccluded"), cell(a.landmark, b.landmark, "falseVisible"), cell(a.landmark, b.landmark, "falseOccluded")];
-      })
+        return [
+          rule.label,
+          cell(a.vertex, b.vertex, "falseVisible"),
+          cell(a.vertex, b.vertex, "falseOccluded"),
+          cell(a.landmark, b.landmark, "falseVisible"),
+          cell(a.landmark, b.landmark, "falseOccluded"),
+        ];
+      }),
     );
 
     lines.push(
       "## If the regressed depth had another scale",
       "",
-      "MediaPipe states that z \"uses roughly the same scale as x\" and that smaller is nearer. Every z is multiplied by a factor before the test; −1 swaps nearer and farther. The rule as written compares signs only, so no positive factor can change it; the second rule has thresholds (a triangle with a facing cosine ≤ 0.2, or more than 2 % of the interpupillary distance behind a covering triangle). Vertices; truth: all nine traces agree.",
-      ""
+      'MediaPipe states that z "uses roughly the same scale as x" and that smaller is nearer. Every z is multiplied by a factor before the test; −1 swaps nearer and farther. The rule as written compares signs only, so no positive factor can change it; the second rule has thresholds (a triangle with a facing cosine ≤ 0.2, or more than 2 % of the interpupillary distance behind a covering triangle). Vertices; truth: all nine traces agree.',
+      "",
     );
     table(
-      ["z multiplied by", "As written: false-visible", "As written: false-occluded", "With thresholds: false-visible", "With thresholds: false-occluded"],
+      [
+        "z multiplied by",
+        "As written: false-visible",
+        "As written: false-occluded",
+        "With thresholds: false-visible",
+        "With thresholds: false-occluded",
+      ],
       DEPTH_SCALES.map((factor) => {
         const written = compare(DESIGN_RULE, "unanimous", factor).vertex;
         const thresholds = compare(THRESHOLD_RULE(ipd), "unanimous", factor).vertex;
-        return [factor === 1 ? "1 (as returned)" : factor === -1 ? "−1 (nearer and farther swapped)" : String(factor), falseVisibleOf(written), falseOccludedOf(written), falseVisibleOf(thresholds), falseOccludedOf(thresholds)];
-      })
+        return [
+          factor === 1 ? "1 (as returned)" : factor === -1 ? "−1 (nearer and farther swapped)" : String(factor),
+          falseVisibleOf(written),
+          falseOccludedOf(written),
+          falseVisibleOf(thresholds),
+          falseOccludedOf(thresholds),
+        ];
+      }),
     );
 
     lines.push("## Which half of the rule finds a hidden vertex", "", "Truth: all nine traces hidden.", "");
@@ -822,20 +1130,39 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
       ["Truly hidden vertices (all poses)", "Count", "Share"],
       [
         ["found by both halves", caughtBy.both, share(caughtBy.both, hiddenTotal)],
-        ["found only because a triangle around it faces away", caughtBy.trianglesOnly, share(caughtBy.trianglesOnly, hiddenTotal)],
+        [
+          "found only because a triangle around it faces away",
+          caughtBy.trianglesOnly,
+          share(caughtBy.trianglesOnly, hiddenTotal),
+        ],
         ["found only because something lies in front", caughtBy.depthOnly, share(caughtBy.depthOnly, hiddenTotal)],
         ["found by neither — false-visible", caughtBy.neither, share(caughtBy.neither, hiddenTotal)],
-      ]
+      ],
     );
 
-    lines.push("## Hidden vertices called visible, by how far behind something they are", "", "On the scan: the distance between the vertex's spot and the surface that stops the camera's ray, in percent of the interpupillary distance.", "");
+    lines.push(
+      "## Hidden vertices called visible, by how far behind something they are",
+      "",
+      "On the scan: the distance between the vertex's spot and the surface that stops the camera's ray, in percent of the interpupillary distance.",
+      "",
+    );
     table(
       ["Behind the occluder by", "Truly hidden", "Called visible", "Rate"],
-      DEPTH_BINS.map((bin) => [bin, hiddenByDepth[bin].hidden, hiddenByDepth[bin].calledVisible, share(hiddenByDepth[bin].calledVisible, hiddenByDepth[bin].hidden)])
+      DEPTH_BINS.map((bin) => [
+        bin,
+        hiddenByDepth[bin].hidden,
+        hiddenByDepth[bin].calledVisible,
+        share(hiddenByDepth[bin].calledVisible, hiddenByDepth[bin].hidden),
+      ]),
     );
     lines.push(
-      `Vertices called visible while hidden, with the number of poses: ${[...falseVisibleVertices.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${id.slice(1)}×${n}`).join(", ") || "none"}.`,
-      ""
+      `Vertices called visible while hidden, with the number of poses: ${
+        [...falseVisibleVertices.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .map(([id, n]) => `${id.slice(1)}×${n}`)
+          .join(", ") || "none"
+      }.`,
+      "",
     );
 
     const whereRows = (map: Map<string, number>, limit: number): (string | number)[][] => {
@@ -843,23 +1170,41 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
       const total = sorted.reduce((sum, [, n]) => sum + n, 0);
       const shown = sorted.slice(0, limit);
       const rest = sorted.slice(limit).reduce((sum, [, n]) => sum + n, 0);
-      return [...shown.map(([place, n]) => [place, n, share(n, total)]), ...(rest ? [["elsewhere", rest, share(rest, total)]] : [])];
+      return [
+        ...shown.map(([place, n]) => [place, n, share(n, total)]),
+        ...(rest ? [["elsewhere", rest, share(rest, total)]] : []),
+      ];
     };
-    lines.push("## Where the wrong answers are", "", "By the FaceLab landmark nearest to the vertex in the frontal picture, and whether that side of the face is turned towards the camera (near) or away (far). Truth: all nine traces agree.", "");
+    lines.push(
+      "## Where the wrong answers are",
+      "",
+      "By the FaceLab landmark nearest to the vertex in the frontal picture, and whether that side of the face is turned towards the camera (near) or away (far). Truth: all nine traces agree.",
+      "",
+    );
     table(["Hidden vertices called visible, near…", "Readings", "Share"], whereRows(falseVisibleAt, 12));
     table(["Seen vertices called hidden, near…", "Readings", "Share"], whereRows(falseOccludedAt, 12));
 
-    lines.push("## Seen vertices called hidden, by how the skin faces the camera", "", "The cosine is taken from the scan at the vertex's spot: 1 squarely towards the camera, 0 edge-on.", "");
+    lines.push(
+      "## Seen vertices called hidden, by how the skin faces the camera",
+      "",
+      "The cosine is taken from the scan at the vertex's spot: 1 squarely towards the camera, 0 edge-on.",
+      "",
+    );
     table(
       ["Scan surface", "Truly seen", "Called hidden", "Rate"],
-      FACING_BINS.map((bin) => [bin, seenByFacing[bin].seen, seenByFacing[bin].calledHidden, share(seenByFacing[bin].calledHidden, seenByFacing[bin].seen)])
+      FACING_BINS.map((bin) => [
+        bin,
+        seenByFacing[bin].seen,
+        seenByFacing[bin].calledHidden,
+        share(seenByFacing[bin].calledHidden, seenByFacing[bin].seen),
+      ]),
     );
 
     lines.push(
       "## FaceLab landmarks under the rule as written",
       "",
       `Poses with a face: ${withFace.length}. A landmark built from two vertices is hidden as soon as one of them is. Truth: all nine traces agree; the rest is borderline.`,
-      ""
+      "",
     );
     table(
       ["Landmark", "Side", "Poses truly hidden", "…called visible", "Poses truly seen", "…called hidden", "Borderline"],
@@ -868,24 +1213,64 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
           ? [row.id, row.side, "no spot on the scan", "", "", "", ""]
           : !row.judged
             ? [row.id, row.side, "not judged: not part of the triangulation", "", "", "", ""]
-            : [row.id, row.side, row.occludedPoses, row.falseVisible.length, row.visiblePoses, row.falseOccluded.length, row.borderline]
-      )
+            : [
+                row.id,
+                row.side,
+                row.occludedPoses,
+                row.falseVisible.length,
+                row.visiblePoses,
+                row.falseOccluded.length,
+                row.borderline,
+              ],
+      ),
     );
     const listed = (key: "falseVisible" | "falseOccluded") =>
       landmarkRows
         .filter((row) => row[key].length > 0)
-        .map((row) => `- \`${row.id}\` (${row[key].length}): ${row[key].join("; ")}${key === "falseOccluded" ? ` — ${Object.entries(row.falseOccludedWhy).map(([why, n]) => `${why} ×${n}`).join(", ")}` : ""}`);
-    lines.push("### Hidden landmarks called visible, with the poses", "", ...(listed("falseVisible").length ? listed("falseVisible") : ["none"]), "");
-    lines.push("### Seen landmarks called hidden, with the poses and the half of the rule that hid them", "", ...(listed("falseOccluded").length ? listed("falseOccluded") : ["none"]), "");
-    const byMajority = (key: "falseVisibleByMajority" | "falseOccludedByMajority") => landmarkRows.filter((row) => row[key].length > 0).map((row) => `- \`${row.id}\` (${row[key].length}): ${row[key].join("; ")}`);
-    lines.push("### Counting every case by the majority of the nine traces: hidden landmarks called visible", "", ...(byMajority("falseVisibleByMajority").length ? byMajority("falseVisibleByMajority") : ["none"]), "");
-    lines.push("### Counting every case by the majority of the nine traces: seen landmarks called hidden", "", ...(byMajority("falseOccludedByMajority").length ? byMajority("falseOccludedByMajority") : ["none"]), "");
+        .map(
+          (row) =>
+            `- \`${row.id}\` (${row[key].length}): ${row[key].join("; ")}${
+              key === "falseOccluded"
+                ? ` — ${Object.entries(row.falseOccludedWhy)
+                    .map(([why, n]) => `${why} ×${n}`)
+                    .join(", ")}`
+                : ""
+            }`,
+        );
+    lines.push(
+      "### Hidden landmarks called visible, with the poses",
+      "",
+      ...(listed("falseVisible").length ? listed("falseVisible") : ["none"]),
+      "",
+    );
+    lines.push(
+      "### Seen landmarks called hidden, with the poses and the half of the rule that hid them",
+      "",
+      ...(listed("falseOccluded").length ? listed("falseOccluded") : ["none"]),
+      "",
+    );
+    const byMajority = (key: "falseVisibleByMajority" | "falseOccludedByMajority") =>
+      landmarkRows
+        .filter((row) => row[key].length > 0)
+        .map((row) => `- \`${row.id}\` (${row[key].length}): ${row[key].join("; ")}`);
+    lines.push(
+      "### Counting every case by the majority of the nine traces: hidden landmarks called visible",
+      "",
+      ...(byMajority("falseVisibleByMajority").length ? byMajority("falseVisibleByMajority") : ["none"]),
+      "",
+    );
+    lines.push(
+      "### Counting every case by the majority of the nine traces: seen landmarks called hidden",
+      "",
+      ...(byMajority("falseOccludedByMajority").length ? byMajority("falseOccludedByMajority") : ["none"]),
+      "",
+    );
 
     lines.push(
       "## Next to the pose table of the design (§5.1)",
       "",
       "The design calls a landmark `visible` only when the pose table and the mesh test both do. Here the table is given the **true** turn — its best case — and its starting thresholds, which were derived from an earlier sweep of this same scan. FaceLab landmarks, poses with a face, pupils left out (the mesh test cannot judge them).",
-      ""
+      "",
     );
     table(
       ["Truth taken from", "Test", "Landmarks false-visible", "Landmarks false-occluded"],
@@ -898,29 +1283,53 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
         [label, "pose table alone", falseVisibleOf(c.table), falseOccludedOf(c.table)],
         [label, "mesh test alone", falseVisibleOf(c.mesh), falseOccludedOf(c.mesh)],
         [label, "both must say visible (the design)", falseVisibleOf(c.both), falseOccludedOf(c.both)],
-      ])
+      ]),
     );
     table(
       ["Where the pose table says visible, the mesh test…", "all nine agree", "majority"],
       [
-        ["finds a truly hidden landmark the table missed", combined.unanimous.meshCatches, combined.majority.meshCatches],
+        [
+          "finds a truly hidden landmark the table missed",
+          combined.unanimous.meshCatches,
+          combined.majority.meshCatches,
+        ],
         ["misses it as well — the point stays `visible`", combined.unanimous.meshMisses, combined.majority.meshMisses],
         ["hides a truly seen landmark — the added cost", combined.unanimous.meshCosts, combined.majority.meshCosts],
         ["leaves a truly seen landmark alone", combined.unanimous.meshKeeps, combined.majority.meshKeeps],
-      ]
+      ],
     );
-    lines.push(`Hidden for most of the nine traces, and called visible by both: ${escapes.length ? escapes.join("; ") : "none"}.`, "");
+    lines.push(
+      `Hidden for most of the nine traces, and called visible by both: ${escapes.length ? escapes.join("; ") : "none"}.`,
+      "",
+    );
 
     lines.push(
       "## From which turn the scan hides a landmark",
       "",
-      `The smallest turn in the sweep (steps of ${settings.yawStep}°, up to ${settings.yawMax}°, no pitch) at which most of the nine traces are hidden — whether or not a face was detected at that turn. \"—\": never in the sweep. For a midline landmark: turn to the positive / to the negative side.`,
-      ""
+      `The smallest turn in the sweep (steps of ${settings.yawStep}°, up to ${settings.yawMax}°, no pitch) at which most of the nine traces are hidden — whether or not a face was detected at that turn. "—": never in the sweep. For a midline landmark: turn to the positive / to the negative side.`,
+      "",
     );
-    table(["Landmark", "Side", "§5.1: `estimated` from", "On the far side, hidden from", "On the near side, hidden from"], hiddenFromRows);
+    table(
+      ["Landmark", "Side", "§5.1: `estimated` from", "On the far side, hidden from", "On the near side, hidden from"],
+      hiddenFromRows,
+    );
 
-    lines.push("## Pictures", "", ...pictures.map((file) => `- ${file}`), "", "They show the scan of a real person: not for the repository.", "");
-    if (pageErrors.length || closed) lines.push("## Page errors", "", ...pageErrors.map((error) => `- ${error}`), ...(closed ? [`- close: ${closed}`] : []), "");
+    lines.push(
+      "## Pictures",
+      "",
+      ...pictures.map((file) => `- ${file}`),
+      "",
+      "They show the scan of a real person: not for the repository.",
+      "",
+    );
+    if (pageErrors.length || closed)
+      lines.push(
+        "## Page errors",
+        "",
+        ...pageErrors.map((error) => `- ${error}`),
+        ...(closed ? [`- close: ${closed}`] : []),
+        "",
+      );
 
     writeFileSync(path.join(OUT, "report.md"), lines.join("\n"));
     writeFileSync(
@@ -936,14 +1345,34 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
           radiusPx: radius,
           scan: scale!,
           rules: RULES.map((rule) => ({ id: rule.id, label: rule.label, family: rule.family, rule: rule.rule(ipd) })),
-          targets: targets.map((target) => ({ id: target.id, kind: target.kind, vertices: target.vertices, pixel: target.pixel, anchored: spots[target.first] !== null, frontalFacing: spots[target.first]?.facing ?? null })),
+          targets: targets.map((target) => ({
+            id: target.id,
+            kind: target.kind,
+            vertices: target.vertices,
+            pixel: target.pixel,
+            anchored: spots[target.first] !== null,
+            frontalFacing: spots[target.first]?.facing ?? null,
+          })),
           poses: results.map((result) => ({
             ...result,
             vertices: result.vertices?.map((v) => [v.x, v.y, v.z]) ?? null,
             measures: result.measures?.map((m) => [m.triangles, m.facing, m.leastFacing, m.depthBehind]) ?? null,
           })),
-          summary: Object.fromEntries((["unanimous", "majority", "centre"] as TruthMode[]).map((mode) => [mode, Object.fromEntries(RULES.map((rule) => [rule.id, compare(rule.rule(ipd), mode)]))])),
-          depthScale: Object.fromEntries(DEPTH_SCALES.map((factor) => [factor, { asWritten: compare(DESIGN_RULE, "unanimous", factor), withThresholds: compare(THRESHOLD_RULE(ipd), "unanimous", factor) }])),
+          summary: Object.fromEntries(
+            (["unanimous", "majority", "centre"] as TruthMode[]).map((mode) => [
+              mode,
+              Object.fromEntries(RULES.map((rule) => [rule.id, compare(rule.rule(ipd), mode)])),
+            ]),
+          ),
+          depthScale: Object.fromEntries(
+            DEPTH_SCALES.map((factor) => [
+              factor,
+              {
+                asWritten: compare(DESIGN_RULE, "unanimous", factor),
+                withThresholds: compare(THRESHOLD_RULE(ipd), "unanimous", factor),
+              },
+            ]),
+          ),
           poseTable: { combined, escapes, hiddenFrom: hiddenFromRows },
           caughtBy,
           falseVisibleAt: Object.fromEntries(falseVisibleAt),
@@ -953,13 +1382,13 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
           landmarks: landmarkRows,
         },
         null,
-        1
-      )
+        1,
+      ),
     );
 
     console.log(
       `mesh visibility, §5.2 as written, ${settings.delegate}, ${withFace.length} poses with a face: vertices false-visible ${falseVisibleOf(design.vertex)}, false-occluded ${falseOccludedOf(design.vertex)}; ` +
-        `landmarks false-visible ${falseVisibleOf(design.landmark)}, false-occluded ${falseOccludedOf(design.landmark)}. Report: ${path.join(OUT, "report.md")}`
+        `landmarks false-visible ${falseVisibleOf(design.landmark)}, false-occluded ${falseOccludedOf(design.landmark)}. Report: ${path.join(OUT, "report.md")}`,
     );
     // An experiment has no pass mark for its result. It fails only when it could not measure.
     expect(rates(design.vertex).falseVisible).not.toBeNull();

@@ -11,7 +11,14 @@ import { useAI } from "@/hooks/useAI";
 import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
-import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, PROVIDER_BY_ID, providerIsLocal, supportsVision, type AITask } from "@/ai/catalog";
+import {
+  AI_TASK_DESCRIPTION,
+  AI_TASK_LABEL,
+  PROVIDER_BY_ID,
+  providerIsLocal,
+  supportsVision,
+  type AITask,
+} from "@/ai/catalog";
 import { interpretMetric, AIError } from "@/ai/client";
 import { ALL_METRICS } from "@/domain/metrics/registry";
 import type { MetricResult } from "@/domain/metrics/types";
@@ -75,15 +82,12 @@ const AIContent = ({ id }: { id: string }) => {
   const [attachmentInitialised, setAttachmentInitialised] = React.useState(false);
   const [sendingImage, setSendingImage] = React.useState(false);
 
-  if (!analysis || !computation) return null;
-  const { scores, scoringResults } = computation;
   const binding = ai.bindingFor(task);
 
   /** The photograph a run could carry: the front view, or the first one stored. */
-  const photograph = analysis.images.find((entry) => entry.role === "front") ?? analysis.images[0] ?? null;
+  const photograph = analysis?.images.find((entry) => entry.role === "front") ?? analysis?.images[0] ?? null;
   const modelReadsImages = binding ? supportsVision(binding.providerId, binding.model) : false;
   const canAttachImage = !!photograph && modelReadsImages;
-  const remoteProvider = binding ? !providerIsLocal(binding.providerId) : false;
 
   // The preference pre-ticks the box once the panel knows an image can be sent; it never sends one
   // on its own, and a person can untick it for a single run.
@@ -92,6 +96,10 @@ const AIContent = ({ id }: { id: string }) => {
     setAttachImage(settings.ai.includeImageInInterpretation);
     setAttachmentInitialised(true);
   }, [attachmentInitialised, canAttachImage, settings.ai.includeImageInInterpretation]);
+
+  if (!analysis || !computation) return null;
+  const { scores, scoringResults } = computation;
+  const remoteProvider = binding ? !providerIsLocal(binding.providerId) : false;
 
   const stored = Object.entries(analysis.interpretations).sort((a, b) => b[1].at - a[1].at);
   const flagged = [...scoringResults]
@@ -136,11 +144,19 @@ const AIContent = ({ id }: { id: string }) => {
         durationMs: response.durationMs,
         fingerprint: response.fingerprint,
       });
-      if (showToast) toast.success("Interpretation stored", `${binding.label} · ${response.model} · ${(response.durationMs / 1000).toFixed(1)} s`);
+      if (showToast)
+        toast.success(
+          "Interpretation stored",
+          `${binding.label} · ${response.model} · ${(response.durationMs / 1000).toFixed(1)} s`,
+        );
       return true;
     } catch (error) {
       const message =
-        error instanceof AIError ? `${error.message}${error.detail ? ` — ${error.detail}` : ""}` : error instanceof Error ? error.message : "Unknown error";
+        error instanceof AIError
+          ? `${error.message}${error.detail ? ` — ${error.detail}` : ""}`
+          : error instanceof Error
+            ? error.message
+            : "Unknown error";
       toast.error("Interpretation failed", message);
       return false;
     } finally {
@@ -160,7 +176,7 @@ const AIContent = ({ id }: { id: string }) => {
       const result = targets[index];
       const ok = await runFor(
         { key: result.metricId, payload: metricPayload(result, scores.profileName, scores.scale.label) },
-        false
+        false,
       );
       if (!ok) break;
       setBatch({ done: index + 1, total: targets.length });
@@ -178,7 +194,8 @@ const AIContent = ({ id }: { id: string }) => {
       view: "front",
       unit: "index",
       value: scores.raw,
-      formatted: scores.display === null ? "—" : `${scores.display.toFixed(scores.scale.decimals)}${scores.scale.suffix ?? ""}`,
+      formatted:
+        scores.display === null ? "—" : `${scores.display.toFixed(scores.scale.decimals)}${scores.scale.suffix ?? ""}`,
       score: scores.raw,
       baseScore: scores.raw,
       reliability: scores.coverage,
@@ -186,7 +203,7 @@ const AIContent = ({ id }: { id: string }) => {
       reference: undefined,
     },
     scores.profileName,
-    scores.scale.label
+    scores.scale.label,
   );
 
   return (
@@ -221,7 +238,9 @@ const AIContent = ({ id }: { id: string }) => {
         <Panel className="p-2.5">
           <div className="micro-label">External images</div>
           <div className="mt-0.5 text-base text-ink">{settings.ai.consentExternalImages ? "allowed" : "blocked"}</div>
-          <div className="text-xs text-faint">{settings.ai.consentExternalImages ? "remote vision possible" : "local vision only"}</div>
+          <div className="text-xs text-faint">
+            {settings.ai.consentExternalImages ? "remote vision possible" : "local vision only"}
+          </div>
         </Panel>
       </div>
 
@@ -237,7 +256,11 @@ const AIContent = ({ id }: { id: string }) => {
           subtitle="Each AI task can use a different provider and model. Vision tasks need a vision-capable model."
           action={
             <div className="flex items-center gap-1.5">
-              <Select value={task} onChange={(event) => setTask(event.target.value as AITask)} className="h-7 w-[170px] text-sm">
+              <Select
+                value={task}
+                onChange={(event) => setTask(event.target.value as AITask)}
+                className="h-7 w-[170px] text-sm"
+              >
                 {(Object.keys(AI_TASK_LABEL) as AITask[]).map((key) => (
                   <option key={key} value={key}>
                     {AI_TASK_LABEL[key]}
@@ -251,19 +274,34 @@ const AIContent = ({ id }: { id: string }) => {
           <div className="rounded border border-line bg-canvas/30 p-2">
             <div className="flex items-center justify-between">
               <span className="text-sm text-ink">{AI_TASK_LABEL[task]}</span>
-              {binding ? <Badge tone="ai">{binding.local ? "local" : "remote"}</Badge> : <Badge tone="warn">unbound</Badge>}
+              {binding ? (
+                <Badge tone="ai">{binding.local ? "local" : "remote"}</Badge>
+              ) : (
+                <Badge tone="warn">unbound</Badge>
+              )}
             </div>
             <p className="mt-1 text-xs leading-relaxed text-faint">{AI_TASK_DESCRIPTION[task]}</p>
             <div className="mt-1.5 text-xs text-muted">
-              {binding ? `${PROVIDER_BY_ID[binding.providerId]?.label} · ${binding.model}` : "No provider resolved — the app stays fully usable without one."}
+              {binding
+                ? `${PROVIDER_BY_ID[binding.providerId]?.label} · ${binding.model}`
+                : "No provider resolved — the app stays fully usable without one."}
             </div>
           </div>
           <div className="rounded border border-line bg-canvas/30 p-2">
             <div className="micro-label mb-1">Interpretation settings</div>
             <div className="space-y-0.5 text-xs">
-              <div className="flex justify-between"><span className="text-faint">temperature</span><span className="numeric text-muted">{settings.ai.temperature}</span></div>
-              <div className="flex justify-between"><span className="text-faint">max tokens</span><span className="numeric text-muted">{settings.ai.maxTokens}</span></div>
-              <div className="flex justify-between"><span className="text-faint">timeout</span><span className="numeric text-muted">{Math.round(settings.ai.requestTimeoutMs / 1000)} s</span></div>
+              <div className="flex justify-between">
+                <span className="text-faint">temperature</span>
+                <span className="numeric text-muted">{settings.ai.temperature}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-faint">max tokens</span>
+                <span className="numeric text-muted">{settings.ai.maxTokens}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-faint">timeout</span>
+                <span className="numeric text-muted">{Math.round(settings.ai.requestTimeoutMs / 1000)} s</span>
+              </div>
               <div className="flex justify-between">
                 <span className="text-faint">image</span>
                 <span className="numeric text-muted" data-testid="image-attached">
@@ -285,12 +323,16 @@ const AIContent = ({ id }: { id: string }) => {
                   Attach the photograph to this run
                   {remoteProvider ? (
                     <span className="mt-0.5 block text-warn">
-                      {PROVIDER_BY_ID[binding!.providerId]?.label} is remote: the photograph leaves this device and is sent
-                      to that provider
-                      {settings.ai.consentExternalImages ? "." : " — allow it first under Settings → AI → External image processing."}
+                      {PROVIDER_BY_ID[binding!.providerId]?.label} is remote: the photograph leaves this device and is
+                      sent to that provider
+                      {settings.ai.consentExternalImages
+                        ? "."
+                        : " — allow it first under Settings → AI → External image processing."}
                     </span>
                   ) : (
-                    <span className="mt-0.5 block text-faint">The provider runs on this machine, so nothing leaves it.</span>
+                    <span className="mt-0.5 block text-faint">
+                      The provider runs on this machine, so nothing leaves it.
+                    </span>
                   )}
                 </span>
               </label>
@@ -332,13 +374,20 @@ const AIContent = ({ id }: { id: string }) => {
             <div className="p-3">
               {analysis.interpretations.overall ? (
                 <>
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">{analysis.interpretations.overall.text}</p>
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">
+                    {analysis.interpretations.overall.text}
+                  </p>
                   <div className="mt-2 flex items-center gap-2 text-2xs text-faint">
                     <ProvenanceBadge provenance="ai" withHint={false} />
-                    <span>{analysis.interpretations.overall.provider} · {analysis.interpretations.overall.model}</span>
+                    <span>
+                      {analysis.interpretations.overall.provider} · {analysis.interpretations.overall.model}
+                    </span>
                     <span>· {formatRelative(analysis.interpretations.overall.at)}</span>
                     <span>· {(analysis.interpretations.overall.durationMs / 1000).toFixed(1)} s</span>
-                    <button onClick={() => setInterpretation("overall", null)} className="ml-auto rounded p-0.5 text-faint transition-colors hover:text-bad">
+                    <button
+                      onClick={() => setInterpretation("overall", null)}
+                      className="ml-auto rounded p-0.5 text-faint transition-colors hover:text-bad"
+                    >
                       <Trash2 className="h-3 w-3" />
                     </button>
                   </div>
@@ -384,7 +433,10 @@ const AIContent = ({ id }: { id: string }) => {
                         variant={entry ? "ghost" : "outline"}
                         loading={busy === result.metricId}
                         onClick={() =>
-                          void runFor({ key: result.metricId, payload: metricPayload(result, scores.profileName, scores.scale.label) })
+                          void runFor({
+                            key: result.metricId,
+                            payload: metricPayload(result, scores.profileName, scores.scale.label),
+                          })
                         }
                       >
                         {entry ? "Redo" : "Explain"}
@@ -395,9 +447,14 @@ const AIContent = ({ id }: { id: string }) => {
                         <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">{entry.text}</p>
                         <div className="mt-1 flex items-center gap-2 text-2xs text-faint">
                           <ProvenanceBadge provenance="ai" withHint={false} />
-                          <span>{entry.provider} · {entry.model}</span>
+                          <span>
+                            {entry.provider} · {entry.model}
+                          </span>
                           <span>· {formatRelative(entry.at)}</span>
-                          <button onClick={() => setInterpretation(result.metricId, null)} className="ml-auto rounded p-0.5 text-faint transition-colors hover:text-bad">
+                          <button
+                            onClick={() => setInterpretation(result.metricId, null)}
+                            className="ml-auto rounded p-0.5 text-faint transition-colors hover:text-bad"
+                          >
                             <Trash2 className="h-3 w-3" />
                           </button>
                         </div>
@@ -417,7 +474,11 @@ const AIContent = ({ id }: { id: string }) => {
 
         <div className="space-y-3">
           <Panel>
-            <PanelHeader title="Stored explanations" subtitle={`${stored.length} entries attached to this analysis`} dense />
+            <PanelHeader
+              title="Stored explanations"
+              subtitle={`${stored.length} entries attached to this analysis`}
+              dense
+            />
             <div className="max-h-[320px] divide-y divide-line/60 overflow-y-auto">
               {stored.length === 0 && <div className="px-3 py-4 text-sm text-faint">Nothing stored yet.</div>}
               {stored.map(([key, entry]) => (
@@ -442,7 +503,9 @@ const AIContent = ({ id }: { id: string }) => {
           <Panel className="p-3">
             <div className="micro-label mb-1.5">What the model is told</div>
             <ul className="space-y-1 text-xs leading-relaxed text-faint">
-              <li>· Every number, band, score and reliability value is computed locally first and passed in as text.</li>
+              <li>
+                · Every number, band, score and reliability value is computed locally first and passed in as text.
+              </li>
               <li>· The model is instructed never to recalculate or invent values.</li>
               <li>· No photograph is sent by this screen. Vision tasks are separate and gated by consent.</li>
               <li>· Responses are stored with provider, model, duration and a fingerprint of the inputs.</li>
@@ -466,13 +529,23 @@ const AIContent = ({ id }: { id: string }) => {
             ? `Requests go to ${binding.label}${binding.local ? " on this machine" : " over the internet"}.`
             : "No provider is bound, so every AI action will explain what is missing instead of pretending to work."}
         </span>
-        <span className={cn("numeric", ai.loading && "text-accent")}>{ai.loading ? "checking providers…" : `${ai.providers.length} providers known`}</span>
+        <span className={cn("numeric", ai.loading && "text-accent")}>
+          {ai.loading ? "checking providers…" : `${ai.providers.length} providers known`}
+        </span>
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <Stat label="Measured inputs" value={`${scoringResults.filter((r) => r.value !== null).length}`} hint="deterministic values" />
+        <Stat
+          label="Measured inputs"
+          value={`${scoringResults.filter((r) => r.value !== null).length}`}
+          hint="deterministic values"
+        />
         <Stat label="AI outputs stored" value={`${stored.length}`} hint="all labelled with model" />
-        <Stat label="Manual inputs" value={`${analysis.featureRatings.filter((r) => r.source === "manual").length}`} hint="human ratings" />
+        <Stat
+          label="Manual inputs"
+          value={`${analysis.featureRatings.filter((r) => r.source === "manual").length}`}
+          hint="human ratings"
+        />
       </div>
     </Page>
   );

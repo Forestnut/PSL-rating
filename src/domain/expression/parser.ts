@@ -5,7 +5,14 @@
  * fixed function library. Compilation happens in the browser and in tests; nothing is ever passed to
  * `eval` or `new Function`, so a malformed or hostile formula can only produce a compile error.
  */
-import { prettyPrint, type BinaryOperator, type CompiledFormula, type FormulaError, type Node, type ScalarType } from "./ast";
+import {
+  prettyPrint,
+  type BinaryOperator,
+  type CompiledFormula,
+  type FormulaError,
+  type Node,
+  type ScalarType,
+} from "./ast";
 import { CONSTANTS, FUNCTION_BY_NAME } from "./functions";
 
 type TokenType = "number" | "identifier" | "operator" | "lparen" | "rparen" | "comma" | "eof";
@@ -77,7 +84,11 @@ const tokenize = (source: string): { tokens: Token[]; error?: FormulaError } => 
     }
     return {
       tokens,
-      error: { message: `Unexpected character "${ch}"`, position: i, hint: "Only numbers, landmark names, operators and function calls are allowed." },
+      error: {
+        message: `Unexpected character "${ch}"`,
+        position: i,
+        hint: "Only numbers, landmark names, operators and function calls are allowed.",
+      },
     };
   }
   tokens.push({ type: "eof", value: "", position: source.length });
@@ -134,7 +145,8 @@ const parsePrimary = (tokens: Token[], pos: { i: number }): Node => {
   if (token.type === "number") {
     pos.i++;
     const value = Number(token.value);
-    if (!Number.isFinite(value)) throw new ParseFailure({ message: `Invalid number "${token.value}"`, position: token.position });
+    if (!Number.isFinite(value))
+      throw new ParseFailure({ message: `Invalid number "${token.value}"`, position: token.position });
     return { kind: "number", value };
   }
   if (token.type === "identifier") {
@@ -153,7 +165,10 @@ const parsePrimary = (tokens: Token[], pos: { i: number }): Node => {
         }
       }
       if (tokens[pos.i]?.type !== "rparen") {
-        throw new ParseFailure({ message: `Missing ")" after ${token.value}(…)`, position: tokens[pos.i]?.position ?? token.position });
+        throw new ParseFailure({
+          message: `Missing ")" after ${token.value}(…)`,
+          position: tokens[pos.i]?.position ?? token.position,
+        });
       }
       pos.i++;
       return { kind: "call", name: token.value, args };
@@ -203,7 +218,8 @@ const infer = (node: Node, options: CompileOptions, acc: InferResult): ScalarTyp
     }
     case "unary": {
       const t = infer(node.operand, options, acc);
-      if (t !== "number") throw new ParseFailure({ message: `Unary "${node.operator}" expects a number, received ${t}` });
+      if (t !== "number")
+        throw new ParseFailure({ message: `Unary "${node.operator}" expects a number, received ${t}` });
       return "number";
     }
     case "binary": {
@@ -217,7 +233,10 @@ const infer = (node: Node, options: CompileOptions, acc: InferResult): ScalarTyp
       // Point arithmetic: allow point - point and point + point, but not multiplication.
       if (lt === "point" || rt === "point") {
         if (lt !== "point" || rt !== "point") {
-          throw new ParseFailure({ message: `Cannot apply "${node.operator}" to a point and a number`, hint: "Use dx(), dy() or dist() to extract numbers from points." });
+          throw new ParseFailure({
+            message: `Cannot apply "${node.operator}" to a point and a number`,
+            hint: "Use dx(), dy() or dist() to extract numbers from points.",
+          });
         }
         if (node.operator !== "+" && node.operator !== "-") {
           throw new ParseFailure({ message: `Operator "${node.operator}" is not defined for points` });
@@ -225,7 +244,10 @@ const infer = (node: Node, options: CompileOptions, acc: InferResult): ScalarTyp
         return "point";
       }
       if (lt === "boolean" || rt === "boolean") {
-        throw new ParseFailure({ message: `Operator "${node.operator}" expects numbers, received boolean`, hint: "Comparisons produce 1/0 through if()." });
+        throw new ParseFailure({
+          message: `Operator "${node.operator}" expects numbers, received boolean`,
+          hint: "Comparisons produce 1/0 through if().",
+        });
       }
       return "number";
     }
@@ -246,18 +268,25 @@ const infer = (node: Node, options: CompileOptions, acc: InferResult): ScalarTyp
           const t = infer(arg, options, acc);
           const expected = spec.args[index] ?? spec.variadic!.type;
           if (t !== expected) {
-            throw new ParseFailure({ message: `${node.name}() argument ${index + 1} expects ${expected}, received ${t}` });
+            throw new ParseFailure({
+              message: `${node.name}() argument ${index + 1} expects ${expected}, received ${t}`,
+            });
           }
         });
       } else {
         if (node.args.length !== spec.args.length) {
-          throw new ParseFailure({ message: `${node.name}() expects ${spec.args.length} arguments, received ${node.args.length}` });
+          throw new ParseFailure({
+            message: `${node.name}() expects ${spec.args.length} arguments, received ${node.args.length}`,
+          });
         }
         node.args.forEach((arg, index) => {
           const t = infer(arg, options, acc);
           const expected = spec.args[index];
           if (t !== expected) {
-            throw new ParseFailure({ message: `${node.name}() argument ${index + 1} expects ${expected}, received ${t}`, hint: `Example: ${spec.example}` });
+            throw new ParseFailure({
+              message: `${node.name}() argument ${index + 1} expects ${expected}, received ${t}`,
+              hint: `Example: ${spec.example}`,
+            });
           }
         });
       }
@@ -271,10 +300,14 @@ const infer = (node: Node, options: CompileOptions, acc: InferResult): ScalarTyp
 
 export const compileFormula = (
   source: string,
-  options: CompileOptions = {}
+  options: CompileOptions = {},
 ): { ok: true; formula: CompiledFormula } | { ok: false; error: FormulaError } => {
   const trimmed = source.trim();
-  if (!trimmed) return { ok: false, error: { message: "Formula is empty", hint: "Example: dist(zygion.l, zygion.r) / dist(trichion, menton)" } };
+  if (!trimmed)
+    return {
+      ok: false,
+      error: { message: "Formula is empty", hint: "Example: dist(zygion.l, zygion.r) / dist(trichion, menton)" },
+    };
   if (trimmed.length > 400) return { ok: false, error: { message: "Formula is too long (max 400 characters)" } };
 
   const { tokens, error } = tokenize(trimmed);

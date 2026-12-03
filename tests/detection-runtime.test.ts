@@ -39,7 +39,8 @@ import {
 /** The exact line TensorFlow Lite writes to stderr on the first inference of every instance. */
 const XNNPACK = "INFO: Created TensorFlow Lite XNNPACK delegate for CPU.";
 
-const faceMesh = () => Array.from({ length: 478 }, (_, i) => ({ x: 0.3 + (i % 20) * 0.02, y: 0.3 + Math.floor(i / 20) * 0.015, z: 0 }));
+const faceMesh = () =>
+  Array.from({ length: 478 }, (_, i) => ({ x: 0.3 + (i % 20) * 0.02, y: 0.3 + Math.floor(i / 20) * 0.015, z: 0 }));
 const detected = () => ({ faceLandmarks: [faceMesh()] });
 const noFace = () => ({ faceLandmarks: [] });
 
@@ -76,9 +77,16 @@ beforeEach(() => {
   infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
   warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubGlobal("document", {
-    createElement: () => ({ width: 0, height: 0, getContext: () => ({ imageSmoothingQuality: "low", drawImage: () => {} }) }),
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({ imageSmoothingQuality: "low", drawImage: () => {} }),
+    }),
   });
-  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, headers: { get: () => "application/octet-stream" } })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true, status: 200, headers: { get: () => "application/octet-stream" } })),
+  );
 });
 
 afterEach(async () => {
@@ -93,12 +101,20 @@ afterEach(async () => {
 describe("runtime log classification", () => {
   it("reads the severity the runtime declared", () => {
     expect(classifyNativeLogLine(XNNPACK)).toBe("info");
-    expect(classifyNativeLogLine("VERBOSE: Replacing 164 out of 164 node(s) with delegate (TfLiteXNNPackDelegate)")).toBe("info");
+    expect(
+      classifyNativeLogLine("VERBOSE: Replacing 164 out of 164 node(s) with delegate (TfLiteXNNPackDelegate)"),
+    ).toBe("info");
     expect(classifyNativeLogLine("I1111 02:15:00.966000 2213568 gl_context.cc:408] GL version: 3.0")).toBe("info");
     expect(classifyNativeLogLine("WARNING: something is deprecated")).toBe("warning");
-    expect(classifyNativeLogLine("W1111 02:15:00.905999 2213568 face_landmarker_graph.cc:181] Sets FaceBlendshapesGraph acceleration to xnnpack by default.")).toBe("warning");
+    expect(
+      classifyNativeLogLine(
+        "W1111 02:15:00.905999 2213568 face_landmarker_graph.cc:181] Sets FaceBlendshapesGraph acceleration to xnnpack by default.",
+      ),
+    ).toBe("warning");
     expect(classifyNativeLogLine("ERROR: Failed to apply delegate")).toBe("error");
-    expect(classifyNativeLogLine("E1111 02:15:01.000000 2213568 calculator_graph.cc:887] Calculator failed")).toBe("error");
+    expect(classifyNativeLogLine("E1111 02:15:01.000000 2213568 calculator_graph.cc:887] Calculator failed")).toBe(
+      "error",
+    );
     expect(classifyNativeLogLine("F1111 02:15:01.000000 2213568 check.cc:12] Check failed")).toBe("error");
   });
 
@@ -134,7 +150,10 @@ describe("runtime log routing", () => {
     err("ERROR: Failed to apply XNNPACK delegate");
     err("RuntimeError: memory access out of bounds");
     err("WARNING: slow path");
-    expect(errorSpy.mock.calls.map((call: unknown[]) => call[0])).toEqual(["ERROR: Failed to apply XNNPACK delegate", "RuntimeError: memory access out of bounds"]);
+    expect(errorSpy.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      "ERROR: Failed to apply XNNPACK delegate",
+      "RuntimeError: memory access out of bounds",
+    ]);
     expect(warnSpy).toHaveBeenCalledWith("WARNING: slow path");
     expect(infoSpy).not.toHaveBeenCalled();
   });
@@ -156,13 +175,13 @@ describe("runtime log routing", () => {
         });
         expect(console.error).not.toBe(errorSpy);
         throw new Error("load failed");
-      })
+      }),
     ).rejects.toThrow("load failed");
     expect(console.error).toBe(errorSpy);
     expect(() =>
       withNativeLogRoutingSync(() => {
         throw new Error("detect failed");
-      })
+      }),
     ).toThrow("detect failed");
     expect(console.error).toBe(errorSpy);
   });
@@ -204,7 +223,7 @@ describe("detection with the runtime stand-in", () => {
         ? wasmInstance(() => {
             throw new Error("WebGL context lost while uploading texture");
           })
-        : wasmInstance(detected)
+        : wasmInstance(detected),
     );
 
     const first = await detectLandmarks(source, "front", GPU);
@@ -225,12 +244,9 @@ describe("detection with the runtime stand-in", () => {
 
   it("does not blame the GPU when no delegate works", async () => {
     runtime.create.mockImplementation(async () =>
-      wasmInstance(
-        () => {
-          throw new Error("RuntimeError: abort(OOM)");
-        },
-        [XNNPACK, "ERROR: Failed to allocate tensors"]
-      )
+      wasmInstance(() => {
+        throw new Error("RuntimeError: abort(OOM)");
+      }, [XNNPACK, "ERROR: Failed to allocate tensors"]),
     );
     await expect(detectLandmarks(source, "front", GPU)).rejects.toMatchObject({ code: "inference" });
     await expect(detectLandmarks(source, "front", GPU)).rejects.toBeInstanceOf(DetectionError);
@@ -240,14 +256,13 @@ describe("detection with the runtime stand-in", () => {
 
   it("attaches what the runtime wrote to the failure report", async () => {
     runtime.create.mockImplementation(async () =>
-      wasmInstance(
-        () => {
-          throw new Error("RuntimeError: abort(OOM)");
-        },
-        [XNNPACK, "ERROR: Failed to allocate tensors"]
-      )
+      wasmInstance(() => {
+        throw new Error("RuntimeError: abort(OOM)");
+      }, [XNNPACK, "ERROR: Failed to allocate tensors"]),
     );
-    const error = (await detectLandmarks(source, "front", { delegate: "CPU" }).catch((caught) => caught)) as DetectionError;
+    const error = (await detectLandmarks(source, "front", { delegate: "CPU" }).catch(
+      (caught) => caught,
+    )) as DetectionError;
     expect(error).toBeInstanceOf(DetectionError);
     expect(error.code).toBe("inference");
     expect(error.diagnostics.nativeLog).toEqual([
@@ -283,8 +298,10 @@ describe("detection with the runtime stand-in", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url.startsWith("/models/") ? { ok: false, status: 404, headers: { get: () => "text/html" } } : { ok: true, status: 200, headers: { get: () => "application/octet-stream" } }
-      )
+        url.startsWith("/models/")
+          ? { ok: false, status: 404, headers: { get: () => "text/html" } }
+          : { ok: true, status: 200, headers: { get: () => "application/octet-stream" } },
+      ),
     );
     runtime.create.mockImplementation(async () => wasmInstance(detected));
     const result = await detectLandmarks(source, "front", { delegate: "CPU" });
@@ -293,8 +310,13 @@ describe("detection with the runtime stand-in", () => {
   });
 
   it("names every model URL it tried when none exists", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404, headers: { get: () => "text/html" } })));
-    const error = (await detectLandmarks(source, "front", { delegate: "CPU" }).catch((caught) => caught)) as DetectionError;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, status: 404, headers: { get: () => "text/html" } })),
+    );
+    const error = (await detectLandmarks(source, "front", { delegate: "CPU" }).catch(
+      (caught) => caught,
+    )) as DetectionError;
     expect(error.code).toBe("model-load");
     expect(error.message).toContain("/models/face_landmarker.task (missing HTTP 404)");
     expect(error.message).toContain("storage.googleapis.com");
@@ -336,7 +358,7 @@ describe("delegate policy", () => {
     runtime.create.mockImplementation(async () =>
       wasmInstance(() => {
         throw new Error("RuntimeError: abort(OOM)");
-      })
+      }),
     );
     await expect(detectLandmarks(source, "front")).rejects.toMatchObject({ code: "inference" });
     expect(requestedDelegates()).toEqual(["CPU"]);
@@ -370,7 +392,12 @@ describe("delegate policy", () => {
   it("stores the delegate that produced the points with the landmark set", async () => {
     runtime.create.mockImplementation(gpuFails);
     const fallback = mergeDetection("front", await detectLandmarks(source, "front", GPU)).set;
-    expect(fallback.detection).toMatchObject({ provider: "mediapipe", model: "face_landmarker.task", delegate: "CPU", requestedDelegate: "GPU" });
+    expect(fallback.detection).toMatchObject({
+      provider: "mediapipe",
+      model: "face_landmarker.task",
+      delegate: "CPU",
+      requestedDelegate: "GPU",
+    });
     expect(describeDetection(fallback.detection)).toContain("CPU delegate (GPU was requested and failed)");
 
     await resetLandmarker();
@@ -382,7 +409,7 @@ describe("delegate policy", () => {
 
   it("describes a record written before the delegate was stored without guessing", () => {
     expect(describeDetection({ provider: "mediapipe", model: "face_landmarker.task", at: 1, runtimeMs: 300 })).toBe(
-      "model: face_landmarker.task · delegate not recorded · 300 ms"
+      "model: face_landmarker.task · delegate not recorded · 300 ms",
     );
     expect(describeDetection({ provider: "manual", at: 1 })).toBe("source: manual");
     expect(describeDetection(undefined)).toBeNull();

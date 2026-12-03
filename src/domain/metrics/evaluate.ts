@@ -9,13 +9,7 @@ import { LANDMARK_BY_ID } from "../landmarks/catalog";
 import type { LandmarkResolver } from "../landmarks/resolver";
 import type { ViewType } from "../landmarks/types";
 import { METRIC_BY_ID } from "./registry";
-import {
-  deviationFromReference,
-  formatValue,
-  referenceForSex,
-  scoreValue,
-  type CurveOptions,
-} from "./reference";
+import { deviationFromReference, formatValue, referenceForSex, scoreValue, type CurveOptions } from "./reference";
 import type { MetricDef, MetricResult } from "./types";
 
 export interface MetricOverride {
@@ -77,14 +71,10 @@ export const missingLandmarkNames = (missing: readonly string[], view: ViewType)
   return names;
 };
 
-export const evaluateMetric = (
-  def: MetricDef,
-  resolver: LandmarkResolver,
-  options: EvaluateOptions
-): MetricResult => {
+export const evaluateMetric = (def: MetricDef, resolver: LandmarkResolver, options: EvaluateOptions): MetricResult => {
   const reference = referenceForSex(def.reference, options.sex);
   const override = options.overrides?.[def.id];
-  let value: number | null = null;
+  let value: number | null;
   let error: string | undefined;
 
   if (override?.value !== undefined) {
@@ -106,7 +96,7 @@ export const evaluateMetric = (
   const canonical = (options.canonicalView ?? def.views[0]) === options.view;
   const reliability = Math.max(
     0,
-    Math.min(1, (0.25 + 0.75 * confidence) * VIEW_RELIABILITY[options.view] * (canonical ? 1 : 0.88))
+    Math.min(1, (0.25 + 0.75 * confidence) * VIEW_RELIABILITY[options.view] * (canonical ? 1 : 0.88)),
   );
 
   const computedScore = value !== null && reference ? scoreValue(value, reference, options.curve) : null;
@@ -143,7 +133,7 @@ export const evaluateMetric = (
 export const evaluateMetrics = (
   resolver: LandmarkResolver,
   metricIds: readonly string[],
-  options: EvaluateOptions
+  options: EvaluateOptions,
 ): MetricResult[] => {
   const out: MetricResult[] = [];
   for (const id of metricIds) {
@@ -157,14 +147,12 @@ export const evaluateMetrics = (
 };
 
 export const metricsForView = (view: ViewType, ids?: readonly string[]): MetricDef[] =>
-  (ids ?? Object.keys(METRIC_BY_ID)).map((id) => METRIC_BY_ID[id]).filter((m): m is MetricDef => !!m && m.views.includes(view));
+  (ids ?? Object.keys(METRIC_BY_ID))
+    .map((id) => METRIC_BY_ID[id])
+    .filter((m): m is MetricDef => !!m && m.views.includes(view));
 
 /** Summary used by the dashboard: strongest and weakest metrics by score. */
-export const rankMetrics = (
-  results: readonly MetricResult[],
-  direction: "best" | "worst",
-  limit = 5
-): MetricResult[] =>
+export const rankMetrics = (results: readonly MetricResult[], direction: "best" | "worst", limit = 5): MetricResult[] =>
   [...results]
     .filter((r) => r.score !== null && r.value !== null && r.reliability >= 0.5)
     .sort((a, b) => (direction === "best" ? (b.score ?? 0) - (a.score ?? 0) : (a.score ?? 0) - (b.score ?? 0)))

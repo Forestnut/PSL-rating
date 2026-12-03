@@ -1,31 +1,60 @@
 import { describe, expect, it } from "vitest";
-import {
-  aggregateScores,
-  coverageOf,
-  normalizeMix,
-  scaleScore,
-  tierFor,
-} from "../src/domain/scoring/aggregate";
+import { aggregateScores, coverageOf, normalizeMix, scaleScore, tierFor } from "../src/domain/scoring/aggregate";
 import { computeScores } from "../src/domain/scoring/engine";
 import { BUILT_IN_PROFILES, cloneProfile } from "../src/domain/scoring/profiles";
 import { DEFAULT_TRUST, type ScoringProfile } from "../src/domain/scoring/types";
 import type { MetricResult } from "../src/domain/metrics/types";
-import { scoreValue, deviationFromReference, positionOnRange, type ReferenceRange } from "../src/domain/metrics/reference";
+import {
+  scoreValue,
+  deviationFromReference,
+  positionOnRange,
+  type ReferenceRange,
+} from "../src/domain/metrics/reference";
 
 const band: ReferenceRange = { kind: "band", min: 0.9, max: 1.1, tolerance: 0.1, evidence: "established" };
 
 describe("aggregation", () => {
   it("computes a weighted mean", () => {
-    expect(aggregateScores([{ score: 100, weight: 1 }, { score: 50, weight: 1 }], "weighted-mean")).toBeCloseTo(75);
-    expect(aggregateScores([{ score: 100, weight: 3 }, { score: 50, weight: 1 }], "weighted-mean")).toBeCloseTo(87.5);
+    expect(
+      aggregateScores(
+        [
+          { score: 100, weight: 1 },
+          { score: 50, weight: 1 },
+        ],
+        "weighted-mean",
+      ),
+    ).toBeCloseTo(75);
+    expect(
+      aggregateScores(
+        [
+          { score: 100, weight: 3 },
+          { score: 50, weight: 1 },
+        ],
+        "weighted-mean",
+      ),
+    ).toBeCloseTo(87.5);
   });
 
   it("computes a plain mean", () => {
-    expect(aggregateScores([{ score: 100, weight: 3 }, { score: 50, weight: 1 }], "mean")).toBeCloseTo(75);
+    expect(
+      aggregateScores(
+        [
+          { score: 100, weight: 3 },
+          { score: 50, weight: 1 },
+        ],
+        "mean",
+      ),
+    ).toBeCloseTo(75);
   });
 
   it("computes a geometric mean that punishes weak inputs", () => {
-    const value = aggregateScores([{ score: 100, weight: 1 }, { score: 25, weight: 1 }], "geometric");
+    const value = aggregateScores(
+      [
+        { score: 100, weight: 1 },
+        { score: 25, weight: 1 },
+      ],
+      "geometric",
+    );
     expect(value).toBeCloseTo(50);
     expect(value!).toBeLessThan(62.5);
   });
@@ -39,7 +68,7 @@ describe("aggregation", () => {
         { score: 70, weight: 1 },
         { score: 0, weight: 1 },
       ],
-      "trimmed-mean"
+      "trimmed-mean",
     );
     // 5 items → drop one from each end → mean(90, 80, 70) = 80
     expect(value).toBeCloseTo(80);
@@ -51,7 +80,12 @@ describe("aggregation", () => {
   });
 
   it("reports coverage", () => {
-    expect(coverageOf([{ weight: 1, present: true }, { weight: 1, present: false }])).toBeCloseTo(0.5);
+    expect(
+      coverageOf([
+        { weight: 1, present: true },
+        { weight: 1, present: false },
+      ]),
+    ).toBeCloseTo(0.5);
     expect(coverageOf([])).toBe(0);
   });
 
@@ -119,7 +153,7 @@ const makeResult = (
   id: string,
   category: MetricResult["category"],
   score: number | null,
-  options: Partial<MetricResult> = {}
+  options: Partial<MetricResult> = {},
 ): MetricResult => ({
   metricId: id,
   label: id,

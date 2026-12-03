@@ -1,7 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Check, ChevronRight, FlaskConical, Info, Loader2, RefreshCw, ScanFace, Stethoscope } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  FlaskConical,
+  Info,
+  Loader2,
+  RefreshCw,
+  ScanFace,
+  Stethoscope,
+} from "lucide-react";
 import type { ImageQualityReport } from "@/domain/analysis/types";
 import type { LandmarkSet } from "@/domain/landmarks/types";
 import {
@@ -19,7 +29,13 @@ import { CopyButton } from "@/components/ui/CopyButton";
 import { Callout } from "@/components/ui/Surfaces";
 
 const severityIcon = (severity: "info" | "warn" | "error") =>
-  severity === "error" ? <AlertTriangle className="h-3 w-3 text-bad" /> : severity === "warn" ? <AlertTriangle className="h-3 w-3 text-warn" /> : <Info className="h-3 w-3 text-faint" />;
+  severity === "error" ? (
+    <AlertTriangle className="h-3 w-3 text-bad" />
+  ) : severity === "warn" ? (
+    <AlertTriangle className="h-3 w-3 text-warn" />
+  ) : (
+    <Info className="h-3 w-3 text-faint" />
+  );
 
 const ComponentRow = ({ label, value, suffix }: { label: string; value: number; suffix?: string }) => (
   <div className="flex items-center gap-2">
@@ -153,8 +169,8 @@ export const QualityPanel = ({
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               {detectReport && <CopyButton value={detectReport} label="Copy diagnostics" size="sm" />}
               <span className="text-xs leading-relaxed text-faint">
-                Or use <strong className="text-ink">Place missing</strong>: FaceLab walks through the core landmarks
-                one at a time. Everything except detection works without a model.
+                Or use <strong className="text-ink">Place missing</strong>: FaceLab walks through the core landmarks one
+                at a time. Everything except detection works without a model.
               </span>
             </div>
           </Callout>
@@ -174,9 +190,9 @@ export const QualityPanel = ({
         </summary>
         <div className="space-y-2 px-2.5 pb-2.5">
           <p className="text-xs leading-snug text-faint">
-            <strong className="text-muted">Check environment</strong> verifies WASM, SIMD, WebGL2 and the model
-            assets. <strong className="text-muted">Test pipeline</strong> runs the real detector on a generated test
-            image — no photograph is used — so you can prove detection works in this browser.
+            <strong className="text-muted">Check environment</strong> verifies WASM, SIMD, WebGL2 and the model assets.{" "}
+            <strong className="text-muted">Test pipeline</strong> runs the real detector on a generated test image — no
+            photograph is used — so you can prove detection works in this browser.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -240,7 +256,9 @@ export const QualityPanel = ({
                   </div>
                 ))}
               </div>
-              {diagnosticReport && <CopyButton value={diagnosticReport} label="Copy environment report" size="xs" className="w-full" />}
+              {diagnosticReport && (
+                <CopyButton value={diagnosticReport} label="Copy environment report" size="xs" className="w-full" />
+              )}
             </>
           )}
         </div>
@@ -250,7 +268,9 @@ export const QualityPanel = ({
         <div className="flex items-center justify-between">
           <span className="micro-label">Image quality</span>
           {report && (
-            <Badge tone={report.overall >= 70 ? "good" : report.overall >= 45 ? "warn" : "bad"}>{report.overall}/100</Badge>
+            <Badge tone={report.overall >= 70 ? "good" : report.overall >= 45 ? "warn" : "bad"}>
+              {report.overall}/100
+            </Badge>
           )}
         </div>
         {report ? (
@@ -263,11 +283,15 @@ export const QualityPanel = ({
             <div className="mt-1 grid grid-cols-2 gap-1.5 text-xs">
               <div className="rounded border border-line bg-canvas/40 px-1.5 py-1">
                 <div className="text-faint">yaw</div>
-                <div className="numeric text-ink">{report.raw.yaw === null ? "—" : `${report.raw.yaw.toFixed(0)}°`}</div>
+                <div className="numeric text-ink">
+                  {report.raw.yaw === null ? "—" : `${report.raw.yaw.toFixed(0)}°`}
+                </div>
               </div>
               <div className="rounded border border-line bg-canvas/40 px-1.5 py-1">
                 <div className="text-faint">roll</div>
-                <div className="numeric text-ink">{report.raw.roll === null ? "—" : `${report.raw.roll.toFixed(0)}°`}</div>
+                <div className="numeric text-ink">
+                  {report.raw.roll === null ? "—" : `${report.raw.roll.toFixed(0)}°`}
+                </div>
               </div>
             </div>
             <div className="text-2xs text-faint">

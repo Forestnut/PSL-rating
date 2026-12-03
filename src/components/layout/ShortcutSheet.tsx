@@ -21,7 +21,13 @@ export const ShortcutSheet = ({ open, onClose }: { open: boolean; onClose: () =>
   ];
 
   return (
-    <Modal open={open} onClose={onClose} title="Keyboard shortcuts" size="lg" description="Everything below works without a mouse. Esc closes this list.">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Keyboard shortcuts"
+      size="lg"
+      description="Everything below works without a mouse. Esc closes this list."
+    >
       <div className="space-y-4" data-testid="shortcut-sheet">
         {groups.map((group) => (
           <div key={group.title}>

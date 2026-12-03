@@ -46,9 +46,12 @@ export const parseManifest = (raw: unknown): ReferenceManifest => {
     if (typeof entry !== "object" || entry === null) throw new Error(`${at} is not an object.`);
     const photo = entry as Record<string, unknown>;
     if (typeof photo.file !== "string" || !photo.file) throw new Error(`${at}.file is missing.`);
-    if (photo.file.includes("/") || photo.file.includes("\\")) throw new Error(`${at}.file must be a file name inside the folder, not a path.`);
-    if (photo.view !== "front" && photo.view !== "side" && photo.view !== "threeQuarter") throw new Error(`${at}.view must be front, side or threeQuarter.`);
-    if (!isFiniteNumber(photo.width) || !isFiniteNumber(photo.height) || photo.width <= 0 || photo.height <= 0) throw new Error(`${at} needs the pixel width and height of the file.`);
+    if (photo.file.includes("/") || photo.file.includes("\\"))
+      throw new Error(`${at}.file must be a file name inside the folder, not a path.`);
+    if (photo.view !== "front" && photo.view !== "side" && photo.view !== "threeQuarter")
+      throw new Error(`${at}.view must be front, side or threeQuarter.`);
+    if (!isFiniteNumber(photo.width) || !isFiniteNumber(photo.height) || photo.width <= 0 || photo.height <= 0)
+      throw new Error(`${at} needs the pixel width and height of the file.`);
     if (typeof photo.landmarks !== "object" || photo.landmarks === null) throw new Error(`${at}.landmarks is missing.`);
     const landmarks: Record<string, [number, number]> = {};
     for (const [id, value] of Object.entries(photo.landmarks as Record<string, unknown>)) {
@@ -57,8 +60,10 @@ export const parseManifest = (raw: unknown): ReferenceManifest => {
       }
       landmarks[id] = [value[0], value[1]];
     }
-    if (photo.expect !== undefined && photo.expect !== "ok" && photo.expect !== "no-face") throw new Error(`${at}.expect must be "ok" or "no-face".`);
-    if (photo.maxMeanErrorPercent !== undefined && !isFiniteNumber(photo.maxMeanErrorPercent)) throw new Error(`${at}.maxMeanErrorPercent must be a number.`);
+    if (photo.expect !== undefined && photo.expect !== "ok" && photo.expect !== "no-face")
+      throw new Error(`${at}.expect must be "ok" or "no-face".`);
+    if (photo.maxMeanErrorPercent !== undefined && !isFiniteNumber(photo.maxMeanErrorPercent))
+      throw new Error(`${at}.maxMeanErrorPercent must be a number.`);
     return {
       file: photo.file,
       view: photo.view,
@@ -149,9 +154,14 @@ export const compareLandmarks = (detected: Record<string, Point>, reference: Rec
 };
 
 /** Maps reference coordinates from the file's pixels onto the stored image (uniform scale). */
-export const scaleReference = (photo: Pick<ReferencePhoto, "width" | "landmarks">, storedWidth: number): Record<string, Point> => {
+export const scaleReference = (
+  photo: Pick<ReferencePhoto, "width" | "landmarks">,
+  storedWidth: number,
+): Record<string, Point> => {
   const factor = storedWidth / photo.width;
-  return Object.fromEntries(Object.entries(photo.landmarks).map(([id, [x, y]]) => [id, { x: x * factor, y: y * factor }]));
+  return Object.fromEntries(
+    Object.entries(photo.landmarks).map(([id, [x, y]]) => [id, { x: x * factor, y: y * factor }]),
+  );
 };
 
 const fixed = (value: number | null, digits = 1): string => (value === null ? "—" : value.toFixed(digits));
@@ -165,7 +175,7 @@ export const comparisonToMarkdown = (title: string, outcome: string, comparison:
     "",
     "| Landmark | Error (px) | Error (%) |",
     "| --- | ---: | ---: |",
-    ...comparison.rows.map((row) => `| ${row.id} | ${row.errorPx.toFixed(1)} | ${fixed(row.errorPercent)} |`)
+    ...comparison.rows.map((row) => `| ${row.id} | ${row.errorPx.toFixed(1)} | ${fixed(row.errorPercent)} |`),
   );
   if (comparison.notDetected.length) lines.push("", `Not detected: ${comparison.notDetected.join(", ")}`);
   return [...lines, ""].join("\n");

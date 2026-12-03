@@ -108,11 +108,7 @@ export const offsetFromLine = (r: LandmarkResolver, p: Point | null, a: string, 
 };
 
 /** Signed projection of p onto the directed line origin→along, normalised by that line's length. */
-export const relativeProjection = (
-  p: Point | null,
-  origin: Point | null,
-  along: Point | null
-): number | null => {
+export const relativeProjection = (p: Point | null, origin: Point | null, along: Point | null): number | null => {
   if (!p || !origin || !along) return null;
   const axis = sub(along, origin);
   const len = Math.hypot(axis.x, axis.y);

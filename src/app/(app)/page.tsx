@@ -5,20 +5,19 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Camera, Database, Gauge, Layers, Radar, Share2 } from "lucide-react";
 import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
-import { AnalysisCard, AnalysisThumb } from "@/components/analysis/AnalysisCard";
+import { AnalysisCard } from "@/components/analysis/AnalysisCard";
 import { Onboarding } from "@/components/analysis/Onboarding";
 import { Button } from "@/components/ui/Button";
-import { Badge, ScorePill } from "@/components/ui/Indicators";
+import { Badge } from "@/components/ui/Indicators";
 import { EmptyState, Panel, PanelHeader, SectionHeader, Skeleton } from "@/components/ui/Surfaces";
-import { MiniBars, RadarChart, ScoreDial, Sparkline, TrendChart } from "@/components/ui/DataViz";
+import { MiniBars, ScoreDial, TrendChart } from "@/components/ui/DataViz";
 import { METRIC_CATEGORY_LABEL } from "@/domain/scoring/types";
 import { describeCoverage, hasModelCoverage } from "@/domain/scoring/describe";
-import { formatRelative } from "@/lib/utils";
 import { useImageUrl } from "@/hooks/useAnalysisData";
 import { useSettingsStore } from "@/store/settings";
 
 const pillarLabel = (id: string) =>
-  id === "features" ? "Features" : METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id;
+  id === "features" ? "Features" : (METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id);
 
 const LatestAnalysisPanel = () => {
   const library = useAnalysisLibrary();
@@ -45,7 +44,6 @@ const LatestAnalysisPanel = () => {
       <div className="grid grid-cols-1 gap-0 md:grid-cols-[190px_1fr]">
         <div className="relative border-b border-line p-3 md:border-b-0 md:border-r">
           {url ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img src={url} alt="" className="h-[210px] w-full rounded-md border border-line object-cover" />
           ) : (
             <div className="flex h-[210px] items-center justify-center rounded-md border border-dashed border-line text-faint">
@@ -129,7 +127,13 @@ export default function DashboardPage() {
     const coverage = covered.length
       ? covered.reduce((acc, a) => acc + (a.snapshot?.summary.coverage ?? 0), 0) / covered.length
       : null;
-    return { analyses: library.length, images, snapshots, coverage, coverageLeftOut: withCoverage.length - covered.length };
+    return {
+      analyses: library.length,
+      images,
+      snapshots,
+      coverage,
+      coverageLeftOut: withCoverage.length - covered.length,
+    };
   }, [library]);
 
   const trend = React.useMemo(() => {

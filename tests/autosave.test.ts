@@ -58,7 +58,11 @@ const memoryStorage = (quota = Number.POSITIVE_INFINITY) => {
 const journalSlots = (storage: ReturnType<typeof memoryStorage>, id: string) =>
   [...storage.data.entries()]
     .filter(([key]) => key === `${LEGACY_JOURNAL_PREFIX}${id}` || key.startsWith(`${UNSAVED_JOURNAL_PREFIX}${id}~`))
-    .map(([key, raw]) => ({ key, raw, entry: JSON.parse(raw) as { updatedAt: number; session?: string; analysis: { name: string } } }));
+    .map(([key, raw]) => ({
+      key,
+      raw,
+      entry: JSON.parse(raw) as { updatedAt: number; session?: string; analysis: { name: string } },
+    }));
 
 const freshDatabase = () => {
   (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB = new IDBFactory();
@@ -886,7 +890,7 @@ describe("page lifecycle", () => {
 // ------------------------------------------------------------------------------------ journal
 
 describe("unsaved-change journal", () => {
-  const snapshot = (id: string): AnalysisSnapshot => ({ id, createdAt: 1 } as AnalysisSnapshot);
+  const snapshot = (id: string): AnalysisSnapshot => ({ id, createdAt: 1 }) as AnalysisSnapshot;
   const slot = (id: string, session: string) => `${UNSAVED_JOURNAL_PREFIX}${id}~${session}`;
   /** An entry as a build before per-session slots wrote it: one key per analysis, no session. */
   const legacyEntry = (id: string, updatedAt: number, extra: Record<string, unknown> = {}) =>
@@ -912,7 +916,10 @@ describe("unsaved-change journal", () => {
   it("stays small enough for localStorage whatever the snapshot history holds", () => {
     const storage = memoryStorage();
     const journal = createUnsavedJournal(() => storage);
-    const bulky = { ...snapshot("s"), results: { front: new Array(2000).fill({ metricId: "x", value: 1 }) } } as unknown as AnalysisSnapshot;
+    const bulky = {
+      ...snapshot("s"),
+      results: { front: new Array(2000).fill({ metricId: "x", value: 1 }) },
+    } as unknown as AnalysisSnapshot;
     journal.write({ ...analysis("a", 10), snapshots: new Array(40).fill(bulky), snapshot: bulky });
     expect([...storage.data.values()][0].length).toBeLessThan(40_000);
   });
@@ -937,11 +944,20 @@ describe("unsaved-change journal", () => {
     storage.setItem(slot("broken", "s9"), "{not json");
     storage.setItem(`${LEGACY_JOURNAL_PREFIX}broken`, "{not json");
     // The body names another analysis than the key, …
-    storage.setItem(`${LEGACY_JOURNAL_PREFIX}mismatch`, JSON.stringify({ version: 1, id: "other", updatedAt: 1, analysis: { id: "other" } }));
+    storage.setItem(
+      `${LEGACY_JOURNAL_PREFIX}mismatch`,
+      JSON.stringify({ version: 1, id: "other", updatedAt: 1, analysis: { id: "other" } }),
+    );
     // … another session than the key, …
-    storage.setItem(slot("a", "s9"), JSON.stringify({ version: 2, id: "a", session: "s8", updatedAt: 1, analysis: { id: "a" } }));
+    storage.setItem(
+      slot("a", "s9"),
+      JSON.stringify({ version: 2, id: "a", session: "s8", updatedAt: 1, analysis: { id: "a" } }),
+    );
     // … or is a per-session entry filed under the shared key of an earlier build.
-    storage.setItem(`${LEGACY_JOURNAL_PREFIX}a`, JSON.stringify({ version: 2, id: "a", session: "s8", updatedAt: 1, analysis: { id: "a" } }));
+    storage.setItem(
+      `${LEGACY_JOURNAL_PREFIX}a`,
+      JSON.stringify({ version: 2, id: "a", session: "s8", updatedAt: 1, analysis: { id: "a" } }),
+    );
     storage.setItem("facelab.settings.v2", "{}");
     const journal = createUnsavedJournal(() => storage, "s1");
     journal.write(analysis("good", 5));
@@ -997,7 +1013,9 @@ describe("unsaved-change journal", () => {
 
     // This session's change of the same analysis goes to its own slot; the old one is left alone …
     journal.write(analysis("a", 20, "this session"));
-    expect([...storage.data.keys()].sort()).toEqual([`${LEGACY_JOURNAL_PREFIX}a`, `${LEGACY_JOURNAL_PREFIX}b`, slot("a", "s1")].sort());
+    expect([...storage.data.keys()].sort()).toEqual(
+      [`${LEGACY_JOURNAL_PREFIX}a`, `${LEGACY_JOURNAL_PREFIX}b`, slot("a", "s1")].sort(),
+    );
     journal.clear("a");
     expect([...storage.data.keys()].sort()).toEqual([`${LEGACY_JOURNAL_PREFIX}a`, `${LEGACY_JOURNAL_PREFIX}b`]);
 
@@ -1035,10 +1053,14 @@ describe("recovery at start-up", () => {
 
   const journalOn = (storage: ReturnType<typeof memoryStorage>) => createUnsavedJournal(() => storage);
 
-  const snapshot = (id: string): AnalysisSnapshot => ({ id, createdAt: 1 } as AnalysisSnapshot);
+  const snapshot = (id: string): AnalysisSnapshot => ({ id, createdAt: 1 }) as AnalysisSnapshot;
 
   it("applies a journaled change that is newer than the stored record and keeps the stored snapshot history", async () => {
-    await repositories.analyses.save({ ...analysis("a", 10, "stored"), snapshots: [snapshot("s1")], snapshot: snapshot("s1") });
+    await repositories.analyses.save({
+      ...analysis("a", 10, "stored"),
+      snapshots: [snapshot("s1")],
+      snapshot: snapshot("s1"),
+    });
     const journal = journalOn(memoryStorage());
     journal.write(analysis("a", 20, "last edit"));
 
@@ -1093,9 +1115,18 @@ describe("recovery at start-up", () => {
   };
 
   it("applies a journaled change while the stored record is the one it was made from — whatever the clocks say", async () => {
-    const base = saved(await repositories.analyses.save({ ...analysis("a", 50, "base"), snapshots: [snapshot("s1")], snapshot: snapshot("s1") }));
+    const base = saved(
+      await repositories.analyses.save({
+        ...analysis("a", 50, "base"),
+        snapshots: [snapshot("s1")],
+        snapshot: snapshot("s1"),
+      }),
+    );
     // The edit carries an *earlier* time than the stored record: the clock was set back in between.
-    const outcome = await repositories.analyses.recover(analysis("a", 40, "last edit"), { expect: [base.token], writeId: "tab.2" });
+    const outcome = await repositories.analyses.recover(analysis("a", 40, "last edit"), {
+      expect: [base.token],
+      writeId: "tab.2",
+    });
     expect(outcome).toBe("recovered");
     const stored = await repositories.analyses.load("a");
     expect(stored?.name).toBe("last edit");
@@ -1134,8 +1165,14 @@ describe("recovery at start-up", () => {
 
   it("is stale when the same tab stored a later state than the journaled one", async () => {
     const base = saved(await repositories.analyses.save(analysis("a", 10, "base")));
-    await repositories.analyses.save(analysis("a", 30, "later state of the same tab"), { expect: [base.token], writeId: "tab.3" });
-    const outcome = await repositories.analyses.recover(analysis("a", 20, "earlier state"), { expect: [base.token], writeId: "tab.2" });
+    await repositories.analyses.save(analysis("a", 30, "later state of the same tab"), {
+      expect: [base.token],
+      writeId: "tab.3",
+    });
+    const outcome = await repositories.analyses.recover(analysis("a", 20, "earlier state"), {
+      expect: [base.token],
+      writeId: "tab.2",
+    });
     expect(outcome).toBe("stale");
     expect((await repositories.analyses.load("a"))?.name).toBe("later state of the same tab");
   });
@@ -1143,11 +1180,15 @@ describe("recovery at start-up", () => {
   it("does not take a later write of another tab for its own", async () => {
     const base = saved(await repositories.analyses.save(analysis("a", 10, "base")));
     await repositories.analyses.save(analysis("a", 30, "another tab"), { expect: [base.token], writeId: "other.3" });
-    expect(await repositories.analyses.recover(analysis("a", 20, "mine"), { expect: [base.token], writeId: "tab.2" })).toBe("conflict");
+    expect(
+      await repositories.analyses.recover(analysis("a", 20, "mine"), { expect: [base.token], writeId: "tab.2" }),
+    ).toBe("conflict");
   });
 
   it("never brings a deleted analysis back, guard or not", async () => {
-    expect(await repositories.analyses.recover(analysis("gone", 20), { expect: ["x@1"], writeId: "tab.2" })).toBe("missing");
+    expect(await repositories.analyses.recover(analysis("gone", 20), { expect: ["x@1"], writeId: "tab.2" })).toBe(
+      "missing",
+    );
     expect(await repositories.analyses.load("gone")).toBeUndefined();
   });
 
@@ -1216,7 +1257,9 @@ describe("conditional write: what storage does when two tabs hold one analysis",
     expect([stored.name, stored.revision, stored.writeId]).toEqual(["tab A", 2, mine.writeId]);
 
     // Once the caller knows the stored state, the same write goes through.
-    expect((await repositories.analyses.save(analysis("a", 99, "tab B"), { expect: [base.token, mine.token] })).status).toBe("saved");
+    expect(
+      (await repositories.analyses.save(analysis("a", 99, "tab B"), { expect: [base.token, mine.token] })).status,
+    ).toBe("saved");
   });
 
   it("stores exactly one of two writes issued at the same moment from the same base", async () => {
@@ -1235,7 +1278,9 @@ describe("conditional write: what storage does when two tabs hold one analysis",
   it("refuses to write a deleted analysis back", async () => {
     const base = saved(await repositories.analyses.save(analysis("a", 10)));
     await repositories.analyses.remove("a");
-    const outcome = await repositories.analyses.save(analysis("a", 20, "edited after the delete"), { expect: [base.token] });
+    const outcome = await repositories.analyses.save(analysis("a", 20, "edited after the delete"), {
+      expect: [base.token],
+    });
     expect(outcome).toEqual({ status: "conflict", stored: null });
     expect(await repositories.analyses.load("a")).toBeUndefined();
   });
@@ -1247,8 +1292,12 @@ describe("conditional write: what storage does when two tabs hold one analysis",
     expect(legacy.writeId).toBeUndefined();
     expect(writeToken(legacy)).toBe("@10");
 
-    expect((await repositories.analyses.save(analysis("a", 20, "stale tab"), { expect: ["@9"] })).status).toBe("conflict");
-    const outcome = saved(await repositories.analyses.save(analysis("a", 20, "first stamped write"), { expect: ["@10"] }));
+    expect((await repositories.analyses.save(analysis("a", 20, "stale tab"), { expect: ["@9"] })).status).toBe(
+      "conflict",
+    );
+    const outcome = saved(
+      await repositories.analyses.save(analysis("a", 20, "first stamped write"), { expect: ["@10"] }),
+    );
     expect(outcome.revision).toBe(1);
     expect((await repositories.analyses.load("a"))?.writeId).toBe(outcome.writeId);
   });
@@ -1278,7 +1327,9 @@ describe("conditional write: what storage does when two tabs hold one analysis",
   it("stamps what a backup import replaces, so a tab that holds the old record cannot write over the import", async () => {
     const base = saved(await repositories.analyses.save(analysis("a", 10, "in the backup")));
     const backup = await repositories.data.exportAll();
-    const edited = saved(await repositories.analyses.save(analysis("a", 20, "edited after the backup"), { expect: [base.token] }));
+    const edited = saved(
+      await repositories.analyses.save(analysis("a", 20, "edited after the backup"), { expect: [base.token] }),
+    );
 
     await repositories.data.importAll(backup, { onConflict: "replace" });
     const restored = (await repositories.analyses.load("a"))!;
@@ -1286,10 +1337,14 @@ describe("conditional write: what storage does when two tabs hold one analysis",
     expect(restored.revision).toBe(3); // one more than what it replaced, not the number in the file
     expect([base.writeId, edited.writeId]).not.toContain(restored.writeId);
 
-    const stale = await repositories.analyses.save(analysis("a", 30, "tab that slept through the import"), { expect: [edited.token] });
+    const stale = await repositories.analyses.save(analysis("a", 30, "tab that slept through the import"), {
+      expect: [edited.token],
+    });
     expect(stale.status).toBe("conflict");
     // Not even the token of the very record that was in the backup: the import is a write of its own.
-    expect((await repositories.analyses.save(analysis("a", 30, "x"), { expect: [base.token] })).status).toBe("conflict");
+    expect((await repositories.analyses.save(analysis("a", 30, "x"), { expect: [base.token] })).status).toBe(
+      "conflict",
+    );
   });
 
   it("keeps valid stamps when a record is read and drops damaged ones", () => {

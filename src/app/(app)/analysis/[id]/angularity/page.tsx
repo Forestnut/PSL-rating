@@ -67,7 +67,10 @@ const AngularityContent = ({ id }: { id: string }) => {
             subtitle="The construction that produces the selected value, drawn over the source image."
             dense
             action={
-              <Link href={`/analysis/${id}/editor?view=${focusDef.view}`} className="text-xs text-accent hover:underline tap-link">
+              <Link
+                href={`/analysis/${id}/editor?view=${focusDef.view}`}
+                className="text-xs text-accent hover:underline tap-link"
+              >
                 Open editor
               </Link>
             }
@@ -112,7 +115,9 @@ const AngularityContent = ({ id }: { id: string }) => {
               {pillar?.manualOverride && <Badge tone="manual">manual</Badge>}
             </div>
             <div className="mt-1 flex items-end gap-3">
-              <span className="numeric text-4xl leading-none text-ink">{pillar?.score === null || pillar === undefined ? "—" : pillar.score.toFixed(0)}</span>
+              <span className="numeric text-4xl leading-none text-ink">
+                {pillar?.score === null || pillar === undefined ? "—" : pillar.score.toFixed(0)}
+              </span>
               <span className="mb-0.5 text-xs text-faint">/ 100 · reliability-weighted</span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-faint">
@@ -135,7 +140,13 @@ const AngularityContent = ({ id }: { id: string }) => {
                       <span className="numeric text-sm text-ink">{result.formatted}</span>
                     </div>
                     {result.reference ? (
-                      <RangeBar value={result.value} reference={result.reference} unit={result.unit} score={result.score} compact />
+                      <RangeBar
+                        value={result.value}
+                        reference={result.reference}
+                        unit={result.unit}
+                        score={result.score}
+                        compact
+                      />
                     ) : (
                       <div className="text-xs text-faint">No reference band — informational value.</div>
                     )}
