@@ -1,3 +1,4 @@
+import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { Link } from "react-router";
@@ -23,7 +24,7 @@ const LatestAnalysisPanel = () => {
   const image = latest?.images.find((i) => i.role === "front") ?? latest?.images[0];
   const url = useImageUrl(image?.blobId);
   if (!latest) return null;
-  const snapshot = latest.snapshot;
+  const snapshot = newestScoredSnapshot(latest);
   const pillars = snapshot?.summary.pillars ?? {};
 
   return (
@@ -121,10 +122,10 @@ export default function DashboardPage() {
     const snapshots = library.reduce((acc, a) => acc + a.snapshots.length, 0);
     // Only figures counted the same way are averaged: before engine 0.5.2 coverage left out the
     // inputs a pillar could not evaluate, and read higher.
-    const withCoverage = library.filter((a) => a.snapshot?.summary.coverage);
-    const covered = withCoverage.filter((a) => hasModelCoverage(a.snapshot?.scores));
+    const withCoverage = library.filter((a) => newestScoredSnapshot(a)?.summary.coverage);
+    const covered = withCoverage.filter((a) => hasModelCoverage(newestScoredSnapshot(a)?.scores));
     const coverage = covered.length
-      ? covered.reduce((acc, a) => acc + (a.snapshot?.summary.coverage ?? 0), 0) / covered.length
+      ? covered.reduce((acc, a) => acc + (newestScoredSnapshot(a)?.summary.coverage ?? 0), 0) / covered.length
       : null;
     return {
       analyses: library.length,

@@ -1,6 +1,6 @@
 # The first automatic snapshot
 
-**Status (2026-11-22): a defect, described and reproduced; nothing changed.** Every way out changes what History and
+**Status (2026-12-03): decided and built — variant "D with B" (engine 0.6.0).** No snapshot exists before a score does; the baseline is taken after detection (origin `detection`) or when one view's core landmarks are complete by hand; the ten-minute rule counts from the newest scored snapshot; old empty snapshots stay stored, shown as "Created — no landmarks yet", and are never a baseline. Original analysis below. Every way out changes what History and
 the dashboard show, so the variants below wait for the owner's decision. No stored snapshot is touched by any of
 them. *2026-11-26: still waiting. Only the wording of the Settings label was corrected (§2, item 4).*
 

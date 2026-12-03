@@ -17,6 +17,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Analysis } from "@facelab/domain/analysis/types";
 import type { ViewType } from "@facelab/domain/landmarks/types";
 import { frontSet } from "@facelab/domain/testing/fixtures";
+import { isEmptySnapshot, newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
+import { CORE_LANDMARKS_BY_VIEW } from "@facelab/domain/landmarks/catalog";
+import type { LandmarkSet } from "@facelab/domain/landmarks/types";
+
+/** A set as detection returns it. */
+const detected = (set: LandmarkSet): LandmarkSet => ({
+  ...set,
+  points: Object.fromEntries(
+    Object.entries(set.points).map(([id, point]) => [id, { ...point, source: "detected" as const, confidence: 0.92 }]),
+  ),
+});
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -50,7 +61,7 @@ const image = (role: ViewType): Analysis["images"][number] => ({
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 10, 22, 12, 0, 0);
 
-describe("the first automatic snapshot, as it is today", () => {
+describe("the first automatic snapshot (decision D with B, engine 0.6.0)", () => {
   let storage: ReturnType<typeof memoryStorage>;
 
   /** A page: the store and the persistence layer loaded afresh over the same IndexedDB and localStorage. */
@@ -96,60 +107,98 @@ describe("the first automatic snapshot, as it is today", () => {
     delete (globalThis as unknown as { localStorage?: unknown }).localStorage;
   });
 
-  it("today: the save that creates the analysis makes a snapshot — before any landmark exists, so it has no score", async () => {
+  it("the save that creates the analysis stores no snapshot: there is no landmark and no score to record", async () => {
     const { store, stored } = await page();
     const id = await createAsThePageDoes(store);
-
     const analysis = await stored(id);
-    expect(analysis.snapshots).toHaveLength(1);
-    const [first] = analysis.snapshots;
-    expect(first.createdAt).toBe(START);
-    expect(first.scores.raw).toBeNull();
-    expect(first.summary).toMatchObject({ overall: null, coverage: 0 });
-    expect(first.results.front.length).toBeGreaterThan(40);
-    expect(first.results.front.every((result) => result.value === null)).toBe(true);
-    // It is also "the" snapshot of the analysis: the dashboard cards read this one.
-    expect(analysis.snapshot?.id).toBe(first.id);
-    // The reason it is made at all: the rule asks whether a landmark set exists, not whether a point does.
+    expect(analysis.snapshots).toEqual([]);
     expect(Object.keys(analysis.landmarkSets)).toEqual(["front"]);
     expect(Object.keys(analysis.landmarkSets.front!.points)).toEqual([]);
   });
 
-  it("today: the detected state that follows is not recorded — the empty snapshot stays the newest for ten minutes", async () => {
+  it("the first save after detection stores one baseline — the detected state, origin detection; corrections within ten minutes add none; the first after ten minutes adds one", async () => {
     const { store, stored } = await page();
     const id = await createAsThePageDoes(store);
 
-    // Detection returns a few seconds later and is saved.
     vi.setSystemTime(START + 5_000);
-    store().setLandmarkSet("front", frontSet());
+    store().setLandmarkSet("front", detected(frontSet()));
     await store().save();
     let analysis = await stored(id);
-    expect(Object.keys(analysis.landmarkSets.front!.points).length).toBeGreaterThan(40);
     expect(analysis.snapshots).toHaveLength(1);
-    expect(analysis.snapshot?.scores.raw).toBeNull();
+    expect(analysis.snapshots[0]).toMatchObject({ origin: "detection", createdAt: START + 5_000 });
+    expect(analysis.snapshots[0].scores.raw).not.toBeNull();
+    expect(analysis.snapshot?.id).toBe(analysis.snapshots[0].id);
 
-    // Nine minutes of corrections, each of them saved: still nothing recorded.
     for (const minute of [2, 5, 9]) {
       vi.setSystemTime(START + minute * MINUTE);
       store().rename(`corrected at minute ${minute}`);
       await store().save();
     }
-    analysis = await stored(id);
-    expect(analysis.snapshots).toHaveLength(1);
+    expect((await stored(id)).snapshots).toHaveLength(1);
 
-    // The first save after the tenth minute makes the first snapshot that has a score — of whatever
-    // the landmarks are by then, not of what the detector returned.
-    vi.setSystemTime(START + 10 * MINUTE + 1);
+    vi.setSystemTime(START + 5_000 + 10 * MINUTE + 1);
     store().rename("corrected after ten minutes");
     await store().save();
     analysis = await stored(id);
     expect(analysis.snapshots).toHaveLength(2);
-    expect(analysis.snapshots[0].createdAt).toBe(START + 10 * MINUTE + 1);
-    expect(analysis.snapshots[0].scores.raw).not.toBeNull();
-    expect(analysis.snapshots[1].scores.raw).toBeNull();
+    expect(analysis.snapshots[0].origin).toBe("auto");
   });
 
-  it("today: an analysis created without a photograph gets no snapshot until it has a landmark set", async () => {
+  it("when detection returns nothing there is no snapshot, however many saves and however long", async () => {
+    const { store, stored } = await page();
+    const id = await createAsThePageDoes(store);
+    for (const minute of [1, 20, 60]) {
+      vi.setSystemTime(START + minute * MINUTE);
+      store().rename(`edit ${minute}`);
+      await store().save();
+    }
+    expect((await stored(id)).snapshots).toEqual([]);
+  });
+
+  it("points placed by hand: no snapshot until one view has every core landmark, then exactly one", async () => {
+    const { store, stored } = await page();
+    const id = await createAsThePageDoes(store);
+    const core = CORE_LANDMARKS_BY_VIEW.front;
+    const all = frontSet();
+    const place = async (ids: readonly string[]) => {
+      store().patch((draft) => {
+        const set = draft.landmarkSets.front!;
+        for (const landmark of ids) set.points[landmark] = { ...all.points[landmark], source: "manual", confidence: 1 };
+      });
+      await store().save();
+    };
+    await place(core.slice(0, 3));
+    expect((await stored(id)).snapshots).toEqual([]);
+    await place(core.slice(3, -1));
+    expect((await stored(id)).snapshots).toEqual([]);
+    await place(core.slice(-1));
+    const analysis = await stored(id);
+    expect(analysis.snapshots).toHaveLength(1);
+    expect(analysis.snapshots[0].origin).toBe("auto");
+  });
+
+  it("an empty snapshot stored by an earlier build is kept, is not a baseline and is not read as the newest state", async () => {
+    const { store, stored } = await page();
+    const id = await createAsThePageDoes(store);
+    // As the 0.5 build made it: one snapshot with no score.
+    store().fetchSnapshot();
+    await store().save();
+    let analysis = await stored(id);
+    expect(analysis.snapshots).toHaveLength(1);
+    expect(isEmptySnapshot(analysis.snapshots[0])).toBe(true);
+    expect(newestScoredSnapshot(analysis)).toBeUndefined();
+
+    vi.setSystemTime(START + 5_000);
+    store().setLandmarkSet("front", detected(frontSet()));
+    await store().save();
+    analysis = await stored(id);
+    expect(analysis.snapshots).toHaveLength(2);
+    expect(analysis.snapshots[0].origin).toBe("detection");
+    expect(analysis.snapshots[1].scores.raw).toBeNull();
+    expect(newestScoredSnapshot(analysis)?.id).toBe(analysis.snapshots[0].id);
+  });
+
+  it("an analysis created without a photograph gets no snapshot until it has landmarks", async () => {
     const { store, stored } = await page();
     const id = await store().createAnalysis({ name: "no photograph yet" });
     await store().save();
@@ -160,7 +209,7 @@ describe("the first automatic snapshot, as it is today", () => {
     storage.setItem("facelab.settings.v2", JSON.stringify({ analysis: { autoSnapshotOnSave: false } }));
     const { store, stored } = await page();
     const id = await createAsThePageDoes(store);
-    store().setLandmarkSet("front", frontSet());
+    store().setLandmarkSet("front", detected(frontSet()));
     await store().save();
     expect((await stored(id)).snapshots).toEqual([]);
   });
@@ -176,16 +225,17 @@ describe("the first automatic snapshot, as it is today", () => {
     expect(/const AUTO_SNAPSHOT_INTERVAL_MS = ([^;]+);/.exec(store)?.[1]).toBe("10 * 60 * 1000");
   });
 
-  it("a snapshot taken by hand is not held back by the empty one", async () => {
+  it("a snapshot taken by hand is taken at any time, after the baseline too", async () => {
     const { store, stored } = await page();
     const id = await createAsThePageDoes(store);
     vi.setSystemTime(START + 5_000);
-    store().setLandmarkSet("front", frontSet());
+    store().setLandmarkSet("front", detected(frontSet()));
     await store().save();
     store().fetchSnapshot();
     await store().save();
     const analysis = await stored(id);
     expect(analysis.snapshots).toHaveLength(2);
+    expect(analysis.snapshots[0]).toMatchObject({ origin: "manual" });
     expect(analysis.snapshots[0].scores.raw).not.toBeNull();
     expect(analysis.snapshot?.id).toBe(analysis.snapshots[0].id);
   });

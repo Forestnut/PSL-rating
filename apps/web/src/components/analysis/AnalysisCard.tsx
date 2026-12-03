@@ -1,3 +1,4 @@
+import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
 import { Link } from "react-router";
 import { ImageOff, Layers, MoreHorizontal } from "lucide-react";
 import { useImageUrl } from "@/hooks/useAnalysisData";
@@ -27,7 +28,7 @@ export const AnalysisThumb = ({ analysis, className }: { analysis: Analysis; cla
 };
 
 export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
-  const snapshot = analysis.snapshot;
+  const snapshot = newestScoredSnapshot(analysis);
   const score = snapshot?.summary.overall ?? null;
   const pillars = Object.entries(snapshot?.summary.pillars ?? {})
     .filter(([, value]) => value !== null)

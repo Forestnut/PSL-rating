@@ -56,6 +56,7 @@ import {
   type AIInterpretation,
   type Analysis,
   type AnalysisImage,
+  type AnalysisSnapshot,
   type CustomMetricDef,
   type ImageQualityReport,
   type Measurement,
@@ -67,6 +68,8 @@ import type { MetricOverride } from "@facelab/domain/metrics/evaluate";
 import type { RegionOverride as RegionOverrideType } from "@facelab/domain/scoring/types";
 import { BUILT_IN_PROFILES, cloneProfile, profileById } from "@facelab/domain/scoring/profiles";
 import type { ScoringProfile } from "@facelab/domain/scoring/types";
+import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
+import { CORE_LANDMARKS_BY_VIEW } from "@facelab/domain/landmarks/catalog";
 import { createSnapshot, computeAnalysis } from "@facelab/domain/analysis/compute";
 import { readSettings } from "../lib/settings";
 import { imageChangeImpact, interpretationsOfView, viewLabel } from "../lib/imageChange";
@@ -245,7 +248,8 @@ interface AnalysisState {
   setInterpretation: (targetId: string, interpretation: AIInterpretation | null) => void;
   addCustomMetric: (metric: CustomMetricDef) => void;
   removeCustomMetric: (id: string) => void;
-  fetchSnapshot: () => void;
+  /** `origin`: why the snapshot is taken; a person pressing the button is `manual`. */
+  fetchSnapshot: (origin?: NonNullable<AnalysisSnapshot["origin"]>) => void;
   saveProfile: (profile: ScoringProfile) => Promise<void>;
   removeProfile: (id: string) => Promise<void>;
   refreshProfiles: () => Promise<void>;
@@ -556,20 +560,38 @@ const saveQueue = createSaveQueue<Analysis>({
 let leaveGuard: LeaveGuard | null = null;
 
 /**
- * Optional automatic snapshot after a save of the open analysis: only when there is something to
- * record and the last snapshot is older than ten minutes, so repeated saves do not flood the history.
- * The snapshot is itself a mutation, so it goes back through `patch` and the queue.
+ * Optional automatic snapshot after a save of the open analysis (`docs/design/first-snapshot.md`,
+ * "D with B"). Nothing is recorded before there is a score. The first snapshot with a score is the
+ * baseline: the state detection returned (`origin: "detection"`), or — for points placed by hand — the
+ * first state in which one view has every core landmark. After that, at most one every ten minutes,
+ * so repeated saves do not flood the history. An empty snapshot stored by an earlier build is not a
+ * baseline. The snapshot is itself a mutation, so it goes back through `patch` and the queue.
  */
 const AUTO_SNAPSHOT_INTERVAL_MS = 10 * 60 * 1000;
+
+const hasDetectedPoints = (analysis: Analysis): boolean =>
+  Object.values(analysis.landmarkSets ?? {}).some((set) =>
+    Object.values(set?.points ?? {}).some((point) => point.source === "detected" || point.source === "adjusted"),
+  );
+
+const hasCompleteCoreSet = (analysis: Analysis): boolean =>
+  (Object.entries(analysis.landmarkSets ?? {}) as [ViewType, Analysis["landmarkSets"][ViewType]][]).some(
+    ([view, set]) => !!set && CORE_LANDMARKS_BY_VIEW[view].every((id) => !!set.points[id]),
+  );
 
 const considerAutoSnapshot = (savedId: string) => {
   const state = useAnalysisStore.getState();
   const active = state.active;
   if (!active || active.id !== savedId) return;
   if (!readSettings().analysis.autoSnapshotOnSave) return;
-  const hasScores = Object.keys(active.landmarkSets ?? {}).length > 0;
-  const lastSnapshotAt = active.snapshot?.createdAt ?? 0;
-  if (hasScores && Date.now() - lastSnapshotAt > AUTO_SNAPSHOT_INTERVAL_MS) state.fetchSnapshot();
+  if (computeAnalysis(active).scores.raw === null) return;
+  const lastScored = newestScoredSnapshot(active);
+  if (!lastScored) {
+    if (hasDetectedPoints(active)) state.fetchSnapshot("detection");
+    else if (hasCompleteCoreSet(active)) state.fetchSnapshot("auto");
+    return;
+  }
+  if (Date.now() - lastScored.createdAt > AUTO_SNAPSHOT_INTERVAL_MS) state.fetchSnapshot("auto");
 };
 
 /**
@@ -1707,11 +1729,11 @@ export const useAnalysisStore = create<AnalysisState>()(
       });
     },
 
-    fetchSnapshot: () => {
+    fetchSnapshot: (origin = "manual") => {
       const active = get().active;
       if (!active) return;
       const computation = computeAnalysis(active);
-      const snapshot = createSnapshot(active, computation);
+      const snapshot = { ...createSnapshot(active, computation), origin };
       // Through `patch` like every other mutation, then written at once: a snapshot is a deliberate
       // record, not an edit to coalesce.
       get().patch((draft) => {

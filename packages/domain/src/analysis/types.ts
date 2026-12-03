@@ -150,6 +150,11 @@ export interface AIInterpretation {
 export interface AnalysisSnapshot {
   id: string;
   createdAt: number;
+  /**
+   * Why it was taken: `detection` is the baseline after the first successful detection, `auto` the
+   * timed rule, `manual` a person pressing Snapshot. Absent on snapshots stored before 0.6.0.
+   */
+  origin?: "detection" | "auto" | "manual";
   engineVersion: string;
   profile: ScoringProfile;
   /** Metric results per view at snapshot time. */

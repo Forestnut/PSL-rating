@@ -1,3 +1,4 @@
+import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
 import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { Link } from "react-router";
@@ -119,7 +120,7 @@ const OverviewContent = ({ id }: { id: string }) => {
   // filed under the side view gave 0 here: without a side photograph there are no such results.)
   const sideMetrics =
     (scores.gaps ?? []).find((gap) => gap.state === "no-view" && gap.views?.join() === "side")?.count ?? 0;
-  const snapshot = analysis.snapshot;
+  const snapshot = newestScoredSnapshot(analysis);
   const stale =
     !!snapshot &&
     (analysis.updatedAt > snapshot.createdAt + 2000 ||
