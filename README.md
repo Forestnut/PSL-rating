@@ -31,68 +31,70 @@ The long-term goal is a commercial product; the plan is in [`docs/roadmap.md`](.
 ## Quick start
 
 ```bash
-npm install          # also copies the MediaPipe WASM files into public/mediapipe/wasm
-npm run dev          # http://localhost:3000
+corepack enable       # once: provides the pnpm version pinned in package.json
+pnpm install          # also copies the MediaPipe WASM files into apps/web/public/mediapipe/wasm
+pnpm dev              # http://localhost:3000
 ```
 
 Landmark detection needs the model file (otherwise place landmarks by hand):
 
 ```bash
-mkdir -p public/models
-curl -L -o public/models/face_landmarker.task \
+mkdir -p apps/web/public/models
+curl -L -o apps/web/public/models/face_landmarker.task \
   https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 ```
 
 AI is optional. Provide keys through the environment (`FACELAB_OPENAI_KEY`, `FACELAB_ANTHROPIC_KEY`,
-`FACELAB_MISTRAL_KEY`, `FACELAB_OLLAMA_URL`, `FACELAB_COMPATIBLE_URL`; see `.env.example`) or through Settings → AI,
-which writes `.facelab/keys.json` (git-ignored). **Do not expose the server to other people yet:** the `/api/ai/*`
-routes have no authentication.
+`FACELAB_MISTRAL_KEY`, `FACELAB_OLLAMA_URL`, `FACELAB_COMPATIBLE_URL`; see `apps/api/.env.example`) or through Settings → AI,
+which writes `apps/api/.facelab/keys.json` (git-ignored). The AI routes are served by `apps/api` (NestJS); the web app
+forwards `/api/*` to it (`FACELAB_API_URL`, default `http://127.0.0.1:3001`). Before the API is reachable by anyone
+else, set `FACELAB_API_PASSWORD` (it refuses to listen beyond loopback without one) and enter the same password in
+Settings → AI.
 
 ## Scripts
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Development server on `0.0.0.0:3000` |
-| `npm run build` / `npm start` | Production build and server |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Unit tests (Vitest, no browser) |
-| `npm run test:e2e` | Builds the app and drives it in Chrome on renders of a 3D head scan — [`e2e/README.md`](./e2e/README.md) |
-| `npm run test:photos` | Detection accuracy against your own hand-annotated photographs (never committed) |
-| `npm run eval:muct` / `bench:mediapipe` / `exp:visibility` | Research harnesses — see [`docs/research/`](./docs/research/) |
-| `npm run lint` | ESLint (`eslint.config.mjs`) |
-| `npm run format` / `format:check` | Prettier: rewrite / only check |
+| `pnpm dev` | Web (`127.0.0.1:3000`, or `FACELAB_WEB_HOST`) and API (`127.0.0.1:3001`) together; `dev:web` / `dev:api` for one |
+| `pnpm build` / `pnpm start` | Production build; `start` runs the web server and the API together (`start:web` for the web alone) |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm test` | Unit tests (Vitest, no browser) |
+| `pnpm test:e2e` | Builds the app and drives it in Chrome on renders of a 3D head scan — [`apps/web/e2e/README.md`](./apps/web/e2e/README.md) |
+| `pnpm test:photos` | Detection accuracy against your own hand-annotated photographs (never committed) |
+| `pnpm eval:muct` / `bench:mediapipe` / `exp:visibility` | Research harnesses — see [`docs/research/`](./docs/research/) |
+| `pnpm lint` | ESLint (`eslint.config.mjs`) |
+| `pnpm format` / `format:check` | Prettier: rewrite / only check |
 
 ## Architecture
 
 ```
-src/domain      pure TypeScript: geometry, landmarks, 91 metrics, scoring engine and profiles, expression language
-src/lib         browser infrastructure: persistence (IndexedDB adapter + migrations), detection, images, export
-src/store       zustand stores; one write path for analyses
-src/hooks       React reads over stores and domain
-src/components  UI primitives, layout, editor, metric and analysis panels
-src/app         Next.js App Router pages + /api/ai route handlers
-src/server      server-only: credential vault, provider transport, prompts
-tests, e2e      unit tests; browser harness and research experiments
+packages/domain          @facelab/domain — pure TypeScript: geometry, landmarks, 91 metrics, scoring engine and
+                         profiles, expression language. Tests in packages/domain/tests.
+apps/web/src/lib         browser infrastructure: persistence (IndexedDB adapter + migrations), detection, images, export
+apps/web/src/store       zustand stores; one write path for analyses
+apps/web/src/hooks       React reads over stores and domain
+apps/web/src/components  UI primitives, layout, editor, metric and analysis panels
+apps/web/src/pages       one file per screen; routes in apps/web/src/router.tsx
+apps/api                 NestJS API: /api/ai/* behind a password — credential vault, provider transport, prompts
+packages/ai              provider catalogue and request contracts shared by web and api
+apps/web/tests, e2e      unit tests; browser harness and research experiments
 ```
 
-Dependencies point one way: `domain → lib → store → hooks → components → app`. `src/domain` imports nothing from
-React or the browser, which is what lets it move to a shared package later. The rules every change must respect
+Dependencies point one way: `domain → lib → store → hooks → components → app`. `@facelab/domain` imports nothing from
+React or the browser, so the server can compute the same scores. The rules every change must respect
 (deterministic geometry, visible provenance, no invented data, no `eval`) are in
 [`PROJECT_GUIDELINES.md`](./PROJECT_GUIDELINES.md).
 
-**Stack today:** Next.js 15, React 19, TypeScript 5.9, Tailwind CSS 3, zustand, zod, idb, MediaPipe Tasks Vision
-0.10.35 (pinned exactly: 1.x sends usage metrics to Google — [`docs/research/mediapipe-benchmark.md`](./docs/research/mediapipe-benchmark.md)),
-Vitest, Puppeteer.
-
-**Planned stack** (decided 2026-12-03, stage 0 of the roadmap): a pnpm monorepo with `apps/web` (React + Vite + React
-Router — the app is a client-side SPA, Next.js is used only for routing), `apps/api` (NestJS, taking over `/api/ai`
-with authentication), `packages/domain` (today's `src/domain`), and later `services/ml` (Python). Every feature keeps
-working without AI; language and vision models stay optional.
+**Stack:** a pnpm monorepo. `apps/web`: React 19 + Vite + React Router (a client-side SPA), TypeScript 5.9,
+Tailwind CSS 3, zustand, zod, idb, MediaPipe Tasks Vision 0.10.35 (pinned exactly: 1.x sends usage metrics to Google —
+[`docs/research/mediapipe-benchmark.md`](./docs/research/mediapipe-benchmark.md)). `apps/api`: NestJS. Tests: Vitest,
+Puppeteer. Later `services/ml` (Python). Every feature keeps working without AI; language and vision models stay
+optional.
 
 ## Status (2026-12-02)
 
 - Type check clean, **978 unit tests in 44 files pass**, production build succeeds. About 200 browser tests exist
-  (`npm run test:e2e`). CI (GitHub Actions, `.github/workflows/ci.yml`) runs lint, format check, typecheck, unit
+  (`pnpm test:e2e`). CI (GitHub Actions, `.github/workflows/ci.yml`) runs lint, format check, typecheck, unit
   tests and the build on every pull request and on `main`.
 - **Score calibration:** a metric inside its reference band scores 100, and the 0–100 aggregate maps linearly onto the
   1–10 scale. A rendered head scan with 55 % of the model evaluated reads 7.38 "High". Until the score is calibrated

@@ -1,0 +1,52 @@
+{
+  "name": "@facelab/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "vite build && vitest run --config e2e/vitest.config.ts",
+    "test:e2e:run": "vitest run --config e2e/vitest.config.ts",
+    "test:photos": "vitest run --config e2e/vitest.real.config.ts",
+    "bench:mediapipe": "vitest run --config e2e/vitest.bench.config.ts",
+    "exp:visibility": "vitest run --config e2e/vitest.visibility.config.ts",
+    "eval:muct": "vitest run --config e2e/vitest.datasets.config.ts",
+    "postinstall": "node scripts/sync-mediapipe.mjs"
+  },
+  "dependencies": {
+    "@facelab/ai": "workspace:*",
+    "@facelab/domain": "workspace:*",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@mediapipe/tasks-vision": "0.10.35",
+    "clsx": "^2.1.1",
+    "idb": "^8.0.4",
+    "immer": "^11.2.9",
+    "lucide-react": "^1.70.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.3",
+    "tailwind-merge": "^3.7.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "autoprefixer": "^10.6.2",
+    "fake-indexeddb": "^6.2.8",
+    "postcss": "^8.5.32",
+    "puppeteer-core": "^25.17.0",
+    "tailwindcss": "^3.4.19",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.0"
+  }
+}

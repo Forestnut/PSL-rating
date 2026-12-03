@@ -1,0 +1,68 @@
+/**
+ * Every screen of the app. Pages load on demand, so the first visit downloads only the screen it opens.
+ */
+import { createBrowserRouter, Outlet, type RouteObject } from "react-router";
+import { AppProviders } from "@/components/layout/AppProviders";
+import { AppShell } from "@/components/layout/AppShell";
+import RouteError from "@/pages/RouteError";
+import NotFound from "@/pages/NotFound";
+
+type PageModule = { default: React.ComponentType };
+const page = (load: () => Promise<PageModule>): Pick<RouteObject, "lazy"> => ({
+  lazy: async () => ({ Component: (await load()).default }),
+});
+
+const RootLayout = () => (
+  <AppProviders>
+    <Outlet />
+  </AppProviders>
+);
+
+const WorkspaceLayout = () => (
+  <AppShell>
+    <Outlet />
+  </AppShell>
+);
+
+export const routes: RouteObject[] = [
+  {
+    element: <RootLayout />,
+    children: [
+      {
+        element: <WorkspaceLayout />,
+        children: [
+          {
+            errorElement: <RouteError />,
+            children: [
+              { index: true, ...page(() => import("@/pages/Dashboard")) },
+              { path: "new", ...page(() => import("@/pages/NewAnalysis")) },
+              { path: "library", ...page(() => import("@/pages/Library")) },
+              { path: "history", ...page(() => import("@/pages/History")) },
+              { path: "compare", ...page(() => import("@/pages/Compare")) },
+              { path: "profiles", ...page(() => import("@/pages/Profiles")) },
+              { path: "facegpt", ...page(() => import("@/pages/FaceGPT")) },
+              { path: "settings", ...page(() => import("@/pages/Settings")) },
+              {
+                path: "analysis/:id",
+                children: [
+                  { index: true, ...page(() => import("@/pages/analysis/Overview")) },
+                  { path: "editor", ...page(() => import("@/pages/analysis/Editor")) },
+                  { path: "harmony", ...page(() => import("@/pages/analysis/Harmony")) },
+                  { path: "angularity", ...page(() => import("@/pages/analysis/Angularity")) },
+                  { path: "dimorphism", ...page(() => import("@/pages/analysis/Dimorphism")) },
+                  { path: "features", ...page(() => import("@/pages/analysis/Features")) },
+                  { path: "scoring", ...page(() => import("@/pages/analysis/Scoring")) },
+                  { path: "ai", ...page(() => import("@/pages/analysis/AI")) },
+                  { path: "report", ...page(() => import("@/pages/analysis/Report")) },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+];
+
+export const createRouter = () => createBrowserRouter(routes);
