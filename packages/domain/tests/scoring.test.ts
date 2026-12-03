@@ -326,3 +326,20 @@ describe("scoring engine", () => {
     expect(report.coverage).toBe(0);
   });
 });
+
+describe("what a score rests on (basis) ignores what a person overrode", () => {
+  it("counts no input of an overridden pillar or region", () => {
+    const profile = cloneProfile(BUILT_IN_PROFILES[0]);
+    const plain = computeScores({ profile, results: [], features: [], availableViews: ["front"] });
+    const overridden = computeScores({
+      profile,
+      results: [],
+      features: [],
+      availableViews: ["front"],
+      pillarOverrides: Object.fromEntries(plain.pillars.map((p) => [p.id, { score: 70, at: 0 }])),
+      regionOverrides: Object.fromEntries(plain.regions.map((r) => [r.id, { score: 70, at: 0 }])),
+    });
+    expect(plain.basis!.asked).toBeGreaterThan(0);
+    expect(overridden.basis).toEqual({ scored: 0, asked: 0 });
+  });
+});

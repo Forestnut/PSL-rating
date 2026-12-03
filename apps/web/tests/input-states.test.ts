@@ -332,7 +332,7 @@ describe("a pillar lists every input the profile asks for", () => {
 
 // ------------------------------------------------------------------------------------- penalize
 
-describe("penalize: what a pillar penalises is what it penalised before", () => {
+describe("penalize: since 0.6.0 a pillar penalises what a region penalises (D2)", () => {
   const penalising = (penalty: number) => {
     const profile = psl();
     profile.missingData = "penalize";
@@ -340,13 +340,13 @@ describe("penalize: what a pillar penalises is what it penalised before", () => 
     return profile;
   };
 
-  it("does not penalise the metrics of a view that has no landmarks: the pillar stays without a score", () => {
+  it("penalises the metrics of a view that has no photograph: the pillar scores the penalty", () => {
     const report = scoresOf(analysisWith({ front: frontSet() }, undefined, penalising(0)));
-    // Were the 19 listed side metrics penalised, this pillar would score the penalty: 0.
-    expect(pillarOf(report, "harmony.side").score).toBeNull();
-    // Angularity: 7 measured front metrics and 6 listed side metrics. Its score is the 7, unpenalised.
+    // The 19 listed side metrics are penalised, so this pillar scores the penalty: 0.
+    expect(pillarOf(report, "harmony.side").score).toBe(0);
+    // Angularity: 7 measured front metrics and 6 listed side metrics, now penalised too.
     const renormalised = scoresOf(analysisWith({ front: frontSet() }));
-    expect(pillarOf(report, "angularity").score).toBe(pillarOf(renormalised, "angularity").score);
+    expect(pillarOf(report, "angularity").score!).toBeLessThan(pillarOf(renormalised, "angularity").score!);
   });
 
   it("…whether the photograph is missing or merely unmarked", () => {
@@ -354,6 +354,15 @@ describe("penalize: what a pillar penalises is what it penalised before", () => 
     const unmarked = scoresOf(analysisWith({ front: frontSet() }, ["front", "side"], penalising(0)));
     expect(unmarked.raw).toBe(missing.raw);
     expect(unmarked.pillars.map((pillar) => pillar.score)).toEqual(missing.pillars.map((pillar) => pillar.score));
+  });
+
+  it("a profile may exempt a photograph that was never added — not one that was added and not marked", () => {
+    const exempting = () => ({ ...penalising(0), penalizeMissingViews: false });
+    const missing = scoresOf(analysisWith({ front: frontSet() }, ["front"], exempting()));
+    const unmarked = scoresOf(analysisWith({ front: frontSet() }, ["front", "side"], exempting()));
+    expect(pillarOf(missing, "harmony.side").score).toBeNull();
+    expect(pillarOf(unmarked, "harmony.side").score).toBe(0);
+    expect(missing.raw!).toBeGreaterThan(unmarked.raw!);
   });
 
   it("still penalises a point that is missing on a view that has landmarks", () => {
@@ -373,11 +382,13 @@ describe("penalize: what a pillar penalises is what it penalised before", () => 
     expect(chin(penalised).score!).toBeLessThan(chin(renormalised).score!);
   });
 
-  it("says in the explanation which absent inputs the policy does not reach", () => {
+  it("says in the explanation which absent inputs the policy reaches", () => {
     const report = scoresOf(analysisWith({ front: frontSet() }, undefined, penalising(40)));
-    expect(report.explanation.join(" ")).toContain(
-      "metrics of a view that has no landmarks at all, which are listed and not penalised",
+    expect(report.explanation.join(" ")).toContain("also inputs whose photograph was never added");
+    const exempt = scoresOf(
+      analysisWith({ front: frontSet() }, undefined, { ...penalising(40), penalizeMissingViews: false }),
     );
+    expect(exempt.explanation.join(" ")).toContain("except inputs whose photograph was never added");
   });
 });
 
@@ -508,7 +519,7 @@ describe("coverage is computed the way the score is", () => {
     const analysis = analysisWith({ front: frontSet() });
     const computation = computeAnalysis(analysis);
     const snapshot = createSnapshot(analysis, computation);
-    expect(snapshot.engineVersion).toBe("0.5.2");
+    expect(snapshot.engineVersion).toBe("0.6.0");
     expect(snapshot.summary.coverage).toBe(computation.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(computation.scores.photoCoverage);
   });
@@ -517,20 +528,21 @@ describe("coverage is computed the way the score is", () => {
 // ---------------------------------------------------------------------------- partial + sentences
 
 describe("a score that rests on part of the model says so", () => {
-  it("is partial below the threshold — and the score is the score it would be without the label", () => {
+  it("is partial whenever an input is missing — and the score is the score it would be without the label", () => {
     const report = scoresOf(analysisWith({ front: frontSet() }));
-    expect(PARTIAL_MODEL_THRESHOLD).toBe(0.8);
     expect(report.partial).toBe(true);
+    expect(report.basis).toEqual({ scored: 61, asked: 123 });
     expect(report.raw).toBeCloseTo(92.73, 2);
     expect(report.display).toBe(9.35);
     expect(describeCoverage(report).note).toBe(
-      "Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated.",
+      "Partial: the score rests on 61 of the 123 inputs the profile asks for — 30 inputs need a side photograph, 32 features are not rated.",
     );
     expect(coverageLine(report)).toBe("55% of the model · 71% of the supplied photographs");
   });
 
-  it("is not partial without a score, nor at or above the threshold", () => {
+  it("is not partial without a score; a report stored before 0.6.0 is partial below the threshold", () => {
     expect(scoresOf(analysisWith({})).partial).toBe(false);
+    expect(PARTIAL_MODEL_THRESHOLD).toBe(0.8);
     const at = (coverage: number) => describeCoverage({ coverage, raw: 80 }).partial;
     expect([at(0.79), at(0.8), at(1)]).toEqual([true, false, false]);
     expect(describeCoverage({ coverage: 0.3, raw: null }).partial).toBe(false);
@@ -591,20 +603,26 @@ describe("a score that rests on part of the model says so", () => {
     const computation = computeAnalysis(analysis);
     const sentence = "30 inputs need a side photograph, 32 features are not rated";
     expect(computation.scores.explanation.join("\n")).toContain(
-      `Partial model: the score rests on less than 80% of it. Not evaluated: ${sentence}.`,
+      `Partial: some inputs the profile asks for have no score. Not evaluated: ${sentence}.`,
     );
 
     const grounding = buildGrounding(analysis, computation);
     expect(grounding).toContain("model coverage 55%; photo coverage 71%.");
     expect(grounding).toContain(
-      `Partial model: 55% of it was evaluated — ${sentence}. Say so whenever you quote the overall score`,
+      "The score rests on: from 61 of 123 inputs · 30 need a side photograph · 32 features not rated.",
+    );
+    expect(grounding).toContain(
+      `Partial: the score rests on 61 of the 123 inputs the profile asks for — ${sentence}. Say so whenever you quote the overall score`,
     );
     expect(grounding).toContain("  * Add a side photograph: 30 inputs need one.");
     expect(grounding).toMatch(/- Gonial angle \[[a-zA-Z.]+\]: Needs a side photograph\./);
 
     const markdown = analysisToMarkdown(analysis, computation);
     expect(markdown).toContain("- Coverage: 55% of the model · 71% of the supplied photographs");
-    expect(markdown).toContain(`- **Partial model: 55% of it was evaluated — ${sentence}.**`);
+    expect(markdown).toContain("- Rests on: from 61 of 123 inputs · 30 need a side photograph · 32 features not rated");
+    expect(markdown).toContain(
+      `- **Partial: the score rests on 61 of the 123 inputs the profile asks for — ${sentence}.**`,
+    );
     expect(markdown).toContain("## Missing inputs (62)");
     expect(markdown).toMatch(/\| Gonial angle \| [a-zA-Z.]+ \| No photograph \| Needs a side photograph\. \|/);
   });
@@ -755,8 +773,8 @@ describe("a result keeps the photograph it was measured on", () => {
 });
 
 describe("engine version", () => {
-  it("is 0.5.2: states, listed inputs and coverage changed; no score did", () => {
-    expect(ENGINE_VERSION).toBe("0.5.2");
+  it("is 0.6.0: scores moved under penalize only (D2); every input still has one of these states", () => {
+    expect(ENGINE_VERSION).toBe("0.6.0");
     const states: InputState[] = [
       "measured",
       "overridden",

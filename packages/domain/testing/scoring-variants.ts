@@ -1,14 +1,14 @@
 /**
- * What the open scoring decisions would do to a score — computed outside the engine.
+ * What the scoring decisions do to a score — computed outside the engine.
  *
- * `docs/design/scoring-decisions.md` quotes numbers for rules that are **not built**: decision D2
- * (does `penalize` penalise a missing photograph), decision D5 (the confidence of a landmark a person
- * corrected) and the way coverage is reported. This module produces those numbers without touching
- * the engine:
+ * `docs/design/scoring-decisions.md` quotes numbers for decision D2 (does `penalize` penalise a
+ * missing photograph), decision D5 (the confidence of a landmark a person corrected) and the way
+ * coverage is reported. Engine 0.6.0 built the chosen variants; this module still computes every
+ * variant, and the 0.5 rule, without touching the engine:
  *
  * - D2 and the score range are a second aggregation of the inputs the engine reports
  *   (`ScoreReport.pillars[].contributions`, `regions[].contributions`), done with the engine's own
- *   `aggregateScores`. `reaggregate` with the rule `TODAY` must reproduce the engine's result — the
+ *   `aggregateScores`. `reaggregate` with `ENGINE_RULE` must reproduce the engine's result — the
  *   test asserts that for every case before it trusts any variant.
  * - D5 needs no second aggregation: a variant is the same analysis with other confidence values on
  *   the corrected points, run through the unmodified engine.
@@ -141,11 +141,11 @@ export type Rule = (input: {
 const present = (c: Contribution) => c.present && c.score !== null;
 
 /**
- * The engine as it is (0.5.2). Under `penalize` a region penalises every absent input; a pillar
- * penalises an absent input only when the metric was evaluated — so not the metrics of a view that
- * has no photograph, and not those of a photograph nobody has marked.
+ * The engine before 0.6.0 (0.5.x). Under `penalize` a region penalised every absent input; a pillar
+ * penalised an absent input only when the metric was evaluated — so not the metrics of a view that
+ * has no photograph, and not those of a photograph nobody has marked. Kept to say what D2 changed.
  */
-export const TODAY: Rule = ({ contribution: c, layer, evaluated, profile }) => {
+export const RULE_0_5: Rule = ({ contribution: c, layer, evaluated, profile }) => {
   if (present(c)) return { score: c.score as number, weight: c.weight };
   if (profile.missingData !== "penalize") return null;
   if (layer === "pillar" && !evaluated) return null;
@@ -165,6 +165,18 @@ export const PENALIZE_MISSING_PHOTOGRAPH: Rule = ({ contribution: c, profile }) 
   if (profile.missingData !== "penalize") return null;
   return { score: profile.missingPenalty, weight: c.weight };
 };
+
+/** The engine since 0.6.0: variant C, or B where the profile exempts a missing photograph. */
+export const ENGINE_RULE: Rule = (input) =>
+  input.profile.penalizeMissingViews === false ? EXEMPT_MISSING_PHOTOGRAPH(input) : PENALIZE_MISSING_PHOTOGRAPH(input);
+
+/** `penalize`, with a photograph that was never added exempt (`penalizeMissingViews: false`). */
+export const penalizeExemptingViews =
+  (penalty: number) =>
+  (profile: ScoringProfile): void => {
+    penalize(penalty)(profile);
+    profile.penalizeMissingViews = false;
+  };
 
 /** Every absent input counted as if it had this score — the two ends of what the score could be. */
 export const absentScoredAt =
@@ -245,7 +257,7 @@ export const detectorConfidence = (id: string, view: ViewType): number => {
   const def = LANDMARK_BY_ID[id];
   let confidence = 0.92;
   if (view === "side") {
-    if (def?.hiddenInProfile || def?.group === "eye" || def?.group === "brow") confidence = 0.45;
+    if (def?.group === "eye" || def?.group === "brow") confidence = 0.45;
     if (def?.group === "ear") confidence = 0.6;
   }
   if (view === "threeQuarter") confidence *= 0.95;

@@ -32,6 +32,8 @@ interface Loaded {
     coverage: number;
     /** The score rests on only part of the model. */
     partial: boolean;
+    /** Inputs scored, of those asked for. Absent from snapshots made before engine 0.6.0. */
+    basis?: { scored: number; asked: number };
     /** Engine that produced the figures; coverage is comparable only between equal versions. */
     engineVersion: string;
     pillars: { id: string; label: string; score: number | null }[];
@@ -69,6 +71,7 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
         scaleLabel: computation.scores.scale.label,
         coverage: computation.scores.coverage,
         partial: describeCoverage(computation.scores).partial,
+        basis: computation.scores.basis,
         engineVersion: ENGINE_VERSION,
         pillars: computation.scores.pillars.map((pillar) => ({
           id: pillar.id,
@@ -102,6 +105,7 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
       scaleLabel: snapshot.scores.scale.label,
       coverage: snapshot.scores.coverage,
       partial: describeCoverage(snapshot.scores).partial,
+      basis: snapshot.scores.basis,
       engineVersion: snapshot.engineVersion,
       pillars: snapshot.scores.pillars.map((pillar) => ({ id: pillar.id, label: pillar.label, score: pillar.score })),
       profileName: snapshot.profile.name,
@@ -353,6 +357,7 @@ export default function ComparePage() {
                     tier={side.scores.tier}
                     coverage={side.scores.coverage}
                     partial={side.scores.partial}
+                    basis={side.scores.basis}
                     size={96}
                   />
                   <div className="min-w-0">
@@ -366,8 +371,11 @@ export default function ComparePage() {
                         tone={side.scores.partial ? "warn" : "good"}
                         title={`Model coverage as engine ${side.scores.engineVersion} computed it. Coverage is comparable only between equal engine versions.`}
                       >
-                        {side.scores.partial ? "partial · " : ""}coverage {Math.round(side.scores.coverage * 100)}% ·
-                        engine {side.scores.engineVersion}
+                        {side.scores.partial ? "partial · " : ""}
+                        {side.scores.basis
+                          ? `${side.scores.basis.scored} of ${side.scores.basis.asked} inputs`
+                          : `coverage ${Math.round(side.scores.coverage * 100)}%`}{" "}
+                        · engine {side.scores.engineVersion}
                       </Badge>
                       <span className="text-2xs text-faint">{side.measurementCount} measurements</span>
                     </div>

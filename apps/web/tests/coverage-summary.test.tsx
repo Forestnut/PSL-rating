@@ -1,6 +1,6 @@
 /**
  * What a score rests on, as the screens say it (engine 0.5.2, decisions D1-A, D3-A and D6 of the
- * scoring design). Rendered on the server, like `render.test.tsx`; the Scoring page itself is
+ * scoring design; since 0.6.0 also P1 — counted inputs — and P2 — the two ends of the score). Rendered on the server, like `render.test.tsx`; the Scoring page itself is
  * exercised in a browser (`e2e/synthetic/scoring.e2e.ts`).
  */
 import { describe, expect, it } from "vitest";
@@ -55,18 +55,35 @@ const presentations = (html: string): { blocks: string; table: string } => {
 };
 
 describe("partial model", () => {
-  it("says how much of the model the score comes from, and what would supply the rest", () => {
+  it("says how many inputs the score rests on, and what would supply the rest", () => {
     const html = renderToString(<PartialModelNotice report={frontOnly} />);
     expect(html).toContain('data-testid="partial-model"');
     expect(html).toContain(`data-coverage="${frontOnly.coverage.toFixed(4)}"`);
     const shown = text(html);
-    expect(shown).toContain("Partial model");
-    expect(shown).toContain("This score comes from 55% of the scoring model.");
+    expect(shown).toContain("Partial score");
+    expect(shown).toContain("This score rests on 61 of the 123 inputs the profile asks for.");
     expect(shown).toContain("says nothing about the rest");
     expect(shown).toContain("Add a side photograph: 30 inputs need one.");
     expect(shown).toContain("Rate the features: 32 features are not rated.");
     // The notice describes the score. It does not show, alter or withhold it.
     expect(shown).not.toMatch(/9\.35|92\.7/);
+    // Without the scale — everywhere but the Scoring page — it gives no range.
+    expect(html).not.toContain("score-range");
+  });
+
+  it("on the Scoring page, says where the score could lie (P2)", () => {
+    const html = renderToString(<PartialModelNotice report={frontOnly} scale={frontOnly.scale} />);
+    expect(html).toContain(`data-low="${frontOnly.range!.low!.toFixed(4)}"`);
+    expect(text(html)).toMatch(
+      /With every missing input at 0 it would be 5\.52 \/ 10 ?; with every one at 100, 9\.57 \/ 10 ?\./,
+    );
+  });
+
+  it("a report stored before 0.6.0 is still described by its coverage", () => {
+    const stored = { coverage: 0.61, raw: 92.7, partial: true, gaps: frontOnly.gaps };
+    const shown = text(renderToString(<PartialModelNotice report={stored} scale={frontOnly.scale} />));
+    expect(shown).toContain("This score comes from 61% of the scoring model.");
+    expect(shown).not.toContain("With every missing input");
   });
 
   it("is not shown for a complete model, nor where there is no score to qualify", () => {
@@ -98,13 +115,32 @@ describe("partial model", () => {
     expect(whole).toContain('data-partial="false"');
     expect(text(whole)).toContain("91% of the model");
     expect(text(whole)).not.toContain("partial");
+
+    // From engine 0.6.0 the dial counts inputs.
+    const counted = renderToString(
+      <ScoreDial score={frontOnly.raw} display="9.35" label="PSL" partial basis={frontOnly.basis} />,
+    );
+    expect(text(counted)).toContain("partial · 61 of 123 inputs");
+    expect(counted).toContain('aria-label="PSL: 9.35 — partial, from 61 of 123 inputs"');
+    const complete = renderToString(
+      <ScoreDial score={80} display="8.2" label="PSL" partial={false} basis={{ scored: 123, asked: 123 }} />,
+    );
+    expect(text(complete)).toContain("all 123 inputs");
   });
 
-  it("gives the one-line form for screens without room for the notice", () => {
-    expect(text(renderToString(<CoverageNote report={frontOnly} />))).toBe(
-      "Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated.",
+  it("gives the one-line headline (P1): counted inputs and what is missing; complete only when nothing is", () => {
+    const html = renderToString(<CoverageNote report={frontOnly} />);
+    expect(text(html)).toBe("from 61 of 123 inputs · 30 need a side photograph · 32 features not rated");
+    expect(html).toContain('data-partial="true"');
+    const whole = renderToString(
+      <CoverageNote report={{ coverage: 1, raw: 70, partial: false, gaps: [], basis: { scored: 123, asked: 123 } }} />,
     );
+    expect(text(whole)).toBe("complete · all 123 inputs");
+    expect(whole).toContain('data-partial="false"');
+    // A report stored before 0.6.0: a line only when it was partial.
     expect(renderToString(<CoverageNote report={{ coverage: 0.9, raw: 70, partial: false }} />)).toBe("");
+    // No score, no line.
+    expect(renderToString(<CoverageNote report={computeAnalysis(analysisWith({})).scores} />)).toBe("");
   });
 });
 
@@ -146,7 +182,7 @@ describe("coverage across engine versions", () => {
   it("a snapshot keeps both figures and the version that counted them", () => {
     const analysis = analysisWith({ front: frontSet() });
     const snapshot = createSnapshot(analysis, computeAnalysis(analysis));
-    expect(snapshot.engineVersion).toBe("0.5.2");
+    expect(snapshot.engineVersion).toBe("0.6.0");
     expect(snapshot.summary.coverage).toBe(snapshot.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(snapshot.scores.photoCoverage);
     expect(hasModelCoverage(snapshot.scores)).toBe(true);

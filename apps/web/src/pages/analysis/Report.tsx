@@ -189,15 +189,13 @@ const ReportContent = ({ id }: { id: string }) => {
             tier={scores.tier}
             coverage={scores.coverage}
             partial={scores.partial}
+            basis={scores.basis}
             size={116}
           />
         </header>
 
         {/* A printed score must carry its own caveat: the page may be read without the app. */}
-        <CoverageNote
-          report={scores}
-          className="rounded border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs leading-relaxed text-ink"
-        />
+        <CoverageNote report={scores} className="rounded border border-line px-3 py-2 text-xs leading-relaxed" />
 
         <div className="rounded border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs leading-relaxed text-muted">
           <strong className="text-ink">This is an experimental aesthetic assessment, not a medical document.</strong> It

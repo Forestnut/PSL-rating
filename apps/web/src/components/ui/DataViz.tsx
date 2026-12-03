@@ -144,6 +144,7 @@ export const ScoreDial = ({
   size = 132,
   coverage,
   partial,
+  basis,
   caption,
 }: {
   score: number | null;
@@ -155,6 +156,8 @@ export const ScoreDial = ({
   coverage?: number;
   /** The score rests on only part of the scoring model: said next to it, wherever the dial is shown. */
   partial?: boolean;
+  /** How many inputs the score rests on, of how many asked for (engine 0.6.0+). Said instead of `coverage`. */
+  basis?: { scored: number; asked: number };
   caption?: string;
 }) => {
   const stroke = size / 11;
@@ -172,7 +175,13 @@ export const ScoreDial = ({
         height={size}
         viewBox={`0 0 ${size} ${size}`}
         role="img"
-        aria-label={`${label ?? "Score"}: ${display ?? "no score"}${partial && coverage !== undefined ? ` — partial, from ${Math.round(coverage * 100)}% of the model` : ""}`}
+        aria-label={`${label ?? "Score"}: ${display ?? "no score"}${
+          partial && basis
+            ? ` — partial, from ${basis.scored} of ${basis.asked} inputs`
+            : partial && coverage !== undefined
+              ? ` — partial, from ${Math.round(coverage * 100)}% of the model`
+              : ""
+        }`}
       >
         <g transform={`rotate(135 ${size / 2} ${size / 2})`}>
           <circle
@@ -224,10 +233,10 @@ export const ScoreDial = ({
           </text>
         )}
       </svg>
-      {(tier || coverage !== undefined) && (
+      {(tier || coverage !== undefined || basis) && (
         <div className="mt-1 flex flex-col items-center gap-0.5">
           {tier && <span className="text-sm font-medium text-muted">{tier}</span>}
-          {coverage !== undefined && (
+          {(basis || coverage !== undefined) && (
             <span
               className={
                 partial ? "numeric text-center text-xs font-medium text-warn" : "numeric text-center text-xs text-faint"
@@ -237,7 +246,13 @@ export const ScoreDial = ({
             >
               {/* The figure stays in one piece: a narrow dial breaks the line after "partial ·", not inside it. */}
               {partial ? "partial · " : ""}
-              <span className="whitespace-nowrap">{Math.round(coverage * 100)}% of the model</span>
+              <span className="whitespace-nowrap">
+                {basis
+                  ? basis.scored >= basis.asked
+                    ? `all ${basis.asked} inputs`
+                    : `${basis.scored} of ${basis.asked} inputs`
+                  : `${Math.round((coverage ?? 0) * 100)}% of the model`}
+              </span>
             </span>
           )}
         </div>

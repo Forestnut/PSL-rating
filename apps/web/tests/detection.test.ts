@@ -153,7 +153,7 @@ describe("mesh mapping", () => {
   });
 
   it("lowers confidence for profile-only extrapolation and three-quarter views", () => {
-    const eyeId = LANDMARK_CATALOG.find((def) => def.group === "eye" && def.mesh && !def.hiddenInProfile)?.id;
+    const eyeId = LANDMARK_CATALOG.find((def) => def.group === "eye" && def.mesh)?.id;
     const earId = LANDMARK_CATALOG.find((def) => def.group === "ear" && def.mesh)?.id;
     expect(eyeId).toBeTruthy();
     expect(earId).toBeTruthy();

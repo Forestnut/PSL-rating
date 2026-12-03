@@ -24,6 +24,7 @@ import {
   InputStateBadge,
   NotScoredPanel,
   PartialModelNotice,
+  CoverageNote,
   stateOfMissing,
 } from "@/components/scoring/CoverageSummary";
 import { hasModelCoverage, LEGACY_COVERAGE_NOTE } from "@facelab/domain/scoring/describe";
@@ -243,7 +244,7 @@ const ScoringContent = ({ id }: { id: string }) => {
         </Callout>
       )}
 
-      <PartialModelNotice report={scores} />
+      <PartialModelNotice report={scores} scale={scores.scale} />
 
       {/* `min-w-0`: a grid column is otherwise as wide as the longest unbroken row inside it — the
           missing-input rows made this page 631 px wide on a 390 px screen. */}
@@ -259,8 +260,10 @@ const ScoringContent = ({ id }: { id: string }) => {
               tier={scores.tier}
               coverage={scores.coverage}
               partial={scores.partial}
+              basis={scores.basis}
               size={160}
             />
+            <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-xs" />
             <div className="mt-2 text-center">
               <Link to="/profiles" className="tap-link text-sm text-accent hover:underline">
                 {scores.profileName} v{scores.profileVersion}

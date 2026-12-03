@@ -34,6 +34,7 @@ export const buildGrounding = (analysis: Analysis, computation: AnalysisComputat
   lines.push(
     "Model coverage is the share of the scoring model that was evaluated at all. Photo coverage is the share of what the supplied photographs allow.",
   );
+  if (coverage.headline) lines.push(`The score rests on: ${coverage.headline}.`);
   if (coverage.note) {
     lines.push(`${coverage.note} Say so whenever you quote the overall score: it describes the evaluated part only.`);
   }
