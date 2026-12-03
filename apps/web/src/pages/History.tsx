@@ -107,7 +107,7 @@ export default function HistoryPage() {
     ];
   }, [chartAnalysis]);
 
-  const latest = filtered[0];
+  const latest = filtered.find((row) => !row.empty);
   const first = [...filtered].reverse().find((row) => !row.empty);
   const netChange =
     latest && first && latest.overall !== null && first.overall !== null ? latest.overall - first.overall : null;
