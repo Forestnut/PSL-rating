@@ -1,3 +1,4 @@
+import { isEmptySnapshot } from "@facelab/domain/analysis/snapshots";
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { Link } from "react-router";
@@ -17,6 +18,8 @@ interface Row {
   analysisId: string;
   analysisName: string;
   snapshotId: string;
+  /** Taken before there was a landmark or a score (stored by builds before 0.6.0). */
+  empty: boolean;
   createdAt: number;
   overall: number | null;
   coverage: number;
@@ -38,11 +41,16 @@ export default function HistoryPage() {
     for (const analysis of library) {
       const snapshots = [...analysis.snapshots].sort((a, b) => a.createdAt - b.createdAt);
       snapshots.forEach((snapshot, index) => {
-        const previous = snapshots[index - 1];
+        // The change is measured from the snapshot before it that has a score: an empty one is not a baseline.
+        const previous = snapshots
+          .slice(0, index)
+          .reverse()
+          .find((item) => !isEmptySnapshot(item));
         all.push({
           analysisId: analysis.id,
           analysisName: analysis.name,
           snapshotId: snapshot.id,
+          empty: isEmptySnapshot(snapshot),
           createdAt: snapshot.createdAt,
           overall: snapshot.scores.raw,
           coverage: snapshot.summary.coverage,
@@ -99,8 +107,8 @@ export default function HistoryPage() {
     ];
   }, [chartAnalysis]);
 
-  const latest = filtered[0];
-  const first = filtered[filtered.length - 1];
+  const latest = filtered.find((row) => !row.empty);
+  const first = [...filtered].reverse().find((row) => !row.empty);
   const netChange =
     latest && first && latest.overall !== null && first.overall !== null ? latest.overall - first.overall : null;
 
@@ -248,12 +256,14 @@ export default function HistoryPage() {
                         data-analysis={row.analysisId}
                         title={row.modelCoverage ? undefined : LEGACY_COVERAGE_NOTE}
                       >
-                        coverage {Math.round(row.coverage * 100)}%{row.modelCoverage ? "" : " (older count)"}
+                        {row.empty
+                          ? "Created — no landmarks yet"
+                          : `coverage ${Math.round(row.coverage * 100)}%${row.modelCoverage ? "" : " (older count)"}`}
                       </span>
                     </div>
                   </div>
                   {row.delta !== null && <Delta value={row.delta} suffix="" />}
-                  <ScorePill score={row.overall} />
+                  {!row.empty && <ScorePill score={row.overall} />}
                   <Link to={`/compare?base=${row.analysisId}&snapshot=${row.snapshotId}`}>
                     <Button size="xs" variant="ghost" leadingIcon={<ArrowUpRight className="h-3 w-3" />}>
                       Compare

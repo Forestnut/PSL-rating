@@ -5,6 +5,7 @@
  * one-way artefacts for sharing or archiving. Every export states the engine version and the scoring
  * profile snapshot so a reader can tell how the numbers were produced.
  */
+import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
 import type { Analysis, AnalysisSnapshot } from "@facelab/domain/analysis/types";
 import type { AnalysisComputation } from "@facelab/domain/analysis/compute";
 import { ENGINE_VERSION } from "@facelab/domain/analysis/types";
@@ -145,7 +146,7 @@ const table = (rows: string[][], headers: string[]): string =>
 
 export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComputation): string => {
   const { scores } = computation;
-  const snapshot = analysis.snapshot;
+  const snapshot = newestScoredSnapshot(analysis);
   const top = [...computation.scoringResults]
     .filter((r) => r.score !== null && r.value !== null)
     .sort((a, b) => (a.score ?? 0) - (b.score ?? 0))
