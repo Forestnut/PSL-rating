@@ -75,15 +75,12 @@ const AIContent = ({ id }: { id: string }) => {
   const [attachmentInitialised, setAttachmentInitialised] = React.useState(false);
   const [sendingImage, setSendingImage] = React.useState(false);
 
-  if (!analysis || !computation) return null;
-  const { scores, scoringResults } = computation;
   const binding = ai.bindingFor(task);
 
   /** The photograph a run could carry: the front view, or the first one stored. */
-  const photograph = analysis.images.find((entry) => entry.role === "front") ?? analysis.images[0] ?? null;
+  const photograph = analysis?.images.find((entry) => entry.role === "front") ?? analysis?.images[0] ?? null;
   const modelReadsImages = binding ? supportsVision(binding.providerId, binding.model) : false;
   const canAttachImage = !!photograph && modelReadsImages;
-  const remoteProvider = binding ? !providerIsLocal(binding.providerId) : false;
 
   // The preference pre-ticks the box once the panel knows an image can be sent; it never sends one
   // on its own, and a person can untick it for a single run.
@@ -92,6 +89,10 @@ const AIContent = ({ id }: { id: string }) => {
     setAttachImage(settings.ai.includeImageInInterpretation);
     setAttachmentInitialised(true);
   }, [attachmentInitialised, canAttachImage, settings.ai.includeImageInInterpretation]);
+
+  if (!analysis || !computation) return null;
+  const { scores, scoringResults } = computation;
+  const remoteProvider = binding ? !providerIsLocal(binding.providerId) : false;
 
   const stored = Object.entries(analysis.interpretations).sort((a, b) => b[1].at - a[1].at);
   const flagged = [...scoringResults]

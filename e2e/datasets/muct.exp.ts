@@ -163,7 +163,6 @@ const GROUPS: Record<string, string[]> = {
   mouth: ["chelion.r", "chelion.l", "labrale.superius", "labrale.inferius", "stomion"],
   chin: ["menton"],
 };
-const groupOf = (id: string): string => Object.entries(GROUPS).find(([, ids]) => ids.includes(id))?.[0] ?? "other";
 const LANDMARKS = Object.keys(MUCT_TO_FACELAB);
 
 interface ImageResult {

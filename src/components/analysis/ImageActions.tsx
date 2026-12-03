@@ -286,7 +286,6 @@ const ConfirmChange = ({
       <div className="space-y-3">
         {thumbnail && (
           <div className="flex items-center gap-3 rounded-lg border border-line bg-raised/40 p-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={thumbnail} alt="" className="h-12 w-12 rounded object-cover" />
             <span className="text-xs text-muted">{existingFileName ?? "Current photograph"}</span>
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Filter, Search } from "lucide-react";
+import { Filter } from "lucide-react";
 import type { MetricResult } from "@/domain/metrics/types";
 import type { ViewType } from "@/domain/landmarks/types";
 import { MetricTable } from "./MetricTable";

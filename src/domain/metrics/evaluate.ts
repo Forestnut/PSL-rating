@@ -84,7 +84,7 @@ export const evaluateMetric = (
 ): MetricResult => {
   const reference = referenceForSex(def.reference, options.sex);
   const override = options.overrides?.[def.id];
-  let value: number | null = null;
+  let value: number | null;
   let error: string | undefined;
 
   if (override?.value !== undefined) {

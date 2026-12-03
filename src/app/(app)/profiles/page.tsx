@@ -17,15 +17,6 @@ import { Callout, EmptyState, Panel, PanelHeader } from "@/components/ui/Surface
 import { Modal } from "@/components/ui/Overlay";
 import { Field, Input, SearchInput, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
 
-const PILLAR_IDS: (keyof typeof METRIC_CATEGORY_LABEL)[] = [
-  "harmony.front.balance",
-  "harmony.side",
-  "angularity",
-  "dimorphism",
-  "symmetry",
-  "custom",
-];
-
 const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: () => void }) => {
   const saveProfile = useAnalysisStore((s) => s.saveProfile);
   const removeProfile = useAnalysisStore((s) => s.removeProfile);

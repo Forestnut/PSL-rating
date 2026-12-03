@@ -3,7 +3,7 @@
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, Check, MessageSquare, Plus, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, MessageSquare, Plus, Trash2 } from "lucide-react";
 import { useActiveAnalysis, useAnalysisComputation } from "@/hooks/useAnalysisData";
 import { useAnalysisStore } from "@/store/analysis";
 import { toast } from "@/store/ui";
@@ -19,7 +19,7 @@ import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Badge, EvidenceBadge } from "@/components/ui/Indicators";
-import { Callout, EmptyState, Panel, PanelHeader, Skeleton } from "@/components/ui/Surfaces";
+import { EmptyState, Panel, PanelHeader, Skeleton } from "@/components/ui/Surfaces";
 import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/Controls";
 import { Modal } from "@/components/ui/Overlay";
 import type { CustomMetricDef } from "@/domain/analysis/types";

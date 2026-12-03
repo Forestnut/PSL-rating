@@ -12,7 +12,6 @@ import { useElementWidth } from "@/hooks/useElementWidth";
 import {
   defaultSigma,
   formatValue,
-  positionOnRange,
   scoreBand,
   type ReferenceRange,
 } from "@/domain/metrics/reference";

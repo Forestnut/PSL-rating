@@ -38,8 +38,6 @@ import {
   type ScoringProfile,
 } from "./types";
 
-const featureLabel = (id: string) => FEATURE_BY_ID[id]?.label ?? id;
-
 const trustFor = (profile: ScoringProfile, provenance: MetricProvenance, kind: "metric" | "feature"): number => {
   if (kind === "feature") {
     return provenance === "ai" ? profile.trustWeights.featureAi : profile.trustWeights.featureManual;

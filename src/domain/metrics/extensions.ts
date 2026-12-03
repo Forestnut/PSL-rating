@@ -11,7 +11,6 @@
  */
 import { angleAt, distance, dot, sub, type Point } from "../geometry";
 import type { LandmarkResolver } from "../landmarks/resolver";
-import { HOMOLOGOUS_PAIRS } from "../landmarks/catalog";
 import type { MetricDef } from "./types";
 import { frankfurtVertical, horizontalExtent, mean, verticalExtent } from "./util";
 
@@ -33,16 +32,6 @@ const verticalAlong = (r: LandmarkResolver, a: string, b: string): number | null
   const up = frankfurtVertical(r);
   if (!pa || !pb || !up) return null;
   return Math.abs(dot(sub(pb, pa), up));
-};
-
-/** Horizontal (anterior–posterior) distance between two side-view landmarks. */
-const depthAlong = (r: LandmarkResolver, a: string, b: string): number | null => {
-  const pa = r.get(a);
-  const pb = r.get(b);
-  const up = frankfurtVertical(r);
-  if (!pa || !pb || !up) return null;
-  const forward = { x: up.y, y: -up.x };
-  return Math.abs(dot(sub(pb, pa), forward));
 };
 
 const ratioOrNull = (numerator: number | null, denominator: number | null): number | null =>

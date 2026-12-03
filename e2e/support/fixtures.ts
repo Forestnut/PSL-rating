@@ -28,7 +28,7 @@ const httpGet = async (url: string): Promise<Buffer> => {
   } catch (error) {
     const cause = error instanceof Error && error.cause instanceof Error ? ` (${error.cause.message})` : "";
     fetchFailure = `${error instanceof Error ? error.message : String(error)}${cause}`;
-    if (/^HTTP \d+$/.test(fetchFailure)) throw new Error(fetchFailure);
+    if (/^HTTP \d+$/.test(fetchFailure)) throw new Error(fetchFailure, { cause: error });
   }
   try {
     const args = ["--fail", "--silent", "--show-error", "--location", "--max-time", "120"];
@@ -37,7 +37,7 @@ const httpGet = async (url: string): Promise<Buffer> => {
     return stdout;
   } catch (error) {
     const detail = error instanceof Error ? error.message.split("\n").slice(-2).join(" ").trim() : String(error);
-    throw new Error(`fetch: ${fetchFailure}; curl: ${detail}`);
+    throw new Error(`fetch: ${fetchFailure}; curl: ${detail}`, { cause: error });
   }
 };
 
@@ -115,7 +115,7 @@ export const ensureNpmPackage = async (name: string, version: string): Promise<s
     if (cli && /npm-cli\.js$/.test(cli)) await exec(process.execPath, [cli, ...args], { maxBuffer: 16 * 1024 * 1024 });
     else await exec("npm", args, { maxBuffer: 16 * 1024 * 1024, shell: process.platform === "win32" });
   } catch (error) {
-    throw new Error(`npm could not install ${name}@${version} into ${prefix}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`npm could not install ${name}@${version} into ${prefix}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
   if (!existsSync(manifest)) throw new Error(`npm reported success but ${manifest} is missing.`);
   return directory;

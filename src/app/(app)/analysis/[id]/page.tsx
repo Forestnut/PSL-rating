@@ -10,7 +10,6 @@ import {
   FileText,
   History,
   ImagePlus,
-  Layers,
   RefreshCw,
   Trash2,
 } from "lucide-react";
@@ -19,12 +18,12 @@ import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/
 import { ImageActions } from "@/components/analysis/ImageActions";
 import { useAnalysisStore } from "@/store/analysis";
 import { CORE_LANDMARKS_BY_VIEW } from "@/domain/landmarks/catalog";
-import { METRIC_CATEGORY_LABEL, sharedLabels } from "@/domain/scoring/types";
-import { uid, cn, formatRelative } from "@/lib/utils";
+import { sharedLabels } from "@/domain/scoring/types";
+import { cn, formatRelative } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Badge, ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
-import { Callout, Divider, EmptyState, Panel, PanelHeader, SectionHeader, Skeleton, Stat } from "@/components/ui/Surfaces";
-import { CompositionBar, MiniBars, RadarChart, ScoreDial, TrendChart } from "@/components/ui/DataViz";
+import { Badge, ConfidenceBar, ScorePill } from "@/components/ui/Indicators";
+import { Callout, Divider, Panel, PanelHeader, Stat } from "@/components/ui/Surfaces";
+import { CompositionBar, RadarChart, ScoreDial, TrendChart } from "@/components/ui/DataViz";
 import { CoverageNote } from "@/components/scoring/CoverageSummary";
 import { MetricHighlights } from "@/components/metric/MetricTable";
 import { Modal } from "@/components/ui/Overlay";
@@ -32,8 +31,6 @@ import { GrowingField } from "@/components/ui/Controls";
 import { toast } from "@/store/ui";
 import type { ViewType } from "@/domain/landmarks/types";
 
-const pillarLabel = (id: string) =>
-  id === "features" ? "Features" : METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id;
 import { Page } from "@/components/layout/Page";
 
 const ImageCard = ({ view }: { view: ViewType }) => {
@@ -64,7 +61,6 @@ const ImageCard = ({ view }: { view: ViewType }) => {
     <div className="overflow-hidden rounded-lg border border-line bg-panel">
       <div className="relative">
         {url ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt="" className="h-[220px] w-full object-cover" style={{ objectPosition: "center 35%" }} />
         ) : (
           <div className="flex h-[220px] items-center justify-center text-faint">
@@ -110,7 +106,6 @@ const OverviewContent = ({ id }: { id: string }) => {
   const router = useRouter();
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
-  const patch = useAnalysisStore((s) => s.patch);
   const fetchSnapshot = useAnalysisStore((s) => s.fetchSnapshot);
   const removeAnalysis = useAnalysisStore((s) => s.removeAnalysis);
   const rename = useAnalysisStore((s) => s.rename);

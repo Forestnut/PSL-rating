@@ -36,7 +36,7 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
     throw new AIError(`Network request to ${path} failed: ${error instanceof Error ? error.message : "unknown"}`);
   }
   const text = await response.text();
-  let json: unknown = null;
+  let json: unknown;
   try {
     json = text ? JSON.parse(text) : null;
   } catch {

@@ -42,7 +42,6 @@ import {
   saveProfile as persistProfile,
   deleteProfile as removeProfile,
   writeToken,
-  type SaveOutcome,
   type UnsavedEntry,
 } from "../lib/persistence";
 import { createSaveQueue, onPageHide, onPageLeaving, onPageShow, type LeaveGuard, type PageLifecycle } from "../lib/autosave";

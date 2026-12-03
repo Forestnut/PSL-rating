@@ -537,7 +537,6 @@ const ImageThumb = ({ blobId }: { blobId: string }) => {
     };
   }, [blobId]);
   return url ? (
-    // eslint-disable-next-line @next/next/no-img-element
     <img src={url} alt="" className="h-28 w-full rounded border border-line object-cover object-[center_35%]" />
   ) : (
     <div className="h-28 w-full animate-pulse rounded border border-line bg-raised" />

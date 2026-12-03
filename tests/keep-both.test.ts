@@ -377,7 +377,7 @@ describe("Keep both while the analysis is being edited", () => {
   });
 
   it("a fast switch to another analysis during the decision: that one is not touched", async () => {
-    const { a, b, id } = await inConflict();
+    const { b, id } = await inConflict();
     const other = await b.store().createAnalysis({ name: "something else" });
     await b.store().openAnalysis(id);
     expect(b.store().conflicts.map((conflict) => conflict.id)).toEqual([id]);

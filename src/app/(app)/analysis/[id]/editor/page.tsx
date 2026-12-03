@@ -41,7 +41,7 @@ import { getImage } from "@/lib/persistence";
 import { decodeBlob, pixelStats } from "@/lib/image";
 import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Badge, StatusDot } from "@/components/ui/Indicators";
+import { StatusDot } from "@/components/ui/Indicators";
 import { Modal } from "@/components/ui/Overlay";
 import { Field, Select } from "@/components/ui/Controls";
 import { useUIStore } from "@/store/ui";
@@ -658,6 +658,40 @@ const EditorContent = ({ id }: { id: string }) => {
     return () => window.removeEventListener("keydown", handler);
   }, [centreOn, nudge, redo, selectedId, undo]);
 
+  /**
+   * Snapping is drawn with the existing overlay vocabulary (dashed lines plus one label), so the
+   * indicator cannot drift from the geometry it describes.
+   */
+  const snapPrimitives = React.useMemo<OverlayPrimitive[]>(() => {
+    if (!snapGuides || !image) return [];
+    const primitives: OverlayPrimitive[] = [];
+    const verticalX = snapGuides.axisX ?? snapGuides.vertical;
+    if (verticalX !== null) {
+      primitives.push({
+        kind: "line",
+        through: { a: { x: verticalX, y: 0 }, b: { x: verticalX, y: image.height } },
+        tone: "accent",
+        dashed: true,
+      });
+      primitives.push({
+        kind: "label",
+        at: { x: verticalX, y: 14 / Math.max(viewInfo.screenPxPerImagePx, 1e-6) },
+        text: snapGuides.axisX !== null ? "axis" : "aligned",
+        tone: "accent",
+        boxed: true,
+      });
+    }
+    if (snapGuides.horizontal !== null) {
+      primitives.push({
+        kind: "line",
+        through: { a: { x: 0, y: snapGuides.horizontal }, b: { x: image.width, y: snapGuides.horizontal } },
+        tone: "accent",
+        dashed: true,
+      });
+    }
+    return primitives;
+  }, [snapGuides, image, viewInfo.screenPxPerImagePx]);
+
   if (!analysis || !computation) return null;
 
   const activeTool = TOOL_BY_ID[tool];
@@ -790,40 +824,6 @@ const EditorContent = ({ id }: { id: string }) => {
       else next.add(guideId);
       return next;
     });
-
-  /**
-   * Snapping is drawn with the existing overlay vocabulary (dashed lines plus one label), so the
-   * indicator cannot drift from the geometry it describes.
-   */
-  const snapPrimitives = React.useMemo<OverlayPrimitive[]>(() => {
-    if (!snapGuides || !image) return [];
-    const primitives: OverlayPrimitive[] = [];
-    const verticalX = snapGuides.axisX ?? snapGuides.vertical;
-    if (verticalX !== null) {
-      primitives.push({
-        kind: "line",
-        through: { a: { x: verticalX, y: 0 }, b: { x: verticalX, y: image.height } },
-        tone: "accent",
-        dashed: true,
-      });
-      primitives.push({
-        kind: "label",
-        at: { x: verticalX, y: 14 / Math.max(viewInfo.screenPxPerImagePx, 1e-6) },
-        text: snapGuides.axisX !== null ? "axis" : "aligned",
-        tone: "accent",
-        boxed: true,
-      });
-    }
-    if (snapGuides.horizontal !== null) {
-      primitives.push({
-        kind: "line",
-        through: { a: { x: 0, y: snapGuides.horizontal }, b: { x: image.width, y: snapGuides.horizontal } },
-        tone: "accent",
-        dashed: true,
-      });
-    }
-    return primitives;
-  }, [snapGuides, image, viewInfo.screenPxPerImagePx]);
 
   const snapLabel = snapKindLabel(snapKind);
 

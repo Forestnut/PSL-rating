@@ -344,7 +344,7 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     const renderer = await openRenderer(browser);
     const results: PoseResult[] = [];
     let scale: { unitsPerPixel: number; triangles: number };
-    let spots: (Spot | null)[] = [];
+    const spots: (Spot | null)[] = [];
     try {
       const frontalOptions = renderOptions(POSES[FRONTAL]);
       scale = await renderer.page.evaluate((options: object) => (window as unknown as RendererWindow).scanScale(options), frontalOptions);
@@ -914,7 +914,7 @@ describe("mesh visibility against the occlusion the renderer knows", () => {
     lines.push(
       "## From which turn the scan hides a landmark",
       "",
-      `The smallest turn in the sweep (steps of ${settings.yawStep}°, up to ${settings.yawMax}°, no pitch) at which most of the nine traces are hidden — whether or not a face was detected at that turn. \"—\": never in the sweep. For a midline landmark: turn to the positive / to the negative side.`,
+      `The smallest turn in the sweep (steps of ${settings.yawStep}°, up to ${settings.yawMax}°, no pitch) at which most of the nine traces are hidden — whether or not a face was detected at that turn. "—": never in the sweep. For a midline landmark: turn to the positive / to the negative side.`,
       ""
     );
     table(["Landmark", "Side", "§5.1: `estimated` from", "On the far side, hidden from", "On the near side, hidden from"], hiddenFromRows);

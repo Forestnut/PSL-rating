@@ -837,7 +837,7 @@ export const detectLandmarks = async (
     let gpuFailure: unknown = null;
     let lastError: unknown = null;
     let loaded: LoadedLandmarker | null = null;
-    let diagnostics: DetectionDiagnostics | null = null;
+    let diagnostics: DetectionDiagnostics | null;
 
     for (const delegate of chain) {
       try {

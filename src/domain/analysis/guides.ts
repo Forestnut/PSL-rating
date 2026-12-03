@@ -169,7 +169,6 @@ const buildFifths = ({ resolver: r }: GuideContext): GuideResult => {
   const verticalHalf = top && bottom
     ? Math.abs(dot(sub(bottom, top), up)) / 2 + span * 0.04
     : span * 0.66;
-  const verticalCenter = top && bottom ? midpoint(top, bottom) : center;
 
   const primitives: OverlayPrimitive[] = [];
   // Boundary rules at 1/5 … 4/5, drawn parallel to the facial axis.

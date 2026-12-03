@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   SlidersVertical,
-  Sparkles,
   Triangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";

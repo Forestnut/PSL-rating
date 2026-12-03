@@ -334,7 +334,6 @@ export const ImageWithOverlay = ({
         style={{ transform: `rotate(${rotation}deg)`, transition: "transform 160ms ease-out" }}
       >
         {src ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={src}
             alt={alt}

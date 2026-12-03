@@ -25,7 +25,6 @@ export interface FunctionSpec {
 
 const n = (value: number): RuntimeValue => ({ type: "number", value: Number.isFinite(value) ? value : NaN });
 const p = (value: Point): RuntimeValue => ({ type: "point", value });
-const b = (value: boolean): RuntimeValue => ({ type: "boolean", value });
 
 const num = (v: RuntimeValue): number => (v.type === "number" ? v.value : v.type === "boolean" ? (v.value ? 1 : 0) : NaN);
 const pt = (v: RuntimeValue): Point => (v.type === "point" ? v.value : { x: NaN, y: NaN });

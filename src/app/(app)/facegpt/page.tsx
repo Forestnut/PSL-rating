@@ -2,11 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronDown, MessageSquarePlus, Send, Sparkles, Trash2, Eye, AlertTriangle } from "lucide-react";
-import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
+import { ChevronDown, MessageSquarePlus, Send, Trash2, Eye, AlertTriangle } from "lucide-react";
+import { useAnalysisLibrary } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { useAI } from "@/hooks/useAI";
-import { toast } from "@/store/ui";
 import { buildGrounding, suggestedPrompts } from "@/ai/grounding";
 import { computeAnalysis } from "@/domain/analysis/compute";
 import { chatWithFaceGPT, fetchModels, AIError } from "@/ai/client";
@@ -44,7 +43,6 @@ const MessageBubble = ({ message }: { message: ChatMessageRecord }) => {
 
 export default function FaceGPTPage() {
   const library = useAnalysisLibrary();
-  const hydrated = useAnalysisStore((s) => s.hydrated);
   const settings = useSettingsStore((s) => s.settings);
   const ai = useAI();
 

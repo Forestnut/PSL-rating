@@ -730,7 +730,8 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
         }
         await tx.done.catch(() => undefined);
         throw new Error(
-          `The import was rolled back: ${error instanceof Error ? error.message : String(error)}. Nothing was changed.`
+          `The import was rolled back: ${error instanceof Error ? error.message : String(error)}. Nothing was changed.`,
+          { cause: error }
         );
       }
 

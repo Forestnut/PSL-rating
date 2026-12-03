@@ -34,7 +34,6 @@ export const RegionThumb = ({
   return (
     <div className={cn("relative overflow-hidden rounded border border-line bg-canvas", className)}>
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={url}
           alt=""

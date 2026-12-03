@@ -178,7 +178,6 @@ const ReportContent = ({ id }: { id: string }) => {
               { url: sideUrl, role: "Side" },
             ].map(({ url, role }) =>
               url ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img key={role} src={url} alt={role} className="max-h-[220px] w-full rounded border border-line object-cover" />
               ) : null
             )}

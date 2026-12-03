@@ -20,7 +20,6 @@ export const AnalysisThumb = ({ analysis, className }: { analysis: Analysis; cla
   return (
     <div className={cn("relative overflow-hidden rounded-md border border-line bg-canvas", className)}>
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" className="h-full w-full object-cover opacity-90" loading="lazy" />
       ) : (
         <div className="flex h-full w-full items-center justify-center text-faint">

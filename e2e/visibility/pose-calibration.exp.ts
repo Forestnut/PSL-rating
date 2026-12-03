@@ -62,7 +62,6 @@ import {
   markdownTable,
   multiply,
   poseKey,
-  poseLabel,
   protocolPoses,
   quantile,
   rotationOfMatrix,

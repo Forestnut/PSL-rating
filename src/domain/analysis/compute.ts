@@ -16,7 +16,6 @@ import { compileFormula } from "../expression/parser";
 import { evaluateFormula } from "../expression/evaluate";
 import { computeScores } from "../scoring/engine";
 import type { ScoringProfile, ScoreReport } from "../scoring/types";
-import type { FeatureRating } from "../features/catalog";
 import { evaluateMeasurement, type MeasurementResult } from "./measurements";
 import { ENGINE_VERSION, type Analysis, type AnalysisSnapshot, type CustomMetricDef } from "./types";
 

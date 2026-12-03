@@ -10,7 +10,7 @@ import { distance, midpoint as mid2, type Point } from "../geometry";
 import type { LandmarkResolver } from "../landmarks/resolver";
 import type { MetricDef } from "./types";
 import type { OverlayPrimitive } from "./overlay";
-import { anteriorDir, angleToFrankfurt, frankfurtHorizontal, offsetFromLine, verticalExtent } from "./util";
+import { anteriorDir, frankfurtHorizontal, offsetFromLine, verticalExtent } from "./util";
 import { chinProjection, gonialAngle, mandibularPlaneAngle, ramusRatio } from "./computations";
 
 const profileSide = (r: LandmarkResolver, id: "gonion" | "tragion") =>
@@ -488,6 +488,3 @@ export const SIDE_METRICS: readonly MetricDef[] = [
   },
 ];
 
-/** Resolve which side id to use for a paired profile landmark. */
-const profileId = (r: LandmarkResolver, id: "gonion" | "tragion"): string =>
-  r.get(`${id}.l`) ? `${id}.l` : `${id}.r`;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { METRIC_BY_ID, ALL_METRICS, METRIC_COLLECTIONS, validateRegistry } from "../src/domain/metrics/registry";
 import { evaluateMetric, evaluateMetrics } from "../src/domain/metrics/evaluate";
 import { frontResolver, sideResolver } from "./fixtures";
+import { LandmarkResolver } from "../src/domain/landmarks/resolver";
 
 const value = (id: string, resolver = frontResolver(), view: "front" | "side" = "front") => {
   const def = METRIC_BY_ID[id];
@@ -188,7 +189,7 @@ describe("degenerate inputs", () => {
     const confident = evaluateMetric(METRIC_BY_ID["harmony.intercanthalEyeWidth"], resolver, { view: "front" });
     const set = resolver.set;
     for (const p of Object.values(set.points)) p.confidence = 0.2;
-    const shaky = evaluateMetric(METRIC_BY_ID["harmony.intercanthalEyeWidth"], new (resolver.constructor as any)(set), {
+    const shaky = evaluateMetric(METRIC_BY_ID["harmony.intercanthalEyeWidth"], new LandmarkResolver(set), {
       view: "front",
     });
     expect(shaky.reliability).toBeLessThan(confident.reliability);

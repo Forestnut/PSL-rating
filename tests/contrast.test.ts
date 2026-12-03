@@ -6,7 +6,7 @@
  * text colour falls under 4.5:1 on any surface it is used on. It also guards the two things that
  * used to break AA: alpha on a text colour, and `opacity` on a disabled control.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -57,8 +57,7 @@ describe("WCAG AA for text", () => {
     // no meaning on their own.
     const offenders: string[] = [];
     const walk = (dir: string) => {
-      const fs = readFileSync; void fs;
-      const files = require("node:fs").readdirSync(dir, { withFileTypes: true }) as { isDirectory: () => boolean; name: string }[];
+      const files = readdirSync(dir, { withFileTypes: true });
       for (const entry of files) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(full);

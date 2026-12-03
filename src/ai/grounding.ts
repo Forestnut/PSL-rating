@@ -15,13 +15,6 @@ import { viewList } from "@/domain/scoring/engine";
 /** The model is told how many inputs are missing in total, so a truncated list is never mistaken for a complete one. */
 const MISSING_INPUT_LIMIT = 20;
 
-const fmt = (value: number | null, unit: string): string => {
-  if (value === null) return "not available";
-  if (unit === "deg") return `${value.toFixed(1)}°`;
-  if (unit === "percent") return `${(value * 100).toFixed(1)}%`;
-  return value.toFixed(3);
-};
-
 export const buildGrounding = (analysis: Analysis, computation: AnalysisComputation): string => {
   const { scores } = computation;
   const lines: string[] = [];
