@@ -45,15 +45,17 @@ curl -L -o apps/web/public/models/face_landmarker.task \
 ```
 
 AI is optional. Provide keys through the environment (`FACELAB_OPENAI_KEY`, `FACELAB_ANTHROPIC_KEY`,
-`FACELAB_MISTRAL_KEY`, `FACELAB_OLLAMA_URL`, `FACELAB_COMPATIBLE_URL`; see `apps/web/.env.example`) or through Settings → AI,
-which writes `.facelab/keys.json` (git-ignored). **Do not expose the server to other people yet:** the `/api/ai/*`
-routes have no authentication.
+`FACELAB_MISTRAL_KEY`, `FACELAB_OLLAMA_URL`, `FACELAB_COMPATIBLE_URL`; see `apps/api/.env.example`) or through Settings → AI,
+which writes `apps/api/.facelab/keys.json` (git-ignored). The AI routes are served by `apps/api` (NestJS); the web app
+forwards `/api/*` to it (`FACELAB_API_URL`, default `http://127.0.0.1:3001`). Before the API is reachable by anyone
+else, set `FACELAB_API_PASSWORD` (it refuses to listen beyond loopback without one) and enter the same password in
+Settings → AI.
 
 ## Scripts
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev` | Development server on `0.0.0.0:3000` |
+| `pnpm dev` | Web (`0.0.0.0:3000`) and API (`127.0.0.1:3001`) together; `dev:web` / `dev:api` for one |
 | `pnpm build` / `pnpm start` | Production build and server |
 | `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm test` | Unit tests (Vitest, no browser) |
@@ -72,8 +74,9 @@ apps/web/src/lib         browser infrastructure: persistence (IndexedDB adapter 
 apps/web/src/store       zustand stores; one write path for analyses
 apps/web/src/hooks       React reads over stores and domain
 apps/web/src/components  UI primitives, layout, editor, metric and analysis panels
-apps/web/src/app         Next.js App Router pages + /api/ai route handlers
-apps/web/src/server      server-only: credential vault, provider transport, prompts
+apps/web/src/app         Next.js App Router pages
+apps/api                 NestJS API: /api/ai/* behind a password — credential vault, provider transport, prompts
+packages/ai              provider catalogue and request contracts shared by web and api
 apps/web/tests, e2e      unit tests; browser harness and research experiments
 ```
 
@@ -87,8 +90,8 @@ React or the browser, so the server can compute the same scores. The rules every
 Vitest, Puppeteer.
 
 **Target stack** (decided 2026-12-03, stage 0 of the roadmap, in progress): a pnpm monorepo — done: `packages/domain`
-and `apps/web`; next: `apps/api` (NestJS, taking over `/api/ai` with authentication), then `apps/web` on React + Vite +
-React Router instead of Next.js, and later `services/ml` (Python). Every feature keeps working without AI; language and
+`apps/web` and `apps/api` (NestJS, `/api/ai` behind a password); next: `apps/web` on React + Vite + React Router instead
+of Next.js, and later `services/ml` (Python). Every feature keeps working without AI; language and
 vision models stay optional.
 
 ## Status (2026-12-02)

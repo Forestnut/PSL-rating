@@ -38,7 +38,7 @@ footer.
    (fixed function set, static type check, guarded division). Never `eval`, `new Function`, or a `mathjs`-style
    escape hatch.
 7. **Privacy by architecture.** Images never leave the device unless the user enables remote vision *and* confirms
-   per-provider consent. API keys live on the server (`apps/web/src/server/vault.ts`) and the browser only receives a masked
+   per-provider consent. API keys live on the server (`apps/api/src/ai/vault.ts`) and the browser only receives a masked
    hint. Users can export everything and delete everything.
 8. **Uncertainty is stated.** Low landmark reliability, poor image quality, contested evidence and profile choice are
    surfaced next to the numbers they affect.
@@ -66,7 +66,7 @@ footer.
 | `/analysis/[id]/scoring` | Score explanation, pillar/region overrides, snapshots |
 | `/analysis/[id]/ai` | Interpretations, task routing, stored model output |
 | `/analysis/[id]/report` | Print/PDF-ready report, Markdown/CSV/JSON export |
-| `/api/ai/*` | Server routes: providers, keys, models, chat, interpret, features |
+| `/api/ai/*` | `apps/api` (NestJS, password-protected): providers, keys, models, chat, interpret, features |
 
 Navigation is code-driven in `apps/web/src/components/layout/navigation.ts`. Adding a page means adding it there so the
 sidebar, command palette and mobile nav stay in sync.
@@ -85,12 +85,13 @@ apps/web/src/ai          provider catalogue + browser transport for /api/ai.
 apps/web/src/hooks       reusable React reads over stores/domain (useAnalysisData, useAI).
 apps/web/src/components  presentational + interaction components, grouped by product area.
 apps/web/src/app         Next.js App Router: route composition only.
-apps/web/src/server      server-only code: credential vault, provider transport, prompts.
+apps/api/src/ai          the API (NestJS): credential vault, provider transport, prompts, host allowlist.
+packages/ai/src          provider catalogue and request contracts shared by web and api.
 ```
 
 Rules:
 
-- **Domain is pure.** It may import nothing from `apps/web/src/lib`, `apps/web/src/store`, `apps/web/src/components`, `apps/web/src/app` or `apps/web/src/server`.
+- **Domain is pure.** It may import nothing from `apps/web/src/lib`, `apps/web/src/store`, `apps/web/src/components`, `apps/web/src/app` or `apps/api`.
   It is the only place measurement, scoring and expression evaluation logic may live.
 - **Metric definitions are data, never UI.** A metric exists once in `packages/domain/src/metrics/*` and is drawn through the
   registry. The UI must not hardcode a label, formula or band.
@@ -102,8 +103,8 @@ Rules:
 - **Persistence is a boundary, not a detail.** Nothing outside `apps/web/src/lib/persistence` may reference `indexedDB`,
   `openDB` or an object-store name. Pages call `repositories.*` (or the named bindings in `persistence/index.ts`);
   they never assume a local database. See §8.
-- **Server code never leaks.** `apps/web/src/server/*` may only be imported by route handlers (or other server modules).
-  Prompts belong on the server so they can be tightened without shipping a client bundle.
+- **Server code never leaks.** Vault, transport and prompts live in `apps/api`; the web app reaches them only over
+  HTTP. Prompts belong on the server so they can be tightened without shipping a client bundle.
 - **No cycles.** `domain → lib → store → hooks → components → app`. If you need the reverse, pass props or use a
   store selector.
 
@@ -274,12 +275,12 @@ Since engine 0.5.2 (`docs/design/scoring-semantics.md` says which decisions are 
 ## 7. AI rules
 
 - Providers are pluggable: Ollama, OpenAI, Anthropic, Mistral, any OpenAI-compatible endpoint, plus an explicitly
-  labelled offline demo. Capability and locality are declared in `apps/web/src/ai/catalog.ts`.
-- Credentials are resolved server-side (`apps/web/src/server/vault.ts`), env vars first, then `.facelab/keys.json` (0600,
+  labelled offline demo. Capability and locality are declared in `packages/ai/src/catalog.ts`.
+- Credentials are resolved server-side (`apps/api/src/ai/vault.ts`), env vars first, then `.facelab/keys.json` (0600,
   git-ignored). The browser receives `hasKey`, a masked hint and the source only.
 - Each task (`vision`, `interpretation`, `facegpt`, `recommendation`, `landmark`) can be routed to its own
   provider/model. "Auto" resolves to the first configured provider.
-- Prompts live in `apps/web/src/server/prompts.ts` and always include house rules: do not recompute, do not diagnose, do not
+- Prompts live in `apps/api/src/ai/prompts.ts` and always include house rules: do not recompute, do not diagnose, do not
   invent, state evidence levels, state uncertainty.
 - Remote providers require `settings.ai.consentExternalImages` for any image payload. Local providers are exempt.
   The consent gate is enforced on the server as well as in the UI.
@@ -540,12 +541,13 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 
 ## 13. Adding an AI provider
 
-1. Add a `ProviderDefinition` to `apps/web/src/ai/catalog.ts` (kind, base URL, key requirement, locality, vision models,
+1. Add a `ProviderDefinition` to `packages/ai/src/catalog.ts` (kind, base URL, key requirement, locality, vision models,
    suggestions, docs).
-2. Extend `resolveCredentials` + env maps in `apps/web/src/server/vault.ts` if it needs a key or base URL.
-3. Implement a transport branch in `apps/web/src/server/providers.ts` (normalise to `ChatResult`; throw `ProviderError` with
+2. Extend `resolveCredentials` + env maps in `apps/api/src/ai/vault.ts` if it needs a key or base URL.
+3. If its host is new, it is allowed automatically once it is a `defaultBaseUrl` in the catalogue.
+4. Implement a transport branch in `apps/api/src/ai/providers.ts` (normalise to `ChatResult`; throw `ProviderError` with
    a useful message and upstream detail).
-4. Support `listModels` when the API allows it; otherwise fall back to the catalogue.
+5. Support `listModels` when the API allows it; otherwise fall back to the catalogue.
 5. Add the provider to the settings UI only through the catalogue — never hardcode labels there.
 
 ---
@@ -572,9 +574,9 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   falls off a Gaussian outside it, and the 0–100 aggregate maps linearly onto the 1–10 scale. Scores therefore sit
   high (a rendered head scan with 55 % model coverage reads 7.38 "High"), and a PSL number does not yet mean a
   position in any population. Calibration is stage 1 of `docs/roadmap.md`.
-- **`/api/ai/*` has no authentication.** Anyone who can reach the server can read provider status, replace keys and
-  point the OpenAI-compatible provider at any URL. Fine on `localhost`; it must be gated before the app is reachable
-  by anyone else (stage 0 of the roadmap).
+- **`/api/ai/*` is protected by one shared password** (`FACELAB_API_PASSWORD`), not by accounts. Without a password
+  the API only listens on loopback. Provider base URLs saved through the API must be on the host allowlist. Accounts
+  come with stage 4 of the roadmap.
 - Two files far exceed the ~300-line rule of §4: `apps/web/src/store/analysis.ts` (~1700 lines) and the editor page (~1360).
 - The browser suite (`pnpm test:e2e`) is repeatable but not automatic: CI runs lint, format, typecheck, unit tests
   and the build, not the browser suite. It covers Chromium only, and visual QA is otherwise manual.

@@ -4,7 +4,7 @@
  * Contains preferences only. API keys are never stored here: they live in the server-side vault
  * (see `src/server/vault.ts`) and the browser only ever learns whether a provider is configured.
  */
-import type { AITask } from "../ai/catalog";
+import type { AITask } from "@facelab/ai/catalog";
 import { DEFAULT_PROFILE_ID } from "@facelab/domain/scoring/profiles";
 import type { SettingRecord } from "./persistence/types";
 

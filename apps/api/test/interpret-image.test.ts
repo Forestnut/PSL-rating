@@ -3,10 +3,19 @@
  * photograph by itself. The route is the enforcement point, so it is tested directly: the client
  * cannot attach an image to a model that cannot read one, and a remote provider needs consent.
  */
-import { describe, expect, it, vi } from "vitest";
-import { supportsVision, providerIsLocal } from "../src/ai/catalog";
-import { POST as interpretPost } from "../src/app/api/ai/interpret/route";
-import * as providers from "../src/server/providers";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import request from "supertest";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { supportsVision, providerIsLocal } from "@facelab/ai/catalog";
+import * as providers from "../src/ai/providers";
+import { createApp } from "../src/app";
+
+let app: NestExpressApplication;
+beforeAll(async () => {
+  app = await createApp({ host: "127.0.0.1", port: 0, password: "" });
+  await app.init();
+});
+afterAll(() => app.close());
 
 describe("which interpretation runs may carry a photograph", () => {
   it("recognises the vision models the catalogue lists", () => {
@@ -87,19 +96,16 @@ describe("interpret route body limits for images", () => {
     });
     try {
       const largeBase64 = "A".repeat(750_000);
-      const body = JSON.stringify({
-        providerId: "ollama",
-        model: "llava:latest",
-        metric: { metricId: "fwhr", name: "fWHR", value: 1.9, score: 80 },
-        image: { mimeType: "image/jpeg", base64: largeBase64 },
-      });
-      const request = new Request("http://localhost/api/ai/interpret", {
-        method: "POST",
-        headers: { "content-type": "application/json", "content-length": String(body.length) },
-        body,
-      });
-      const response = await interpretPost(request);
+      const response = await request(app.getHttpServer())
+        .post("/api/ai/interpret")
+        .send({
+          providerId: "ollama",
+          model: "llava:latest",
+          metric: { metricId: "fwhr", name: "fWHR", value: 1.9, score: 80 },
+          image: { mimeType: "image/jpeg", base64: largeBase64 },
+        });
       expect(response.status).toBe(200);
+      expect(response.body.imageSent).toBe(true);
       expect(spy).toHaveBeenCalledTimes(1);
       expect(spy.mock.calls[0][1].messages[1].images?.[0].base64).toBe(largeBase64);
     } finally {
@@ -108,17 +114,14 @@ describe("interpret route body limits for images", () => {
   });
 
   it("still rejects oversized text-only payloads above 512 KB", async () => {
-    const body = JSON.stringify({
-      providerId: "ollama",
-      model: "llama3.2",
-      metric: { metricId: "fwhr", name: "N".repeat(600_000), value: 1.9, score: 80 },
-    });
-    const request = new Request("http://localhost/api/ai/interpret", {
-      method: "POST",
-      headers: { "content-type": "application/json", "content-length": String(body.length) },
-      body,
-    });
-    const response = await interpretPost(request);
+    const response = await request(app.getHttpServer())
+      .post("/api/ai/interpret")
+      .send({
+        providerId: "ollama",
+        model: "llama3.2",
+        metric: { metricId: "fwhr", name: "N".repeat(600_000), value: 1.9, score: 80 },
+      });
     expect(response.status).toBe(413);
+    expect(response.body).toMatchObject({ ok: false });
   });
 });

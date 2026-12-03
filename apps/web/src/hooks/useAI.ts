@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useSettingsStore } from "@/store/settings";
-import { PROVIDER_BY_ID, AI_TASK_LABEL, type AITask, type ProviderStatus } from "@/ai/catalog";
+import { PROVIDER_BY_ID, AI_TASK_LABEL, type AITask, type ProviderStatus } from "@facelab/ai/catalog";
 import { resolveTaskBinding } from "@/lib/settings";
 import { fetchProviders, AIError } from "@/ai/client";
 

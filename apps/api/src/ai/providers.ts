@@ -5,7 +5,8 @@
  * and capability checks are written once. Transport errors are surfaced verbatim (truncated) instead
  * of being swallowed, because a silent fallback makes the whole analysis untrustworthy.
  */
-import { PROVIDER_BY_ID, type ModelInfo } from "@/ai/catalog";
+import { PROVIDER_BY_ID, type ModelInfo } from "@facelab/ai/catalog";
+import { isAllowedProviderUrl } from "./allowlist";
 import { resolveCredentials, type VaultProviderId } from "./vault";
 
 export interface AIImage {
@@ -62,7 +63,14 @@ const dataUrl = (image: AIImage) => `data:${image.mimeType};base64,${image.base6
 
 const truncate = (value: string, length = 400) => (value.length > length ? `${value.slice(0, length)}…` : value);
 
-const request = async (url: string, init: RequestInit, providerId: string, timeoutMs: number) => {
+const request = async (url: string, init: RequestInit, providerId: string, timeoutMs: number, trustedUrl = false) => {
+  if (!trustedUrl && !isAllowedProviderUrl(url)) {
+    throw new ProviderError(
+      providerId,
+      `The address ${new URL(url).host} is not on the server's list of allowed provider hosts. Set FACELAB_ALLOWED_PROVIDER_HOSTS on the server to allow it.`,
+      403,
+    );
+  }
   let response: Response;
   try {
     response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
@@ -125,6 +133,7 @@ const chatOllama = async (
     { method: "POST", headers, body: JSON.stringify(body) },
     creds.providerId,
     timeoutMs,
+    creds.baseUrlFromEnvironment,
   );
   const json = (await response.json()) as {
     message?: { content?: string };
@@ -180,6 +189,7 @@ const chatOpenAICompatible = async (
     },
     creds.providerId,
     timeoutMs,
+    creds.baseUrlFromEnvironment,
   );
   const json = (await response.json()) as {
     choices?: { message?: { content?: string }; finish_reason?: string }[];
@@ -233,6 +243,7 @@ const chatAnthropic = async (
     },
     creds.providerId,
     timeoutMs,
+    creds.baseUrlFromEnvironment,
   );
   const json = (await response.json()) as {
     content?: { type: string; text?: string }[];
@@ -334,7 +345,13 @@ export const listModels = async (providerId: string): Promise<ModelListResult> =
 
   try {
     if (definition.kind === "ollama") {
-      const response = await request(`${creds.baseUrl}/api/tags`, { headers }, providerId, 8000);
+      const response = await request(
+        `${creds.baseUrl}/api/tags`,
+        { headers },
+        providerId,
+        8000,
+        creds.baseUrlFromEnvironment,
+      );
       const json = (await response.json()) as {
         models?: { name: string; size?: number; details?: { parameter_size?: string } }[];
       };
@@ -359,6 +376,7 @@ export const listModels = async (providerId: string): Promise<ModelListResult> =
         { headers: { ...headers, "x-api-key": creds.apiKey ?? "", "anthropic-version": "2023-06-01" } },
         providerId,
         8000,
+        creds.baseUrlFromEnvironment,
       );
       const json = (await response.json()) as { data?: { id: string; display_name?: string }[] };
       return {
@@ -366,7 +384,13 @@ export const listModels = async (providerId: string): Promise<ModelListResult> =
         source: "api",
       };
     }
-    const response = await request(`${creds.baseUrl}/models`, { headers }, providerId, 8000);
+    const response = await request(
+      `${creds.baseUrl}/models`,
+      { headers },
+      providerId,
+      8000,
+      creds.baseUrlFromEnvironment,
+    );
     const json = (await response.json()) as { data?: { id: string }[]; models?: { name: string }[] };
     const ids = json.data?.map((model) => model.id) ?? json.models?.map((model) => model.name) ?? [];
     if (ids.length === 0) return catalogue;

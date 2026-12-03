@@ -5,6 +5,9 @@
  * client. The model is explicitly forbidden from recomputing, rounding away or inventing values —
  * it explains the numbers it was given and nothing else.
  */
+import type { MetricPromptPayload } from "@facelab/ai/contracts";
+
+export type { MetricPromptPayload };
 
 export const HOUSE_RULES = `Non-negotiable rules:
 - All geometry, ratios, angles and scores were computed deterministically before you were called. Never recalculate, estimate or invent a value. If a number you need is absent, say it is absent.
@@ -51,35 +54,6 @@ Additional rules:
 - Prefer explaining a ratio in plain language over repeating digits. Quote at most three numbers per answer unless asked for a table.
 - If asked for advice, separate (a) things that follow directly from the measurements, (b) general grooming/skincare/lifestyle notes that do not depend on the measurements, and (c) things that would require a clinician. Label them as such.
 - Keep answers under 250 words unless the user asks for detail.`;
-
-export interface MetricPromptPayload {
-  metricId: string;
-  label: string;
-  group?: string;
-  view?: string;
-  value: number | null;
-  formatted: string;
-  unit: string;
-  score: number | null;
-  reliability: number;
-  evidence?: string;
-  reference?: {
-    kind: string;
-    min?: number;
-    max?: number;
-    target?: number;
-    evidence?: string;
-    source?: string;
-    note?: string;
-  };
-  deviation?: { signed: number; relative: number; direction: string };
-  provenance?: string;
-  sources?: string[];
-  interpretation?: { low?: string; typical?: string; high?: string };
-  profileName?: string;
-  scaleLabel?: string;
-  targetPresentation?: string | null;
-}
 
 export const buildMetricPrompt = (payload: MetricPromptPayload): string => {
   const lines = [

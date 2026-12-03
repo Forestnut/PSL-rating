@@ -18,7 +18,7 @@ import {
   providerIsLocal,
   supportsVision,
   type AITask,
-} from "@/ai/catalog";
+} from "@facelab/ai/catalog";
 import { interpretMetric, AIError } from "@/ai/client";
 import { ALL_METRICS } from "@facelab/domain/metrics/registry";
 import type { MetricResult } from "@facelab/domain/metrics/types";

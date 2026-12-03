@@ -18,6 +18,7 @@ import {
 import { useSettingsStore } from "@/store/settings";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { toast } from "@/store/ui";
+import { readApiPassword, writeApiPassword } from "@/ai/apiPassword";
 import {
   AI_TASK_DESCRIPTION,
   AI_TASK_LABEL,
@@ -26,7 +27,7 @@ import {
   type AITask,
   type ModelInfo,
   type ProviderStatus,
-} from "@/ai/catalog";
+} from "@facelab/ai/catalog";
 import {
   clearProviderKey,
   fetchModels,
@@ -287,12 +288,17 @@ export default function SettingsPage() {
     hydrate();
   }, [hydrate]);
 
+  const [providersError, setProvidersError] = React.useState<string | null>(null);
+  const [apiPassword, setApiPassword] = React.useState("");
+  React.useEffect(() => setApiPassword(readApiPassword()), []);
   const refreshProviders = React.useCallback(async () => {
     setLoadingProviders(true);
     try {
       setProviders(await fetchProviders());
-    } catch {
+      setProvidersError(null);
+    } catch (error) {
       setProviders([]);
+      setProvidersError(error instanceof Error ? error.message : "The AI server did not answer.");
     } finally {
       setLoadingProviders(false);
     }
@@ -416,9 +422,46 @@ export default function SettingsPage() {
         <div className="space-y-3">
           <Callout tone="accent" title="Keys stay on the server" icon={<ShieldCheck className="h-4 w-4" />}>
             FaceLab writes credentials to <code className="text-ink">.facelab/keys.json</code> (mode 0600, outside git)
-            on the machine running the app, or reads them from environment variables such as{" "}
-            <code>FACELAB_OPENAI_KEY</code>. The browser only learns a masked hint and whether a provider is configured.
+            on the machine running the FaceLab API (<code>apps/api</code>), or reads them from environment variables
+            such as <code>FACELAB_OPENAI_KEY</code>. The browser only learns a masked hint and whether a provider is
+            configured.
           </Callout>
+
+          <Panel>
+            <PanelHeader
+              title="AI server password"
+              subtitle="Only if the FaceLab API runs with FACELAB_API_PASSWORD. Remembered in this browser, never exported."
+              dense
+            />
+            <form
+              className="flex flex-wrap items-center gap-2 p-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                writeApiPassword(apiPassword.trim());
+                toast.success(apiPassword.trim() ? "Password saved in this browser" : "Password removed");
+                void refreshProviders();
+              }}
+            >
+              <Input
+                type="password"
+                autoComplete="current-password"
+                aria-label="AI server password"
+                className="w-72"
+                value={apiPassword}
+                onChange={(event) => setApiPassword(event.target.value)}
+                placeholder="FACELAB_API_PASSWORD"
+              />
+              <Button type="submit" size="sm">
+                Save
+              </Button>
+            </form>
+          </Panel>
+
+          {providersError && !loadingProviders && (
+            <Callout tone="warn" title="The AI server did not list providers">
+              {providersError} AI stays optional: scores and everything else work without it.
+            </Callout>
+          )}
 
           {loadingProviders && (
             <div className="flex items-center gap-2 text-sm text-faint">

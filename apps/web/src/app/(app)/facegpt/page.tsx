@@ -9,7 +9,7 @@ import { useAI } from "@/hooks/useAI";
 import { buildGrounding, suggestedPrompts } from "@/ai/grounding";
 import { computeAnalysis } from "@facelab/domain/analysis/compute";
 import { chatWithFaceGPT, fetchModels, AIError } from "@/ai/client";
-import { PROVIDER_BY_ID, type ModelInfo } from "@/ai/catalog";
+import { PROVIDER_BY_ID, type ModelInfo } from "@facelab/ai/catalog";
 import {
   deleteChat,
   listChats,

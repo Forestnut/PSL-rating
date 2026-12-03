@@ -109,8 +109,5 @@ describe("routes (synthetic render)", () => {
     expect(await stored()).toBe(true);
   });
 
-  it("serves the provider list of the AI API", async () => {
-    const response = await fetch(`${session.baseUrl}/api/ai/providers`);
-    expect(response.status).toBe(200);
-  });
+  // The AI routes moved to apps/api (NestJS) and are tested there (apps/api/test).
 });

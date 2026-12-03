@@ -242,7 +242,7 @@ Controls are clicked by the name a person reads ("Detect", "Create analysis"). R
 - Software WebGL by default; a real GPU failure and real-hardware timings need `FACELAB_E2E_GPU=hardware` on a
   machine that has one.
 - The model CDN fallback is simulated (refused or served locally), never actually reached.
-- AI routes are only checked for an answer (`/api/ai/providers`); no provider is called.
+- AI routes are not exercised here: they live in `apps/api` and are tested there (`pnpm --filter @facelab/api test`).
 - Detection times seen here are not the app's: the page is drawn by a software rasteriser on a small machine. A run
   takes 1–7 s, and noticeably longer right after pointer activity — once 18 s, in `redetect.e2e.ts`, every time. The
   cause was not investigated beyond that; only the outcome of a run is asserted, never its duration.

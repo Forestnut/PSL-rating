@@ -7,9 +7,9 @@
  * server authenticates. Failures keep their HTTP status and upstream detail so the UI can explain what
  * actually went wrong instead of silently degrading.
  */
-import type { ModelInfo, ProviderStatus } from "./catalog";
-import type { MetricPromptPayload } from "@/server/prompts";
-import type { AITask } from "./catalog";
+import type { AITask, ModelInfo, ProviderStatus } from "@facelab/ai/catalog";
+import type { MetricPromptPayload } from "@facelab/ai/contracts";
+import { apiAuthHeaders } from "./apiPassword";
 
 export class AIError extends Error {
   readonly status: number;
@@ -30,7 +30,7 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   try {
     response = await fetch(path, {
       ...init,
-      headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+      headers: { "content-type": "application/json", ...apiAuthHeaders(), ...(init?.headers ?? {}) },
     });
   } catch (error) {
     throw new AIError(`Network request to ${path} failed: ${error instanceof Error ? error.message : "unknown"}`);

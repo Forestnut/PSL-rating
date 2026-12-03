@@ -1,0 +1,16 @@
+{
+  "name": "@facelab/ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI provider catalogue and request contracts shared by apps/web and apps/api. No secrets, no I/O.",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
