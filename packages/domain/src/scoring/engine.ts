@@ -404,14 +404,15 @@ const blendLayers = (
   return { pillarLayer, regionLayer, overall: aggregateScores(items, profile.aggregation) };
 };
 
-/** Distinct inputs with weight (`kind` + `id`), and how many of them have a score anywhere. */
+/** Distinct inputs with weight (`kind` + `id`) in owners no one overrode, and how many of them have a score anywhere. */
 const countBasis = (
-  pillars: readonly { contributions: readonly Contribution[] }[],
-  regions: readonly { contributions: readonly Contribution[] }[],
+  pillars: readonly { contributions: readonly Contribution[]; manualOverride?: unknown }[],
+  regions: readonly { contributions: readonly Contribution[]; manualOverride?: unknown }[],
 ): { scored: number; asked: number } => {
   const present = new Map<string, boolean>();
+  // A pillar or region a person overrode rests on that person's score, not on its inputs.
   for (const owner of [...pillars, ...regions])
-    for (const c of owner.contributions) {
+    for (const c of owner.manualOverride ? [] : owner.contributions) {
       if (!(c.weight > 0)) continue;
       const key = `${c.kind}:${c.id}`;
       present.set(key, (present.get(key) ?? false) || (c.present && c.score !== null));

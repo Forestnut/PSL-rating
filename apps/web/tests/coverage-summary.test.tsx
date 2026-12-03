@@ -74,7 +74,9 @@ describe("partial model", () => {
   it("on the Scoring page, says where the score could lie (P2)", () => {
     const html = renderToString(<PartialModelNotice report={frontOnly} scale={frontOnly.scale} />);
     expect(html).toContain(`data-low="${frontOnly.range!.low!.toFixed(4)}"`);
-    expect(text(html)).toMatch(/With every missing input at 0 it would be 5\.52 \/ 10 ?; with every one at 100, 9\.57 \/ 10 ?\./);
+    expect(text(html)).toMatch(
+      /With every missing input at 0 it would be 5\.52 \/ 10 ?; with every one at 100, 9\.57 \/ 10 ?\./,
+    );
   });
 
   it("a report stored before 0.6.0 is still described by its coverage", () => {

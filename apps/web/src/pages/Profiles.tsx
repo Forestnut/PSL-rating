@@ -239,6 +239,15 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
                 />
               </Field>
             )}
+            {draft.missingData === "penalize" && (
+              <Field label="Photograph never added">
+                <Switch
+                  checked={draft.penalizeMissingViews !== false}
+                  onChange={(checked) => update((next) => void (next.penalizeMissingViews = checked))}
+                  label="Penalise inputs of a view with no photograph"
+                />
+              </Field>
+            )}
             <Field label="Reliability weighting">
               <Switch
                 checked={draft.reliabilityWeighting}
