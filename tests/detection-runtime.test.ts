@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * The MediaPipe package is replaced by a stand-in, so these tests pin FaceLab's own behaviour around
  * the runtime: how its stderr is routed and which delegate is tried. Whether the real runtime behaves
  * like the stand-in was checked separately in headless Chromium with the real model (see
- * docs/development-log.md, 2026-11-11); that check is not part of `npm test`.
+ * docs/archive/development-log.md, 2026-11-11); that check is not part of `npm test`.
  *
  * Delegate policy since 2026-11-12: the CPU unless the GPU is asked for; a requested GPU still falls
  * back to the CPU. The fallback tests therefore ask for the GPU explicitly.

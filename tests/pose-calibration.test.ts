@@ -1,6 +1,6 @@
 /**
  * The arithmetic of the pose calibration (`e2e/support/pose-calibration.ts`) on inputs whose answer
- * is known exactly. This says the *code* computes what the protocol in `docs/pose-calibration.md`
+ * is known exactly. This says the *code* computes what the protocol in `docs/research/pose-calibration.md`
  * describes; what the detector's readings are is measured by `e2e/visibility/pose-calibration.exp.ts`
  * and held in the record, which the second half of this file recomputes.
  */
@@ -1133,7 +1133,7 @@ describe("numbers and tables for the report", () => {
 // --------------------------------------------------------------------- the readings of record
 //
 // The second half: the committed record of the run (`e2e/visibility/pose-calibration.record.json`)
-// and the document that reports it (`docs/pose-calibration.md`). Nothing here needs a browser.
+// and the document that reports it (`docs/research/pose-calibration.md`). Nothing here needs a browser.
 //
 // When the record is replaced on purpose (`FACELAB_POSE_RECORD=write`) the tables of the document
 // are rewritten with it and the first group below keeps passing. The second group regenerates
@@ -1142,7 +1142,7 @@ describe("numbers and tables for the report", () => {
 
 const ROOT = path.join(__dirname, "..");
 const record = JSON.parse(readFileSync(path.join(ROOT, "e2e", "visibility", "pose-calibration.record.json"), "utf8")) as RecordFile;
-const document = readFileSync(path.join(ROOT, "docs", "pose-calibration.md"), "utf8");
+const document = readFileSync(path.join(ROOT, "docs", "research", "pose-calibration.md"), "utf8");
 
 describe("the record of the run", () => {
   const front = record.rows.find((row) => row.yaw === 0 && row.pitch === 0 && row.roll === 0)!;
@@ -1219,7 +1219,7 @@ describe("the record of the run", () => {
 
   it("reproduces the readings published on 2026-11-22 at the thirteen turns the tables are fitted on", () => {
     const at = (reading: "yaw.matrix" | "yaw.canthal") => KNOT_TURNS.map((turn) => fixed(record.rows.find((row) => row.yaw === turn && row.pitch === 0 && row.roll === 0)!.readings[reading]));
-    // docs/mesh-visibility-experiment.md §3, −60° … +60°.
+    // docs/research/mesh-visibility-experiment.md §3, −60° … +60°.
     expect(at("yaw.matrix")).toEqual(["−43.0", "−38.0", "−33.6", "−25.1", "−16.7", "−9.0", "−0.8", "7.5", "15.6", "24.2", "32.4", "37.4", "46.4"]);
     expect(at("yaw.canthal")).toEqual(["−56.3", "−46.3", "−38.6", "−29.2", "−19.0", "−10.6", "−1.4", "8.1", "17.4", "26.6", "36.5", "44.1", "57.3"]);
   });
@@ -1233,7 +1233,7 @@ describe("the record of the run", () => {
   });
 });
 
-describe("docs/pose-calibration.md against the record", () => {
+describe("docs/research/pose-calibration.md against the record", () => {
   const analysis = analyse(record.rows);
   const tables = formatTables(record.rows, analysis);
   const quoted = tablesIn(document);
@@ -1266,7 +1266,7 @@ describe("docs/pose-calibration.md against the record", () => {
 
   it("keeps the protocol as it was committed before the run", () => {
     // The text from the heading to the rule before the results is the protocol of commit 17a5804, to the letter:
-    //   git show 17a5804:docs/pose-calibration.md
+    //   git show 17a5804:docs/research/pose-calibration.md
     // A protocol that is edited after the results are known is no longer one. A correction belongs under "After the first run".
     const start = document.indexOf("## Protocol — fixed before the run");
     const end = document.indexOf("\n---\n\n## Results");

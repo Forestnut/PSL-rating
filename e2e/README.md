@@ -6,13 +6,13 @@ Five commands live here. They share one set of helpers and none of them is part 
 | --- | --- | --- | --- |
 | `npm run test:e2e` | builds the app, starts it, drives it in Chrome | renders of one 3D head scan | the pipeline **runs**: import, detection, editing, saving, scoring, failure handling, routes |
 | `npm run test:photos` | detection against hand-placed reference points | **your** photographs, outside the repository | how far detected landmarks are from the reference, per landmark |
-| `npm run eval:muct` | the same comparison over a whole public dataset, by camera, landmark, lighting, and under made-up degradations — **not to be run until the dataset's terms for this project are settled** | the MUCT face database (3755 photographs, 76 hand-placed landmarks), which **you** download; never in the repository | nothing passes or fails on the size of an error: it reports — results in `docs/real-photo-evaluation.md` |
-| `npm run bench:mediapipe` | compares builds of `@mediapipe/tasks-vision` | the same renders (plus your photographs, if given) | timings, memory, output agreement, network requests of each build — results in `docs/mediapipe-benchmark.md` |
-| `npm run exp:visibility` | two experiments. *Mesh visibility:* compares a visibility test on the detector's own mesh with the occlusion the renderer knows. *Pose calibration:* compares the head angles the app reads with the rotation the renderer applied | the same scan at 35 known rotations, and at 372 | nothing passes or fails on the outcome. The first reports how many hidden points the test calls visible and how many visible ones it calls hidden — `docs/mesh-visibility-experiment.md`. The second reports the error of every pose reading per range of the turn — `docs/pose-calibration.md` — and fails only when it no longer reproduces its own committed record |
+| `npm run eval:muct` | the same comparison over a whole public dataset, by camera, landmark, lighting, and under made-up degradations — **not to be run until the dataset's terms for this project are settled** | the MUCT face database (3755 photographs, 76 hand-placed landmarks), which **you** download; never in the repository | nothing passes or fails on the size of an error: it reports — results in `docs/research/real-photo-evaluation.md` |
+| `npm run bench:mediapipe` | compares builds of `@mediapipe/tasks-vision` | the same renders (plus your photographs, if given) | timings, memory, output agreement, network requests of each build — results in `docs/research/mediapipe-benchmark.md` |
+| `npm run exp:visibility` | two experiments. *Mesh visibility:* compares a visibility test on the detector's own mesh with the occlusion the renderer knows. *Pose calibration:* compares the head angles the app reads with the rotation the renderer applied | the same scan at 35 known rotations, and at 372 | nothing passes or fails on the outcome. The first reports how many hidden points the test calls visible and how many visible ones it calls hidden — `docs/research/mesh-visibility-experiment.md`. The second reports the error of every pose reading per range of the turn — `docs/research/pose-calibration.md` — and fails only when it no longer reproduces its own committed record |
 
 **A pass of the synthetic suite says nothing about accuracy on photographs.** The subject is a single scan — bald,
 eyes closed — rendered at known angles. Irises, eye aperture, hair, skin tone, lighting and lenses are not exercised.
-Accuracy is measured by `eval:muct` (one public dataset, which you download; `docs/real-photo-evaluation.md`) and
+Accuracy is measured by `eval:muct` (one public dataset, which you download; `docs/research/real-photo-evaluation.md`) and
 `test:photos` (your photographs) — each on its photographs and nothing beyond them.
 
 ## Running
@@ -50,7 +50,7 @@ it is traced a second time, in percent of the interpupillary distance). It write
 fourteen pictures to `e2e/.artifacts/mesh-visibility/<delegate>/`.
 
 The pose calibration reads `FACELAB_VIS_DELEGATE` too, and `FACELAB_POSE_RECORD=write`, which replaces its committed
-record (`visibility/pose-calibration.record.json`) and the tables `docs/pose-calibration.md` quotes from it — on
+record (`visibility/pose-calibration.record.json`) and the tables `docs/research/pose-calibration.md` quotes from it — on
 purpose only, and the diff is to be read. Its poses are fixed by the protocol in that document and have no switch.
 It writes `report.md` and `results.json`, no picture, to `e2e/.artifacts/pose-calibration/<delegate>/`.
 
@@ -122,11 +122,11 @@ report and its raw results — two text files — to `e2e/.artifacts/dataset-eva
 picture of a photograph (it used to, for eight people the dataset lets academic papers show; removed, and
 `tests/dataset-evaluation.test.ts` holds it to that). No photograph, coordinate or per-photograph figure goes into a
 commit, a fixture or a document — the dataset's terms forbid reproducing the images, and the people in them did not
-agree to more. Only aggregate figures are written down (`docs/real-photo-evaluation.md`). Without the variable the
+agree to more. Only aggregate figures are written down (`docs/research/real-photo-evaluation.md`). Without the variable the
 run reports itself as skipped.
 
 **Do not run it for now.** MUCT is "freely available for academic use"; whether this project's use is covered is
-unresolved (`docs/real-photo-evaluation.md` §1). The run is kept so the published figures can be traced, not to be
+unresolved (`docs/research/real-photo-evaluation.md` §1). The run is kept so the published figures can be traced, not to be
 repeated or extended.
 
 ### Phones

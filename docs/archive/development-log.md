@@ -1,3 +1,7 @@
+> **Archived 2026-12-02.** This document records the first development passes (November 2026) and is kept for
+> history. It is no longer maintained; the current direction is [`docs/roadmap.md`](../roadmap.md) and the map of all
+> documents is [`docs/README.md`](../README.md).
+
 # Development log
 
 Concise, factual record of what changed, why, and what was actually verified. Newest entries first.
@@ -250,7 +254,7 @@ it, at the owner's request.
   drawn against the arithmetic (they agree to 10⁻¹⁵; `sceneRotations`, a read-only addition to `render.html` — the
   standard renders are byte-identical after it), no rotation of the camera, the traced pupil spots on the pupils,
   the detector's matrix a rotation. No sign of the truth had to be corrected after the run.
-- **Results** — `docs/pose-calibration.md`; one rendered scan, 372 pictures, 553 detections, a face in 314; CPU
+- **Results** — `docs/research/pose-calibration.md`; one rendered scan, 372 pictures, 553 detections, a face in 314; CPU
   delegate, library 0.10.35. Median / p90 / largest absolute error by range:
 
   | Reading | 0–15° | 16–35° | 36–55° | 56° and more | Reading ÷ turn |
@@ -302,7 +306,7 @@ it, at the owner's request.
 - **What it does not show:** anything about visibility; anything about faces in general (one scan — 372 pictures
   along three curves, not 372 faces); the absolute pitch. The design's own text is unchanged; what was measured is
   marked *Measured, 2026-11-26* in `docs/design/landmark-visibility.md` (§4.1–4.3, §12, §13) and in
-  `docs/mesh-visibility-experiment.md`.
+  `docs/research/mesh-visibility-experiment.md`.
 
 ### A phone checklist — written, not run
 
@@ -323,7 +327,7 @@ it, at the owner's request.
 
 - **`hiddenInProfile`.** Read at each of the 13 commits of pull request #1 (through the GitHub API; the clone is
   shallow) and searched over this branch: declared in the first commit, read by `mapMeshToLandmarks` since the same
-  day, set by no catalogue entry ever. Conclusion in `docs/audit.md`: an unfinished marker; leave it unset; remove
+  day, set by no catalogue entry ever. Conclusion in `docs/archive/audit.md`: an unfinished marker; leave it unset; remove
   it with its reader when visibility is decided. The counts behind the conclusion are a test
   (`tests/scoring-decisions.test.ts`): the 30 side metrics read ten midline mesh points, the ear pair and the gonion
   pair; no side metric reads an eye or brow landmark, so the discount the flag sits beside moves no score; 14 paired
@@ -372,7 +376,7 @@ it, at the owner's request.
 - **Every script of `package.json` against its instructions** — fourteen. Thirteen were described somewhere
   (README's table, `e2e/README.md`, `PROJECT_STATE.md` §10); `test:watch` was not and is in the README's table now.
   No script was added in this pass: the calibration runs under the existing `exp:visibility`, and how to run it
-  alone is in three places (`e2e/README.md`, `docs/pose-calibration.md` "Reproducing", `PROJECT_STATE.md` §10).
+  alone is in three places (`e2e/README.md`, `docs/research/pose-calibration.md` "Reproducing", `PROJECT_STATE.md` §10).
   Run in this pass: `typecheck`, `test`, `exp:visibility` and `postinstall` (through `npm ci`) as scripts; `build`,
   `start` and `test:e2e:run` by the script's own command. Not run in this pass: `dev`, `test:watch`, `test:photos`
   (there are no photographs), `bench:mediapipe` (nothing it compares changed), `eval:muct` (not to be run).
@@ -505,7 +509,7 @@ weight or aggregation changed; no visibility system was started; no dataset was 
 
 ### MUCT and COFW
 
-- The MUCT paragraph of `docs/real-photo-evaluation.md` assumed a "personal, non-commercial" tool. Rewritten as
+- The MUCT paragraph of `docs/research/real-photo-evaluation.md` assumed a "personal, non-commercial" tool. Rewritten as
   unresolved, with what follows from that. The run's overlay pictures of eight people are removed (`muct.exp.ts`),
   held by two tests in `tests/dataset-evaluation.test.ts` (22).
 - COFW's record on CaltechDATA (DOI 10.22002/D1.20099) names CC-BY 4.0. §6 of the same document says what that
@@ -532,7 +536,7 @@ pass**; nothing below touches them.
   of the detector with each other. Neither says whether a landmark is where a person would put it.
 - **Datasets considered** (contents, annotation, terms as the authors state them, whether obtainable from the
   sandbox): MUCT, 300-W, Menpo 2D, AFLW, AFLW2000-3D, WFLW, COFW, MERL-RAV, COCO-WholeBody — table in
-  `docs/real-photo-evaluation.md` §1. Only MUCT could be downloaded (GitHub); every other host is unreachable from
+  `docs/research/real-photo-evaluation.md` §1. Only MUCT could be downloaded (GitHub); every other host is unreachable from
   here. COFW is the one with a clearly open licence (CC-BY 4.0) and real occlusion, and is first on the list for a
   machine that can reach it.
 - **MUCT:** 3755 photographs of 276 people, 76 hand-placed landmarks, five cameras at once, ten lighting set-ups.
@@ -558,7 +562,7 @@ pass**; nothing below touches them.
   mesh-visibility experiment re-run after the detector page moved reports the same four headline figures as before.
 - **Not established:** anything beyond about 21° of yaw; real occlusion; photographs taken outside a studio;
   differences by age or skin tone (the dataset records neither); 11 of the 45 detectable landmarks; how much of the
-  error is disagreement between annotators (one annotation per point). `docs/real-photo-evaluation.md` §4 and §6.
+  error is disagreement between annotators (one annotation per point). `docs/research/real-photo-evaluation.md` §4 and §6.
 
 ### A landmark a person removed stays removed
 
@@ -662,7 +666,7 @@ was done.
 ### Delegate: CPU unless somebody chose otherwise, and recorded (`b1c4415`)
 
 - Why: for the same image, CPU and software-GPU landmarks differ by a mean of 1.2–3.0 px and up to 8.9 px for yaw
-  ≤ 45° on 1024 px renders (19.1 px at −60°); CPU results repeat within 0.01 px (`docs/mediapipe-benchmark.md` §4).
+  ≤ 45° on 1024 px renders (19.1 px at −60°); CPU results repeat within 0.01 px (`docs/research/mediapipe-benchmark.md` §4).
   A measuring tool should not give two answers for one photograph depending on the machine.
 - `DEFAULT_DELEGATE = "CPU"`. A stored `GPU` counts only together with `detection.delegateChosen`, which is set when
   the delegate is picked in Settings → Detection; a `GPU` left over from the time it was the default therefore reads
@@ -875,7 +879,7 @@ side photograph: 30 inputs need one." and "Rate the features: 32 features are no
 
 Asked for: an experiment that stays inside the harness, reports false-visible and false-occluded, and stops. It is
 step 1 of the plan in `docs/design/landmark-visibility.md`. **Nothing under `src/` changed; nothing a user sees
-changed.** Full account with every table: [`docs/mesh-visibility-experiment.md`](./mesh-visibility-experiment.md).
+changed.** Full account with every table: [`docs/research/mesh-visibility-experiment.md`](../research/mesh-visibility-experiment.md).
 
 **The question.** The design proposes to ask the detector's own 3D mesh which of its points the camera sees (§5.2)
 and had left open whether the regressed depth is good enough for that.
@@ -1029,7 +1033,7 @@ the scoring semantics. No scoring rule and no production dependency changed in t
 
 ### MediaPipe 1.2.2 against 0.10.35
 
-Full account: `docs/mediapipe-benchmark.md`. Two complete runs on separate sandbox instances agree.
+Full account: `docs/research/mediapipe-benchmark.md`. Two complete runs on separate sandbox instances agree.
 
 - Output identical to the last bit on 13 images with a face, both delegates; "no face" at 75° and 90° in both.
 - Timing on 2 cores with software WebGL: cold start 353–419 ms against 330–359 ms; steady inference 73–82 ms against
@@ -1089,7 +1093,7 @@ design; whether *Detect* keeps hand-placed points; what two tabs on one analysis
 
 Audit first, then small fixes, each with a regression test. **No scoring rule changed**: every score, coverage figure
 and contribution is identical before and after (asserted by a test). Findings that need a product decision were
-written down in `docs/audit.md` and not implemented.
+written down in `docs/archive/audit.md` and not implemented.
 
 ### Scoring: the missing-input list
 
@@ -1171,7 +1175,7 @@ written down in `docs/audit.md` and not implemented.
 
 ### Landmarks in non-frontal views (evidence only, no code change)
 
-A head scan was rendered at 35 known poses and run through the detector; the full figures are in `docs/audit.md`.
+A head scan was rendered at 35 known poses and run through the detector; the full figures are in `docs/archive/audit.md`.
 In short: the mesh has no visibility information; a face is found up to about ±60° of yaw and not at a true profile;
 the yaw taken from the transformation matrix under-reads (40° reads 31.9°); error on visible points grows from 1.5 % of
 the interocular distance at 10° to 6.4 % at 60°; and points hidden behind the head are still written as `detected`
@@ -1185,7 +1189,7 @@ While tracing the console error, the network log showed `POST https://odml.pa.go
 close; 1.2.2 is installed. No image or landmark data is in the request, and the public API has no switch. It
 contradicts `PROJECT_GUIDELINES.md` §8.2, which now records the exception. 0.10.35 is the last release without the
 logger; in a scratch copy it passed typecheck, the 263 tests, the production build and the same browser run with no
-request to that host. The dependency was **not** changed — it is the owner's call (`docs/audit.md`, item A).
+request to that host. The dependency was **not** changed — it is the owner's call (`docs/archive/audit.md`, item A).
 
 ### How the browser run was done
 
@@ -1231,7 +1235,7 @@ request to that host. The dependency was **not** changed — it is the owner's c
 
 MediaPipe usage metrics (pin / block / disclose); the design for view-aware landmarks; what coverage counts; whether
 custom metrics score; confidence of adjusted landmarks; flushing the autosave on page hide. Details and options:
-`docs/audit.md`, notes of 2026-11-11.
+`docs/archive/audit.md`, notes of 2026-11-11.
 
 ---
 
@@ -1287,7 +1291,7 @@ work, no new runtime dependency.
 
 - Anything requiring a browser: pointer drag, touch, loupe rendering, snap indicator, keyboard shortcuts, real
   MediaPipe inference, clipboard. The sandbox has no browser and the model/CDN hosts are unreachable; manual checklist
-  in `docs/PROJECT_STATE.md` §10.
+  in `docs/archive/PROJECT_STATE.md` §10.
 
 ---
 
@@ -1367,8 +1371,8 @@ work, no new runtime dependency.
 ## 2026-11-08 · Phase 1: the geometry instrument layer
 
 ### What was built
-- **Product & codebase audit** (`docs/audit.md`): every module rated by what a user can do, with the concrete
-  evidence for each rating and eight cross-cutting findings. **Development roadmap** (`docs/roadmap.md`) with six
+- **Product & codebase audit** (`docs/archive/audit.md`): every module rated by what a user can do, with the concrete
+  evidence for each rating and eight cross-cutting findings. **Development roadmap** (`docs/archive/roadmap-2026-11.md`) with six
   phases, functional/technical/visual axes, status markers and a parking lot.
 - **Structural guides** (`src/domain/analysis/guides.ts`): facial thirds (perpendicular to the estimated facial
   axis, with span shares), fifths (equal bands of bizygomatic width plus the measured intercanthal comparison),
@@ -1421,7 +1425,7 @@ work, no new runtime dependency.
   and the intent obvious.
 
 ### Next improvements
-- Precise next steps are now sequenced in [`docs/roadmap.md`](./roadmap.md) Phase 2: loupe, snapping, mirror
+- Precise next steps are now sequenced in [`docs/archive/roadmap-2026-11.md`](./roadmap-2026-11.md) Phase 2: loupe, snapping, mirror
   editing, wheel/pinch zoom, fit-to-face, landmark search and placement guidance, then interaction tests.
 - A metric-focus mode in the editor (pick any of the 91 metrics and inspect its construction while dragging) is the
   natural Phase 3 opener; the live-resolver plumbing it needs now exists.

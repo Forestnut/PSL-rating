@@ -11,7 +11,7 @@
  *
  * The protocol — the readings, what counts as the truth for each, the poses, the measures, the
  * ranges, the tolerance of the record — was written down and committed before the first run:
- * `docs/pose-calibration.md`, "Protocol". The numbering P1…P12 below is the numbering there.
+ * `docs/research/pose-calibration.md`, "Protocol". The numbering P1…P12 below is the numbering there.
  *
  * Method, in the order of the code.
  *   1. The head scan is rendered at every pose of the protocol (P5), by the renderer of the suite.
@@ -34,7 +34,7 @@
  *
  * Switches: FACELAB_VIS_DELEGATE (CPU, the app's default and the run of record, or GPU);
  * FACELAB_POSE_RECORD=write replaces the record (e2e/visibility/pose-calibration.record.json) with
- * this run and refreshes the tables that docs/pose-calibration.md quotes from it — review the diff
+ * this run and refreshes the tables that docs/research/pose-calibration.md quotes from it — review the diff
  * before committing, and re-read the prose: the unit tests name the figures it states.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -83,7 +83,7 @@ const settings = {
 const OUT = path.join(ARTIFACTS_DIR, "pose-calibration", settings.delegate.toLowerCase());
 const RECORD_FILE = path.join(E2E_ROOT, "visibility", "pose-calibration.record.json");
 /** The documentation quotes the tables of the record; writing the record refreshes them there. */
-const DOCUMENT_FILE = path.join(REPO_ROOT, "docs", "pose-calibration.md");
+const DOCUMENT_FILE = path.join(REPO_ROOT, "docs", "research", "pose-calibration.md");
 const FRONT: Angles = { yaw: 0, pitch: 0, roll: 0 };
 /** Mesh vertices of the two outer canthi, as in the mesh visibility experiment. */
 const CANTHI = [33, 263] as const;
@@ -313,7 +313,7 @@ describe("pose readings against the rotation the harness applied", () => {
     lines.push(
       "# Pose calibration: the readings against the rotation the harness applied",
       "",
-      `Generated ${new Date().toISOString()} by \`npm run exp:visibility\`. One rendered head scan; the protocol is in \`docs/pose-calibration.md\` and was fixed before the first run.`,
+      `Generated ${new Date().toISOString()} by \`npm run exp:visibility\`. One rendered head scan; the protocol is in \`docs/research/pose-calibration.md\` and was fixed before the first run.`,
       "",
       "*Error* = reading − truth, in degrees. A pose without a face has no reading: it is counted in its own column and never scored as an error.",
       ""
@@ -389,7 +389,7 @@ describe("pose readings against the rotation the harness applied", () => {
     );
     section(
       "Not in the protocol: the app's limits against the sweeps",
-      "Added after the first run had been seen (`docs/pose-calibration.md`, \"After the first run\"). No limit is changed or proposed: the table only reads the limits the app has today against the readings of this one head.",
+      "Added after the first run had been seen (`docs/research/pose-calibration.md`, \"After the first run\"). No limit is changed or proposed: the table only reads the limits the app has today against the readings of this one head.",
       "",
       tables["app limits"]
     );

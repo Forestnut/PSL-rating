@@ -1,3 +1,7 @@
+> **Archived 2026-12-02.** This document records the first development passes (November 2026) and is kept for
+> history. It is no longer maintained; the current direction is [`docs/roadmap.md`](../roadmap.md) and the map of all
+> documents is [`docs/README.md`](../README.md).
+
 # FaceLab — project state
 
 Handover document. A new session should be able to continue from this file plus the repository alone.
@@ -26,24 +30,24 @@ every change is journaled when it is made, one journal slot per tab.
 | What should I do next? | §8, §9 |
 | How do I run and verify it? | §10 |
 
-Rules that must survive any change: [`PROJECT_GUIDELINES.md`](../PROJECT_GUIDELINES.md).
-Module-level critique and improvement ideas: [`docs/audit.md`](./audit.md).
-Phased plan: [`docs/roadmap.md`](./roadmap.md). History of what was verified: [`docs/development-log.md`](./development-log.md).
-Designs: [`docs/design/scoring-semantics.md`](./design/scoring-semantics.md) — the part that moves no score is built
-(engine 0.5.2); the rules that move scores wait for the owner. [`docs/design/landmark-visibility.md`](./design/landmark-visibility.md)
+Rules that must survive any change: [`PROJECT_GUIDELINES.md`](../../PROJECT_GUIDELINES.md).
+Module-level critique and improvement ideas: [`docs/archive/audit.md`](./audit.md).
+Phased plan: [`docs/archive/roadmap-2026-11.md`](./roadmap-2026-11.md). History of what was verified: [`docs/archive/development-log.md`](./development-log.md).
+Designs: [`docs/design/scoring-semantics.md`](../design/scoring-semantics.md) — the part that moves no score is built
+(engine 0.5.2); the rules that move scores wait for the owner. [`docs/design/landmark-visibility.md`](../design/landmark-visibility.md)
 — a proposal; nothing of it is built. Its first experiment has been run and went against it:
-[`docs/mesh-visibility-experiment.md`](./mesh-visibility-experiment.md). Measurements behind the MediaPipe pin: [`docs/mediapipe-benchmark.md`](./mediapipe-benchmark.md).
-**The decisions that wait for the owner, on one page:** [`docs/decisions-before-release.md`](./decisions-before-release.md).
-**Written in the sixth pass:** [`docs/pose-calibration.md`](./pose-calibration.md) (every head angle the app reads,
-against the rotation applied — measured on one scan), [`docs/phone-test-checklist.md`](./phone-test-checklist.md)
-(for a real device; not run), [`docs/saving-limits.md`](./saving-limits.md) (every known limit of autosave, recovery
+[`docs/research/mesh-visibility-experiment.md`](../research/mesh-visibility-experiment.md). Measurements behind the MediaPipe pin: [`docs/research/mediapipe-benchmark.md`](../research/mediapipe-benchmark.md).
+**The decisions that wait for the owner, on one page:** [`docs/decisions-before-release.md`](../decisions-before-release.md).
+**Written in the sixth pass:** [`docs/research/pose-calibration.md`](../research/pose-calibration.md) (every head angle the app reads,
+against the rotation applied — measured on one scan), [`docs/phone-test-checklist.md`](../phone-test-checklist.md)
+(for a real device; not run), [`docs/saving-limits.md`](../saving-limits.md) (every known limit of autosave, recovery
 and two tabs).
 **Decision papers of the fifth pass, each ending with what it asks of the owner:**
-[`docs/design/scoring-decisions.md`](./design/scoring-decisions.md) (D2, D5, the 80 % label — with numbers),
-[`docs/design/first-snapshot.md`](./design/first-snapshot.md) (the empty first automatic snapshot),
-[`docs/design/landmark-visibility-sources.md`](./design/landmark-visibility-sources.md) (where occlusion information
+[`docs/design/scoring-decisions.md`](../design/scoring-decisions.md) (D2, D5, the 80 % label — with numbers),
+[`docs/design/first-snapshot.md`](../design/first-snapshot.md) (the empty first automatic snapshot),
+[`docs/design/landmark-visibility-sources.md`](../design/landmark-visibility-sources.md) (where occlusion information
 could come from, and how it would be validated), and §1 and §6 of
-[`docs/real-photo-evaluation.md`](./real-photo-evaluation.md) (MUCT's terms; COFW).
+[`docs/research/real-photo-evaluation.md`](../research/real-photo-evaluation.md) (MUCT's terms; COFW).
 
 ---
 
@@ -118,7 +122,7 @@ only when the local model is missing or fails to load). The runtime's stderr is 
   (`domain/landmarks/removal.ts`).
 - **Measured on real photographs once** (MUCT, studio, up to about 21° of yaw): frontal median error 3.6 % of the
   interpupillary distance, 90th percentile 9.6 %; all 1420 points annotators marked hidden were returned as detected
-  (`docs/real-photo-evaluation.md`).
+  (`docs/research/real-photo-evaluation.md`).
 - **Open:** the mapping has no notion of a point hidden by the head's rotation (§7).
 
 ## 3. Module status
@@ -130,7 +134,7 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 | Geometry core | Solid | deterministic, pure, 91 metrics; pixel units only (no absolute calibration) |
 | Landmark editor | Solid | guides, annotated measurements, metric focus, bounded zoom/pan, 4× loupe, snapping with indicator, centre-on-point (`F`), annotation toggle; touch: tap selects within reach, drag moves the selected landmark or pans, pinch zooms, cancel commits nothing (emulated touch only) |
 | Measurement tools | Solid | 8 kinds incl. ratio/parallel/perpendicular/symmetry; one chip per measurement |
-| Detection (MediaPipe) | Runs end to end; unreliable off-frontal | 0.10.35 pinned, CPU by default, delegate recorded, Detect keeps a person's points. Observed in headless Chromium with the real model on rendered images: frontal works; from 10° of yaw hidden far-side points are still written as `detected`; a true profile is not detected. On real photographs (MUCT, studio, yaw up to about 21°; `docs/real-photo-evaluation.md`): a face found in 3755 of 3755; frontal median error 3.6 % of the interpupillary distance, 90th percentile 9.6 %; eyes and mouth 2–3 %, inner brow ends, alar base and chin 5–10 %; every one of 1420 points annotators marked hidden was returned as detected. Unmeasured: larger turns, real occlusion, photographs outside a studio, differences by age or skin tone, 11 of the 45 detectable landmarks. A landmark a person removed stays removed through Detect |
+| Detection (MediaPipe) | Runs end to end; unreliable off-frontal | 0.10.35 pinned, CPU by default, delegate recorded, Detect keeps a person's points. Observed in headless Chromium with the real model on rendered images: frontal works; from 10° of yaw hidden far-side points are still written as `detected`; a true profile is not detected. On real photographs (MUCT, studio, yaw up to about 21°; `docs/research/real-photo-evaluation.md`): a face found in 3755 of 3755; frontal median error 3.6 % of the interpupillary distance, 90th percentile 9.6 %; eyes and mouth 2–3 %, inner brow ends, alar base and chin 5–10 %; every one of 1420 points annotators marked hidden was returned as detected. Unmeasured: larger turns, real occlusion, photographs outside a studio, differences by age or skin tone, 11 of the 45 detectable landmarks. A landmark a person removed stays removed through Detect |
 | Scoring / PSL | Solid; says what it rests on; rules that move scores are open | profiles, reliability, overrides, explanation trail, snapshots. Engine 0.5.2: every input has a state and a sentence, pillars list every input the profile asks for, model and photo coverage, "partial model" label, custom metrics labelled "not scored", source photograph kept. No score moved (216 scenarios against a 0.5.1 record). Open: §7, §8 |
 | Harmony / Angularity / Dimorphism | Basic–Solid | metric explorers; limited spatial explanation |
 | Features | Partial | manual + AI ratings with provenance; no crops/anchors |
@@ -197,7 +201,7 @@ only when the local model is missing or fails to load). The runtime's stderr is 
 - **Synthetic tests are named as such.** The browser suite runs on renders of one head scan and proves that the
   pipeline runs. Accuracy claims need `npm run test:photos`. Nothing private or large is committed.
 - **Dependencies that run next to a photograph are measured before they are trusted** — what they compute and what
-  they send (`docs/mediapipe-benchmark.md`, `e2e/synthetic/third-party.e2e.ts`).
+  they send (`docs/research/mediapipe-benchmark.md`, `e2e/synthetic/third-party.e2e.ts`).
 - Tooling: TypeScript pinned to 5.9 (Next 15 toolchain), `next.config.mjs`, Tailwind 3.
 
 ## 5. Branch and commits
@@ -342,7 +346,7 @@ Verification performed: `tsc --noEmit` clean; **263 tests / 17 files**; producti
 for the first time the production build was driven in headless Chromium with the real model — import, detection in
 three views, a landmark drag with undo / redo / reload, Scoring, 17 page routes (200), the missing-model path. The
 input images were renders of one 3D head scan: this shows that the pipeline runs, not that it is accurate on
-photographs (see `docs/development-log.md`).
+photographs (see `docs/archive/development-log.md`).
 
 ### Second pass (2026-11-11 / 12)
 
@@ -365,7 +369,7 @@ synthetic; no photograph has been run.
 
 ### Third pass (2026-11-12 … 22)
 
-Details, reproductions and limits of each item: `docs/development-log.md`, entry "third pass".
+Details, reproductions and limits of each item: `docs/archive/development-log.md`, entry "third pass".
 
 17. **MediaPipe pinned to exactly 0.10.35** (`ba676dc`). No request to a foreign host on the paths the suite exercises;
     that is evidence for those paths, not a proof about a closed binary.
@@ -395,7 +399,7 @@ Details, reproductions and limits of each item: `docs/development-log.md`, entry
     design's check "no hidden point reported visible" is not met,** with no threshold variant and not together with
     the pose table either. Also measured: a face is found up to ±60°, not at ±65° or ±70°; several starting
     thresholds of the pose table are off by 5° to 15°; the near-side inner eye corner is hidden from 55°.
-    Everything: `docs/mesh-visibility-experiment.md`. **Stopped there:** no pose calibration fitted, no `pose.ts`,
+    Everything: `docs/research/mesh-visibility-experiment.md`. **Stopped there:** no pose calibration fitted, no `pose.ts`,
     no `visibility.ts`. New: `e2e/support/mesh-visibility.ts`, `tests/mesh-visibility.test.ts` (26),
     `e2e/visibility/`, `npm run exp:visibility`; the renderer can say whether the camera sees a spot of the scan.
 
@@ -410,7 +414,7 @@ Three of the eight points of the brief; **points 4 to 8 were not started.**
 
 17. **Detection measured against hand-placed landmarks on real photographs.** Nine public datasets surveyed with
     their terms; only MUCT could be obtained. 3755 photographs, 26 landmarks point to point, 8 against a line, 20
-    made-up conditions on the 276 frontal ones. Figures and limits: `docs/real-photo-evaluation.md`. Nothing of the
+    made-up conditions on the 276 frontal ones. Figures and limits: `docs/research/real-photo-evaluation.md`. Nothing of the
     dataset is in the repository. New: `e2e/datasets/`, `npm run eval:muct`, `tests/dataset-evaluation.test.ts`;
     the detector page moved to `e2e/support/detector/`.
 18. **A landmark a person removed stays removed.** `LandmarkSet.removed`, `domain/landmarks/removal.ts`,
@@ -448,7 +452,7 @@ Seven points. **Two changed the product; one checked earlier work; four are anal
 25. **Where visibility information could come from** (analysis). `docs/design/landmark-visibility-sources.md`.
 26. **MUCT's terms; COFW** (documentation, and one removal). The terms are recorded as unresolved for this project;
     the run no longer draws pictures of photographs; the next evaluation is planned on COFW (CC-BY 4.0).
-    "Task D": cannot be confirmed to be the audit's item D — `docs/audit.md`, fifth follow-up.
+    "Task D": cannot be confirmed to be the audit's item D — `docs/archive/audit.md`, fifth follow-up.
 
 Verification performed: `tsc --noEmit` clean; **758 unit tests / 34 files**; production build green; **200 browser
 tests / 11 files** against that build (691 s), 99 of them the phone spec; the phone spec's checks were each seen to
@@ -466,7 +470,7 @@ are untouched (`git diff 741bdc7..HEAD -- src` is that label and a comment).
     extreme rolls, 64 combined poses, and the yaw sweep mirrored — each read the way the app reads a head angle, and
     held against the rotation the harness applied. The protocol (poses, truths, ranges, measures, tolerance) was
     committed before the first run; what was corrected after seeing results is listed in the document. Results:
-    `docs/pose-calibration.md`. In short: the yaw the app stores is 0.83 of the turn up to 35° and 0.74 beyond 55°
+    `docs/research/pose-calibration.md`. In short: the yaw the app stores is 0.83 of the turn up to 35° and 0.74 beyond 55°
     (median error 1.1° / 4.8° / 9.5° / 15.1° by range; one side reads a median of 1.3° less than the other); the
     fallback `yawFromLandmarks` has a median error of 12° to 17°; a face is lost after −58° and +63°; roll is within
     1.3° on a head that is not turned
@@ -482,7 +486,7 @@ are untouched (`git diff 741bdc7..HEAD -- src` is that label and a comment).
     on its side — each step with what the emulated suite does and does not say about it.
 29. **`hiddenInProfile`** (examined; the comment corrected, nothing else). An unfinished marker of the first commit,
     never set; setting it would not withhold a point, would reach a score almost nowhere, and where it does it is
-    a scoring change. `docs/audit.md`, sixth follow-up; the counts that conclusion rests on are held by
+    a scoring change. `docs/archive/audit.md`, sixth follow-up; the counts that conclusion rests on are held by
     `tests/scoring-decisions.test.ts`, the rest of it is read from the code.
 30. **The Settings label** (text only). "Freeze a snapshot when changes are saved — at most one every 10 minutes".
 31. **The limits of saving, in one list** (document, and six tests of what happens today).
@@ -543,7 +547,7 @@ browser case compiles and is listed by `vitest list`. **Not done:** any manual b
 ## 7. Known limitations and open risks
 
 **One list for everything about saving** — autosave, recovery, two tabs, what is and is not protected:
-[`saving-limits.md`](./saving-limits.md). The entries on those subjects further down are kept, and that list is the
+[`saving-limits.md`](../saving-limits.md). The entries on those subjects further down are kept, and that list is the
 complete one.
 
 - **Two former settings were removed from Settings UI and `AppSettings` without adding new behaviour:**
@@ -570,7 +574,7 @@ complete one.
   to 12° as roll, though no roll was applied. The yaw used when
   a landmark set has no stored pose (one placed by hand) reads −11.7° on the frontal render and is off by a median
   of 12° to 17°; the scan's eyes are closed, and how that formula does on open eyes is not measured. Pitch has no
-  absolute reference in the harness. `docs/pose-calibration.md`. Nothing in the app was changed for it.
+  absolute reference in the harness. `docs/research/pose-calibration.md`. Nothing in the app was changed for it.
 - **Settings, scoring profiles and FaceGPT conversations are not protected against a second tab.** The tab that
   writes last wins and nobody is told; settings are written whole, so a tab that changes one setting puts the others
   back to what it remembered. `saving-limits.md`, L10; held as it is by `tests/save-scope.test.ts`.
@@ -596,14 +600,14 @@ complete one.
   check that exists is `tsc --noEmit`. Noticed 2026-11-26 while checking that every script has instructions; not
   changed — a linter means new dependencies and a rule set to agree on.
 
-- **Accuracy is measured on one dataset, and it is a studio dataset.** Everything in `docs/real-photo-evaluation.md`
+- **Accuracy is measured on one dataset, and it is a studio dataset.** Everything in `docs/research/real-photo-evaluation.md`
   §4 under "not measured" is still unknown: head turns beyond about 21° and profiles, real occlusion, photographs
   taken with a phone or outdoors, differences by age or skin tone, 11 of the 45 detectable landmarks, and the share
   of the error that is disagreement between annotators. The plan for each is §6 of that document; none of the
   datasets it names could be reached from the development sandbox.
 - **Whether the project may use that dataset is unresolved.** MUCT is "freely available for academic use"; FaceLab
   is not an academic work. Until the authors or the owner settle it, `npm run eval:muct` is not run, nothing is
-  tuned against its figures, and they are not quoted to users (`docs/real-photo-evaluation.md` §1).
+  tuned against its figures, and they are not quoted to users (`docs/research/real-photo-evaluation.md` §1).
 - **Phones are emulated.** The phone suite is Chromium with a phone's viewport and touch events through the
   debugger: no real device, no Safari, no on-screen keyboard, no landscape, no browser bars that come and go. Widths
   320 to 430 px; wider screens only checked for fitting. The checklist for a real device is written and has not been
@@ -621,7 +625,7 @@ complete one.
 - **MediaPipe is pinned to 0.10.35 because 1.x reports usage metrics to Google.** With the pin the suite sees no
   request to a foreign host during import and detection, for 80 s with a detector loaded, or on leaving the page.
   That covers the paths exercised, not every path of a closed binary; `third-party.e2e.ts` has to be run after every
-  dependency change. An upgrade past 0.10.35 needs the benchmark again (`docs/mediapipe-benchmark.md`).
+  dependency change. An upgrade past 0.10.35 needs the benchmark again (`docs/research/mediapipe-benchmark.md`).
 - **The delegate changes the landmarks.** The same image gives positions up to 8.9 px apart for yaw ≤ 45° (1024 px
   renders) on the CPU and the software-GPU delegate, 19 px at 60°. FaceLab therefore uses the CPU unless somebody
   chose the GPU, and records the delegate with the landmarks — but an analysis detected on a GPU and one detected on
@@ -716,9 +720,9 @@ review the environment could not do (§7).
      automatic states of the earlier design (`docs/design/landmark-visibility-sources.md` §4); the six questions at
      the end of `docs/design/landmark-visibility.md` stand behind it;
    - **MUCT** — ask the authors, or decide with legal advice, whether this project's use is covered; and whether
-     COFW may be obtained given what CC-BY 4.0 does and does not cover (`docs/real-photo-evaluation.md` §1, §6).
+     COFW may be obtained given what CC-BY 4.0 does and does not cover (`docs/research/real-photo-evaluation.md` §1, §6).
 2. **Real photographs — what one studio dataset could not say.** In the order of
-   `docs/real-photo-evaluation.md` §6: COFW for real occlusion (CC-BY 4.0; needs the owner's agreement and a
+   `docs/research/real-photo-evaluation.md` §6: COFW for real occlusion (CC-BY 4.0; needs the owner's agreement and a
    machine that reaches CaltechDATA), Menpo 2D / MERL-RAV for large turns and visibility (research-only terms; the
    owner has to request them), WFLW or 300-W for in-the-wild quality (terms to be clarified), and an annotation of
    FaceLab's own for the landmarks no dataset has — the only route that depends on nobody else's terms. Also open
@@ -749,11 +753,11 @@ What the eighth pass leaves open, in the order it would be worth doing:
 
 1. **Look at it.** The pass changed colour, type and spacing across every screen and could not be seen on a screen.
    A run of `npm run dev` through the 17 routes in both themes, with a photograph added, replaced and undone, is the
-   cheapest way to find what a measurement cannot (`docs/development-log.md`, eighth pass, "What was verified").
+   cheapest way to find what a measurement cannot (`docs/archive/development-log.md`, eighth pass, "What was verified").
 2. *A real phone* — the owner's, with `docs/phone-test-checklist.md`. Everything about phones was verified in an
    emulator, upright. The steps nobody has any evidence about are named at the end of the checklist; the whole of
    its section H (the phone on its side) is among them.
-2. *Nothing else that is known.* The pose calibration, which stood here, is done (`docs/pose-calibration.md`). Do
+2. *Nothing else that is known.* The pose calibration, which stood here, is done (`docs/research/pose-calibration.md`). Do
    **not** go on from it to `src/domain/landmarks/pose.ts` or `visibility.ts`: that is decision 5.
 
 Smaller things found on 2026-11-26 that are not decisions about scoring and still change what a user sees or how
@@ -773,11 +777,11 @@ npm install            # postinstall syncs MediaPipe WASM into public/mediapipe
 npm run typecheck      # must be clean
 npm test               # 917 tests / 37 files at the time of writing; needs no browser
 npm run test:e2e       # builds, then 203 browser tests on synthetic images (about 13 minutes); see e2e/README.md
-npm run eval:muct      # NOT FOR NOW — the dataset's terms for this project are unresolved (docs/real-photo-evaluation.md §1)
+npm run eval:muct      # NOT FOR NOW — the dataset's terms for this project are unresolved (docs/research/real-photo-evaluation.md §1)
 npm run test:photos    # FACELAB_REAL_PHOTOS=/folder — reference landmarks on your photographs; skipped without it
-npm run bench:mediapipe  # compares MediaPipe builds (about 12 minutes); results: docs/mediapipe-benchmark.md
-npm run exp:visibility   # two experiments on the scan (about 4½ minutes): mesh visibility — docs/mesh-visibility-experiment.md;
-                         # pose calibration — docs/pose-calibration.md. One alone: append `-- e2e/visibility/<name>.exp.ts`
+npm run bench:mediapipe  # compares MediaPipe builds (about 12 minutes); results: docs/research/mediapipe-benchmark.md
+npm run exp:visibility   # two experiments on the scan (about 4½ minutes): mesh visibility — docs/research/mesh-visibility-experiment.md;
+                         # pose calibration — docs/research/pose-calibration.md. One alone: append `-- e2e/visibility/<name>.exp.ts`
 npm run build          # stop `next dev` first — both use .next
 npm run dev            # Next dev on 0.0.0.0:3000 (live preview)
 ```
@@ -812,7 +816,7 @@ with a mouse, never on a real photograph.
 8. Export a backup, delete all local data, import it with *Replace*: settings, analyses and images should return.
 9. Import a second backup containing a colliding id with *Keep mine*: nothing existing may change.
 - Clipboard cannot be verified headlessly; the fallback dialog is the guarantee.
-- Keep docs in sync: this file (state/next task), `docs/development-log.md` (what was verified vs not),
-  `docs/roadmap.md` (status markers), `docs/audit.md` (status table + post-audit notes), `PROJECT_GUIDELINES.md` (rules).
+- Keep docs in sync: this file (state/next task), `docs/archive/development-log.md` (what was verified vs not),
+  `docs/archive/roadmap-2026-11.md` (status markers), `docs/archive/audit.md` (status table + post-audit notes), `PROJECT_GUIDELINES.md` (rules).
 - Commit on the branch the session was given (now `arena/893f138f-psl-rating`) with a message saying what changed
   **and what was verified**. Push to that branch only.

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  *
  * `@mediapipe/tasks-vision` 1.x reports usage metrics to Google from every task instance and offers no
  * switch for it; 0.10.35 is the last release without that logger and returned identical landmarks in
- * the benchmark (`docs/mediapipe-benchmark.md`). A caret range would let `npm install` move the
+ * the benchmark (`docs/research/mediapipe-benchmark.md`). A caret range would let `npm install` move the
  * project back onto a reporting release without anyone deciding to, so the range itself is tested.
  *
  * These are static checks: no browser, no network. The browser suite watches the real requests

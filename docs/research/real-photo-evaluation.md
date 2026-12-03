@@ -31,7 +31,7 @@ advice, and whoever downloads a dataset has to read them again.
 | AFLW2000-3D | 2000 | 68 taken from a fitted 3D face model — **not** placed by hand | yaw up to 90° (1306 at 0–30°, 462 at 30–60°, 232 at 60–90°) | as AFLW for the images | no | a model's output is not ground truth for this purpose; at most a weak check at large yaw |
 | WFLW | 10 000 | 98, by hand, with attributes: pose, expression, illumination, make-up, occlusion, blur | in the wild — the conditions the brief names | the authors' page states no licence; the images come from WIDER Face; mirrors carry labels (Apache-2.0, MIT) set by whoever uploaded them | no | the best fit by content; the terms have to be clarified first |
 | COFW | 1007 (507 of them the usual test set) | 29, by hand, **each with an occlusion flag**; 23 % of the points occluded on average | real occlusion: hands, hair, hats, sunglasses, objects | **CC-BY 4.0** (CaltechDATA, DOI 10.22002/D1.20099) | no (host unreachable) | the one clearly open licence; the first choice for real occlusion once it can be downloaded |
-| MERL-RAV | more than 19 000 (AFLW images) | 68, by hand, each classed unoccluded, self-occluded or externally occluded; a self-occluded point has no position | full range of head poses, real occlusion | labels only, no licence stated; the images are AFLW's, under AFLW's terms | no | the natural reference for any landmark-visibility method (see `docs/mesh-visibility-experiment.md`) |
+| MERL-RAV | more than 19 000 (AFLW images) | 68, by hand, each classed unoccluded, self-occluded or externally occluded; a self-occluded point has no position | full range of head poses, real occlusion | labels only, no licence stated; the images are AFLW's, under AFLW's terms | no | the natural reference for any landmark-visibility method (see `docs/research/mesh-visibility-experiment.md`) |
 | COCO-WholeBody | — | 68 face points on people in everyday scenes | small faces, uncontrolled | "ONLY for research and non-commercial use"; annotations CC-BY 4.0; images under COCO's per-image Flickr licences | no | faces mostly too small for this purpose |
 
 None of these annotates the landmarks that matter most for FaceLab's side view — the ear (tragion), the hairline
@@ -66,7 +66,7 @@ What follows, until it is settled:
   from one run, of a dataset whose terms for this use are unresolved. Nothing of the dataset is or was in the
   repository — no photograph, no coordinate, no per-photograph result; the harness reads it from a directory
   outside the repository (`FACELAB_MUCT_DIR`) and writes under `e2e/.artifacts/`, which git ignores.
-- **If the answer is no:** §3 and §4 of this document, the MUCT sentences in `README.md` and `docs/audit.md`, and
+- **If the answer is no:** §3 and §4 of this document, the MUCT sentences in `README.md` and `docs/archive/audit.md`, and
   `e2e/datasets/muct*.ts` are removed in one commit, and the local copy of the dataset is deleted. The arithmetic
   (`e2e/datasets/evaluation.ts`) is the project's own and stays.
 - **If the answer is yes:** the conditions of the answer are recorded here, word for word.

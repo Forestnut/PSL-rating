@@ -1,3 +1,7 @@
+> **Archived 2026-12-02.** This document records the first development passes (November 2026) and is kept for
+> history. It is no longer maintained; the current direction is [`docs/roadmap.md`](../roadmap.md) and the map of all
+> documents is [`docs/README.md`](../README.md).
+
 # FaceLab product & codebase audit
 
 Date: 2026-11-08 · Branch `arena/3fc77b43-psl-rating` · Engine 0.5.0 · 91 metrics · 51 landmarks · 123 tests
@@ -182,7 +186,7 @@ no diagnostics bundle download.
    rendering, but **zero** tests exercise pointer interactions, undo, or measurement creation. There is no
    headless browser in this sandbox, and that limitation is documented rather than hidden.
 6. **No schema migration.** IndexedDB opens at a fixed version; a future settings/analysis shape change has
-   no migration path (`docs/development-log.md` records this as known).
+   no migration path (`docs/archive/development-log.md` records this as known).
 7. **Performance is fine at current size** but `computeAnalysis` re-runs on every store write; there is no
    incremental cache keyed by a landmark-set fingerprint.
 8. **Absolute scale is missing.** All distances are pixels; the UI is honest about this, but proportions are
@@ -213,7 +217,7 @@ Ordered by functional impact × architectural leverage. Effort is relative, not 
 | 15 | **Visual refinement pass**: overlay typography, motion, focus states, print layout | Perceived quality once the functional core is deep | M | design system |
 
 **Decision:** #1 is the highest-value coherent feature and the prerequisite for #3, #8 and #15. It is
-implemented in this pass (see `docs/development-log.md` and `docs/roadmap.md` Phase 1). #2 and #3 are the
+implemented in this pass (see `docs/archive/development-log.md` and `docs/archive/roadmap-2026-11.md` Phase 1). #2 and #3 are the
 next natural steps and are sequenced directly after it.
 
 ---
@@ -435,14 +439,14 @@ What happened to the open items after the owner answered. Items not listed are u
   was not cancelled by a delete or a wipe, and nothing ran when the page was hidden. A save queue is now the only
   writer; hiding the page issues the write at once and journals the unsaved state; the next start applies a journal
   entry only to a record that still exists and is older. 0 of 12 edits survived an immediate reload, navigation or
-  tab close before; 24 of 24 after (Chromium, production build). See `docs/development-log.md`.
+  tab close before; 24 of 24 after (Chromium, production build). See `docs/archive/development-log.md`.
   The same analysis edited in two tabs — the last save won — was fixed in the third pass (2026-11-12 / 17): the
-  second save is refused and a person chooses; see `docs/development-log.md`.
+  second save is refused and a person chooses; see `docs/archive/development-log.md`.
 - **A. MediaPipe usage metrics — measured, decision pending.** Two full benchmark runs: 0.10.35 returns landmarks
   identical to 1.2.2 to the last bit on every test image and both delegates, is not slower, uses about 20 MB less
   memory and a 31 % smaller WASM download, and makes no third-party request; 1.2.2 reports library version, task type,
   counts and timings to Google a minute after a detector is created and on close. Recommendation: pin 0.10.35
-  exactly. Evidence, limits and the decoded report: `docs/mediapipe-benchmark.md`. The dependency was not changed.
+  exactly. Evidence, limits and the decoded report: `docs/research/mediapipe-benchmark.md`. The dependency was not changed.
 - **Non-frontal landmarks — designed.** `docs/design/landmark-visibility.md`: states, calibrated pose with a range,
   pose table plus a per-image mesh test, near/far side, pose ranges per metric, options compared, five questions.
 - **B, C, D (scoring semantics) — designed.** `docs/design/scoring-semantics.md`: one vocabulary for the state of an
@@ -478,7 +482,7 @@ What happened to the open items after the owner answered. Items not listed are u
 
 ## Follow-up after the third pass (2026-11-12 … 22)
 
-What the owner decided after the second pass, and what was done. Details and limits: `docs/development-log.md`.
+What the owner decided after the second pass, and what was done. Details and limits: `docs/archive/development-log.md`.
 
 | Item above | Status now |
 | --- | --- |
@@ -492,7 +496,7 @@ What the owner decided after the second pass, and what was done. Details and lim
 | D — an adjusted landmark keeps the detector's confidence | **Open.** It moves scores; needs a plan with numeric-impact tests. |
 | Item 4 — two tabs overwrite each other | **Fixed** (see above). |
 | Item 5 — a drag shorter than one frame | Unchanged. |
-| Non-frontal landmarks | Unchanged in the product: hidden points are still written as detected, a true profile is not detected. Designed, and the design's first experiment was run in the test harness (2026-11-22): a visibility test on the detector's mesh stops most hidden points but not all — 2 % to 11 % of the hidden landmark readings on the scan still pass as visible — so the design's own acceptance check is not met. `docs/mesh-visibility-experiment.md`. What follows from that is undecided. |
+| Non-frontal landmarks | Unchanged in the product: hidden points are still written as detected, a true profile is not detected. Designed, and the design's first experiment was run in the test harness (2026-11-22): a visibility test on the detector's mesh stops most hidden points but not all — 2 % to 11 % of the hidden landmark readings on the scan still pass as visible — so the design's own acceptance check is not met. `docs/research/mesh-visibility-experiment.md`. What follows from that is undecided. |
 | Accuracy on photographs | Still unmeasured. Every browser test uses renders of one head scan. |
 
 New in this pass:
@@ -510,8 +514,8 @@ New in this pass:
 
 ## Follow-up after the fourth pass (2026-11-22)
 
-Three items were worked on. Details, figures and limits: `docs/development-log.md`,
-`docs/real-photo-evaluation.md`. Items not listed are unchanged — among them D (an adjusted landmark keeps the
+Three items were worked on. Details, figures and limits: `docs/archive/development-log.md`,
+`docs/research/real-photo-evaluation.md`. Items not listed are unchanged — among them D (an adjusted landmark keeps the
 detector's confidence), item 5 (a drag shorter than one frame), the pages wider than a phone screen, and the empty
 first automatic snapshot.
 
@@ -537,7 +541,7 @@ New in this pass:
 
 ## Follow-up after the fifth pass (2026-11-22)
 
-Details, figures and limits: `docs/development-log.md`. Items not listed are unchanged.
+Details, figures and limits: `docs/archive/development-log.md`. Items not listed are unchanged.
 
 | Item above | Status now |
 | --- | --- |
@@ -549,7 +553,7 @@ Details, figures and limits: `docs/development-log.md`. Items not listed are unc
 | D — an adjusted landmark keeps the detector's confidence | **Analysed with numbers; not changed.** The value kept is a constant from a table, not a measurement. Five rules for a corrected point compared on four sets of photographs: the headline moves by at most 0.51 of 100, in either direction. "Confidence 1" is no longer the recommendation. `docs/design/scoring-decisions.md` §3. Waits for the owner. |
 | D2 — `penalize` and a missing photograph | **Analysed with numbers; not changed.** Today's rule is one consistent rule in the pillar layer and the opposite one in the region layer; a profile without regions is never penalised for a missing photograph. Same document, §2. Waits for the owner. |
 | B.(3) — the "partial" label at 80 % | **Shown to mislead; not changed.** A front-only analysis with every feature rated reads 80.5 % and loses the label with 30 inputs and a whole pillar missing; 96 and 97 of 123 inputs both print "80%", one labelled partial. A replacement without a threshold is proposed. Same document, §4. Waits for the owner. |
-| Accuracy on photographs | Unchanged in what was measured. **Whether the project may use MUCT at all is now recorded as unresolved**; it is not used further, and the run draws no picture of a photograph any more. Next: COFW, CC-BY 4.0. `docs/real-photo-evaluation.md` §1, §6. |
+| Accuracy on photographs | Unchanged in what was measured. **Whether the project may use MUCT at all is now recorded as unresolved**; it is not used further, and the run draws no picture of a photograph any more. Next: COFW, CC-BY 4.0. `docs/research/real-photo-evaluation.md` §1, §6. |
 | Non-frontal landmarks | Unchanged in the product; nothing built. Alternative sources of visibility information and a validation plan: `docs/design/landmark-visibility-sources.md`. |
 
 ### "Task D"
@@ -595,7 +599,7 @@ and the owner would have to say what it is.
 A pass around one reported defect (a data-loss race in "Keep both") and an audit of the critical paths:
 create, import, the three conflict choices, export, copy, delete, delete-all, save and recovery, two
 tabs, photographs and their lifetime, snapshots, undo/redo. Scoring, detection, the landmark model,
-stored formats and dependencies are untouched. Details and test names: `docs/development-log.md`.
+stored formats and dependencies are untouched. Details and test names: `docs/archive/development-log.md`.
 
 | # | Class | Item | Status |
 | --- | --- | --- | --- |
@@ -617,13 +621,13 @@ touch handling; nothing there was changed.
 ## Follow-up after the sixth pass (2026-11-26)
 
 A pass of validation before review: nothing a user sees changed except one line of text in Settings. Details and
-figures: `docs/development-log.md`. Items not listed are unchanged, and **every decision listed as waiting for the
+figures: `docs/archive/development-log.md`. Items not listed are unchanged, and **every decision listed as waiting for the
 owner still waits** — they are gathered, with what follows from each answer, in
-[`decisions-before-release.md`](./decisions-before-release.md).
+[`decisions-before-release.md`](../decisions-before-release.md).
 
 | Item above | Status now |
 | --- | --- |
-| Non-frontal landmarks — "the measured yaw under-reads" | **Measured.** The other half of the design's step 1: every head angle the app reads against the rotation the harness applied, on 372 renders of the one scan. The yaw the app stores is 0.83 of the turn up to 35° and 0.74 beyond 55° (median error 1.1° / 4.8° / 9.5° / 15.1° by range); the fallback used when no pose is stored has a median error of 12° to 17° in every range; roll is within 1.3° on a head that is not turned and follows a tilted eye line on one that is. A fitted table holds for pure turns and not for a turn with pitch or roll. `docs/pose-calibration.md`. **No pose logic was added to the app and no limit was moved.** A good pose reading is not evidence that a landmark is visible. |
+| Non-frontal landmarks — "the measured yaw under-reads" | **Measured.** The other half of the design's step 1: every head angle the app reads against the rotation the harness applied, on 372 renders of the one scan. The yaw the app stores is 0.83 of the turn up to 35° and 0.74 beyond 55° (median error 1.1° / 4.8° / 9.5° / 15.1° by range); the fallback used when no pose is stored has a median error of 12° to 17° in every range; roll is within 1.3° on a head that is not turned and follows a tilted eye line on one that is. A fitted table holds for pure turns and not for a turn with pitch or roll. `docs/research/pose-calibration.md`. **No pose logic was added to the app and no limit was moved.** A good pose reading is not evidence that a landmark is visible. |
 | New item 6 of the fifth pass — the Settings label | **Fixed (text only).** It now reads "Freeze a snapshot when changes are saved — at most one every 10 minutes". The setting, its key, its default and the rule are what they were; a unit test ties the words to the rule's interval and a browser test holds that the switch still sets the same setting. |
 | New item 5 of the fifth pass — `hiddenInProfile` | **Examined; conclusion below. Nothing changed but the comment on the field.** |
 | Two tabs; autosave (E) | **Listed in one place**, each limit checked against the code again: `docs/saving-limits.md` (24 limits). Four had not been written down. One of them matters in ordinary use — see "New in this pass", 1. |
@@ -669,7 +673,7 @@ calibration.
 4. **It cannot say the thing that is needed.** Which member of a pair is hidden depends on which way the head
    faces — on the picture, not on the definition. A flag on the definition can only mark both.
 5. **The case it names is the case in which the code that reads it does not run.** On a true profile the detector
-   finds no face (on the scan it is lost after −58° and +63°, `docs/pose-calibration.md`), so nothing is mapped and
+   finds no face (on the scan it is lost after −58° and +63°, `docs/research/pose-calibration.md`), so nothing is mapped and
    the side view is placed by hand. The flag would act only on a picture that was given the side role and is turned
    less than a profile.
 
@@ -702,7 +706,7 @@ the comment on the field now says what is the case.
    every range of the sweep; the 12° at which `composeQuality` starts to warn is passed at a turn of −1° on one side
    and +4° on the other. It applies where a set has no stored pose — one placed by hand, as a side view is; a set the
    detector writes carries one. The scan has its eyes closed, and the formula is a ratio of the two eye openings:
-   how it behaves on open eyes was not measured. `docs/pose-calibration.md`, finding 4. Not changed.
+   how it behaves on open eyes was not measured. `docs/research/pose-calibration.md`, finding 4. Not changed.
 5. **The roll the app stores is the tilt of the eye line, and on a turned head that is not the head's roll.** With
    the 10° of pitch every render carries, a turn of 40° tilts the line through the pupils by 8° to 10° with no roll
    applied; the reading passes the 4° at which `composeQuality` warns at a turn of −21° / +24° and the 8° at which it

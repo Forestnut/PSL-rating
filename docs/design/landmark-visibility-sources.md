@@ -6,10 +6,10 @@ dataset or model was downloaded for this document.
 
 It follows two results that closed the first route:
 
-- [`../mesh-visibility-experiment.md`](../mesh-visibility-experiment.md): reading visibility off the detector's own
+- [`../mesh-visibility-experiment.md`](../research/mesh-visibility-experiment.md): reading visibility off the detector's own
   mesh missed the acceptance check of the design — "no hidden point reported visible" — under every one of 25 rules
   tried, on renders of one head.
-- [`../real-photo-evaluation.md`](../real-photo-evaluation.md): on MUCT, every one of the 1420 points the annotators
+- [`../real-photo-evaluation.md`](../research/real-photo-evaluation.md): on MUCT, every one of the 1420 points the annotators
   marked as hidden by the nose or the side of the face was returned by the detector as an ordinary landmark, at head
   turns of only about 10° and 20°.
 

@@ -1,5 +1,5 @@
 /**
- * Arithmetic of the pose calibration — protocol and results in `docs/pose-calibration.md`.
+ * Arithmetic of the pose calibration — protocol and results in `docs/research/pose-calibration.md`.
  *
  * Question: how far are the head angles FaceLab reads from the detector from the rotation the
  * harness applied to the head? `e2e/visibility/pose-calibration.exp.ts` collects one row per
@@ -547,7 +547,7 @@ export interface Reached {
 }
 
 /**
- * Not part of the protocol — added after the first run, see `docs/pose-calibration.md`. Where along
+ * Not part of the protocol — added after the first run, see `docs/research/pose-calibration.md`. Where along
  * a sweep a reading passes a limit the app applies to it. `angle` is the angle the sweep varies.
  * The app compares with `>`, and so does this.
  */
@@ -1121,7 +1121,7 @@ export const formatTables = (rows: readonly PoseRow[], analysis: Analysis = anal
 
 // ------------------------------------------------------------------- the tables in the documentation
 //
-// `docs/pose-calibration.md` quotes tables between two comment lines:
+// `docs/research/pose-calibration.md` quotes tables between two comment lines:
 //
 //     <!-- table: yaw.matrix -->
 //     | Range | Side | …

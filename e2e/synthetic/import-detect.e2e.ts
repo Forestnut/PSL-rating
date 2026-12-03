@@ -88,7 +88,7 @@ describe("import and detection (synthetic renders)", () => {
   });
 
   it("stores, for the frontal and the three-quarter picture, the pose of the calibration record", async () => {
-    // docs/pose-calibration.md, P11. The calibration measures the harness's own detector page; this
+    // docs/research/pose-calibration.md, P11. The calibration measures the harness's own detector page; this
     // ties it to the app: the same pictures, through the app's import, preparation and detection,
     // must give the pose the record holds for them — yaw and pitch from the matrix, roll from the
     // line through the pupils, which is what `detectLandmarks` stores.

@@ -239,7 +239,7 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
     expect(LANDMARK_CATALOG.filter((def) => def.hiddenInProfile).length).toBe(0);
   });
 
-  it("`hiddenInProfile`: what setting it would and would not reach (docs/audit.md, 2026-11-26)", () => {
+  it("`hiddenInProfile`: what setting it would and would not reach (docs/archive/audit.md, 2026-11-26)", () => {
     // The flag is read in one place: under the side role it lowers a mesh landmark's confidence to
     // 0.45, next to the same rule for the eye and brow groups. These are the facts the conclusion
     // in the audit rests on; a catalogue or registry that changes them fails here.
