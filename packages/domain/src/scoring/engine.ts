@@ -12,8 +12,9 @@
  * (`InputState`), and coverage tells the user how much of the model actually had data.
  *
  * A pillar lists every input the profile asks for in it — also the metrics of a view that has no
- * photograph (since 0.5.2). Listing them changed what is shown and counted as coverage; it changed
- * no score: see "what a pillar aggregates" below, and `tests/score-golden.test.ts`.
+ * photograph (since 0.5.2), and since 0.6.0 it aggregates all of them: under `renormalize` an absent
+ * input drops out, so nothing moves; under `penalize` a pillar and a region now treat an absent
+ * input alike (decision D2). See `tests/score-golden.test.ts` and `tests/score-golden-0.6.0.test.ts`.
  */
 import type { ViewType } from "../landmarks/types";
 import type { MetricProvenance, MetricResult } from "../metrics/types";
@@ -23,7 +24,6 @@ import { ALL_METRICS, METRIC_BY_ID } from "../metrics/registry";
 import { missingLandmarkNames } from "../metrics/evaluate";
 import { aggregateScores, coverageOf, formatScaled, normalizeMix, scaleScore, tierFor } from "./aggregate";
 import {
-  PARTIAL_MODEL_THRESHOLD,
   pillarLabel,
   type Contribution,
   type CoverageGap,
@@ -47,20 +47,43 @@ const trustFor = (profile: ScoringProfile, provenance: MetricProvenance, kind: "
 
 const provenanceOfFeature = (rating: FeatureRating): MetricProvenance => (rating.source === "ai" ? "ai" : "manual");
 
+/** What an absent input brings to an aggregate: a score at its full weight, or `null` — it drops out. */
+type AbsentRule = (contribution: Contribution) => number | null;
+
 /**
- * Turn contributions into aggregation inputs. With `renormalize`, absent inputs simply drop out
- * of the denominator; with `penalize` they keep their weight and receive the configured penalty
- * score, which makes incomplete analyses visibly incomplete instead of flattering them.
+ * The profile's rule. With `renormalize`, absent inputs drop out of the denominator; with `penalize`
+ * they keep their weight and receive the configured penalty score, which makes incomplete analyses
+ * visibly incomplete instead of flattering them. The same in a pillar and in a region (since 0.6.0).
+ * An input whose photograph was never added is penalised too, unless the profile exempts it
+ * (`penalizeMissingViews: false`) — decision D2.
  */
+export const absentRuleOf =
+  (profile: ScoringProfile): AbsentRule =>
+  (c) => {
+    if (profile.missingData !== "penalize") return null;
+    if (c.state === "no-view" && profile.penalizeMissingViews === false) return null;
+    return profile.missingPenalty;
+  };
+
+/** Every absent input at one score: the two ends of what a score could be (`ScoreReport.range`). */
+const absentAt =
+  (score: number): AbsentRule =>
+  () =>
+    score;
+
 const aggregationInputs = (
   contributions: readonly Contribution[],
-  profile: ScoringProfile,
+  absent: AbsentRule,
 ): { score: number; weight: number }[] => {
   const out: { score: number; weight: number }[] = [];
   for (const c of contributions) {
     if (c.weight <= 0) continue;
-    if (c.present && c.score !== null) out.push({ score: c.score, weight: c.weight });
-    else if (profile.missingData === "penalize") out.push({ score: profile.missingPenalty, weight: c.weight });
+    if (c.present && c.score !== null) {
+      out.push({ score: c.score, weight: c.weight });
+      continue;
+    }
+    const score = absent(c);
+    if (score !== null) out.push({ score, weight: c.weight });
   }
   return out;
 };
@@ -121,6 +144,7 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
   const resultById = new Map(results.map((r) => [r.metricId, r]));
   const featureById = new Map(features.map((f) => [f.featureId, f]));
   const availableViews = request.availableViews ? new Set(request.availableViews) : null;
+  const absentRule = absentRuleOf(profile);
 
   const metricContribution = (metricId: string, weightOverride?: number): Contribution | null => {
     const def = METRIC_BY_ID[metricId];
@@ -177,18 +201,11 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
 
   // ---------------------------------------------------------------- pillars
   //
-  // What a pillar aggregates, and what it lists.
-  //
-  // It aggregates the metrics of its category that were evaluated — exactly as before 0.5.2, in the
-  // same order, so every pillar score is bit for bit what it was.
-  //
-  // It lists, in addition, the metrics of its category that were not evaluated on any view: no
-  // photograph, or a photograph nobody has marked. They count in coverage and in the list of missing
-  // inputs. They are not aggregated — under `renormalize` an absent input drops out anyway; under
-  // `penalize` they stay unpenalised, as they were when they were simply not in the pillar. Whether
-  // a missing photograph should be penalised is decision D2 of the scoring design; it would move
-  // scores and is not made here. (A region names its inputs itself and penalises every absent one,
-  // also as before.)
+  // A pillar holds the metrics of its category that were evaluated, in the order they were before
+  // 0.5.2, followed by those that were not evaluated on any view (no photograph, or a photograph
+  // nobody has marked). Since 0.6.0 it aggregates all of them under the profile's rule, as a region
+  // does: under `renormalize` the absent ones drop out and every pillar score is what it was; under
+  // `penalize` they count as the penalty (decision D2).
   const pillars: PillarScore[] = profile.categories
     .filter((c) => c.enabled && c.weight > 0)
     .map((category) => {
@@ -209,7 +226,7 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
       }
       const contributions = [...aggregated, ...listedOnly];
 
-      const score = aggregateScores(aggregationInputs(aggregated, profile), category.aggregation);
+      const score = aggregateScores(aggregationInputs(contributions, absentRule), category.aggregation);
       const override = pillarOverrides[category.id];
       return {
         id: category.id,
@@ -236,7 +253,7 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
           .map(([id, w]) => featureContribution(id, w))
           .filter((c): c is Contribution => c !== null),
       ];
-      const score = aggregateScores(aggregationInputs(contributions, profile), profile.aggregation);
+      const score = aggregateScores(aggregationInputs(contributions, absentRule), profile.aggregation);
       const mix: Partial<Record<MetricProvenance, number>> = {};
       for (const c of contributions) {
         if (!c.present) continue;
@@ -258,21 +275,25 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
     });
 
   // ---------------------------------------------------------------- layers
-  const pillarLayer = aggregateScores(
-    pillars.filter((p) => p.score !== null).map((p) => ({ score: p.score as number, weight: p.weight })),
-    profile.aggregation,
-  );
-  const regionLayer = aggregateScores(
-    regions.filter((r) => r.score !== null).map((r) => ({ score: r.score as number, weight: r.weight })),
-    profile.aggregation,
-  );
+  const { pillarLayer, regionLayer, overall } = blendLayers(pillars, regions, profile);
 
-  const layerItems: { score: number; weight: number }[] = [];
-  if (pillarLayer !== null && profile.layers.pillars > 0)
-    layerItems.push({ score: pillarLayer, weight: profile.layers.pillars });
-  if (regionLayer !== null && profile.layers.regions > 0)
-    layerItems.push({ score: regionLayer, weight: profile.layers.regions });
-  const overall = aggregateScores(layerItems, profile.aggregation);
+  // The two ends (P2): the same aggregation with every absent input at 0 and at 100. Overrides a
+  // person set stay as they are — they are not missing.
+  const rescored = (absent: AbsentRule): number | null => {
+    const rePillars = pillars.map((pillar) => ({
+      weight: pillar.weight,
+      score: pillar.manualOverride
+        ? pillar.manualOverride.score
+        : aggregateScores(aggregationInputs(pillar.contributions, absent), pillar.aggregation),
+    }));
+    const reRegions = regions.map((region) => ({
+      weight: region.weight,
+      score: region.manualOverride
+        ? region.manualOverride.score
+        : aggregateScores(aggregationInputs(region.contributions, absent), profile.aggregation),
+    }));
+    return blendLayers(rePillars, reRegions, profile).overall;
+  };
 
   // ---------------------------------------------------------------- provenance + coverage
   const allContributions = [...pillars.flatMap((p) => p.contributions), ...regions.flatMap((r) => r.contributions)];
@@ -297,7 +318,15 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
     (c) => c.reason ?? (c.kind === "feature" ? "Not rated." : "No value."),
   );
   const gaps = summariseGaps(missing);
-  const partial = overall !== null && coverage < PARTIAL_MODEL_THRESHOLD;
+  const basis = countBasis(pillars, regions);
+  const partial = overall !== null && basis.scored < basis.asked;
+  // No score, no range: what a missing input could do to a score that does not exist says nothing.
+  const range =
+    overall === null
+      ? { low: null, high: null }
+      : basis.scored < basis.asked
+        ? { low: rescored(absentAt(0)), high: rescored(absentAt(100)) }
+        : { low: overall, high: overall };
 
   // Custom metrics are computed and shown, and no profile gives them weight: say so where they are listed.
   const notScored: NotScoredValue[] = results
@@ -337,6 +366,8 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
     layerCoverage: modelLayers,
     partial,
     gaps,
+    basis,
+    range,
     notScored,
     provenanceMix: normalizeMix(mix),
     pillars,
@@ -346,6 +377,48 @@ export const computeScores = (request: ScoreRequest): ScoreReport => {
     explanation,
     generatedAt: Date.now(),
   };
+};
+
+// ------------------------------------------------------------------------------------- layers
+
+/** Pillar layer, region layer, and their blend with `profile.layers`. */
+const blendLayers = (
+  pillars: readonly { score: number | null; weight: number }[],
+  regions: readonly { score: number | null; weight: number }[],
+  profile: ScoringProfile,
+): { pillarLayer: number | null; regionLayer: number | null; overall: number | null } => {
+  const layer = (owners: readonly { score: number | null; weight: number }[]) =>
+    aggregateScores(
+      owners
+        .filter((owner) => owner.score !== null)
+        .map((owner) => ({ score: owner.score as number, weight: owner.weight })),
+      profile.aggregation,
+    );
+  const pillarLayer = layer(pillars);
+  const regionLayer = layer(regions);
+  const items: { score: number; weight: number }[] = [];
+  if (pillarLayer !== null && profile.layers.pillars > 0)
+    items.push({ score: pillarLayer, weight: profile.layers.pillars });
+  if (regionLayer !== null && profile.layers.regions > 0)
+    items.push({ score: regionLayer, weight: profile.layers.regions });
+  return { pillarLayer, regionLayer, overall: aggregateScores(items, profile.aggregation) };
+};
+
+/** Distinct inputs with weight (`kind` + `id`), and how many of them have a score anywhere. */
+const countBasis = (
+  pillars: readonly { contributions: readonly Contribution[] }[],
+  regions: readonly { contributions: readonly Contribution[] }[],
+): { scored: number; asked: number } => {
+  const present = new Map<string, boolean>();
+  for (const owner of [...pillars, ...regions])
+    for (const c of owner.contributions) {
+      if (!(c.weight > 0)) continue;
+      const key = `${c.kind}:${c.id}`;
+      present.set(key, (present.get(key) ?? false) || (c.present && c.score !== null));
+    }
+  let scored = 0;
+  for (const value of present.values()) if (value) scored += 1;
+  return { scored, asked: present.size };
 };
 
 // ----------------------------------------------------------------------------------- coverage
@@ -536,13 +609,15 @@ const buildExplanation = (
   lines.push(
     `${profile.reliabilityWeighting ? "Reliability weighting is on, so low-confidence landmarks count less. " : ""}Coverage of the model is ${pct(coverage.model)}; ${
       profile.missingData === "penalize"
-        ? `missing inputs keep their weight and score ${profile.missingPenalty}/100, as the profile's penalise policy says — except, in a pillar, metrics of a view that has no landmarks at all, which are listed and not penalised.`
+        ? profile.penalizeMissingViews === false
+          ? `missing inputs keep their weight and score ${profile.missingPenalty}/100, as the profile's penalise policy says — except inputs whose photograph was never added, which this profile exempts.`
+          : `missing inputs keep their weight and score ${profile.missingPenalty}/100, as the profile's penalise policy says — also inputs whose photograph was never added.`
         : "missing inputs are renormalised away, never imputed."
     }`,
   );
   if (coverage.gaps.length > 0) {
     lines.push(
-      `${coverage.partial ? "Partial model: the score rests on less than " + pct(PARTIAL_MODEL_THRESHOLD) + " of it. " : ""}Not evaluated: ${describeGaps(coverage.gaps)}. On the photographs that were supplied, ${pct(coverage.photo)} of the work is done.`,
+      `${coverage.partial ? "Partial: some inputs the profile asks for have no score. " : ""}Not evaluated: ${describeGaps(coverage.gaps)}. On the photographs that were supplied, ${pct(coverage.photo)} of the work is done.`,
     );
   }
   const mixParts = (Object.entries(mix) as [MetricProvenance, number][])

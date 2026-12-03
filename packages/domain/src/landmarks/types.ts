@@ -40,16 +40,6 @@ export interface LandmarkDef {
    * Absent for landmarks that no frontal mesh model can observe.
    */
   mesh?: number[];
-  /**
-   * Meant as: landmark is not observable on a true profile; side-view detection must not invent it.
-   *
-   * As it is: no catalogue entry sets it, and none ever has. Where it were set, `mapMeshToLandmarks`
-   * would lower the point's confidence to 0.45 under the side role — the point would still be
-   * written. A definition also cannot say which member of a pair is the hidden one; that depends on
-   * the picture. Kept as declared until landmark visibility is decided: `docs/archive/audit.md`
-   * ("`hiddenInProfile`", 2026-11-26), `docs/design/landmark-visibility.md`.
-   */
-  hiddenInProfile?: boolean;
   /** Manual placement is required — no automatic detector provides this point. */
   manualOnly?: boolean;
   /** Used by metrics that cannot be evaluated without it. */

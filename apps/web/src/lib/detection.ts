@@ -803,7 +803,7 @@ export const mapMeshToLandmarks = (
     let confidence = 0.92;
     if (view === "side") {
       // A frontal mesh extrapolates anything on the far side of the head in profile.
-      if (def.hiddenInProfile || def.group === "eye" || def.group === "brow") confidence = 0.45;
+      if (def.group === "eye" || def.group === "brow") confidence = 0.45;
       if (def.group === "ear") confidence = 0.6;
     }
     if (view === "threeQuarter") confidence *= 0.95;

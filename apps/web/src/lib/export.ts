@@ -162,6 +162,7 @@ export const analysisToMarkdown = (analysis: Analysis, computation: AnalysisComp
     "",
     `- Profile: **${scores.profileName}** v${scores.profileVersion} · scale ${scores.scale.label}`,
     `- Overall: **${scores.display === null ? "—" : scores.display.toFixed(scores.scale.decimals)}${scores.scale.suffix ?? ""}** (${scores.tier})`,
+    ...(describeCoverage(scores).headline ? [`- Rests on: ${describeCoverage(scores).headline}`] : []),
     `- Coverage: ${coverageLine(scores)}`,
     ...(describeCoverage(scores).note ? [`- **${describeCoverage(scores).note}**`] : []),
     ...describeCoverage(scores).actions.map((action) => `  - ${action}`),

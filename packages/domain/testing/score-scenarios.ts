@@ -3,7 +3,8 @@
  *
  * Used by `score-golden.test.ts` to show that a change to the engine moved no number: the same
  * scenarios were run through engine 0.5.1 and their fingerprints recorded in
- * `golden/scores-0.5.1.json`.
+ * `golden/scores-0.5.1.json`. Engine 0.6.0 has its own record, `golden/scores-0.6.0.json`, with
+ * one more policy (`SCORE_SCENARIOS_060`) and a longer fingerprint (`fingerprint060`).
  *
  * The landmark sets are the synthetic, near-ideal fixtures (`fixtures.ts`). What they score says how
  * the engine behaves, not how any face scores.
@@ -201,6 +202,19 @@ const BUSY_POLICIES = ["as-shipped", "penalize-40", "trust-weights"];
 
 export const PROFILE_IDS = BUILT_IN_PROFILES.map((profile) => profile.id);
 
+/**
+ * Added in 0.6.0 (decision D2): `penalize`, but an input whose photograph was never added is
+ * exempt. Not in `POLICY_CASES`, so the 0.5.1 record keeps describing exactly what it recorded.
+ */
+export const PENALIZE_VIEWS_EXEMPT: PolicyCase = {
+  id: "penalize-40,missing-views-exempt",
+  apply: (profile) => {
+    profile.missingData = "penalize";
+    profile.missingPenalty = 40;
+    profile.penalizeMissingViews = false;
+  },
+};
+
 // ---------------------------------------------------------------------------------- scenarios
 
 export interface ScoreScenario {
@@ -249,6 +263,14 @@ export const SCORE_SCENARIOS: ScoreScenario[] = [
         ["front", "front+side", "front+threeQuarter+side", "front-half-placed"].includes(landmarks.id),
       ).map((landmarks) => scenario(landmarks, INPUT_CASES[1], profileId, policy)),
     ),
+  ),
+];
+
+/** The 0.5.1 scenarios, plus every profile × every landmark case under `PENALIZE_VIEWS_EXEMPT`. */
+export const SCORE_SCENARIOS_060: ScoreScenario[] = [
+  ...SCORE_SCENARIOS,
+  ...PROFILE_IDS.flatMap((profileId) =>
+    LANDMARK_CASES.map((landmarks) => scenario(landmarks, INPUT_CASES[0], profileId, PENALIZE_VIEWS_EXEMPT)),
   ),
 ];
 
@@ -324,5 +346,24 @@ export const fingerprint = (report: ScoreReport, evaluatedIds: ReadonlySet<strin
     present: { count: present.length, digest: digest(present) },
     regionInputs: { count: regionInputs.length, digest: digest(regionInputs) },
     evaluatedAbsentPillarInputs: { count: evaluatedAbsent.length, digest: digest(evaluatedAbsent) },
+  };
+};
+
+export interface ScoreFingerprint060 extends ScoreFingerprint {
+  /** How many inputs have a score, of how many asked for, and whether the report says partial. */
+  basis: [scored: number, asked: number, partial: boolean];
+  /** The score with every absent input at 0 and at 100. */
+  range: [low: number | null, high: number | null];
+  /** Every pillar input, present or not (since 0.6.0 a pillar aggregates all of them). */
+  pillarInputs: { count: number; digest: string };
+}
+
+export const fingerprint060 = (report: ScoreReport, evaluatedIds: ReadonlySet<string>): ScoreFingerprint060 => {
+  const pillarInputs = rows(report.pillars, "pillar", () => true);
+  return {
+    ...fingerprint(report, evaluatedIds),
+    basis: [report.basis?.scored ?? -1, report.basis?.asked ?? -1, report.partial ?? false],
+    range: [report.range?.low ?? null, report.range?.high ?? null],
+    pillarInputs: { count: pillarInputs.length, digest: digest(pillarInputs) },
   };
 };

@@ -67,6 +67,13 @@ export interface ScoringProfile {
   missingData: "renormalize" | "penalize";
   /** Score assigned to absent inputs when `missingData` is `penalize` (0–100). */
   missingPenalty: number;
+  /**
+   * Under `penalize`: does an input whose photograph was never added (`no-view`) count as the penalty
+   * too? `true` — or absent, for a profile saved before engine 0.6.0 — penalises it in pillars and
+   * regions alike; `false` exempts it in both, and penalises everything else that is absent, unmarked
+   * photographs included. Decision D2, approved 2026-12-03 (`docs/decisions-before-release.md`).
+   */
+  penalizeMissingViews?: boolean;
   regions: RegionConfig[];
   /** Blend of the category layer and the region layer in the overall score (0–1 each). */
   layers: { pillars: number; regions: number };
@@ -216,8 +223,9 @@ export interface NotScoredValue {
 }
 
 /**
- * Below this model coverage a score is shown as partial. Display only: nothing is withheld and no
- * number depends on it (`docs/design/scoring-semantics.md`, decision D1, option A).
+ * Reports made before engine 0.6.0 carry no `basis`; for those only, a score under this model
+ * coverage is still described as partial. New reports say what is missing, counted, whatever the
+ * coverage (decision "P1", approved 2026-12-03).
  */
 export const PARTIAL_MODEL_THRESHOLD = 0.8;
 
@@ -266,12 +274,23 @@ export interface ScoreReport {
   /** Coverage of each layer before blending. `null`: the layer has no inputs. Since 0.5.2. */
   layerCoverage?: { pillars: number | null; regions: number | null };
   /**
-   * True when there is a score and it rests on less than `PARTIAL_MODEL_THRESHOLD` of the model.
-   * A label for the headline; the score itself is what it would be without the label. Since 0.5.2.
+   * True when there is a score and some input the profile asks for has none. Since 0.6.0; from 0.5.2
+   * to 0.5.x it meant "under `PARTIAL_MODEL_THRESHOLD` of the model", and stored reports keep that.
    */
   partial?: boolean;
   /** What stands between this report and the whole model, grouped by what to do about it. Since 0.5.2. */
   gaps?: CoverageGap[];
+  /**
+   * What the score rests on, counted: distinct inputs the profile asks for (`asked`) and how many of
+   * them have a score (`scored`). An input used by a pillar and a region counts once. Since 0.6.0.
+   */
+  basis?: { scored: number; asked: number };
+  /**
+   * The two ends of what the score could be once every missing input is known: the raw (0–100) score
+   * with every absent input at 0 (`low`) and at 100 (`high`), at its full weight. A bound, not a
+   * confidence interval. Equal to `raw` when nothing is missing. Since 0.6.0.
+   */
+  range?: { low: number | null; high: number | null };
   /** Values that were computed and cannot affect the score: custom metrics. Since 0.5.2. */
   notScored?: NotScoredValue[];
   provenanceMix: Partial<Record<MetricProvenance, number>>;

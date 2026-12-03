@@ -373,9 +373,10 @@ const OverviewContent = ({ id }: { id: string }) => {
                 tier={scores.tier}
                 coverage={scores.coverage}
                 partial={scores.partial}
+                basis={scores.basis}
                 size={148}
               />
-              <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-xs leading-snug text-warn" />
+              <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-xs" />
               <div className="mt-2 flex items-center gap-1.5">
                 <Link to={`/analysis/${id}/scoring`} className="tap-link text-sm text-accent hover:underline">
                   {analysis.profile.name}

@@ -12,6 +12,12 @@
  *
  * The file is a record and is never regenerated. An engine version that is *meant* to change a score
  * gets its own file and its own test; this one keeps saying what 0.5.1 produced.
+ *
+ * Engine 0.6.0 changed scores on purpose, and only here (decision D2): under `penalize`, an input
+ * that has no score because its photograph is missing or nobody marked it now carries the penalty in
+ * a pillar too. Every other scenario — every `renormalize` policy, and `penalize` wherever every
+ * photograph is there and marked — still equals 0.5.1 bit for bit. `score-golden-0.6.0.test.ts`
+ * holds what 0.6.0 produces.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -37,12 +43,31 @@ const golden = JSON.parse(readFileSync(path.join(__dirname, "golden", "scores-0.
 };
 const recorded = new Map(golden.scenarios.map((scenario) => [scenario.name, scenario]));
 
+/** Policies with `missingData: "penalize"`. */
+const PENALIZE_POLICIES = new Set([
+  "penalize-40",
+  "penalize-0,no-reliability-weighting",
+  "trimmed-mean,penalize-40,both-layers",
+]);
+/** Landmark cases where some view has no photograph, or a photograph with unmeasured inputs. */
+const INCOMPLETE_VIEWS = new Set([
+  "none",
+  "front",
+  "side",
+  "threeQuarter",
+  "front-half-placed",
+  "front+side-photo-unmarked",
+]);
+/** Moved on purpose in 0.6.0 (D2): `penalize` meets an input that was never evaluated. */
+const movedIn060 = (scenario: (typeof SCORE_SCENARIOS)[number]) =>
+  PENALIZE_POLICIES.has(scenario.policy) && INCOMPLETE_VIEWS.has(scenario.landmarks);
+
 const scoresOf = (scenario: (typeof SCORE_SCENARIOS)[number]): ScoreFingerprint => {
   const computation = computeAnalysis(scenario.build());
   return fingerprint(computation.scores, new Set(computation.scoringResults.map((result) => result.metricId)));
 };
 
-describe("every score equals what engine 0.5.1 produced", () => {
+describe("every score equals what engine 0.5.1 produced, except where 0.6.0 meant to move it", () => {
   it("compares the scenarios that were recorded — all of them, and no others", () => {
     expect(golden.engineVersion).toBe("0.5.1");
     expect(SCORE_SCENARIOS.map((scenario) => scenario.name).sort()).toEqual([...recorded.keys()].sort());
@@ -62,6 +87,14 @@ describe("every score equals what engine 0.5.1 produced", () => {
     expect(busy("trust-weights")).not.toBe(busy("as-shipped"));
   });
 
+  it("0.6.0 moved scores under penalize only, and only where an input was never evaluated", () => {
+    const moved = SCORE_SCENARIOS.filter(movedIn060);
+    expect(moved.length).toBe(60);
+    expect(moved.every((scenario) => PENALIZE_POLICIES.has(scenario.policy))).toBe(true);
+    // Every renormalize scenario is among those that did not move.
+    expect(SCORE_SCENARIOS.filter((scenario) => !PENALIZE_POLICIES.has(scenario.policy)).some(movedIn060)).toBe(false);
+  });
+
   for (const profile of PROFILE_IDS) {
     for (const policy of POLICY_CASES) {
       const scenarios = SCORE_SCENARIOS.filter(
@@ -71,7 +104,8 @@ describe("every score equals what engine 0.5.1 produced", () => {
         expect(scenarios.length).toBeGreaterThan(0);
         for (const scenario of scenarios) {
           const { name: _name, before: _before, ...expected } = recorded.get(scenario.name)!;
-          expect(scoresOf(scenario), scenario.name).toEqual(expected);
+          if (movedIn060(scenario)) expect(scoresOf(scenario), scenario.name).not.toEqual(expected);
+          else expect(scoresOf(scenario), scenario.name).toEqual(expected);
         }
       });
     }

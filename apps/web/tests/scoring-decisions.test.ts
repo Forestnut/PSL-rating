@@ -1,11 +1,11 @@
 /**
  * The numbers of `docs/design/scoring-decisions.md`.
  *
- * That document describes rules that are **not built** — what `penalize` should do about a missing
- * photograph (D2), what confidence a corrected landmark should carry (D5), how coverage should be
- * reported instead of the 80 % "partial" label — and quotes what each variant would do to a score.
- * This file is where those figures come from, so the document cannot drift from the engine: a
- * figure that stops being true fails here.
+ * That document set out what `penalize` should do about a missing photograph (D2), what confidence a
+ * corrected landmark should carry (D5), and how coverage should be reported instead of the 80 %
+ * "partial" label — and quoted what each variant would do to a score. Engine 0.6.0 built the chosen
+ * variants (D2: C by default, B per profile; D5: F; P1 and P2). This file is where the figures come
+ * from, so the document cannot drift from the engine: a figure that stops being true fails here.
  *
  * Nothing in this file changes a score. The variants are computed in `scoring-variants.ts`, outside
  * the engine, and the first block shows that the same computation reproduces the engine as it is.
@@ -22,7 +22,8 @@ import {
   EXEMPT_MISSING_PHOTOGRAPH,
   PENALIZE_MISSING_PHOTOGRAPH,
   PHOTO_SETS,
-  TODAY,
+  ENGINE_RULE,
+  RULE_0_5,
   absentScoredAt,
   asDetected,
   basisOf,
@@ -30,6 +31,7 @@ import {
   correctedConfidence,
   detectorConfidence,
   penalize,
+  penalizeExemptingViews,
   reaggregate,
   withCorrections,
   withUniformConfidence,
@@ -57,14 +59,14 @@ describe("the second aggregation is the engine's", () => {
   it("reproduces every layer, pillar, region and overall score of the engine as it is", () => {
     let compared = 0;
     for (const profile of PROFILES) {
-      for (const policy of [undefined, penalize(40), penalize(0)]) {
+      for (const policy of [undefined, penalize(40), penalize(0), penalizeExemptingViews(40)]) {
         for (const face of FACES) {
           for (const photos of PHOTO_SETS) {
             for (const extra of [{}, { unmarked: ["side" as ViewType] }, { rated: { count: 9, value: 70 } }]) {
               if (extra.unmarked && photos.includes("side")) continue;
               const analysis = buildAnalysis(face, photos, { profile, policy, ...extra });
               const computation = computeAnalysis(analysis);
-              const again = reaggregate(analysis, computation, TODAY);
+              const again = reaggregate(analysis, computation, ENGINE_RULE);
               const report = computation.scores;
               expect(again.raw).toBeCloseTo(report.raw as number, 9);
               expect(again.display).toBe(report.display);
@@ -86,7 +88,7 @@ describe("the second aggregation is the engine's", () => {
         }
       }
     }
-    expect(compared).toBe(3 * 3 * 2 * (4 + 2 + 4));
+    expect(compared).toBe(3 * 4 * 2 * (4 + 2 + 4));
   });
 
   it("the faces are the fixtures of the scoring design: 9.35 with a front photograph, 8.07 with a side one added", () => {
@@ -138,7 +140,7 @@ describe("a three-quarter photograph beside a front one", () => {
 
 describe("D2 — `penalize` and a photograph that was never added", () => {
   const variants = (face: Face, photos: PhotoSet, options: CaseOptions) => ({
-    today: shown(face, photos, options, TODAY),
+    today: shown(face, photos, options, RULE_0_5),
     exempt: shown(face, photos, options, EXEMPT_MISSING_PHOTOGRAPH),
     penalised: shown(face, photos, options, PENALIZE_MISSING_PHOTOGRAPH),
   });
@@ -165,10 +167,22 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
     expect(variants("uneven", "front+side", options)).toEqual({ today: 5.85, exempt: 5.85, penalised: 5.85 });
   });
 
-  it("where today's rule is inconsistent: the two layers of one profile treat the same absent input differently", () => {
+  it("engine 0.6.0: variant C by default, variant B where the profile exempts a missing photograph", () => {
+    for (const face of FACES) {
+      for (const photos of PHOTO_SETS) {
+        for (const penalty of [40, 0]) {
+          const all = variants(face, photos, { policy: penalize(penalty) });
+          expect(engine(face, photos, { policy: penalize(penalty) }).display).toBe(all.penalised);
+          expect(engine(face, photos, { policy: penalizeExemptingViews(penalty) }).display).toBe(all.exempt);
+        }
+      }
+    }
+  });
+
+  it('where the 0.5 rule ("today" below) was inconsistent: the two layers of one profile treated the same absent input differently', () => {
     const analysis = buildAnalysis("ideal", "front", { policy: penalize(40) });
     const computation = computeAnalysis(analysis);
-    const today = reaggregate(analysis, computation, TODAY);
+    const today = reaggregate(analysis, computation, RULE_0_5);
     const exempt = reaggregate(analysis, computation, EXEMPT_MISSING_PHOTOGRAPH);
     const penalised = reaggregate(analysis, computation, PENALIZE_MISSING_PHOTOGRAPH);
     // Today's pillar layer is the exempting one, today's region layer the penalising one.
@@ -188,7 +202,7 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
     expect(penalised.pillars.find((pillar) => pillar.id === "harmony.side")?.score).toBeCloseTo(40, 9);
   });
 
-  it("a profile without regions does not penalise a missing photograph at all today", () => {
+  it("a profile without regions did not penalise a missing photograph at all under the 0.5 rule", () => {
     for (const [profile, renormalized, penalised40, penalised0] of [
       ["proportion", 91.7, 72, 56.4],
       ["angularity-focus", 91.3, 63.9, 42.5],
@@ -210,7 +224,7 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
     expect(variants("ideal", "front", { profile: "angularity-focus", policy: penalize(0) }).today).toBe(86.1);
   });
 
-  it("a side photograph that was added and not marked: free today, penalised under either consistent rule", () => {
+  it("a side photograph that was added and not marked: free under the 0.5 rule, penalised under either consistent rule", () => {
     const options = { policy: penalize(40), unmarked: ["side" as ViewType] };
     expect(variants("ideal", "front", options)).toEqual({ today: 7.66, exempt: 7.14, penalised: 7.14 });
     const analysis = buildAnalysis("ideal", "front", options);
@@ -257,12 +271,13 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
     expect(detectorConfidence("menton", "threeQuarter")).toBeCloseTo(0.874, 12);
     expect(detectorConfidence("tragion.l", "side")).toBe(0.6);
     expect(detectorConfidence("pupil.l", "side")).toBe(0.45);
-    // The flag that would mark a landmark as not observable on a profile is declared and set nowhere.
-    expect(LANDMARK_CATALOG.filter((def) => def.hiddenInProfile).length).toBe(0);
+    // The flag that would have marked a landmark as not observable on a profile was set nowhere, and
+    // is gone since 0.6.0: visibility is the person's to say (docs/design/landmark-visibility.md).
+    expect(LANDMARK_CATALOG.some((def) => "hiddenInProfile" in def)).toBe(false);
   });
 
-  it("`hiddenInProfile`: what setting it would and would not reach (docs/archive/audit.md, 2026-11-26)", () => {
-    // The flag is read in one place: under the side role it lowers a mesh landmark's confidence to
+  it("`hiddenInProfile` (removed in 0.6.0): what setting it would and would not have reached (docs/archive/audit.md, 2026-11-26)", () => {
+    // The flag was read in one place: under the side role it lowered a mesh landmark's confidence to
     // 0.45, next to the same rule for the eye and brow groups. These are the facts the conclusion
     // in the audit rests on; a catalogue or registry that changes them fails here.
     const sideMetrics = ALL_METRICS.filter((metric) => metric.views[0] === "side");
@@ -516,12 +531,16 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
   });
 });
 
-describe("coverage without a threshold", () => {
-  it("the label rests on one number: 0.8", () => {
+describe("coverage without a threshold (P1, P2 — built in 0.6.0)", () => {
+  it("the 0.8 threshold is left only for reports stored before 0.6.0, which counted no inputs", () => {
     expect(PARTIAL_MODEL_THRESHOLD).toBe(0.8);
+    const stored = { raw: 70, coverage: 0.79, partial: undefined, basis: undefined };
+    expect(describeCoverage(stored).partial).toBe(true);
+    expect(describeCoverage({ ...stored, coverage: 0.81 }).partial).toBe(false);
+    expect(describeCoverage({ ...stored, coverage: 0.81 }).headline).toBeNull();
   });
 
-  it('a front photograph alone stops being "partial" once the features are rated — with 30 inputs and a whole pillar missing', () => {
+  it("a front photograph alone stays partial once the features are rated: 30 inputs and a whole pillar are still missing", () => {
     const before = basisOf(buildAnalysis("ideal", "front"));
     expect({ score: before.score, inputs: before.inputs, partial: before.partial }).toEqual({
       score: 9.35,
@@ -544,7 +563,7 @@ describe("coverage without a threshold", () => {
       inputs: { scored: 93, asked: 123 },
       metrics: { scored: 61, asked: 91 },
       features: { rated: 32, asked: 32 },
-      partial: false,
+      partial: true,
     });
     expect((after.coverage * 100).toFixed(1)).toBe("80.5");
     expect(after.range).toEqual({ low: 7.13, high: 8.88 });
@@ -553,7 +572,33 @@ describe("coverage without a threshold", () => {
     expect(report.pillars.find((pillar) => pillar.id === "harmony.side")).toMatchObject({ score: null, coverage: 0 });
   });
 
-  it("one feature rating flips the label: 96 of 123 inputs is partial, 97 is not; the score is the same", () => {
+  it("the engine's own basis and range are the ones computed here", () => {
+    for (const profile of PROFILES) {
+      for (const face of FACES) {
+        for (const photos of PHOTO_SETS) {
+          for (const rated of [0, 7, 32]) {
+            const analysis = buildAnalysis(face, photos, { profile, rated: { count: rated, value: 70 } });
+            const computation = computeAnalysis(analysis);
+            const report = computation.scores;
+            const basis = basisOf(analysis);
+            expect(report.basis).toEqual(basis.inputs);
+            expect(report.partial).toBe(report.raw !== null && basis.inputs.scored < basis.inputs.asked);
+            if (report.raw === null) continue;
+            expect(report.range?.low).toBeCloseTo(
+              reaggregate(analysis, computation, absentScoredAt(0)).raw as number,
+              9,
+            );
+            expect(report.range?.high).toBeCloseTo(
+              reaggregate(analysis, computation, absentScoredAt(100)).raw as number,
+              9,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("one feature rating apart: 96 and 97 of 123 inputs are both partial, and say so in numbers", () => {
     const six = basisOf(buildAnalysis("ideal", "front+side", { rated: { count: 6, value: 70 } }));
     const seven = basisOf(buildAnalysis("ideal", "front+side", { rated: { count: 7, value: 70 } }));
     expect({
@@ -567,38 +612,26 @@ describe("coverage without a threshold", () => {
       inputs: seven.inputs,
       partial: seven.partial,
       coverage: (seven.coverage * 100).toFixed(1),
-    }).toEqual({ score: 8.01, inputs: { scored: 97, asked: 123 }, partial: false, coverage: "80.3" });
+    }).toEqual({ score: 8.01, inputs: { scored: 97, asked: 123 }, partial: true, coverage: "80.3" });
     expect(six.range).toEqual({ low: 6.48, high: 8.32 });
     expect(seven.range).toEqual({ low: 6.53, high: 8.3 });
   });
 
-  it('what the headline says today, in the app\'s own words: the same "80%" with and without the label, and "100%" with an input missing', () => {
-    const said = (photos: PhotoSet, rated: number) => {
-      const described = describeCoverage(engine("ideal", photos, { rated: { count: rated, value: 70 } }));
-      return described.note ?? `${described.model} of the model`;
-    };
-    expect(said("front", 0)).toBe(
-      "Partial model: 55% of it was evaluated — 30 inputs need a side photograph, 32 features are not rated.",
-    );
-    expect(said("front+side", 0)).toBe(
-      "Partial model: 74% of it was evaluated — 1 input is missing landmarks, 32 features are not rated.",
-    );
-    // One rating apart: the page prints 80% for both, and calls one of them partial.
-    expect(said("front+side", 6)).toBe(
-      "Partial model: 80% of it was evaluated — 1 input is missing landmarks, 26 features are not rated.",
-    );
-    expect(said("front+side", 7)).toBe("80% of the model");
-    // No side photograph, and nothing on the headline says so.
-    expect(said("front", 32)).toBe("81% of the model");
-    expect(describeCoverage(engine("ideal", "front", { rated: { count: 32, value: 70 } })).actions).toEqual([
-      "Add a side photograph: 30 inputs need one.",
-    ]);
-    // 122 of 123 inputs is printed as 100%.
-    expect(said("front+side", 32)).toBe("100% of the model");
+  it("what the headline says, in the app's own words: counted inputs and what is missing; complete only when nothing is", () => {
+    const said = (photos: PhotoSet, rated: number) =>
+      describeCoverage(engine("ideal", photos, { rated: { count: rated, value: 70 } })).headline;
+    expect(said("front", 0)).toBe("from 61 of 123 inputs · 30 need a side photograph · 32 features not rated");
+    expect(said("front+side", 0)).toBe("from 90 of 123 inputs · 1 lacks landmarks · 32 features not rated");
+    expect(said("front+side", 6)).toBe("from 96 of 123 inputs · 1 lacks landmarks · 26 features not rated");
+    expect(said("front+side", 7)).toBe("from 97 of 123 inputs · 1 lacks landmarks · 25 features not rated");
+    // No side photograph, and the headline says so.
+    expect(said("front", 32)).toBe("from 93 of 123 inputs · 30 need a side photograph");
+    // 122 of 123 inputs is not complete.
+    expect(said("front+side", 32)).toBe("from 122 of 123 inputs · 1 lacks landmarks");
     expect(engine("ideal", "front+side", { rated: { count: 32, value: 70 } }).missing).toHaveLength(1);
   });
 
-  it("what each analysis would say instead: counted inputs, what is missing, and the two ends of the score", () => {
+  it("each analysis: counted inputs, what is missing, and the two ends of the score", () => {
     const row = (photos: PhotoSet, rated: number) => {
       const basis = basisOf(buildAnalysis("ideal", photos, { rated: { count: rated, value: 70 } }));
       return `${basis.score} | ${basis.inputs.scored}/${basis.inputs.asked} | ${(basis.coverage * 100).toFixed(1)} % | ${basis.partial ? "partial" : "—"} | ${basis.range.low}–${basis.range.high}`;
@@ -607,8 +640,8 @@ describe("coverage without a threshold", () => {
     expect(row("front+threeQuarter", 0)).toBe("9.35 | 61/123 | 55.1 % | partial | 5.52–9.57");
     expect(row("front+side", 0)).toBe("8.07 | 90/123 | 74.2 % | partial | 6.15–8.47");
     expect(row("front+threeQuarter+side", 0)).toBe("8.07 | 90/123 | 74.2 % | partial | 6.15–8.47");
-    expect(row("front", 32)).toBe("8.7 | 93/123 | 80.5 % | — | 7.13–8.88");
-    expect(row("front+side", 32)).toBe("7.76 | 122/123 | 99.7 % | — | 7.75–7.78");
+    expect(row("front", 32)).toBe("8.7 | 93/123 | 80.5 % | partial | 7.13–8.88");
+    expect(row("front+side", 32)).toBe("7.76 | 122/123 | 99.7 % | partial | 7.75–7.78");
   });
 
   it("the two ends hold the score between them, and close as inputs arrive", () => {

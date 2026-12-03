@@ -228,8 +228,15 @@ export interface Analysis {
  *         coverage; a result keeps the view it was measured on. **Scores are unchanged** — every one
  *         of them, under `renormalize` and under `penalize` (`tests/score-golden.test.ts`). Coverage
  *         figures are not comparable with those of 0.5.1 (`ScoreReport.coverage`).
+ * 0.6.0 — the scoring decisions of `docs/design/scoring-decisions.md`. Under `penalize` a pillar
+ *         penalises every absent input as a region does, also those of a photograph never added
+ *         unless the profile exempts them (`penalizeMissingViews: false`, D2). A report says what its
+ *         score rests on (`basis`, "from N of M inputs") and where it could lie (`range`), and is
+ *         `partial` whenever an input is missing. **Scores move under `penalize` only**; under
+ *         `renormalize` every one is what 0.5.1 produced (`tests/score-golden.test.ts`), and
+ *         `tests/score-golden-0.6.0.test.ts` holds the new record.
  */
-export const ENGINE_VERSION = "0.5.2";
+export const ENGINE_VERSION = "0.6.0";
 
 export const emptyAnalysis = (id: string, profile: ScoringProfile, ownerId: string = LOCAL_OWNER_ID): Analysis => ({
   schemaVersion: ANALYSIS_SCHEMA_VERSION,

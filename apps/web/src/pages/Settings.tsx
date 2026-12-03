@@ -942,7 +942,7 @@ export default function SettingsPage() {
           <Panel className="p-3">
             <div className="text-base text-ink">FaceLab</div>
             <div className="numeric text-xs text-faint">
-              app 0.1.0 · engine {ENGINE_VERSION} · Next.js / React / TypeScript
+              app 0.1.0 · engine {ENGINE_VERSION} · React / Vite / TypeScript
             </div>
             <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted">
               An experimental facial anthropometry workbench. Geometry is computed deterministically from landmarks;

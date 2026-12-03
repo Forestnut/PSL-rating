@@ -7,7 +7,8 @@
  */
 import * as React from "react";
 import { AlertTriangle } from "lucide-react";
-import { describeCoverage } from "@facelab/domain/scoring/describe";
+import { describeCoverage, describeRange } from "@facelab/domain/scoring/describe";
+import { formatScaled } from "@facelab/domain/scoring/aggregate";
 import {
   INPUT_STATE_LABEL,
   type InputState,
@@ -16,10 +17,11 @@ import {
   type ScoreReport,
 } from "@facelab/domain/scoring/types";
 import { Badge } from "@/components/ui/Indicators";
+import { cn } from "@/lib/utils";
 import { Callout, Panel, PanelHeader, Stat } from "@/components/ui/Surfaces";
 
 type CoverageReport = Pick<ScoreReport, "coverage" | "raw"> &
-  Partial<Pick<ScoreReport, "photoCoverage" | "partial" | "gaps">>;
+  Partial<Pick<ScoreReport, "photoCoverage" | "partial" | "gaps" | "basis" | "range">>;
 
 const STATE_TONE: Record<InputState, "neutral" | "warn" | "good" | "manual"> = {
   measured: "good",
@@ -38,19 +40,51 @@ export const InputStateBadge = ({ state }: { state: InputState }) => (
 );
 
 /**
- * Shown above a score that rests on less than the partial-model threshold. The score is not hidden
- * and not altered; the notice says how much of the model it covers and what would supply the rest.
+ * Shown above a score that is missing an input it asks for. The score is not hidden and not altered;
+ * the notice says what it rests on and what would supply the rest — and, on the Scoring page, where
+ * it could lie (`scale`: decision P2).
  */
-export const PartialModelNotice = ({ report, className }: { report: CoverageReport; className?: string }) => {
+export const PartialModelNotice = ({
+  report,
+  scale,
+  className,
+}: {
+  report: CoverageReport;
+  scale?: ScoreReport["scale"];
+  className?: string;
+}) => {
   const coverage = describeCoverage(report);
   if (!coverage.partial) return null;
+  const range = scale ? describeRange(report) : null;
   return (
     <div data-testid="partial-model" data-coverage={report.coverage.toFixed(4)}>
-      <Callout tone="warn" icon={<AlertTriangle className="h-4 w-4" />} title="Partial model" className={className}>
-        <p>
-          This score comes from <strong className="text-ink">{coverage.model}</strong> of the scoring model. It
-          describes the part that was evaluated and says nothing about the rest.
-        </p>
+      <Callout tone="warn" icon={<AlertTriangle className="h-4 w-4" />} title="Partial score" className={className}>
+        {report.basis ? (
+          <p>
+            This score rests on{" "}
+            <strong className="text-ink">
+              {report.basis.scored} of the {report.basis.asked} inputs
+            </strong>{" "}
+            the profile asks for. It describes those and says nothing about the rest.
+          </p>
+        ) : (
+          <p>
+            This score comes from <strong className="text-ink">{coverage.model}</strong> of the scoring model. It
+            describes the part that was evaluated and says nothing about the rest.
+          </p>
+        )}
+        {range && scale && (
+          <p
+            className="mt-1"
+            data-testid="score-range"
+            data-low={range.low.toFixed(4)}
+            data-high={range.high.toFixed(4)}
+          >
+            With every missing input at 0 it would be{" "}
+            <strong className="numeric text-ink">{formatScaled(range.low, scale)}</strong>; with every one at 100,{" "}
+            <strong className="numeric text-ink">{formatScaled(range.high, scale)}</strong>.
+          </p>
+        )}
         {coverage.actions.length > 0 && (
           <ul className="mt-1.5 list-disc space-y-0.5 pl-4" data-testid="coverage-actions">
             {coverage.actions.map((action) => (
@@ -89,13 +123,22 @@ export const CoverageStats = ({ report }: { report: CoverageReport }) => {
   );
 };
 
-/** One line under a headline score on screens that have no room for the notice. */
+/**
+ * One line under a headline score: what it rests on (decision P1) — "from 61 of 123 inputs · 30 need
+ * a side photograph · 32 features not rated", or "complete · all 123 inputs". A report stored before
+ * 0.6.0 counted no inputs; for it the line appears only when the score is partial.
+ */
 export const CoverageNote = ({ report, className }: { report: CoverageReport; className?: string }) => {
   const coverage = describeCoverage(report);
-  if (!coverage.note) return null;
+  const text = coverage.headline ?? coverage.note;
+  if (!text || report.raw === null) return null;
   return (
-    <p className={className ?? "text-sm leading-snug text-warn"} data-testid="coverage-note">
-      {coverage.note}
+    <p
+      className={cn("text-sm leading-snug", coverage.partial ? "text-warn" : "text-faint", className)}
+      data-testid="coverage-note"
+      data-partial={coverage.partial ? "true" : "false"}
+    >
+      {text}
     </p>
   );
 };

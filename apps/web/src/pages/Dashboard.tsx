@@ -65,6 +65,7 @@ const LatestAnalysisPanel = () => {
               tier={snapshot?.scores.tier}
               coverage={snapshot?.summary.coverage}
               partial={snapshot ? describeCoverage(snapshot.scores).partial : undefined}
+              basis={snapshot?.scores.basis}
               size={128}
             />
             <Link to={`/analysis/${latest.id}/scoring`} className="tap-link text-xs text-accent hover:underline">
