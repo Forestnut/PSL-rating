@@ -1,4 +1,13 @@
-# Decisions that are waiting for the owner
+# Decisions that were waiting for the owner
+
+> **Approved 2026-12-03.** The owner approved the recommendations: **D2** → D, with C as the default; **D5** → F now,
+> S when profiles are next touched; **headline** → P1 everywhere and P2's two ends on the Scoring page, and the
+> "Low confidence" line gets a threshold the table can reach; **first snapshot** → D with B; **visibility** → the
+> person decides and the app only suggests (no automatic mesh test; effort goes to a profile landmark model, roadmap
+> stage 3); **datasets** → MUCT figures stay labelled as a historical measurement and are not used further unless the
+> authors permit it; COFW may be obtained. **None of it is implemented yet**: it is stage 0 of
+> [`roadmap.md`](./roadmap.md), as scoring engine 0.6.0 with its own golden record. The sections below are kept as the
+> reasoning behind each answer.
 
 **2026-11-26. Six decisions. None is implemented, and none will be without the owner's word.** Each has been
 analysed before; this page gathers them, says exactly what each answer would do, and what stays as it is while there

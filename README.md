@@ -1,11 +1,10 @@
-# PSL Rating
+# FaceLab
 
 Facial analysis in the browser: import a photograph, detect or place landmarks, measure proportions, symmetry and
 angularity deterministically, and score them against an editable assessment model (PSL by default). Optionally, a
 language model explains the numbers — it never produces them.
 
-> The app and the code still call themselves **FaceLab** (package name, UI, environment variables). Choosing the final
-> product name is an open decision in [`docs/roadmap.md`](./docs/roadmap.md).
+> FaceLab is the working name; the repository is `PSL-rating`, and PSL is the name of the score's scale.
 >
 > Scores are experimental aesthetic assessments, not a medical or psychological judgement. **The headline score is
 > not yet calibrated against real faces** (see *Status*).
@@ -80,9 +79,14 @@ React or the browser, which is what lets it move to a shared package later. The 
 (deterministic geometry, visible provenance, no invented data, no `eval`) are in
 [`PROJECT_GUIDELINES.md`](./PROJECT_GUIDELINES.md).
 
-**Stack:** Next.js 15, React 19, TypeScript 5.9, Tailwind CSS 3, zustand, zod, idb, MediaPipe Tasks Vision
+**Stack today:** Next.js 15, React 19, TypeScript 5.9, Tailwind CSS 3, zustand, zod, idb, MediaPipe Tasks Vision
 0.10.35 (pinned exactly: 1.x sends usage metrics to Google — [`docs/research/mediapipe-benchmark.md`](./docs/research/mediapipe-benchmark.md)),
 Vitest, Puppeteer.
+
+**Planned stack** (decided 2026-12-03, stage 0 of the roadmap): a pnpm monorepo with `apps/web` (React + Vite + React
+Router — the app is a client-side SPA, Next.js is used only for routing), `apps/api` (NestJS, taking over `/api/ai`
+with authentication), `packages/domain` (today's `src/domain`), and later `services/ml` (Python). Every feature keeps
+working without AI; language and vision models stay optional.
 
 ## Status (2026-12-02)
 
@@ -96,7 +100,7 @@ Vitest, Puppeteer.
   turned head are reported as detected. Details: [`docs/research/real-photo-evaluation.md`](./docs/research/real-photo-evaluation.md).
 - Phones: every view works at 320–430 px in emulation; no real device has been tested
   ([`docs/phone-test-checklist.md`](./docs/phone-test-checklist.md)).
-- Open product and scoring decisions: [`docs/decisions-before-release.md`](./docs/decisions-before-release.md).
+- Scoring and data decisions approved on 2026-12-03, not yet implemented: [`docs/decisions-before-release.md`](./docs/decisions-before-release.md).
 
 ## Documentation
 

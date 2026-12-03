@@ -6,7 +6,7 @@ Start with the [project README](../README.md), then the [roadmap](./roadmap.md).
 | --- | --- | --- |
 | [`roadmap.md`](./roadmap.md) | Product vision, stages, next steps (in Polish — the owner's working document) | **Active** |
 | [`../PROJECT_GUIDELINES.md`](../PROJECT_GUIDELINES.md) | Architecture rules, invariants, conventions, known gaps | **Active** |
-| [`decisions-before-release.md`](./decisions-before-release.md) | Six open scoring / data decisions with their consequences | Active — waiting for the owner |
+| [`decisions-before-release.md`](./decisions-before-release.md) | Six scoring / data decisions with their consequences | Approved 2026-12-03, not yet implemented |
 | [`saving-limits.md`](./saving-limits.md) | What autosave, recovery and two tabs do and do not guarantee | Reference |
 | [`phone-test-checklist.md`](./phone-test-checklist.md) | Checklist for a test on a real phone (not run yet) | Reference |
 | [`../e2e/README.md`](../e2e/README.md) | How the browser harness works and how to run it | Reference |
