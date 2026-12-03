@@ -1,7 +1,5 @@
-"use client";
-
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link } from "react-router";
+import { useLocation } from "react-router";
 import {
   Crosshair,
   Gauge,
@@ -46,7 +44,7 @@ const NavLink = ({ item, active, dense }: { item: NavItem; active: boolean; dens
   const Icon = ICONS[item.icon] ?? LayoutDashboard;
   return (
     <Link
-      href={item.href}
+      to={item.href}
       title={item.description}
       className={cn(
         "tap-row group flex items-center gap-2.5 rounded-md border border-transparent px-2 text-base transition-colors",
@@ -79,7 +77,7 @@ export const BrandMark = ({ className }: { className?: string }) => (
 );
 
 export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
-  const pathname = usePathname();
+  const pathname = useLocation().pathname;
   const active = useAnalysisStore((s) => s.active);
   const dirty = useAnalysisStore((s) => s.dirty);
   const analysisId = pathname.match(/^\/analysis\/([^/]+)/)?.[1] ?? null;
@@ -121,7 +119,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
             </div>
             {active && active.id === analysisId && (
               <Link
-                href={`/analysis/${analysisId}`}
+                to={`/analysis/${analysisId}`}
                 onClick={onNavigate}
                 className="tap-row mb-1 flex items-center rounded-md border border-line/60 bg-canvas/60 px-2 py-1.5 text-sm text-muted hover:text-ink"
                 title={active.name}

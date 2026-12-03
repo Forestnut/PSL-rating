@@ -1,5 +1,3 @@
-"use client";
-
 import { create } from "zustand";
 import { DEFAULT_SETTINGS, readSettings, writeSettings, type AppSettings } from "../lib/settings";
 

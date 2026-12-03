@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "react-router";
 import { ImageOff, Layers, MoreHorizontal } from "lucide-react";
 import { useImageUrl } from "@/hooks/useAnalysisData";
 import type { Analysis } from "@facelab/domain/analysis/types";
@@ -38,7 +36,7 @@ export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
 
   return (
     <Link
-      href={`/analysis/${analysis.id}`}
+      to={`/analysis/${analysis.id}`}
       className="group panel flex flex-col overflow-hidden transition-colors hover:border-faint/40"
     >
       <div className="flex gap-3 p-3">

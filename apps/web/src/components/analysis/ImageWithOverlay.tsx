@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Image + SVG overlay renderer.
  *

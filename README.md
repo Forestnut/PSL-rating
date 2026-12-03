@@ -74,7 +74,7 @@ apps/web/src/lib         browser infrastructure: persistence (IndexedDB adapter 
 apps/web/src/store       zustand stores; one write path for analyses
 apps/web/src/hooks       React reads over stores and domain
 apps/web/src/components  UI primitives, layout, editor, metric and analysis panels
-apps/web/src/app         Next.js App Router pages
+apps/web/src/pages       one file per screen; routes in apps/web/src/router.tsx
 apps/api                 NestJS API: /api/ai/* behind a password — credential vault, provider transport, prompts
 packages/ai              provider catalogue and request contracts shared by web and api
 apps/web/tests, e2e      unit tests; browser harness and research experiments
@@ -85,14 +85,11 @@ React or the browser, so the server can compute the same scores. The rules every
 (deterministic geometry, visible provenance, no invented data, no `eval`) are in
 [`PROJECT_GUIDELINES.md`](./PROJECT_GUIDELINES.md).
 
-**Stack today:** Next.js 15, React 19, TypeScript 5.9, Tailwind CSS 3, zustand, zod, idb, MediaPipe Tasks Vision
-0.10.35 (pinned exactly: 1.x sends usage metrics to Google — [`docs/research/mediapipe-benchmark.md`](./docs/research/mediapipe-benchmark.md)),
-Vitest, Puppeteer.
-
-**Target stack** (decided 2026-12-03, stage 0 of the roadmap, in progress): a pnpm monorepo — done: `packages/domain`
-`apps/web` and `apps/api` (NestJS, `/api/ai` behind a password); next: `apps/web` on React + Vite + React Router instead
-of Next.js, and later `services/ml` (Python). Every feature keeps working without AI; language and
-vision models stay optional.
+**Stack:** a pnpm monorepo. `apps/web`: React 19 + Vite + React Router (a client-side SPA), TypeScript 5.9,
+Tailwind CSS 3, zustand, zod, idb, MediaPipe Tasks Vision 0.10.35 (pinned exactly: 1.x sends usage metrics to Google —
+[`docs/research/mediapipe-benchmark.md`](./docs/research/mediapipe-benchmark.md)). `apps/api`: NestJS. Tests: Vitest,
+Puppeteer. Later `services/ml` (Python). Every feature keeps working without AI; language and vision models stay
+optional.
 
 ## Status (2026-12-02)
 

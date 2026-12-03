@@ -47,9 +47,9 @@ export const startApp = async (): Promise<AppServer> => {
     await waitUntilUp(baseUrl, null, () => "FACELAB_BASE_URL was given, so no server was started.", 15_000);
     return { baseUrl, stop: async () => undefined };
   }
-  if (!existsSync(path.join(REPO_ROOT, ".next", "BUILD_ID"))) {
+  if (!existsSync(path.join(REPO_ROOT, "dist", "index.html"))) {
     throw new Error(
-      "There is no production build (.next/BUILD_ID). Run `npm run build` first, or use `npm run test:e2e`, which builds.",
+      "There is no production build (dist/index.html). Run `pnpm build` first, or use `pnpm test:e2e`, which builds.",
     );
   }
   const port = env.port ?? (await freePort());
@@ -57,12 +57,13 @@ export const startApp = async (): Promise<AppServer> => {
   const child = spawn(
     process.execPath,
     [
-      path.join(REPO_ROOT, "node_modules", "next", "dist", "bin", "next"),
-      "start",
-      "-H",
+      path.join(REPO_ROOT, "node_modules", "vite", "bin", "vite.js"),
+      "preview",
+      "--host",
       "127.0.0.1",
-      "-p",
+      "--port",
       String(port),
+      "--strictPort",
     ],
     {
       cwd: REPO_ROOT,

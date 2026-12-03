@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Grounding block for FaceGPT.
  *

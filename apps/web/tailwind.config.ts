@@ -5,7 +5,7 @@ import type { Config } from "tailwindcss";
  * channel has a fixed hue so users can distinguish measured / manual / AI data at a glance.
  */
 const config: Config = {
-  content: ["./src/**/*.{ts,tsx,mdx}"],
+  content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       // `coarse:` — the primary pointer is a finger. Used where a control has to be laid out

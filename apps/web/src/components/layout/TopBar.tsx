@@ -1,8 +1,6 @@
-"use client";
-
 import * as React from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link } from "react-router";
+import { useLocation } from "react-router";
 import { Command, Menu, Plus, Search } from "lucide-react";
 import { useAnalysisStore } from "@/store/analysis";
 import { useUIStore } from "@/store/ui";
@@ -30,7 +28,7 @@ const SECTIONS: Record<string, string> = {
 };
 
 export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; mobileNavOpen?: boolean }) => {
-  const pathname = usePathname();
+  const pathname = useLocation().pathname;
   const active = useAnalysisStore((s) => s.active);
   const dirty = useAnalysisStore((s) => s.dirty);
   const saveError = useAnalysisStore((s) => s.saveError);
@@ -63,13 +61,13 @@ export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; 
       </IconButton>
 
       <div className="flex min-w-0 items-center gap-1.5 text-sm">
-        <Link href="/" className="hidden shrink-0 text-faint hover:text-muted sm:block">
+        <Link to="/" className="hidden shrink-0 text-faint hover:text-muted sm:block">
           FaceLab
         </Link>
         {(analysisId || topLevel) && <span className="hidden text-line sm:block">/</span>}
         {analysisId ? (
           <Link
-            href={`/analysis/${analysisId}`}
+            to={`/analysis/${analysisId}`}
             className="hidden max-w-[220px] truncate text-muted hover:text-ink sm:block"
           >
             {active?.id === analysisId ? active.name : "Analysis"}
@@ -148,7 +146,7 @@ export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; 
         <div className="hidden md:block">
           <AnalysisSwitcher />
         </div>
-        <Link href="/new">
+        <Link to="/new">
           <Button size="sm" variant="primary" leadingIcon={<Plus className="h-3.5 w-3.5" />}>
             <span className="hidden sm:inline">New analysis</span>
           </Button>

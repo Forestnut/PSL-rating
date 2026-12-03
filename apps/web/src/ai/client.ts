@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Browser transport for the AI routes.
  *

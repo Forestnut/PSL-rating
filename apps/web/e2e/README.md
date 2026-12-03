@@ -4,11 +4,11 @@ Five commands live here. They share one set of helpers and none of them is part 
 
 | Command | What it does | Input | What a pass means |
 | --- | --- | --- | --- |
-| `npm run test:e2e` | builds the app, starts it, drives it in Chrome | renders of one 3D head scan | the pipeline **runs**: import, detection, editing, saving, scoring, failure handling, routes |
-| `npm run test:photos` | detection against hand-placed reference points | **your** photographs, outside the repository | how far detected landmarks are from the reference, per landmark |
-| `npm run eval:muct` | the same comparison over a whole public dataset, by camera, landmark, lighting, and under made-up degradations — **not to be run until the dataset's terms for this project are settled** | the MUCT face database (3755 photographs, 76 hand-placed landmarks), which **you** download; never in the repository | nothing passes or fails on the size of an error: it reports — results in `docs/research/real-photo-evaluation.md` |
-| `npm run bench:mediapipe` | compares builds of `@mediapipe/tasks-vision` | the same renders (plus your photographs, if given) | timings, memory, output agreement, network requests of each build — results in `docs/research/mediapipe-benchmark.md` |
-| `npm run exp:visibility` | two experiments. *Mesh visibility:* compares a visibility test on the detector's own mesh with the occlusion the renderer knows. *Pose calibration:* compares the head angles the app reads with the rotation the renderer applied | the same scan at 35 known rotations, and at 372 | nothing passes or fails on the outcome. The first reports how many hidden points the test calls visible and how many visible ones it calls hidden — `docs/research/mesh-visibility-experiment.md`. The second reports the error of every pose reading per range of the turn — `docs/research/pose-calibration.md` — and fails only when it no longer reproduces its own committed record |
+| `pnpm test:e2e` | builds the app, starts it, drives it in Chrome | renders of one 3D head scan | the pipeline **runs**: import, detection, editing, saving, scoring, failure handling, routes |
+| `pnpm test:photos` | detection against hand-placed reference points | **your** photographs, outside the repository | how far detected landmarks are from the reference, per landmark |
+| `pnpm eval:muct` | the same comparison over a whole public dataset, by camera, landmark, lighting, and under made-up degradations — **not to be run until the dataset's terms for this project are settled** | the MUCT face database (3755 photographs, 76 hand-placed landmarks), which **you** download; never in the repository | nothing passes or fails on the size of an error: it reports — results in `docs/research/real-photo-evaluation.md` |
+| `pnpm bench:mediapipe` | compares builds of `@mediapipe/tasks-vision` | the same renders (plus your photographs, if given) | timings, memory, output agreement, network requests of each build — results in `docs/research/mediapipe-benchmark.md` |
+| `pnpm exp:visibility` | two experiments. *Mesh visibility:* compares a visibility test on the detector's own mesh with the occlusion the renderer knows. *Pose calibration:* compares the head angles the app reads with the rotation the renderer applied | the same scan at 35 known rotations, and at 372 | nothing passes or fails on the outcome. The first reports how many hidden points the test calls visible and how many visible ones it calls hidden — `docs/research/mesh-visibility-experiment.md`. The second reports the error of every pose reading per range of the turn — `docs/research/pose-calibration.md` — and fails only when it no longer reproduces its own committed record |
 
 **A pass of the synthetic suite says nothing about accuracy on photographs.** The subject is a single scan — bald,
 eyes closed — rendered at known angles. Irises, eye aperture, hair, skin tone, lighting and lenses are not exercised.
@@ -18,16 +18,16 @@ Accuracy is measured by `eval:muct` (one public dataset, which you download; `do
 ## Running
 
 ```bash
-npm run test:e2e          # next build, then the synthetic suite (about 13 minutes; 202 tests)
-npm run test:e2e:run      # the suite against the existing build in .next
-FACELAB_BASE_URL=http://localhost:3000 npm run test:e2e:run   # against an app that is already running
-npm run exp:visibility    # both experiments (about 4½ minutes); does not need the app
-npm run exp:visibility -- e2e/visibility/mesh-visibility.exp.ts    # the mesh-visibility experiment alone (about 3½ minutes)
-npm run exp:visibility -- e2e/visibility/pose-calibration.exp.ts   # the pose calibration alone (about 2 minutes the first time, 1 afterwards)
-FACELAB_MUCT_DIR=/folder npm run eval:muct   # detection against the MUCT photographs (about 15 minutes); does not need the app
+pnpm test:e2e          # vite build, then the synthetic suite (about 13 minutes; 202 tests)
+pnpm test:e2e:run      # the suite against the existing build in dist/
+FACELAB_BASE_URL=http://localhost:3000 pnpm test:e2e:run   # against an app that is already running
+pnpm exp:visibility    # both experiments (about 4½ minutes); does not need the app
+pnpm exp:visibility -- e2e/visibility/mesh-visibility.exp.ts    # the mesh-visibility experiment alone (about 3½ minutes)
+pnpm exp:visibility -- e2e/visibility/pose-calibration.exp.ts   # the pose calibration alone (about 2 minutes the first time, 1 afterwards)
+FACELAB_MUCT_DIR=/folder pnpm eval:muct   # detection against the MUCT photographs (about 15 minutes); does not need the app
 ```
 
-Stop `next dev` before `npm run test:e2e`: the build and the dev server share `.next`.
+The AI routes are not part of this suite, so `apps/api` does not need to run.
 
 ### What it needs
 
@@ -83,7 +83,7 @@ e2e/
   support/
     env.ts                  paths, pinned fixtures, switches
     browser.ts              finds and launches a browser
-    server.ts               starts `next start` on a free port (or uses FACELAB_BASE_URL)
+    server.ts               starts `vite preview` on a free port (or uses FACELAB_BASE_URL)
     fixtures.ts             model, head scan, renderer, renders — cached and checksum-verified
     network.ts              serves the model (or withholds it: `model`, `holdModel()`), keeps third-party requests
                             inside the machine, records them
@@ -117,7 +117,7 @@ e2e/
 
 ### A dataset of faces is never in the repository
 
-`npm run eval:muct` reads the MUCT photographs and landmarks from the directory in `FACELAB_MUCT_DIR` and writes its
+`pnpm eval:muct` reads the MUCT photographs and landmarks from the directory in `FACELAB_MUCT_DIR` and writes its
 report and its raw results — two text files — to `e2e/.artifacts/dataset-eval/`, which git ignores. It draws no
 picture of a photograph (it used to, for eight people the dataset lets academic papers show; removed, and
 `tests/dataset-evaluation.test.ts` holds it to that). No photograph, coordinate or per-photograph figure goes into a
@@ -155,7 +155,7 @@ five seconds and covers what is under it (`dismissNotifications`); the canvas's 
 (`canvasInView` before every gesture); and one analysis used at every width keeps what a failed test left behind
 (`keepStoredCopy` after set-up, `restoreStoredCopy` before each width).
 
-`npm run test:e2e:run -- e2e/synthetic/responsive.e2e.ts -t "375 px wide"` runs one width (about two minutes).
+`pnpm test:e2e:run -- e2e/synthetic/responsive.e2e.ts -t "375 px wide"` runs one width (about two minutes).
 
 ### Ending a page without telling it
 

@@ -1,7 +1,5 @@
-"use client";
-
 import * as React from "react";
-import Link from "next/link";
+import { Link } from "react-router";
 import { AlertTriangle } from "lucide-react";
 import { useAnalysisStore } from "@/store/analysis";
 import { Skeleton, EmptyState } from "@/components/ui/Surfaces";
@@ -60,12 +58,12 @@ export const AnalysisGuard = ({ id, children }: { id: string; children: React.Re
         }
         action={
           <div className="flex gap-2">
-            <Link href="/">
+            <Link to="/">
               <Button size="sm" variant="secondary">
                 Back to dashboard
               </Button>
             </Link>
-            <Link href="/new">
+            <Link to="/new">
               <Button size="sm" variant="primary">
                 Create an analysis
               </Button>

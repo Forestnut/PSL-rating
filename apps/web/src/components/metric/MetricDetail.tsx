@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Metric detail panel — every number in the product can be opened into this view.
  *
@@ -8,7 +6,7 @@
  * stored AI interpretation — with each of those clearly separated by provenance.
  */
 import * as React from "react";
-import Link from "next/link";
+import { Link } from "react-router";
 import { AlertTriangle, ArrowUpRight, History, Info, RotateCcw, Save, Sparkles } from "lucide-react";
 import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";
 import { EVIDENCE_HINT, EVIDENCE_LABEL, formatReference, formatValue } from "@facelab/domain/metrics/reference";
@@ -174,7 +172,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
         title="No analysis open"
         description="Open an analysis to inspect individual metrics, their landmarks and reference ranges."
         action={
-          <Link href="/new">
+          <Link to="/new">
             <Button size="sm">Create an analysis</Button>
           </Link>
         }
@@ -313,7 +311,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
           {overlay.caption && <p className="mt-1.5 text-sm leading-snug text-faint">{overlay.caption}</p>}
           {analysis && (
             <Link
-              href={`/analysis/${analysis.id}/editor?view=${activeView}&metric=${def.id}`}
+              to={`/analysis/${analysis.id}/editor?view=${activeView}&metric=${def.id}`}
               className="mt-1.5 inline-block text-xs text-accent hover:underline"
             >
               Inspect in the editor with live landmarks →
@@ -500,7 +498,7 @@ export const MetricDetail = ({ metricId, view }: { metricId: string; view?: View
               {interpretation ? "Regenerate" : "Explain"}
             </Button>
             <Link
-              href={`/facegpt?q=${encodeURIComponent(`Explain my ${def.label} value of ${result?.formatted ?? "?"} in context.`)}`}
+              to={`/facegpt?q=${encodeURIComponent(`Explain my ${def.label} value of ${result?.formatted ?? "?"} in context.`)}`}
               className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
             >
               FaceGPT <ArrowUpRight className="h-2.5 w-2.5" />

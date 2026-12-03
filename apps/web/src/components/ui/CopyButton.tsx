@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Copy control with a manual fallback.
  *

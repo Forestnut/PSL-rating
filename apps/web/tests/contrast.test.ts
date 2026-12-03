@@ -1,7 +1,7 @@
 /**
  * WCAG AA for the text colours the app actually uses.
  *
- * The palette lives in `src/app/globals.css` as RGB triplets. This test reads those numbers from the
+ * The palette lives in `src/styles/globals.css` as RGB triplets. This test reads those numbers from the
  * stylesheet (so it cannot drift from what ships), computes contrast the WCAG way, and fails if a
  * text colour falls under 4.5:1 on any surface it is used on. It also guards the two things that
  * used to break AA: alpha on a text colour, and `opacity` on a disabled control.
@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(path.resolve(__dirname, "../src/app/globals.css"), "utf8");
+const css = readFileSync(path.resolve(__dirname, "../src/styles/globals.css"), "utf8");
 
 const token = (name: string): [number, number, number] => {
   const match = css.match(new RegExp(`--${name}:\\s*(\\d+)\\s+(\\d+)\\s+(\\d+);`));

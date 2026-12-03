@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev -H 0.0.0.0 -p 3000",
-    "build": "next build",
-    "start": "next start -H 0.0.0.0 -p 3000",
+    "dev": "vite",
+    "build": "vite build",
+    "start": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "next build && vitest run --config e2e/vitest.config.ts",
+    "test:e2e": "vite build && vitest run --config e2e/vitest.config.ts",
     "test:e2e:run": "vitest run --config e2e/vitest.config.ts",
     "test:photos": "vitest run --config e2e/vitest.real.config.ts",
     "bench:mediapipe": "vitest run --config e2e/vitest.bench.config.ts",
@@ -28,9 +28,9 @@
     "idb": "^8.0.4",
     "immer": "^11.2.9",
     "lucide-react": "^1.70.0",
-    "next": "^15.5.29",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-router": "^8.5.3",
     "tailwind-merge": "^3.7.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
@@ -46,6 +46,7 @@
     "puppeteer-core": "^25.17.0",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3",
+    "vite": "^8.4.1",
     "vitest": "^5.1.0"
   }
 }

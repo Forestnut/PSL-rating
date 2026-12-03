@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import { AlertTriangle } from "lucide-react";
 import { useAnalysisStore, type ConflictChoice, type SaveConflict } from "@/store/analysis";

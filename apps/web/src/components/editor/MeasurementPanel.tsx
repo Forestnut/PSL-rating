@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import { Eye, EyeOff, Ruler, Trash2, X } from "lucide-react";
 import { MEASURE_TOOLS, TOOL_BY_ID, type ToolId } from "./tools";

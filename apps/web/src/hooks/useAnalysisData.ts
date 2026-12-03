@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useMemo, useState } from "react";
 import { computeAnalysis, type AnalysisComputation } from "@facelab/domain/analysis/compute";
 import { useAnalysisStore } from "@/store/analysis";

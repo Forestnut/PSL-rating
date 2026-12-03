@@ -1,7 +1,5 @@
-"use client";
-
 import * as React from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useLocation, useNavigate } from "react-router";
 import { ArrowRight, Crosshair, Ruler, Search } from "lucide-react";
 import { useUIStore } from "@/store/ui";
 import { useAnalysisStore } from "@/store/analysis";
@@ -26,8 +24,8 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
   const library = useAnalysisStore((s) => s.library);
   const saveNow = useAnalysisStore((s) => s.save);
   const active = useAnalysisStore((s) => s.active);
-  const router = useRouter();
-  const pathname = usePathname();
+  const navigate = useNavigate();
+  const pathname = useLocation().pathname;
   const [query, setQuery] = React.useState("");
   const [index, setIndex] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -60,7 +58,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
       hint: item.description,
       group: "Navigate",
       run: () => {
-        router.push(item.href);
+        navigate(item.href);
         setOpen(false);
       },
     }));
@@ -71,7 +69,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
       hint: `Open analysis · ${analysis.images.length} image${analysis.images.length === 1 ? "" : "s"}`,
       group: "Analyses",
       run: () => {
-        router.push(`/analysis/${analysis.id}`);
+        navigate(`/analysis/${analysis.id}`);
         setOpen(false);
       },
     }));
@@ -107,7 +105,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
         hint: "Import photographs and start one",
         group: "Actions",
         run: () => {
-          router.push("/new");
+          navigate("/new");
           setOpen(false);
         },
       },
@@ -130,7 +128,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
           hint: "Markdown, CSV, JSON and print for this analysis",
           group: "Actions",
           run: () => {
-            router.push(`/analysis/${analysisId}/report`);
+            navigate(`/analysis/${analysisId}/report`);
             setOpen(false);
           },
         },
@@ -154,7 +152,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
     const filteredAnalyses = q ? analysisItems.filter((i) => i.label.toLowerCase().includes(q)) : analysisItems;
     const filteredActions = q ? actions.filter((i) => i.label.toLowerCase().includes(q)) : actions;
     return [...metricItems, ...filteredNav, ...filteredActions, ...filteredAnalyses];
-  }, [query, router, setOpen, library, openMetric, analysisId, onShowShortcuts, saveQueueFlush, active?.name]);
+  }, [query, navigate, setOpen, library, openMetric, analysisId, onShowShortcuts, saveQueueFlush, active?.name]);
 
   React.useEffect(() => setIndex(0), [query]);
 

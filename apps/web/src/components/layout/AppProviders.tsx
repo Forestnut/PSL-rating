@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import { useSettingsStore } from "@/store/settings";
 import { installAutosaveGuards, useAnalysisStore } from "@/store/analysis";

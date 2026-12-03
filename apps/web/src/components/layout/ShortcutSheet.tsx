@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import { Keyboard } from "lucide-react";
 import { Modal } from "@/components/ui/Overlay";

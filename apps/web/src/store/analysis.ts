@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Analysis library + editing store.
  *

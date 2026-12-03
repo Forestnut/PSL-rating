@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Compact banner for "metric focus" in the landmark editor.
  *

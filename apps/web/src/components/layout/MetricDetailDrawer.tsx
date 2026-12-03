@@ -1,5 +1,3 @@
-"use client";
-
 import { Sheet } from "@/components/ui/Overlay";
 import { MetricDetail } from "@/components/metric/MetricDetail";
 import { useUIStore } from "@/store/ui";

@@ -168,7 +168,7 @@ describe("the first automatic snapshot, as it is today", () => {
   it("the Settings label says what the rule does — at most one every ten minutes — and no longer 'each time you save'", () => {
     // The tests above hold the rule with a clock: nothing at minute 9, one after minute 10. The
     // label is text in a page; this ties the two together, so that neither moves alone.
-    const settingsPage = readFileSync(path.join(ROOT, "src/app/(app)/settings/page.tsx"), "utf8");
+    const settingsPage = readFileSync(path.join(ROOT, "src/pages/Settings.tsx"), "utf8");
     const label = /autoSnapshotOnSave = checked\)\)\}\s+label="([^"]+)"/.exec(settingsPage)?.[1];
     expect(label).toBe("Freeze a snapshot when changes are saved — at most one every 10 minutes");
     expect(settingsPage).not.toContain("each time you save");

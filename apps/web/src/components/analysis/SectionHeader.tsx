@@ -1,7 +1,5 @@
-"use client";
-
 import * as React from "react";
-import Link from "next/link";
+import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { useActiveAnalysis } from "@/hooks/useAnalysisData";
 import type { MetricResult } from "@facelab/domain/metrics/types";
@@ -28,7 +26,7 @@ export const SectionHeader = ({
               is no pointer, it wraps. (Cut inside a span: on a touch screen the link is a flex box, and
               a flex box draws no ellipsis for text that is its direct content.) */}
           <Link
-            href={`/analysis/${id}`}
+            to={`/analysis/${id}`}
             className="tap-link min-w-0 hover:text-ink sm:max-w-[240px]"
             title={analysis?.name}
           >
@@ -115,10 +113,10 @@ export const ViewAvailabilityNote = ({ id, view }: { id: string; view: "front" |
       <span>
         {view === "side" ? "Profile metrics need a true side photograph." : "Front metrics need a frontal photograph."}
       </span>
-      <Link href="/new" className="ml-auto text-accent hover:underline">
+      <Link to="/new" className="ml-auto text-accent hover:underline">
         Add image
       </Link>
-      <Link href={`/analysis/${id}/editor?view=${view}`} className="text-faint hover:text-ink">
+      <Link to={`/analysis/${id}/editor?view=${view}`} className="text-faint hover:text-ink">
         or place manually
       </Link>
     </div>

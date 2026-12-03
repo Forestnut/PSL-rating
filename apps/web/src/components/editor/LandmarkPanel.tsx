@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import { Crosshair, Eye, EyeOff, MapPin, MapPinOff, Trash2 } from "lucide-react";
 import { LANDMARK_CATALOG, LANDMARK_GROUPS, CORE_LANDMARKS_BY_VIEW } from "@facelab/domain/landmarks/catalog";

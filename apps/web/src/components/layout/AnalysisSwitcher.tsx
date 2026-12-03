@@ -1,15 +1,13 @@
-"use client";
-
 import * as React from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { useNavigate } from "react-router";
+import { Link } from "react-router";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { useAnalysisStore } from "@/store/analysis";
 import { cn, formatRelative } from "@/lib/utils";
 import { StatusDot } from "@/components/ui/Indicators";
 
 export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => {
-  const router = useRouter();
+  const navigate = useNavigate();
   const library = useAnalysisStore((s) => s.library);
   const active = useAnalysisStore((s) => s.active);
   const createAnalysis = useAnalysisStore((s) => s.createAnalysis);
@@ -55,7 +53,7 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
                 key={analysis.id}
                 data-analysis-id={analysis.id}
                 onClick={() => {
-                  router.push(`/analysis/${analysis.id}`);
+                  navigate(`/analysis/${analysis.id}`);
                   setOpen(false);
                 }}
                 className={cn(
@@ -81,7 +79,7 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
             <button
               onClick={async () => {
                 const id = await createAnalysis({});
-                router.push(`/analysis/${id}/editor`);
+                navigate(`/analysis/${id}/editor`);
                 setOpen(false);
               }}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted hover:bg-raised hover:text-ink"
@@ -89,7 +87,7 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
               <Plus className="h-3.5 w-3.5" /> New analysis
             </button>
             <Link
-              href="/history"
+              to="/history"
               onClick={() => setOpen(false)}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-base text-muted hover:bg-raised hover:text-ink"
             >

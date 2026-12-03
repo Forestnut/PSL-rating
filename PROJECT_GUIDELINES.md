@@ -68,7 +68,7 @@ footer.
 | `/analysis/[id]/report` | Print/PDF-ready report, Markdown/CSV/JSON export |
 | `/api/ai/*` | `apps/api` (NestJS, password-protected): providers, keys, models, chat, interpret, features |
 
-Navigation is code-driven in `apps/web/src/components/layout/navigation.ts`. Adding a page means adding it there so the
+Navigation is code-driven in `apps/web/src/components/layout/navigation.ts`. Adding a page means adding a route in `apps/web/src/router.tsx` and an entry there, so the
 sidebar, command palette and mobile nav stay in sync.
 
 ---
@@ -84,14 +84,14 @@ apps/web/src/store       zustand stores (UI, settings, analysis). Single write p
 apps/web/src/ai          provider catalogue + browser transport for /api/ai.
 apps/web/src/hooks       reusable React reads over stores/domain (useAnalysisData, useAI).
 apps/web/src/components  presentational + interaction components, grouped by product area.
-apps/web/src/app         Next.js App Router: route composition only.
+apps/web/src/pages       one component per screen; apps/web/src/router.tsx maps addresses to them.
 apps/api/src/ai          the API (NestJS): credential vault, provider transport, prompts, host allowlist.
 packages/ai/src          provider catalogue and request contracts shared by web and api.
 ```
 
 Rules:
 
-- **Domain is pure.** It may import nothing from `apps/web/src/lib`, `apps/web/src/store`, `apps/web/src/components`, `apps/web/src/app` or `apps/api`.
+- **Domain is pure.** It may import nothing from `apps/web/src/lib`, `apps/web/src/store`, `apps/web/src/components`, `apps/web/src/pages` or `apps/api`.
   It is the only place measurement, scoring and expression evaluation logic may live.
 - **Metric definitions are data, never UI.** A metric exists once in `packages/domain/src/metrics/*` and is drawn through the
   registry. The UI must not hardcode a label, formula or band.
@@ -439,7 +439,7 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 ## 10. Code conventions
 
 - TypeScript strict; no `any` in application code (vendor boundaries may use `unknown` + narrowing).
-- Files export named symbols; default exports only for Next.js pages/layouts.
+- Files export named symbols; default exports only for pages (`apps/web/src/pages`), which the router loads lazily.
 - Prefer pure functions in domain and hooks over class state in components.
 - Comments explain *why* (rules, invariants, physical meaning), never *what* the next line does.
 - Keep ≲300 lines per component file; extract sub-panels instead of nesting further.

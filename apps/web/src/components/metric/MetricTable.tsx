@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import { Info } from "lucide-react";
 import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";

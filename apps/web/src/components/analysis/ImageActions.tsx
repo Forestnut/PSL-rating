@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Photographs of an analysis that already exists.
  *

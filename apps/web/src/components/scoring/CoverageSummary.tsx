@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * What a score rests on, said next to the score.
  *

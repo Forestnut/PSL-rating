@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import { useSettingsStore } from "@/store/settings";
 import { PROVIDER_BY_ID, AI_TASK_LABEL, type AITask, type ProviderStatus } from "@facelab/ai/catalog";

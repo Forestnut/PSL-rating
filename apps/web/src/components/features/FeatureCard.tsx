@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import { Sparkles, Trash2, Camera, ChevronDown } from "lucide-react";
 import type { FeatureDef, FeatureRating } from "@facelab/domain/features/catalog";

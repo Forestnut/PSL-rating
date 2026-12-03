@@ -85,7 +85,7 @@ export const RENDER = { size: 1024, pitch: 10, targetY: 1.55, distance: 30, fov:
 export const RENDER_REVISION = "1";
 
 export const env = {
-  /** Use an app that is already running instead of starting `next start`. */
+  /** Use an app that is already running instead of starting `vite preview`. */
   baseUrl: process.env.FACELAB_BASE_URL,
   port: process.env.FACELAB_E2E_PORT ? Number(process.env.FACELAB_E2E_PORT) : undefined,
   chrome: process.env.FACELAB_CHROME ?? process.env.CHROME_PATH ?? process.env.PUPPETEER_EXECUTABLE_PATH,

@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "react-router";
 import { ArrowRight, Camera, Crosshair, ListChecks, ScanLine, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
@@ -40,12 +38,12 @@ export const Onboarding = ({ onDismiss }: { onDismiss?: () => void }) => (
         measurement.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Link href="/new">
+        <Link to="/new">
           <Button variant="primary" size="lg" leadingIcon={<Camera className="h-4 w-4" />}>
             Create your first analysis
           </Button>
         </Link>
-        <Link href="/library">
+        <Link to="/library">
           <Button variant="outline" size="lg">
             Browse the metric catalogue
           </Button>
@@ -109,7 +107,7 @@ export const Onboarding = ({ onDismiss }: { onDismiss?: () => void }) => (
       <div className="text-base text-muted">
         Already have analyses? They are listed on this dashboard, with the newest first.
       </div>
-      <Link href="/history" className="inline-flex items-center gap-1 text-base text-accent hover:underline">
+      <Link to="/history" className="inline-flex items-center gap-1 text-base text-accent hover:underline">
         Open history <ArrowRight className="h-3 w-3" />
       </Link>
     </div>

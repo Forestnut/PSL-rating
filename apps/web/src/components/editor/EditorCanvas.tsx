@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Interactive landmark canvas.
  *
