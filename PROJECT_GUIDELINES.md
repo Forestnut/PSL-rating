@@ -22,7 +22,7 @@ footer.
 ## 2. Non-negotiable rules
 
 1. **Geometry is deterministic.** Every distance, angle, ratio and index is computed from coordinates by pure code in
-   `src/domain`. A language model never produces, adjusts, rounds or overrides a measurement or a score.
+   `packages/domain/src`. A language model never produces, adjusts, rounds or overrides a measurement or a score.
 2. **Provenance is always visible.** A value is exactly one of: `measured` (deterministic geometry), `derived`
    (score from a declared profile), `manual` (human input/override) or `ai` (model output). Never blend them
    silently; overrides must be labelled where the number is shown, not only in a settings screen.
@@ -34,11 +34,11 @@ footer.
 5. **Profiles are models, not standards.** "PSL" is one configurable assessment model reconstructed from publicly
    discussed criteria. There is no single authoritative algorithm; copies are the unit of customisation, and a
    snapshot stores the exact profile version used.
-6. **No arbitrary code execution.** User formulas run in the typed expression language in `src/domain/expression`
+6. **No arbitrary code execution.** User formulas run in the typed expression language in `packages/domain/src/expression`
    (fixed function set, static type check, guarded division). Never `eval`, `new Function`, or a `mathjs`-style
    escape hatch.
 7. **Privacy by architecture.** Images never leave the device unless the user enables remote vision *and* confirms
-   per-provider consent. API keys live on the server (`src/server/vault.ts`) and the browser only receives a masked
+   per-provider consent. API keys live on the server (`apps/web/src/server/vault.ts`) and the browser only receives a masked
    hint. Users can export everything and delete everything.
 8. **Uncertainty is stated.** Low landmark reliability, poor image quality, contested evidence and profile choice are
    surfaced next to the numbers they affect.
@@ -68,7 +68,7 @@ footer.
 | `/analysis/[id]/report` | Print/PDF-ready report, Markdown/CSV/JSON export |
 | `/api/ai/*` | Server routes: providers, keys, models, chat, interpret, features |
 
-Navigation is code-driven in `src/components/layout/navigation.ts`. Adding a page means adding it there so the
+Navigation is code-driven in `apps/web/src/components/layout/navigation.ts`. Adding a page means adding it there so the
 sidebar, command palette and mobile nav stay in sync.
 
 ---
@@ -76,32 +76,33 @@ sidebar, command palette and mobile nav stay in sync.
 ## 4. Architecture & dependency direction
 
 ```
-src/domain      pure TypeScript. No React, no browser APIs, no fetch, no imports from above.
-src/lib         browser infrastructure: `persistence/` (repositories + migrations), image decoding,
-                detection, settings, export.
-src/store       zustand stores (UI, settings, analysis). Single write path for analyses.
-src/ai          provider catalogue + browser transport for /api/ai.
-src/hooks       reusable React reads over stores/domain (useAnalysisData, useAI).
-src/components  presentational + interaction components, grouped by product area.
-src/app         Next.js App Router: route composition only.
-src/server      server-only code: credential vault, provider transport, prompts.
+packages/domain/src      pure TypeScript. No React, no browser APIs, no fetch, no imports from above.
+                         Imported as `@facelab/domain/<module>`.
+apps/web/src/lib         browser infrastructure: `persistence/` (repositories + migrations), image decoding,
+                         detection, settings, export.
+apps/web/src/store       zustand stores (UI, settings, analysis). Single write path for analyses.
+apps/web/src/ai          provider catalogue + browser transport for /api/ai.
+apps/web/src/hooks       reusable React reads over stores/domain (useAnalysisData, useAI).
+apps/web/src/components  presentational + interaction components, grouped by product area.
+apps/web/src/app         Next.js App Router: route composition only.
+apps/web/src/server      server-only code: credential vault, provider transport, prompts.
 ```
 
 Rules:
 
-- **Domain is pure.** It may import nothing from `src/lib`, `src/store`, `src/components`, `src/app` or `src/server`.
+- **Domain is pure.** It may import nothing from `apps/web/src/lib`, `apps/web/src/store`, `apps/web/src/components`, `apps/web/src/app` or `apps/web/src/server`.
   It is the only place measurement, scoring and expression evaluation logic may live.
-- **Metric definitions are data, never UI.** A metric exists once in `src/domain/metrics/*` and is drawn through the
+- **Metric definitions are data, never UI.** A metric exists once in `packages/domain/src/metrics/*` and is drawn through the
   registry. The UI must not hardcode a label, formula or band.
 - **One write path for analyses.** All mutations go through `useAnalysisStore.patch`, which updates `updatedAt`,
   keeps the library index coherent and schedules persistence. Direct store writes bypass provenance and autosave —
   don't add them.
 - **Components stay small.** A page composes; it does not compute. If a component passes ~300 lines, extract the
   panel, the row or the state hook.
-- **Persistence is a boundary, not a detail.** Nothing outside `src/lib/persistence` may reference `indexedDB`,
+- **Persistence is a boundary, not a detail.** Nothing outside `apps/web/src/lib/persistence` may reference `indexedDB`,
   `openDB` or an object-store name. Pages call `repositories.*` (or the named bindings in `persistence/index.ts`);
   they never assume a local database. See §8.
-- **Server code never leaks.** `src/server/*` may only be imported by route handlers (or other server modules).
+- **Server code never leaks.** `apps/web/src/server/*` may only be imported by route handlers (or other server modules).
   Prompts belong on the server so they can be tightened without shipping a client bundle.
 - **No cycles.** `domain → lib → store → hooks → components → app`. If you need the reverse, pass props or use a
   store selector.
@@ -170,7 +171,7 @@ Conventions that must not drift:
   is given `onSurfacePointerDown` (the editor canvas) and transparent to the pointer everywhere else. A click on the
   photograph has the meaning of the active tool (deselect, place, add); a drag pans; **a click beside the photograph is
   never a tool click**, so no landmark can be created outside the picture. This is covered in a browser
-  (`e2e/synthetic/editor.e2e.ts`, `redetect.e2e.ts`) because it cannot be seen in a pure function: until 2026-11-12
+  (`apps/web/e2e/synthetic/editor.e2e.ts`, `redetect.e2e.ts`) because it cannot be seen in a pure function: until 2026-11-12
   the overlay let every event through and placing a landmark by hand did not work at all.
 - **Detect replaces detector output only** (`mergeDetection` in `lib/detection.ts`). Points with source `manual`,
   `adjusted`, `custom`, `template` — and any point filed under a custom landmark definition, and any source this
@@ -273,12 +274,12 @@ Since engine 0.5.2 (`docs/design/scoring-semantics.md` says which decisions are 
 ## 7. AI rules
 
 - Providers are pluggable: Ollama, OpenAI, Anthropic, Mistral, any OpenAI-compatible endpoint, plus an explicitly
-  labelled offline demo. Capability and locality are declared in `src/ai/catalog.ts`.
-- Credentials are resolved server-side (`src/server/vault.ts`), env vars first, then `.facelab/keys.json` (0600,
+  labelled offline demo. Capability and locality are declared in `apps/web/src/ai/catalog.ts`.
+- Credentials are resolved server-side (`apps/web/src/server/vault.ts`), env vars first, then `.facelab/keys.json` (0600,
   git-ignored). The browser receives `hasKey`, a masked hint and the source only.
 - Each task (`vision`, `interpretation`, `facegpt`, `recommendation`, `landmark`) can be routed to its own
   provider/model. "Auto" resolves to the first configured provider.
-- Prompts live in `src/server/prompts.ts` and always include house rules: do not recompute, do not diagnose, do not
+- Prompts live in `apps/web/src/server/prompts.ts` and always include house rules: do not recompute, do not diagnose, do not
   invent, state evidence levels, state uncertainty.
 - Remote providers require `settings.ai.consentExternalImages` for any image payload. Local providers are exempt.
   The consent gate is enforced on the server as well as in the UI.
@@ -299,7 +300,7 @@ What exists now:
 
 - IndexedDB database `facelab` at **schema v2**, stores: `images`, `analyses`, `profiles`, `settings`, `chats`,
   `prompts`, `meta`. `meta.schema` records the version, the migration time and any rows a migration could not read.
-- `src/lib/persistence/` owns the only adapter (`indexeddb.ts`), the contracts (`types.ts`) and the pure record
+- `apps/web/src/lib/persistence/` owns the only adapter (`indexeddb.ts`), the contracts (`types.ts`) and the pure record
   migrations (`migrations.ts`). A cloud adapter implements `Repositories`; no page, store or domain module changes.
 - Records carry their own identity and access boundary: `Analysis.ownerId`, `visibility` (`private` | `shared`) and
   a record-level `schemaVersion`, so a record is meaningful outside this database.
@@ -409,11 +410,11 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
     detector for 130 s per configuration and the browser suite watches for 80 s and across leaving the page — no
     request to any foreign host. That is evidence for the paths that were exercised, not a proof for every path.
   - Guards: `tests/dependency-pin.test.ts` (exact version in `package.json` and the lockfile, installed release,
-    served WASM files identical to the installed ones) and `e2e/synthetic/third-party.e2e.ts`.
+    served WASM files identical to the installed ones) and `apps/web/e2e/synthetic/third-party.e2e.ts`.
   - Moving to another release is a decision, not a routine upgrade: run
-    `FACELAB_BENCH_VERSIONS=<new>,0.10.35 npm run bench:mediapipe`, read its network and output sections, and only then
+    `FACELAB_BENCH_VERSIONS=<new>,0.10.35 pnpm bench:mediapipe`, read its network and output sections, and only then
     change the pin and both guards together. Never loosen a guard to make an upgrade pass.
-- **Check what a dependency sends before upgrading it.** `e2e/synthetic/third-party.e2e.ts` fails on any host the app
+- **Check what a dependency sends before upgrading it.** `apps/web/e2e/synthetic/third-party.e2e.ts` fails on any host the app
   contacts that it does not know; run it after every upgrade. Versions of anything that runs in the browser next to
   a photograph are pinned exactly — no caret.
 
@@ -426,7 +427,7 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   image-processing overlays. No gradient text, no glassmorphism cards, no decorative blobs.
 - Provenance is the visual identity: `measured` cyan, `manual` violet, `ai` amber; good/warn/bad for outcomes.
 - Typography: Inter for UI, JetBrains Mono via `numeric` for every number, `micro-label` for section eyebrows.
-- Reuse primitives in `src/components/ui` (`Button`, `Indicators`, `Surfaces`, `Controls`, `Overlay`, `DataViz`).
+- Reuse primitives in `apps/web/src/components/ui` (`Button`, `Indicators`, `Surfaces`, `Controls`, `Overlay`, `DataViz`).
   A new visual pattern should become a primitive before it is used twice.
 - Every interactive element needs a keyboard path and an `aria-label`. Contrast must hold at the darkest surfaces.
 - English UI, standard anthropometric terminology (`bizygomatic`, `exocanthion`, `pogonion`, …); explain jargon in
@@ -448,56 +449,56 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 
 ## 11. Testing & verification
 
-- `npm run typecheck` must be clean.
-- `npm test` (vitest, node environment) covers geometry, viewport maths, metrics, expression DSL, scoring, image
+- `pnpm typecheck` must be clean.
+- `pnpm test` (vitest, node environment) covers geometry, viewport maths, metrics, expression DSL, scoring, image
   quality, AI prompt parsing, grounding and exports, record/database migrations (via fake-indexeddb), portable
   import round-trips, the save queue, the unsaved-change journal and its recovery, geometry guides (thirds, fifths, symmetry axis, eye line, profile planes),
   annotated measurement overlays, plus server-render smoke tests for the metric table, explorer, charts,
   indicator primitives, feature card, measurement panel, overlay renderer (labels, arcs, arrowheads) and
   landmark panel (real, empty and null inputs). Add a test with every new metric or engine rule; use `tests/fixtures.ts` synthetic
   geometry so assertions are exact.
-- `npm run build` must succeed before a change is considered done.
+- `pnpm build` must succeed before a change is considered done.
 - Manual checklist for UI changes: dashboard, new analysis, editor (drag/pick/undo/quality), each analysis section,
   compare two snapshots, export JSON/CSV/Markdown, print report, settings round-trip, empty states, and a reload to
   prove persistence.
-- **The browser suite lives in `e2e/` and is separate from `npm test`.** `npm run test:e2e` builds the app, starts it
+- **The browser suite lives in `apps/web/e2e/` and is separate from `pnpm test`.** `pnpm test:e2e` builds the app, starts it
   and drives it in Chrome with the real `face_landmarker.task`: import, detection in three views, a landmark drag with
   undo / redo, autosave across reload / navigation / tab close, two tabs on one analysis, the Scoring page, the
   missing-model path, every route, the hosts the app contacts, and every view at phone widths under emulated touch.
   Run it for any change to the editor, the store, detection, routing or layout.
-  `e2e/README.md` describes what it needs (a browser; the model; nothing else is committed).
+  `apps/web/e2e/README.md` describes what it needs (a browser; the model; nothing else is committed).
 - **Synthetic is not validation.** The suite's images are renders of one 3D head scan. A pass means the pipeline
   *runs*. Accuracy is said only from hand-placed reference landmarks on real photographs kept outside the
-  repository: `npm run eval:muct` (the MUCT database, measured once — `docs/research/real-photo-evaluation.md`; **not to be
-  run again while its terms for this project are unresolved**) and `npm run test:photos` (photographs you supply).
+  repository: `pnpm eval:muct` (the MUCT database, measured once — `docs/research/real-photo-evaluation.md`; **not to be
+  run again while its terms for this project are unresolved**) and `pnpm test:photos` (photographs you supply).
   Each says something about its photographs and nothing beyond them.
   Every claim states what it rests on, and names what was not measured: at the time of writing, head turns beyond
   about 20°, real occlusion, photographs taken outside a studio, differences by age or skin tone, and every landmark
   the dataset has no reference for.
 - **A dataset of faces stays outside the repository — all of it.** No photograph, no coordinate, no per-photograph
   result, no picture drawn from one; not in a commit, not in a fixture, not in a document. The harness reads a
-  dataset from a directory named by an environment variable and writes under `e2e/.artifacts/`. What is committed is
+  dataset from a directory named by an environment variable and writes under `apps/web/e2e/.artifacts/`. What is committed is
   the format reader, the arithmetic, and aggregate figures over hundreds of photographs. A dataset's terms are
   recorded as its authors state them (`docs/research/real-photo-evaluation.md` §1) before it is used, and "found on a mirror"
   is not a licence.
-- **An experiment reports; it does not gate.** `npm run exp:visibility` and `npm run bench:mediapipe` measure
+- **An experiment reports; it does not gate.** `pnpm exp:visibility` and `pnpm bench:mediapipe` measure
   something on the synthetic subject and write a report. Nothing passes or fails on the outcome — on how large an
   error or a rate turned out — and nothing under `src/` reads their figures. What is to be compared is written down
   before the first run, and committed before it where the order matters (the protocol of
   `docs/research/pose-calibration.md`); anything added after results were seen is named as such in the write-up, and a
   threshold picked from the results is called what it is: fitted to one head.
   *One thing an experiment may fail on:* not reproducing its own committed record. The pose calibration compares a
-  fresh run with `e2e/visibility/pose-calibration.record.json` and fails when, with the same library version, model
+  fresh run with `apps/web/e2e/visibility/pose-calibration.record.json` and fails when, with the same library version, model
   file, delegate and render revision, a reading moved by more than a tolerance fixed in advance. That says the
   readings changed — which someone has to notice — and nothing about whether they are good. The record is replaced
   on purpose only (`FACELAB_POSE_RECORD=write`), and the published tables are recomputed from it by a unit test.
 - **Nothing private or large is committed:** no photograph, no model file, no head scan, no render, no report.
-  Fixtures are fetched on demand into `e2e/.cache`, checked against a pinned SHA-256, and ignored by git.
+  Fixtures are fetched on demand into `apps/web/e2e/.cache`, checked against a pinned SHA-256, and ignored by git.
   *The one result file that is committed* is that record: 211 kB of numbers — per rendered pose the angles applied,
   whether a face was found, the detector's transformation matrix and six angles read from it. No picture, no
   landmark position, nothing from a photograph.
 - **The `data-*` attributes the specs use are a contract** (`data-testid`, `data-point-id`, `data-detection`,
-  `data-state`, `data-role`, `data-input`; listed in `e2e/README.md`). Renaming or removing one is a breaking change
+  `data-state`, `data-role`, `data-input`; listed in `apps/web/e2e/README.md`). Renaming or removing one is a breaking change
   for the suite; change both in the same commit. Specs never select by class name or DOM position.
 - **No retries, no fixed sleeps as synchronisation.** A browser test that fails intermittently is reporting
   something. Wait for a state the app publishes.
@@ -524,7 +525,7 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 
 ## 12. Adding a metric
 
-1. Add a `MetricDef` in the appropriate `src/domain/metrics/*.ts` file (`extensions.ts` holds the additional
+1. Add a `MetricDef` in the appropriate `packages/domain/src/metrics/*.ts` file (`extensions.ts` holds the additional
    harmony/profile/regional-symmetry definitions that do not belong to the original core modules): stable `id`, label, abbreviation, category,
    group, views, unit, formula string, description, low/typical/high interpretation, `evidence`, `source`,
    `sources` (landmark ids), optional `reference`, default weight, `compute`, optional `overlay`.
@@ -539,10 +540,10 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 
 ## 13. Adding an AI provider
 
-1. Add a `ProviderDefinition` to `src/ai/catalog.ts` (kind, base URL, key requirement, locality, vision models,
+1. Add a `ProviderDefinition` to `apps/web/src/ai/catalog.ts` (kind, base URL, key requirement, locality, vision models,
    suggestions, docs).
-2. Extend `resolveCredentials` + env maps in `src/server/vault.ts` if it needs a key or base URL.
-3. Implement a transport branch in `src/server/providers.ts` (normalise to `ChatResult`; throw `ProviderError` with
+2. Extend `resolveCredentials` + env maps in `apps/web/src/server/vault.ts` if it needs a key or base URL.
+3. Implement a transport branch in `apps/web/src/server/providers.ts` (normalise to `ChatResult`; throw `ProviderError` with
    a useful message and upstream detail).
 4. Support `listModels` when the API allows it; otherwise fall back to the catalogue.
 5. Add the provider to the settings UI only through the catalogue — never hardcode labels there.
@@ -553,7 +554,7 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 
 - Typecheck, tests and production build pass.
 - Domain changes have tests; UI changes were exercised manually and the checklist above was followed. Changes to the
-  editor, the store, detection or routing also pass `npm run test:e2e` where a browser is available — and the commit
+  editor, the store, detection or routing also pass `pnpm test:e2e` where a browser is available — and the commit
   says whether it was run.
 - Provenance, evidence and uncertainty are visible where the new value appears.
 - Empty, error and missing-data states exist and explain themselves.
@@ -574,12 +575,9 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 - **`/api/ai/*` has no authentication.** Anyone who can reach the server can read provider status, replace keys and
   point the OpenAI-compatible provider at any URL. Fine on `localhost`; it must be gated before the app is reachable
   by anyone else (stage 0 of the roadmap).
-- Two files far exceed the ~300-line rule of §4: `src/store/analysis.ts` (~1700 lines) and the editor page (~1360).
-- The browser suite (`npm run test:e2e`) is repeatable but not automatic: there is no CI, it covers Chromium only,
-  and visual QA is otherwise manual.
-- **There is no linter.** `npm run lint` is `next lint` with no ESLint configuration and no ESLint installed — it
-  stops at a set-up question — and the build is told to skip linting. The only static check is the type check.
-  Setting one up adds dependencies and a rule set: a decision, not a fix.
+- Two files far exceed the ~300-line rule of §4: `apps/web/src/store/analysis.ts` (~1700 lines) and the editor page (~1360).
+- The browser suite (`pnpm test:e2e`) is repeatable but not automatic: CI runs lint, format, typecheck, unit tests
+  and the build, not the browser suite. It covers Chromium only, and visual QA is otherwise manual.
 - Every browser test of MediaPipe detection uses renders of one 3D head scan. On real photographs its accuracy was
   measured once, on one studio dataset (MUCT, head turns up to about 21°; `docs/research/real-photo-evaluation.md`) whose
   terms for this project are unresolved — and on nothing else: no large turn, no real occlusion, no photograph from
@@ -622,7 +620,7 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   a landmark set exists — which is before detection has delivered a point — so it records no score and 0 % coverage,
   and the next automatic one is ten minutes away. Found 2026-11-17; not changed (it decides what gets recorded).
 - **Phones: laid out and operated in emulation only, upright only.** Every view fits and works by touch at 320 to
-  430 px in Chromium with emulated touch (`e2e/synthetic/responsive.e2e.ts`). No real device has been used — the
+  430 px in Chromium with emulated touch (`apps/web/e2e/synthetic/responsive.e2e.ts`). No real device has been used — the
   checklist for one is `docs/phone-test-checklist.md` — and a phone lying on its side has never been tested: one
   emulated look found the width fitting and the photograph in the editor smaller than on the same phone upright.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).
