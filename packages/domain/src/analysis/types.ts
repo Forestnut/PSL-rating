@@ -240,8 +240,13 @@ export interface Analysis {
  *         `partial` whenever an input is missing. **Scores move under `penalize` only**; under
  *         `renormalize` every one is what 0.5.1 produced (`tests/score-golden.test.ts`), and
  *         `tests/score-golden-0.6.0.test.ts` holds the new record.
+ * 0.7.0 — the `smooth` scoring curve in the built-in profiles (roadmap stage 1): a metric scores 100
+ *         only at the centre of its reference and 90 at its edges, instead of 100 anywhere inside.
+ *         Every score of a built-in profile moves. A profile is frozen per analysis, so an existing
+ *         analysis keeps its `gaussian` curve and its scores until its profile is replaced;
+ *         `tests/score-golden-0.7.0.test.ts` holds the new record.
  */
-export const ENGINE_VERSION = "0.6.0";
+export const ENGINE_VERSION = "0.7.0";
 
 export const emptyAnalysis = (id: string, profile: ScoringProfile, ownerId: string = LOCAL_OWNER_ID): Analysis => ({
   schemaVersion: ANALYSIS_SCHEMA_VERSION,

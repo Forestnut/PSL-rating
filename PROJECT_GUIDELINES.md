@@ -236,7 +236,7 @@ Conventions that must not drift:
 - The engine contains **no profile-specific logic**. A profile is a serialisable object: scale, curve, aggregation,
   category weights, metric weights, trust weights, missing-data policy, region layer, layer blend.
 - Scores are 0–100 internally; the display scale is a projection (`min`, `max`, `decimals`, `suffix`, `label`).
-- Falloff outside a band is smooth (Gaussian by default) so a value barely outside cannot collapse to zero.
+- Falloff outside a band is smooth so a value barely outside cannot collapse to zero. Built-in profiles use the `smooth` curve (engine 0.7.0): 100 only at the centre of the reference, 90 at its edges. Older analyses keep the plateau (`gaussian`) curve of their frozen profile.
 - Missing inputs follow the profile policy: `renormalize` (default) or `penalize` with an explicit penalty value.
 - Manual pillar/region overrides replace the computed value and must be labelled `manual` everywhere.
 - Every report exposes `explanation[]`: a step-by-step trail produced by the engine, not prose written afterwards.
@@ -570,10 +570,9 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 
 ## 15. Known gaps (keep this list honest)
 
-- **The headline score is not calibrated against real faces.** A metric inside its reference band scores 100 and
-  falls off a Gaussian outside it, and the 0–100 aggregate maps linearly onto the 1–10 scale. Scores therefore sit
-  high (a rendered head scan with 55 % model coverage reads 7.38 "High"), and a PSL number does not yet mean a
-  position in any population. Calibration is stage 1 of `docs/roadmap.md`.
+- **The headline score is not calibrated against real faces.** Since engine 0.7.0 a metric scores 100 only at the
+  centre of its reference band (90 at the edges) instead of anywhere inside it, but the 0–100 aggregate still maps
+  linearly onto the 1–10 scale, so scores sit high, and a PSL number does not yet mean a position in any population. Calibration is stage 1 of `docs/roadmap.md`.
 - **`/api/ai/*` is protected by one shared password** (`FACELAB_API_PASSWORD`), not by accounts. Without a password
   the API only listens on loopback. Provider base URLs saved through the API must be on the host allowlist. Accounts
   come with stage 4 of the roadmap.

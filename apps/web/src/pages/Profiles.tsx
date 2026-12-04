@@ -189,7 +189,8 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
                   update((next) => void (next.curve.kind = event.target.value as ScoringProfile["curve"]["kind"]))
                 }
               >
-                <option value="gaussian">gaussian (smooth falloff)</option>
+                <option value="smooth">smooth (best at the centre of the range)</option>
+                <option value="gaussian">plateau (100 anywhere in the range)</option>
                 <option value="linear">linear</option>
                 <option value="step">step</option>
               </Select>

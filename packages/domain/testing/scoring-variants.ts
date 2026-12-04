@@ -23,6 +23,7 @@ import { LANDMARK_BY_ID } from "../src/landmarks/catalog";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "../src/landmarks/types";
 import { aggregateScores, scaleScore } from "../src/scoring/aggregate";
 import { BUILT_IN_PROFILES, cloneProfile } from "../src/scoring/profiles";
+import { plateau } from "./plateau";
 import type { Contribution, ScoringProfile } from "../src/scoring/types";
 import { frontSet, sideSet } from "./fixtures";
 
@@ -101,7 +102,9 @@ export interface CaseOptions {
 }
 
 export const buildAnalysis = (face: Face, photos: PhotoSet, options: CaseOptions = {}): Analysis => {
-  const profile = cloneProfile(BUILT_IN_PROFILES.find((candidate) => candidate.id === (options.profile ?? "psl"))!);
+  const profile = plateau(
+    cloneProfile(BUILT_IN_PROFILES.find((candidate) => candidate.id === (options.profile ?? "psl"))!),
+  );
   options.policy?.(profile);
   // Default settings, as in `docs/design/scoring-semantics.md`: no reference sex chosen.
   const analysis = emptyAnalysis("scoring-variant", profile);

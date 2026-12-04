@@ -4,6 +4,7 @@ import { computeAnalysis } from "@facelab/domain/analysis/compute";
 import { emptyAnalysis, type Analysis } from "@facelab/domain/analysis/types";
 import { collectMissingInputs, computeScores } from "@facelab/domain/scoring/engine";
 import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
+import { plateau } from "@facelab/domain/testing/plateau";
 import {
   sharedLabels,
   type Contribution,
@@ -21,7 +22,7 @@ import { frontSet, sideSet } from "@facelab/domain/testing/fixtures";
  * "Skin clarity" twice, React reported duplicate keys, and "25 gaps" was a row count, not a number
  * of inputs.
  */
-const psl = () => cloneProfile(BUILT_IN_PROFILES.find((profile) => profile.id === "psl")!);
+const psl = () => plateau(cloneProfile(BUILT_IN_PROFILES.find((profile) => profile.id === "psl")!));
 
 const analysisWith = (sets: Analysis["landmarkSets"]): Analysis => {
   const analysis = emptyAnalysis("missing-inputs", psl());

@@ -191,7 +191,7 @@ export const BUILT_IN_PROFILES: readonly ScoringProfile[] = [
     createdAt: now,
     updatedAt: now,
     scale: { min: 1, max: 10, decimals: 2, label: "PSL", suffix: "/ 10" },
-    curve: { kind: "gaussian", sigmaScale: 1 },
+    curve: { kind: "smooth", sigmaScale: 1 },
     aggregation: "weighted-mean",
     categories: pslCategories(),
     metricWeights: {},
@@ -215,7 +215,7 @@ export const BUILT_IN_PROFILES: readonly ScoringProfile[] = [
     createdAt: now,
     updatedAt: now,
     scale: { min: 0, max: 100, decimals: 1, label: "Index", suffix: "/ 100" },
-    curve: { kind: "gaussian", sigmaScale: 1 },
+    curve: { kind: "smooth", sigmaScale: 1 },
     aggregation: "weighted-mean",
     categories: [
       { id: "harmony.front.balance", weight: 1.3, enabled: true, aggregation: "weighted-mean" },
@@ -246,7 +246,7 @@ export const BUILT_IN_PROFILES: readonly ScoringProfile[] = [
     createdAt: now,
     updatedAt: now,
     scale: { min: 0, max: 100, decimals: 1, label: "Index", suffix: "/ 100" },
-    curve: { kind: "gaussian", sigmaScale: 1 },
+    curve: { kind: "smooth", sigmaScale: 1 },
     aggregation: "weighted-mean",
     categories: [
       { id: "angularity", weight: 2, enabled: true, aggregation: "weighted-mean" },

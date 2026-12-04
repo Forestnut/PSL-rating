@@ -17,6 +17,7 @@ import type { MetricResult } from "@facelab/domain/metrics/types";
 import { coverageLine, describeCoverage } from "@facelab/domain/scoring/describe";
 import { computeScores, describeGaps, summariseGaps, viewList } from "@facelab/domain/scoring/engine";
 import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
+import { plateau } from "@facelab/domain/testing/plateau";
 import {
   DEFAULT_TRUST,
   PARTIAL_MODEL_THRESHOLD,
@@ -29,7 +30,7 @@ import {
 import { analysisToMarkdown, metricsToCsv } from "../src/lib/export";
 import { frontResolver, frontSet, sideSet } from "@facelab/domain/testing/fixtures";
 
-const psl = () => cloneProfile(BUILT_IN_PROFILES.find((profile) => profile.id === "psl")!);
+const psl = () => plateau(cloneProfile(BUILT_IN_PROFILES.find((profile) => profile.id === "psl")!));
 
 const image = (role: ViewType): Analysis["images"][number] => ({
   id: `image-${role}`,
@@ -250,7 +251,7 @@ describe("every input is in exactly one state", () => {
   });
 
   it("says not-scored for a value that has no reference to be scored against", () => {
-    const profile = cloneProfile(BUILT_IN_PROFILES[1]);
+    const profile = plateau(cloneProfile(BUILT_IN_PROFILES[1]));
     const id = "harmony.intercanthalEyeWidth";
     const result: MetricResult = {
       metricId: id,
@@ -408,7 +409,7 @@ const B = "harmony.mouthNoseWidth";
 const S = ALL_METRICS.find((metric) => metric.category === "harmony.side")!.id;
 
 const smallProfile = (): ScoringProfile => ({
-  ...cloneProfile(BUILT_IN_PROFILES[1]),
+  ...plateau(cloneProfile(BUILT_IN_PROFILES[1])),
   categories: [
     { id: "harmony.front.balance", weight: 2, enabled: true, aggregation: "weighted-mean" },
     { id: "harmony.side", weight: 1, enabled: true, aggregation: "weighted-mean" },
@@ -519,7 +520,7 @@ describe("coverage is computed the way the score is", () => {
     const analysis = analysisWith({ front: frontSet() });
     const computation = computeAnalysis(analysis);
     const snapshot = createSnapshot(analysis, computation);
-    expect(snapshot.engineVersion).toBe("0.6.0");
+    expect(snapshot.engineVersion).toBe("0.7.0");
     expect(snapshot.summary.coverage).toBe(computation.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(computation.scores.photoCoverage);
   });
@@ -773,8 +774,8 @@ describe("a result keeps the photograph it was measured on", () => {
 });
 
 describe("engine version", () => {
-  it("is 0.6.0: scores moved under penalize only (D2); every input still has one of these states", () => {
-    expect(ENGINE_VERSION).toBe("0.6.0");
+  it("is 0.7.0 (0.6.0 moved scores under penalize only, D2); every input still has one of these states", () => {
+    expect(ENGINE_VERSION).toBe("0.7.0");
     const states: InputState[] = [
       "measured",
       "overridden",

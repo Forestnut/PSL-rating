@@ -98,7 +98,8 @@ głowa testowa ma 7.38 „High” — w kulturze PSL to okolice modela.
 
 - [ ] Dwie liczby: **Indeks harmonii** (obecny, geometryczny, w pełni wyjaśnialny) i **PSL** (skalibrowany do ocen
       ludzi). Obie widoczne, z jasnym opisem różnicy.
-- [ ] Gładka krzywa wokół optimum zamiast „płaskowyżu 100”; normy osobno dla płci.
+- [x] Gładka krzywa wokół optimum zamiast „płaskowyżu 100” (silnik 0.7.0, 2026-12-04).
+- [ ] Normy osobno dla płci (potrzebują źródeł; dziś część metryk ma `bySex`).
 - [ ] Zbiór kalibracyjny: publiczny zbiór ocen atrakcyjności (np. SCUT-FBP5500, MEBeauty — najpierw licencja, także
       pod kątem komercyjnym) na start, potem własny: znajomi porównują pary twarzy, ranking liczony modelem
       Bradleya–Terry’ego / Elo.
