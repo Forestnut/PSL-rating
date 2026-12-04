@@ -2,7 +2,7 @@
 import type { LandmarkResolver } from "../landmarks/resolver";
 import type { ViewType } from "../landmarks/types";
 import type { MetricOverlay } from "./overlay";
-import type { EvidenceLevel, ReferenceRange } from "./reference";
+import type { CurveKind, EvidenceLevel, ReferenceRange } from "./reference";
 
 export type MetricCategory =
   | "proportion"
@@ -94,6 +94,6 @@ export interface MetricResult {
 
 export interface MetricEvaluationOptions {
   view: ViewType;
-  scoreOptions?: { kind?: "gaussian" | "linear" | "step"; sigmaScale?: number; sigma?: number };
+  scoreOptions?: { kind?: CurveKind; sigmaScale?: number; sigma?: number };
   sex?: string | null;
 }

@@ -20,12 +20,13 @@ import { computeAnalysis, createSnapshot } from "@facelab/domain/analysis/comput
 import { hasModelCoverage } from "@facelab/domain/scoring/describe";
 import { emptyAnalysis, type Analysis } from "@facelab/domain/analysis/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
+import { plateau } from "@facelab/domain/testing/plateau";
 import { frontSet, sideSet } from "@facelab/domain/testing/fixtures";
 
 const analysisWith = (sets: Analysis["landmarkSets"]): Analysis => {
   const analysis = emptyAnalysis(
     "coverage-summary",
-    cloneProfile(BUILT_IN_PROFILES.find((profile) => profile.id === "psl")!),
+    plateau(cloneProfile(BUILT_IN_PROFILES.find((profile) => profile.id === "psl")!)),
   );
   analysis.landmarkSets = sets;
   return analysis;
@@ -182,7 +183,7 @@ describe("coverage across engine versions", () => {
   it("a snapshot keeps both figures and the version that counted them", () => {
     const analysis = analysisWith({ front: frontSet() });
     const snapshot = createSnapshot(analysis, computeAnalysis(analysis));
-    expect(snapshot.engineVersion).toBe("0.6.0");
+    expect(snapshot.engineVersion).toBe("0.7.0");
     expect(snapshot.summary.coverage).toBe(snapshot.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(snapshot.scores.photoCoverage);
     expect(hasModelCoverage(snapshot.scores)).toBe(true);

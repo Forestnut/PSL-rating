@@ -226,11 +226,16 @@ export interface ScoreScenario {
   build: () => Analysis;
 }
 
+/**
+ * The 0.5.1 and 0.6.0 records were made when every built-in profile used the plateau curve
+ * (`gaussian`), so their scenarios pin it; 0.7.0 scenarios use whatever the built-in profile ships.
+ */
 const scenario = (
   landmarks: LandmarkCase,
   inputs: InputCase,
   profileId: string,
   policy: PolicyCase,
+  curve: "gaussian" | "shipped" = "gaussian",
 ): ScoreScenario => ({
   name: `${profileId} | ${policy.id} | ${landmarks.id} | ${inputs.id}`,
   landmarks: landmarks.id,
@@ -239,6 +244,7 @@ const scenario = (
   policy: policy.id,
   build: () => {
     const profile = cloneProfile(BUILT_IN_PROFILES.find((candidate) => candidate.id === profileId)!);
+    if (curve === "gaussian") profile.curve = { kind: "gaussian", sigmaScale: 1 };
     policy.apply(profile);
     const analysis = emptyAnalysis("score-scenario", profile);
     analysis.settings.targetSex = "male";
@@ -271,6 +277,25 @@ export const SCORE_SCENARIOS_060: ScoreScenario[] = [
   ...SCORE_SCENARIOS,
   ...PROFILE_IDS.flatMap((profileId) =>
     LANDMARK_CASES.map((landmarks) => scenario(landmarks, INPUT_CASES[0], profileId, PENALIZE_VIEWS_EXEMPT)),
+  ),
+];
+
+/** The 0.6.0 scenarios again, with the curve the built-in profiles ship in 0.7.0 (`smooth`). */
+export const SCORE_SCENARIOS_070: ScoreScenario[] = [
+  ...PROFILE_IDS.flatMap((profileId) =>
+    POLICY_CASES.flatMap((policy) =>
+      LANDMARK_CASES.map((landmarks) => scenario(landmarks, INPUT_CASES[0], profileId, policy, "shipped")),
+    ),
+  ),
+  ...PROFILE_IDS.flatMap((profileId) =>
+    POLICY_CASES.filter((policy) => BUSY_POLICIES.includes(policy.id)).flatMap((policy) =>
+      LANDMARK_CASES.filter((landmarks) =>
+        ["front", "front+side", "front+threeQuarter+side", "front-half-placed"].includes(landmarks.id),
+      ).map((landmarks) => scenario(landmarks, INPUT_CASES[1], profileId, policy, "shipped")),
+    ),
+  ),
+  ...PROFILE_IDS.flatMap((profileId) =>
+    LANDMARK_CASES.map((landmarks) => scenario(landmarks, INPUT_CASES[0], profileId, PENALIZE_VIEWS_EXEMPT, "shipped")),
   ),
 ];
 

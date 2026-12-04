@@ -97,7 +97,14 @@ export const outOfRangeDistance = (value: number, ref: ReferenceRange): number =
   }
 };
 
-export type CurveKind = "gaussian" | "linear" | "step";
+/**
+ * - `smooth` (built-in profiles since engine 0.7.0): 100 only at the centre of a two-sided reference,
+ *   90 at its edges, then a falloff with no kink. See `smoothScore`.
+ * - `gaussian`: 100 anywhere inside the reference (a plateau), Gaussian falloff outside. The curve of
+ *   engines up to 0.6.0; analyses scored with it keep it, because a profile is frozen per analysis.
+ * - `linear`, `step`: simple alternatives for hand-written profiles.
+ */
+export type CurveKind = "smooth" | "gaussian" | "linear" | "step";
 
 export interface CurveOptions {
   kind?: CurveKind;
@@ -107,16 +114,62 @@ export interface CurveOptions {
   sigma?: number;
 }
 
+/** Score at the edge of a two-sided reference under the `smooth` curve; 90 is also where "Within reference" ends (`scoreBand`). */
+export const SMOOTH_EDGE_SCORE = 90;
+
+/** Centre and half-width of a two-sided reference, or null for a one-sided one (`minimum`, `maximum`). */
+export const referenceCentre = (ref: ReferenceRange): { centre: number; halfWidth: number } | null => {
+  if (ref.kind === "band") {
+    if (ref.min === undefined || ref.max === undefined) return null;
+    return { centre: (ref.min + ref.max) / 2, halfWidth: Math.max(0, (ref.max - ref.min) / 2) };
+  }
+  if (ref.kind === "target") {
+    const lo = ref.min;
+    const hi = ref.max;
+    const centre = ref.target ?? (lo !== undefined && hi !== undefined ? (lo + hi) / 2 : undefined);
+    if (centre === undefined) return null;
+    const halfWidth = Math.max(0, centre - (lo ?? centre), (hi ?? centre) - centre);
+    return { centre, halfWidth };
+  }
+  return null;
+};
+
+/**
+ * The `smooth` curve, 0–1. Inside the reference it is a Gaussian around the centre that reaches
+ * `SMOOTH_EDGE_SCORE` at the edges; outside, the logarithm of the score keeps the slope it had at the
+ * edge and adds the usual Gaussian falloff with `sigma`. So the score is highest at the centre, falls
+ * a little towards the edges, and its slope never jumps — there is no plateau and no kink.
+ *
+ * A one-sided reference ("at least", "at most") has no optimum to be centred on, and keeps the
+ * Gaussian falloff of `gaussian`; so does a target without a band.
+ */
+export const smoothScore = (value: number, ref: ReferenceRange, sigma: number): number => {
+  const shape = referenceCentre(ref);
+  if (!shape || shape.halfWidth <= 0) {
+    const d = Math.abs(shape ? value - shape.centre : outOfRangeDistance(value, ref));
+    return Math.exp(-0.5 * (d / sigma) ** 2);
+  }
+  const { centre, halfWidth } = shape;
+  const u = Math.abs(value - centre);
+  // ln(score) = -a·u² inside, with a chosen so the edge scores SMOOTH_EDGE_SCORE.
+  const a = -Math.log(SMOOTH_EDGE_SCORE / 100) / halfWidth ** 2;
+  if (u <= halfWidth) return Math.exp(-a * u * u);
+  const d = u - halfWidth;
+  // Continue with the edge's slope of ln(score), −2a·h, plus the Gaussian falloff.
+  return (SMOOTH_EDGE_SCORE / 100) * Math.exp(-2 * a * halfWidth * d - 0.5 * (d / sigma) ** 2);
+};
+
 /**
  * Convert a measured value into a 0–100 score.
- * `gaussian` (default) is continuously differentiable and never reaches 0 until very far out.
+ * `gaussian` is the default when no kind is given (engines up to 0.6.0); built-in profiles use `smooth`.
  */
 export const scoreValue = (value: number, ref: ReferenceRange, options: CurveOptions = {}): number => {
   if (!Number.isFinite(value)) return 0;
-  const d = Math.abs(outOfRangeDistance(value, ref));
-  if (d === 0) return 100;
   const kind = options.kind ?? "gaussian";
   const sigma = Math.max(1e-6, options.sigma ?? defaultSigma(ref) * (options.sigmaScale ?? 1));
+  if (kind === "smooth") return Math.round(Math.max(0, Math.min(1, smoothScore(value, ref, sigma))) * 1000) / 10;
+  const d = Math.abs(outOfRangeDistance(value, ref));
+  if (d === 0) return 100;
   let raw: number;
   if (kind === "step") {
     raw = sigma > 0 && d <= sigma ? 0.72 : d <= sigma * 2 ? 0.38 : 0.12;
