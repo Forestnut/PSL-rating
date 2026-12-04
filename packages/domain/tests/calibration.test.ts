@@ -76,3 +76,20 @@ describe("estimateFromRegions", () => {
     expect(estimateFromRegions([], "male")).toBeNull();
   });
 });
+
+import { BUILT_IN_PROFILES } from "../src/scoring/profiles";
+import { isCalibratedProfile } from "../src/scoring/calibration-models";
+
+describe("isCalibratedProfile", () => {
+  const psl = BUILT_IN_PROFILES.find((p) => p.id === "psl")!;
+  it("accepts the built-in PSL profile as shipped", () => {
+    expect(isCalibratedProfile(psl)).toBe(true);
+  });
+  it("rejects other profiles, edited copies and older versions", () => {
+    expect(isCalibratedProfile({ ...psl, id: "custom-1", builtIn: false })).toBe(false);
+    expect(isCalibratedProfile({ ...psl, builtIn: false })).toBe(false);
+    expect(isCalibratedProfile({ ...psl, version: psl.version - 1 })).toBe(false);
+    expect(isCalibratedProfile({ ...psl, aggregation: "geometric" as never })).toBe(false);
+    expect(isCalibratedProfile({ ...psl, metricWeights: { "jaw.gonial": 3 } as never })).toBe(false);
+  });
+});

@@ -1,3 +1,5 @@
+import { BUILT_IN_PROFILES } from "./profiles";
+import type { ScoringProfile } from "./types";
 import london from "./calibration-london.json";
 import { applyCalibration, type CalibratedRating, type CalibrationModel, type CalibrationSex } from "./calibration";
 
@@ -12,4 +14,19 @@ export function estimateFromRegions(
   const byId: Record<string, number | null> = {};
   for (const r of regions) byId[r.id] = r.score;
   return applyCalibration(model, { regions: byId, sex });
+}
+
+const withoutLabels = (p: ScoringProfile) => {
+  const { name: _n, description: _d, createdAt: _c, updatedAt: _u, ...rest } = p;
+  return JSON.stringify(rest);
+};
+const CALIBRATED_FINGERPRINT = withoutLabels(BUILT_IN_PROFILES.find((p) => p.id === "psl")!);
+
+/**
+ * The London model was fitted on region scores of the built-in PSL profile, so it only applies to
+ * analyses scored with exactly that profile (same weights, curves and version). Any edit, copy or
+ * later version of the profile needs a new fit first.
+ */
+export function isCalibratedProfile(profile: ScoringProfile): boolean {
+  return withoutLabels(profile) === CALIBRATED_FINGERPRINT;
 }

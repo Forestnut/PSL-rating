@@ -10,7 +10,7 @@ import { ImageActions } from "@/components/analysis/ImageActions";
 import { useAnalysisStore } from "@/store/analysis";
 import { CORE_LANDMARKS_BY_VIEW } from "@facelab/domain/landmarks/catalog";
 import { sharedLabels } from "@facelab/domain/scoring/types";
-import { estimateFromRegions, LONDON_MODEL } from "@facelab/domain/scoring/calibration-models";
+import { estimateFromRegions, isCalibratedProfile, LONDON_MODEL } from "@facelab/domain/scoring/calibration-models";
 import { cn, formatRelative } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar, ScorePill } from "@/components/ui/Indicators";
@@ -128,7 +128,13 @@ const OverviewContent = ({ id }: { id: string }) => {
       snapshot.profile.id !== analysis.profile.id ||
       snapshot.profile.version !== analysis.profile.version);
 
-  const estimate = estimateFromRegions(scores.regions, analysis.settings.targetSex);
+  // Only for the exact profile the model was fitted on, and not when a person has overridden scores.
+  const estimate =
+    isCalibratedProfile(analysis.profile) &&
+    Object.keys(analysis.regionOverrides).length === 0 &&
+    Object.keys(analysis.pillarOverrides).length === 0
+      ? estimateFromRegions(scores.regions, analysis.settings.targetSex)
+      : null;
   const pillarItems = scores.pillars.map((p) => ({ id: p.id, label: p.label, value: p.score }));
   const provenanceParts = Object.entries(scores.provenanceMix).map(([key, value]) => ({
     id: key,
