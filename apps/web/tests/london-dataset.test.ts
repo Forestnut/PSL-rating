@@ -108,6 +108,23 @@ describe("london set files", () => {
     ]);
   });
 
+  it("decides the layout by shape: faces are the smaller side", () => {
+    // Rows are faces, columns are raters with numbered headers and an unhelpful first header.
+    const header = ["subject_id", ...Array.from({ length: 12 }, (_, i) => `rater_${i + 1}`)].join(",");
+    const rows = ["001," + Array(12).fill("4").join(","), "002," + Array(12).fill("6").join(",")];
+    expect(parseRatings([header, ...rows].join("\n")).map((row) => [row.face, row.mean, row.raters])).toEqual([
+      ["001", 4, 12],
+      ["002", 6, 12],
+    ]);
+    // Rows are raters, columns are faces.
+    const wideHeader = ["rater", "X001", "X002"].join(",");
+    const wideRows = Array.from({ length: 10 }, (_, i) => `${i + 1},3,5`);
+    expect(parseRatings([wideHeader, ...wideRows].join("\n")).map((row) => [row.face, row.mean, row.raters])).toEqual([
+      ["001", 3, 10],
+      ["002", 5, 10],
+    ]);
+  });
+
   it("shows what it read when nothing joins", () => {
     const text = diagnoseMismatch("who,what\nx,y\n", "id\n7\n", ["a/b.jpg", "c.jpg"]);
     expect(text).toContain("london_faces_ratings.csv: 2 columns, 1 rows");

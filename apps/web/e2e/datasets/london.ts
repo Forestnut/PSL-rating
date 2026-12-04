@@ -114,8 +114,16 @@ export const parseRatings = (text: string): FaceRating[] => {
         for (const cell of row.slice(1)) if (cell.trim() !== "") add(face, Number(cell));
       }
     };
-    // A first column called "face", "image" and the like says the rows are faces, whatever the other headers look like.
-    if (/face|stim|image|photo|item/i.test(header[0] ?? "")) {
+    // Which way round the table is. Faces are the smaller side — about a hundred, rated by thousands —
+    // so a table with far fewer rows than columns has a row per face. When the sizes do not decide it,
+    // a first column called "face", "image" and the like says the rows are faces.
+    const rowsAreFaces =
+      rows.length * 2 < header.length
+        ? true
+        : header.length * 2 < rows.length
+          ? false
+          : /face|stim|image|photo|item/i.test(header[0] ?? "");
+    if (rowsAreFaces) {
       transposed();
       if (byFace.size === 0) wide();
     } else {
