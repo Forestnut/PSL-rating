@@ -2,27 +2,18 @@ import { afterCorrection } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { Link } from "react-router";
 import { useParams } from "react-router";
-import {
-  ArrowLeft,
-  Command,
-  Eye,
-  EyeOff,
-  Layers,
-  Redo2,
-  Ruler,
-  ScanFace,
-  Sparkles,
-  Undo2,
-  Wand2,
-  X,
-} from "lucide-react";
+import { Command, Layers, Wand2 } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { EditorCanvas, type DragPreview } from "@/components/editor/EditorCanvas";
 import { LandmarkPanel } from "@/components/editor/LandmarkPanel";
+import { EditorToolbar } from "@/components/editor/EditorToolbar";
+import { CustomLandmarkModal } from "@/components/editor/CustomLandmarkModal";
+import { LayersBar } from "@/components/editor/LayersBar";
+import { PlacementBanner } from "@/components/editor/PlacementBanner";
 import { MetricFocusBanner } from "@/components/editor/MetricFocusBanner";
 import { MeasurementPanel, measurementSignature } from "@/components/editor/MeasurementPanel";
 import { QualityPanel } from "@/components/editor/QualityPanel";
-import { EDIT_TOOLS, TOOLS, TOOL_BY_ID, type ToolId } from "@/components/editor/tools";
+import { TOOLS, TOOL_BY_ID, type ToolId } from "@/components/editor/tools";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
 import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
@@ -62,16 +53,12 @@ import {
 } from "@/lib/detection";
 import { getImage } from "@/lib/persistence";
 import { decodeBlob, pixelStats } from "@/lib/image";
-import { cn, formatRelative, uid } from "@/lib/utils";
-import { Button, IconButton } from "@/components/ui/Button";
+import { cn, uid } from "@/lib/utils";
+import { Button } from "@/components/ui/Button";
 import { StatusDot } from "@/components/ui/Indicators";
-import { Modal } from "@/components/ui/Overlay";
-import { Field, Select } from "@/components/ui/Controls";
 import { useUIStore } from "@/store/ui";
 
 type PanelTab = "landmarks" | "measure" | "quality";
-
-const VIEW_ORDER: ViewType[] = ["front", "side", "threeQuarter"];
 
 const landmarkName = (id: string, set: LandmarkSet | null) =>
   LANDMARK_BY_ID[id]?.abbr ?? set?.customDefs.find((c) => c.id === id)?.name ?? id;
@@ -79,7 +66,7 @@ const landmarkName = (id: string, set: LandmarkSet | null) =>
 /** Screen-space snapping tolerance. Converted to image pixels through the live viewport. */
 const SNAP_SCREEN_PX = 7;
 
-const EditorContent = ({ id }: { id: string }) => {
+const EditorContent = () => {
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
   const settings = useSettingsStore((s) => s.settings);
@@ -88,7 +75,6 @@ const EditorContent = ({ id }: { id: string }) => {
   const patch = useAnalysisStore((s) => s.patch);
   const addMeasurement = useAnalysisStore((s) => s.addMeasurement);
   const removeMeasurement = useAnalysisStore((s) => s.removeMeasurement);
-  const save = useAnalysisStore((s) => s.save);
 
   const [view, setView] = React.useState<ViewType>("front");
   const [tab, setTab] = React.useState<PanelTab>("landmarks");
@@ -878,238 +864,49 @@ const EditorContent = ({ id }: { id: string }) => {
       data-can-redo={future.length > 0}
       data-tool={tool}
     >
-      {/* toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
-        <Link
-          to={`/analysis/${id}`}
-          className="tap-link text-faint transition-colors hover:text-ink"
-          aria-label="Back to overview"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Link>
-        {/* Below `lg` the title takes what is left of the first row, whatever its text says, so the rows
-            of controls break in the same places when "1 min ago" becomes "just now". Sized by its text,
-            the block let the view buttons onto its row or pushed them off it (375 px), and the canvas
-            under the toolbar moved by a row in the middle of a correction. A long name wraps here. */}
-        <div className="mr-1 min-w-0 flex-1 basis-48 lg:flex-none lg:basis-auto" data-testid="editor-title">
-          <div className="text-base font-medium leading-tight text-ink">Landmark editor</div>
-          <div className="break-words text-xs text-faint">
-            {analysis.name} · {formatRelative(analysis.updatedAt)}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-0.5 rounded-md border border-line bg-canvas/60 p-0.5">
-          {VIEW_ORDER.map((v) => {
-            const has = analysis.images.some((i) => i.role === v);
-            return (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={cn(
-                  "rounded px-2 py-1 text-sm transition-colors",
-                  view === v ? "bg-raised text-ink" : has ? "text-muted hover:text-ink" : "text-faint",
-                )}
-                title={has ? VIEW_LABEL[v] : `No ${VIEW_LABEL[v].toLowerCase()} image`}
-              >
-                {VIEW_LABEL[v].split("-")[0]}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Editing tools stay on the canvas; the eight measurement tools live in the Measurements
-            panel, where their descriptions and pick order have room. One active tool is shown here so
-            the current mode is never ambiguous. */}
-        <div className="flex items-center gap-0.5 rounded-md border border-line bg-canvas/60 p-0.5">
-          {EDIT_TOOLS.map((toolDef) => (
-            <button
-              key={toolDef.id}
-              onClick={() => {
-                setTool(toolDef.id);
-                setPending([]);
-                setPlacingQueue([]);
-              }}
-              title={`${toolDef.label}${toolDef.hotkey ? ` (${toolDef.hotkey})` : ""} — ${toolDef.hint}`}
-              className={cn(
-                "rounded px-1.5 py-1 text-xs transition-colors",
-                tool === toolDef.id ? "bg-accent/15 text-accent" : "text-muted hover:text-ink",
-              )}
-            >
-              {toolDef.short}
-            </button>
-          ))}
-          <span className="mx-0.5 h-4 w-px bg-line" />
-          <button
-            onClick={() => setTab("measure")}
-            title="Measurement tools (1–8) — distance, angle, ratio, reference line, parallelism, perpendicularity, midpoint, symmetry"
-            className={cn(
-              "flex items-center gap-1 rounded px-1.5 py-1 text-xs transition-colors",
-              TOOL_BY_ID[tool].group === "measure" ? "bg-accent/15 text-accent" : "text-muted hover:text-ink",
-            )}
-          >
-            <Ruler className="h-3 w-3" />
-            {TOOL_BY_ID[tool].group === "measure" ? TOOL_BY_ID[tool].short : "Measure"}
-          </button>
-        </div>
-
-        <div className="ml-auto flex items-center gap-1">
-          <IconButton label="Undo (⌘Z)" size="sm" onClick={undo} disabled={past.length === 0}>
-            <Undo2 className="h-3.5 w-3.5" />
-          </IconButton>
-          <IconButton label="Redo (⇧⌘Z)" size="sm" onClick={redo} disabled={future.length === 0}>
-            <Redo2 className="h-3.5 w-3.5" />
-          </IconButton>
-          <IconButton
-            label={showLabels ? "Hide landmark labels" : "Show landmark labels"}
-            size="sm"
-            active={showLabels}
-            onClick={() => setShowLabels((v) => !v)}
-          >
-            {showLabels ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-          </IconButton>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void runDetection()}
-            loading={detecting}
-            leadingIcon={!detecting ? <ScanFace className="h-3.5 w-3.5" /> : undefined}
-          >
-            Detect
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={async () => {
-              // `save()` reports what happened: an emptied queue is not proof of a write. Saying
-              // "Saved" over a failed or refused write is how a person loses work believing it is safe.
-              const outcome = await save();
-              if (outcome.ok) toast.success("Saved", "Every change is in local storage.");
-              else if (outcome.reason === "conflict")
-                toast.warn(
-                  "Not saved yet",
-                  "Another tab changed this analysis. Choose which version to keep in the notice above.",
-                );
-              else
-                toast.error(
-                  "Could not save",
-                  outcome.message ?? "Storage refused the write. Nothing was discarded — try again.",
-                );
-            }}
-          >
-            Save
-          </Button>
-        </div>
-      </div>
+      <EditorToolbar
+        analysis={analysis}
+        view={view}
+        tool={tool}
+        canUndo={past.length > 0}
+        canRedo={future.length > 0}
+        showLabels={showLabels}
+        detecting={detecting}
+        onView={setView}
+        onSelectTool={(toolId) => {
+          setTool(toolId);
+          setPending([]);
+          setPlacingQueue([]);
+        }}
+        onOpenMeasureTab={() => setTab("measure")}
+        onUndo={undo}
+        onRedo={redo}
+        onToggleLabels={() => setShowLabels((v) => !v)}
+        onDetect={() => void runDetection()}
+      />
 
       {placingAs && (
-        <div
-          className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-sm lg:flex-nowrap"
-          data-testid="guided-placement"
-          data-landmark-id={placingAs}
-          data-remaining={placingQueue.length}
-        >
-          <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
-          <span className="min-w-0 flex-1 break-words text-ink lg:flex-initial">
-            Placing <strong>{LANDMARK_BY_ID[placingAs]?.name ?? placingAs}</strong>
-          </span>
-          {/* Where the landmark is. Beside the canvas (`lg`) it is one line, cut to fit, as it was. Below
-              that the four parts of this row stood as four columns, the description in one a few words
-              wide — and cut all the same. There it is a line of its own, whole: it is the instruction. */}
-          {placingDescription && (
-            <>
-              <span
-                className="order-last basis-full leading-snug text-faint lg:hidden"
-                data-testid="guided-placement-description"
-              >
-                {placingDescription}
-              </span>
-              <span className="hidden text-faint lg:inline">
-                — {placingDescription.length > 110 ? `${placingDescription.slice(0, 110)}…` : placingDescription}
-              </span>
-            </>
-          )}
-          <span className="numeric ml-auto shrink-0 text-faint">{placingQueue.length} left</span>
-          <IconButton label="Stop guided placement" size="xs" onClick={() => setPlacingQueue([])}>
-            <X className="h-3 w-3" />
-          </IconButton>
-        </div>
+        <PlacementBanner
+          landmarkId={placingAs}
+          description={placingDescription}
+          remaining={placingQueue.length}
+          onStop={() => setPlacingQueue([])}
+        />
       )}
 
       {/* geometry layers — guides are built from the same resolver the metrics use, so what is drawn is
           exactly the construction behind the numbers */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-panel/30 px-3 py-1.5">
-        <span className="micro-label mr-0.5">Layers</span>
-        {guideStates.map(({ guide, result }) => {
-          const active = activeGuides.has(guide.id);
-          const ready = result.primitives.length > 0;
-          const missingLabel = result.missing
-            .map((landmarkId) => LANDMARK_BY_ID[landmarkId]?.name ?? landmarkId)
-            .join(", ");
-          const title = ready
-            ? `${guide.label} — ${guide.description}`
-            : missingLabel
-              ? `${guide.label} needs: ${missingLabel}.`
-              : `${guide.label} is not available for this view yet.`;
-          return (
-            <button
-              key={guide.id}
-              type="button"
-              onClick={() => toggleGuide(guide.id)}
-              disabled={!ready}
-              title={title}
-              aria-pressed={active && ready}
-              className={cn(
-                "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs transition-colors",
-                active && ready
-                  ? "border-accent/50 bg-accent/10 text-accent"
-                  : ready
-                    ? "border-line text-muted hover:border-faint/60 hover:text-ink"
-                    : "cursor-not-allowed border-line/60 text-faint",
-              )}
-            >
-              <StatusDot tone={active && ready ? "good" : ready ? "neutral" : "warn"} />
-              {guide.short}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setAnnotateGuides((value) => !value)}
-          aria-pressed={annotateGuides}
-          title="Show or hide values and names drawn on guides and the focused construction"
-          className={cn(
-            "rounded border px-1.5 py-0.5 text-xs transition-colors",
-            annotateGuides ? "border-line text-muted hover:text-ink" : "border-line/60 text-faint hover:text-muted",
-          )}
-        >
-          {annotateGuides ? "Values on" : "Values off"}
-        </button>
-
-        <div className="ml-auto flex items-center gap-1.5">
-          {/* At every width: without it a phone showed a field that said "None", and not of what. */}
-          <span className="text-xs text-faint" data-testid="metric-focus-label">
-            Metric focus
-          </span>
-          <Select
-            value={focusedMetricId ?? ""}
-            onChange={(event) => setFocusedMetricId(event.target.value || null)}
-            className="h-7 w-[190px] text-xs"
-            aria-label="Focus a metric construction"
-          >
-            <option value="">None</option>
-            {ALL_METRICS.filter((metric) => metric.views.includes(view)).map((metric) => (
-              <option key={metric.id} value={metric.id}>
-                {metric.label}
-              </option>
-            ))}
-          </Select>
-          <span className="hidden text-xs text-faint lg:inline">
-            {measurementPrimitives.length > 0
-              ? `${measurementPrimitives.length} annotation${measurementPrimitives.length === 1 ? "" : "s"}`
-              : "No measurements yet"}
-          </span>
-        </div>
-      </div>
+      <LayersBar
+        view={view}
+        guideStates={guideStates}
+        activeGuides={activeGuides}
+        annotateGuides={annotateGuides}
+        focusedMetricId={focusedMetricId}
+        annotationCount={measurementPrimitives.length}
+        onToggleGuide={toggleGuide}
+        onToggleAnnotate={() => setAnnotateGuides((value) => !value)}
+        onFocusMetric={setFocusedMetricId}
+      />
 
       {focusDef && (
         <MetricFocusBanner
@@ -1345,64 +1142,35 @@ const EditorContent = ({ id }: { id: string }) => {
         </div>
       </div>
 
-      <Modal
-        open={!!customPoint}
+      <CustomLandmarkModal
+        point={customPoint}
+        name={customName}
+        onName={setCustomName}
         onClose={() => setCustomPoint(null)}
-        title="New custom landmark"
-        description="Custom landmarks are available to your own formulas and measurements. They are never merged into the anatomical catalogue."
-        footer={
-          <>
-            <Button size="sm" variant="ghost" onClick={() => setCustomPoint(null)}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!customName.trim()}
-              onClick={() => {
-                if (!customPoint) return;
-                const label = customName.trim();
-                const landmarkId = `custom.${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${uid("x").slice(-4)}`;
-                const current = useAnalysisStore.getState().active?.landmarkSets[view] ?? {
-                  view,
-                  points: {},
-                  customDefs: [],
-                };
-                setPast((p) => [...p.slice(-49), current]);
-                setFuture([]);
-                setLandmarkSet(view, {
-                  ...current,
-                  points: { ...current.points, [landmarkId]: { ...customPoint, confidence: 1, source: "custom" } },
-                  customDefs: [
-                    ...current.customDefs,
-                    { id: landmarkId, name: label, group: "custom", createdAt: Date.now() },
-                  ],
-                });
-                setCustomPoint(null);
-                setSelectedId(landmarkId);
-                toast.success("Landmark added", `${label} can now be used in measurements and custom metrics.`);
-              }}
-            >
-              Add landmark
-            </Button>
-          </>
-        }
-      >
-        <Field label="Landmark name" hint="For example: “left alar crease” or “cervical point”.">
-          <input
-            value={customName}
-            onChange={(event) => setCustomName(event.target.value)}
-            autoFocus
-            placeholder="Landmark name"
-            className="w-full rounded border border-line bg-canvas px-2 py-1.5 text-base text-ink outline-none focus:border-accent/60"
-          />
-        </Field>
-        {customPoint && (
-          <div className="numeric mt-2 text-xs text-faint">
-            x {customPoint.x.toFixed(1)} · y {customPoint.y.toFixed(1)}
-          </div>
-        )}
-      </Modal>
+        onAdd={() => {
+          if (!customPoint) return;
+          const label = customName.trim();
+          const landmarkId = `custom.${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${uid("x").slice(-4)}`;
+          const current = useAnalysisStore.getState().active?.landmarkSets[view] ?? {
+            view,
+            points: {},
+            customDefs: [],
+          };
+          setPast((p) => [...p.slice(-49), current]);
+          setFuture([]);
+          setLandmarkSet(view, {
+            ...current,
+            points: { ...current.points, [landmarkId]: { ...customPoint, confidence: 1, source: "custom" } },
+            customDefs: [
+              ...current.customDefs,
+              { id: landmarkId, name: label, group: "custom", createdAt: Date.now() },
+            ],
+          });
+          setCustomPoint(null);
+          setSelectedId(landmarkId);
+          toast.success("Landmark added", `${label} can now be used in measurements and custom metrics.`);
+        }}
+      />
     </div>
   );
 };
@@ -1411,7 +1179,7 @@ export default function EditorPage() {
   const params = useParams() as { id: string };
   return (
     <AnalysisGuard id={params.id}>
-      <EditorContent id={params.id} />
+      <EditorContent />
     </AnalysisGuard>
   );
 }
