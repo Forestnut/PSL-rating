@@ -21,36 +21,41 @@ export function fitBradleyTerry(comparisons: readonly Comparison[], iterations =
   if (valid.length === 0) return { strength: {}, comparisons: 0 };
 
   const items = [...new Set(valid.flatMap((c) => [c.winner, c.loser]))];
-  const wins: Record<string, number> = {};
-  const games = new Map<string, number>(); // "a|b" -> number of comparisons between a and b
-  for (const i of items) wins[i] = PRIOR;
+  const index = new Map(items.map((id, k) => [id, k] as const));
+  const n = items.length;
+  const wins: number[] = items.map(() => PRIOR);
+  // Comparisons per unordered pair of item numbers (numbers, not ids, so no id can collide).
+  const games = new Map<number, number>();
   for (const c of valid) {
-    wins[c.winner] += 1;
-    const key = c.winner < c.loser ? `${c.winner}|${c.loser}` : `${c.loser}|${c.winner}`;
+    const w = index.get(c.winner)!;
+    const l = index.get(c.loser)!;
+    wins[w]! += 1;
+    const key = Math.min(w, l) * n + Math.max(w, l);
     games.set(key, (games.get(key) ?? 0) + 1);
   }
 
   // Minorisation–maximisation updates on the positive scale p_i = exp(s_i).
-  let p: Record<string, number> = Object.fromEntries(items.map((i) => [i, 1]));
+  let p: number[] = items.map(() => 1);
   for (let step = 0; step < iterations; step++) {
-    const denom: Record<string, number> = Object.fromEntries(items.map((i) => [i, (2 * PRIOR) / (p[i]! + 1)]));
-    for (const [key, n] of games) {
-      const [a, b] = key.split("|") as [string, string];
-      const d = n / (p[a]! + p[b]!);
+    const denom = p.map((x) => (2 * PRIOR) / (x + 1));
+    for (const [key, count] of games) {
+      const a = Math.floor(key / n);
+      const b = key % n;
+      const d = count / (p[a]! + p[b]!);
       denom[a]! += d;
       denom[b]! += d;
     }
-    const next: Record<string, number> = {};
     let drift = 0;
-    for (const i of items) {
-      next[i] = wins[i]! / denom[i]!;
-      drift = Math.max(drift, Math.abs(Math.log(next[i]!) - Math.log(p[i]!)));
-    }
+    const next = p.map((x, i) => {
+      const value = wins[i]! / denom[i]!;
+      drift = Math.max(drift, Math.abs(Math.log(value) - Math.log(x)));
+      return value;
+    });
     p = next;
     if (drift < 1e-10) break;
   }
 
-  const logs = items.map((i) => Math.log(p[i]!));
+  const logs = p.map((x) => Math.log(x));
   const mean = logs.reduce((s, x) => s + x, 0) / logs.length;
   return {
     strength: Object.fromEntries(items.map((i, k) => [i, logs[k]! - mean])),

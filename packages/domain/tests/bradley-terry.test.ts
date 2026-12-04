@@ -41,4 +41,31 @@ describe("fitBradleyTerry", () => {
   it("returns nothing for no comparisons", () => {
     expect(fitBradleyTerry([])).toEqual({ strength: {}, comparisons: 0 });
   });
+
+  it("handles item ids that contain the old pair delimiter", () => {
+    const fit = fitBradleyTerry([
+      { winner: "a|b", loser: "c" },
+      { winner: "a|b", loser: "c" },
+      { winner: "a", loser: "b" },
+      { winner: "b", loser: "a" },
+    ]);
+    for (const v of Object.values(fit.strength)) expect(Number.isFinite(v)).toBe(true);
+    expect(Object.keys(fit.strength).sort()).toEqual(["a", "a|b", "b", "c"]);
+    expect(fit.strength["a|b"]).toBeGreaterThan(fit.strength["c"]!);
+  });
+
+  it("gives the same strengths whatever the ids look like", () => {
+    const pairs: Array<[string, string]> = [
+      ["a|b", "c"],
+      ["a|b", "c"],
+      ["c", "a|b"],
+      ["a", "b"],
+      ["b", "a"],
+      ["a", "c"],
+    ];
+    const rename: Record<string, string> = { "a|b": "x", c: "y", a: "z", b: "w" };
+    const odd = fitBradleyTerry(pairs.map(([winner, loser]) => ({ winner, loser })));
+    const plain = fitBradleyTerry(pairs.map(([winner, loser]) => ({ winner: rename[winner]!, loser: rename[loser]! })));
+    for (const [id, v] of Object.entries(odd.strength)) expect(v).toBeCloseTo(plain.strength[rename[id]!]!, 8);
+  });
 });
