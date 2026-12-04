@@ -9,8 +9,9 @@ covers, names the conditions it does not cover, and says what would be needed to
 3755 studio photographs of 276 people taken in one room with five webcams; they are not evidence about any other
 kind of photograph, and they must not be quoted as "the accuracy of FaceLab".
 
-**Whether this project may use MUCT at all is unresolved (§1, "On the MUCT terms"). Until it is resolved the run is
-not repeated, not extended, and its figures are not used to make a claim to users.**
+**Decision (2026-12-04, see `docs/decisions-before-release.md` §6): the MUCT figures stay in this document as a
+historical measurement. The run is not repeated or extended, nothing is tuned against it, and its figures are not
+used to make a claim to users unless the authors permit it. COFW (§6) may be obtained.**
 
 Nothing of the dataset is in this repository: no photograph, no coordinate, no per-photograph result. The figures
 below are aggregates over hundreds of photographs.

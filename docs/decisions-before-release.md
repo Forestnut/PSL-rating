@@ -5,8 +5,8 @@
 > "Low confidence" line gets a threshold the table can reach; **first snapshot** → D with B; **visibility** → the
 > person decides and the app only suggests (no automatic mesh test; effort goes to a profile landmark model, roadmap
 > stage 3); **datasets** → MUCT figures stay labelled as a historical measurement and are not used further unless the
-> authors permit it; COFW may be obtained. **None of it is implemented yet**: it is stage 0 of
-> [`roadmap.md`](./roadmap.md), as scoring engine 0.6.0 with its own golden record. The sections below are kept as the
+> authors permit it; COFW may be obtained. **Implemented in stage 0** of [`roadmap.md`](./roadmap.md): scoring engine 0.6.0 with its own golden record,
+> the first-snapshot rule and the low-confidence threshold; the dataset decisions are documentation only. The sections below are kept as the
 > reasoning behind each answer.
 
 **2026-11-26. Six decisions. None is implemented, and none will be without the owner's word.** Each has been
@@ -214,6 +214,8 @@ Analysis: [`real-photo-evaluation.md`](./research/real-photo-evaluation.md) §1 
 
 ### MUCT — may its figures stay?
 
+**Decided (2026-12-04):** the figures stay, labelled as a historical measurement; the run is not repeated and nothing is tuned against it unless the authors permit it. The options below are kept as the record of what was weighed.
+
 The only measurement of detection on photographs so far was made on MUCT. Its authors make it "freely available for
 academic use"; FaceLab is not an academic work. Whether that run was a permitted use is **not settled**, and only the
 authors or the owner (with advice) can settle it.
@@ -229,6 +231,8 @@ stay in the documents, labelled as coming from a dataset whose terms for this us
 to users. No MUCT photograph, coordinate or per-photograph figure is or ever was in the repository.
 
 ### COFW — may it be fetched?
+
+**Decided (2026-12-04):** yes, it may be obtained (CC-BY 4.0, attribution as proposed in `real-photo-evaluation.md` §6.1). Nothing has been downloaded yet; that is a stage 3 task.
 
 Caltech Occluded Faces in the Wild: 1007 faces, 29 hand-placed landmarks each flagged occluded or not. Published by
 its authors under **CC-BY 4.0** — any purpose, with attribution. It was **not downloaded**.

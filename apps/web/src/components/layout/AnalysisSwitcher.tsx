@@ -5,6 +5,7 @@ import { Check, ChevronDown, Plus } from "lucide-react";
 import { useAnalysisStore } from "@/store/analysis";
 import { cn, formatRelative } from "@/lib/utils";
 import { StatusDot } from "@/components/ui/Indicators";
+import { toast } from "@/store/ui";
 
 export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => {
   const navigate = useNavigate();
@@ -78,9 +79,14 @@ export const AnalysisSwitcher = ({ compact = false }: { compact?: boolean }) => 
           <div className="border-t border-line p-1.5">
             <button
               onClick={async () => {
-                const id = await createAnalysis({});
-                navigate(`/analysis/${id}/editor`);
-                setOpen(false);
+                try {
+                  const id = await createAnalysis({});
+                  toast.success("Analysis created", "Add a photograph, then place the landmarks.");
+                  navigate(`/analysis/${id}/editor`);
+                  setOpen(false);
+                } catch (error) {
+                  toast.error("Could not create the analysis", error instanceof Error ? error.message : undefined);
+                }
               }}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-base text-muted hover:bg-raised hover:text-ink"
             >

@@ -1,4 +1,4 @@
-/** Every page route answers and renders without an error; an unknown address is a 404. */
+/** Every page route answers and renders without an error; an unknown address shows the not-found page. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keepEvidenceOnFailure, openSession, type Session, type Tab } from "../support/context";
 import { applicationErrors } from "../support/network";
@@ -53,9 +53,11 @@ describe("routes (synthetic render)", () => {
     expect(await tab.page.evaluate(() => document.body.innerText)).not.toContain("Analysis not found");
   });
 
-  it("answers 404 for an unknown address", async () => {
-    const response = await tab.page.goto(`${session.baseUrl}/no-such-page`, { waitUntil: "domcontentloaded" });
-    expect(response?.status()).toBe(404);
+  it("shows the not-found page for an unknown address", async () => {
+    // The app is a single page served from one file, so the server answers 200 for every address and
+    // the router says "not found".
+    await tab.page.goto(`${session.baseUrl}/no-such-page`, { waitUntil: "domcontentloaded" });
+    await tab.page.waitForSelector('[data-testid="not-found"]', { timeout: 60_000 });
   });
 
   it("says 'not found' for an analysis that does not exist, instead of rendering an empty one", async () => {
