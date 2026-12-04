@@ -20,6 +20,7 @@
     "bench:mediapipe": "pnpm --filter @facelab/web bench:mediapipe",
     "exp:visibility": "pnpm --filter @facelab/web exp:visibility",
     "eval:muct": "pnpm --filter @facelab/web eval:muct",
+    "eval:london": "pnpm --filter @facelab/web eval:london",
     "start": "pnpm --parallel --filter @facelab/web --filter @facelab/api start",
     "start:web": "pnpm --filter @facelab/web start",
     "dev:web": "pnpm --filter @facelab/web dev",

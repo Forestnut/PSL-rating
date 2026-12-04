@@ -1,12 +1,13 @@
 # Browser harness
 
-Five commands live here. They share one set of helpers and none of them is part of `npm test`.
+Six commands live here. They share one set of helpers and none of them is part of `npm test`.
 
 | Command | What it does | Input | What a pass means |
 | --- | --- | --- | --- |
 | `pnpm test:e2e` | builds the app, starts it, drives it in Chrome | renders of one 3D head scan | the pipeline **runs**: import, detection, editing, saving, scoring, failure handling, routes |
 | `pnpm test:photos` | detection against hand-placed reference points | **your** photographs, outside the repository | how far detected landmarks are from the reference, per landmark |
 | `pnpm eval:muct` | the same comparison over a whole public dataset, by camera, landmark, lighting, and under made-up degradations — **not to be run until the dataset's terms for this project are settled** | the MUCT face database (3755 photographs, 76 hand-placed landmarks), which **you** download; never in the repository | nothing passes or fails on the size of an error: it reports — results in `docs/research/real-photo-evaluation.md` |
+| `pnpm eval:london` | runs the app's detection and scoring on the London Set faces and writes their engine features next to the mean attractiveness rating of each (input of the calibration, roadmap stage 1) | the London Set (102 faces, CC-BY 4.0), which **you** download from figshare; never in the repository | nothing passes or fails: it writes `e2e/.artifacts/london/features.csv` and a first correlation in `summary.md` |
 | `pnpm bench:mediapipe` | compares builds of `@mediapipe/tasks-vision` | the same renders (plus your photographs, if given) | timings, memory, output agreement, network requests of each build — results in `docs/research/mediapipe-benchmark.md` |
 | `pnpm exp:visibility` | two experiments. *Mesh visibility:* compares a visibility test on the detector's own mesh with the occlusion the renderer knows. *Pose calibration:* compares the head angles the app reads with the rotation the renderer applied | the same scan at 35 known rotations, and at 372 | nothing passes or fails on the outcome. The first reports how many hidden points the test calls visible and how many visible ones it calls hidden — `docs/research/mesh-visibility-experiment.md`. The second reports the error of every pose reading per range of the turn — `docs/research/pose-calibration.md` — and fails only when it no longer reproduces its own committed record |
 
@@ -25,6 +26,7 @@ pnpm exp:visibility    # both experiments (about 4½ minutes); does not need the
 pnpm exp:visibility -- e2e/visibility/mesh-visibility.exp.ts    # the mesh-visibility experiment alone (about 3½ minutes)
 pnpm exp:visibility -- e2e/visibility/pose-calibration.exp.ts   # the pose calibration alone (about 2 minutes the first time, 1 afterwards)
 FACELAB_MUCT_DIR=/folder pnpm eval:muct   # detection against the MUCT photographs (about 15 minutes); does not need the app
+FACELAB_LONDON_DIR=/folder pnpm eval:london   # London Set faces → features.csv (a few minutes); `FACELAB_LONDON_PATTERN` if the photographs are not named `<face>_03.jpg`
 ```
 
 The AI routes are not part of this suite, so `apps/api` does not need to run.
