@@ -22,3 +22,6 @@ next-env.d.ts
 # datasets for the evaluations (CC-BY / research data): never in the repository
 datasets/
 *.zip
+
+__pycache__/
+.pytest_cache/
