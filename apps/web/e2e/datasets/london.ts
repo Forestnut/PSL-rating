@@ -119,16 +119,17 @@ export const parseInfo = (text: string): FaceInfo[] => {
 };
 
 /**
- * Pick the neutral frontal photograph of each face from a list of relative paths. The set's files
- * are named `<face>_<expression>.jpg`; `03` is the neutral front pose unless the pattern says
- * otherwise (`FACELAB_LONDON_PATTERN`, a regular expression with the face id as its first group).
+ * Pick one photograph per face from a list of relative paths. The id is the first group of three or more
+ * digits in the file name (`001_03.jpg`, `face-017.jpeg`); a regular expression with the id as its first
+ * group (`FACELAB_LONDON_PATTERN`) replaces that. Folders such as `__MACOSX` and dot files are skipped.
  */
 export const pickPhotographs = (
   files: readonly string[],
-  pattern: RegExp = /(?:^|[\\/])(\d{3})_03\.jpe?g$/i,
+  pattern: RegExp = /(?:^|[\\/])[^\\/\d]*(\d{3,})[^\\/]*\.jpe?g$/i,
 ): Map<string, string> => {
   const picked = new Map<string, string>();
   for (const file of [...files].sort()) {
+    if (/(^|[\\/])(__MACOSX|\.[^\\/]*)([\\/]|$)/.test(file)) continue;
     const match = pattern.exec(file);
     const face = match?.[1] ? faceKey(match[1]) : null;
     if (face && !picked.has(face)) picked.set(face, file);
