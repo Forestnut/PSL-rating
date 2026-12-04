@@ -187,7 +187,7 @@ export const BUILT_IN_PROFILES: readonly ScoringProfile[] = [
     description:
       "A community-style, region-weighted aesthetic model on a 1–10 scale. Blends measured geometry with feature ratings. Not a scientific standard — every weight is editable and analyses store the exact snapshot used.",
     builtIn: true,
-    version: 1,
+    version: 2,
     createdAt: now,
     updatedAt: now,
     scale: { min: 1, max: 10, decimals: 2, label: "PSL", suffix: "/ 10" },
@@ -211,7 +211,7 @@ export const BUILT_IN_PROFILES: readonly ScoringProfile[] = [
     description:
       "Measured geometry only, 0–100 scale, no feature ratings and no dimorphism. Intended for people who want a purely anthropometric read-out with maximum coverage transparency.",
     builtIn: true,
-    version: 1,
+    version: 2,
     createdAt: now,
     updatedAt: now,
     scale: { min: 0, max: 100, decimals: 1, label: "Index", suffix: "/ 100" },
@@ -242,7 +242,7 @@ export const BUILT_IN_PROFILES: readonly ScoringProfile[] = [
     description:
       "Weights bone-structure geometry heavily: gonial angle, ramus, jaw width and chin projection. Useful for tracking structural changes such as body-fat shifts.",
     builtIn: true,
-    version: 1,
+    version: 2,
     createdAt: now,
     updatedAt: now,
     scale: { min: 0, max: 100, decimals: 1, label: "Index", suffix: "/ 100" },

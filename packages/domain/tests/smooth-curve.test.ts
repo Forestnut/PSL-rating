@@ -47,3 +47,39 @@ describe("smooth curve", () => {
     expect(scoreValue(0.9, band, { kind: "gaussian" })).toBe(100);
   });
 });
+
+describe("smooth curve in an analysis", () => {
+  it("scores a custom metric with the profile's curve, like the built-in ones", async () => {
+    const { computeAnalysis } = await import("../src/analysis/compute");
+    const { SCORE_SCENARIOS_060 } = await import("../testing/score-scenarios");
+    const base = SCORE_SCENARIOS_060.find((s) => s.name === "psl | as-shipped | front | plain")!;
+    const score = (kind: "smooth" | "gaussian") => {
+      const analysis = base.build();
+      analysis.profile.curve = { kind, sigmaScale: 1 };
+      analysis.customMetrics = [
+        {
+          id: "custom.const",
+          name: "Constant",
+          description: "",
+          formula: "1",
+          category: "custom",
+          group: "test",
+          unit: "ratio",
+          views: ["front"],
+          reference: { kind: "band", min: 0, max: 4, evidence: "heuristic" },
+          weight: 1,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ];
+      return computeAnalysis(analysis).resultsByView.front.find((r) => r.metricId === "custom.const")?.score;
+    };
+    expect(score("gaussian")).toBe(100);
+    expect(score("smooth")).toBeLessThan(100);
+  });
+
+  it("built-in profiles carry version 2: the curve changed with 0.7.0", async () => {
+    const { BUILT_IN_PROFILES } = await import("../src/scoring/profiles");
+    for (const profile of BUILT_IN_PROFILES) expect(profile.version).toBe(2);
+  });
+});

@@ -11,7 +11,7 @@ import type { ViewType } from "../landmarks/types";
 import { ALL_METRICS, METRIC_BY_ID } from "../metrics/registry";
 import { evaluateMetric, type EvaluateOptions, type MetricOverride } from "../metrics/evaluate";
 import type { MetricResult } from "../metrics/types";
-import { scoreValue, formatValue } from "../metrics/reference";
+import { scoreValue, formatValue, type CurveOptions } from "../metrics/reference";
 import { compileFormula } from "../expression/parser";
 import { evaluateFormula } from "../expression/evaluate";
 import { computeScores } from "../scoring/engine";
@@ -61,6 +61,7 @@ const customMetricToResult = (
   resolver: LandmarkResolver,
   landmarks: ReadonlySet<string>,
   overrides: Record<string, MetricOverride>,
+  curve: CurveOptions,
 ): MetricResult => {
   const compiled = compileFormula(def.formula, { landmarks });
   let value: number | null = null;
@@ -73,7 +74,7 @@ const customMetricToResult = (
   }
   const override = overrides[def.id];
   if (override?.value !== undefined) value = override.value;
-  const score = value !== null && def.reference ? scoreValue(value, def.reference) : null;
+  const score = value !== null && def.reference ? scoreValue(value, def.reference, curve) : null;
   return {
     metricId: def.id,
     label: def.name,
@@ -130,7 +131,7 @@ export const computeAnalysis = (analysis: Analysis): AnalysisComputation => {
     ]);
     for (const custom of analysis.customMetrics) {
       if (!custom.views.includes(view)) continue;
-      const result = customMetricToResult(custom, resolver, landmarkUniverse, overrides);
+      const result = customMetricToResult(custom, resolver, landmarkUniverse, overrides, options.curve ?? {});
       // `evaluated` is the array stored in `resultsByView[view]`; pushing to both listed every custom metric twice.
       evaluated.push(result);
       if (result.error) errors.push(`custom ${custom.id}: ${result.error}`);
