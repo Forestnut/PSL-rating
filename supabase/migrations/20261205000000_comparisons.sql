@@ -1,6 +1,6 @@
 -- FaceLab: photographs people agreed to share and pairwise "who looks better" choices.
 -- Everything is private to its owner by default (row level security). Run once in the Supabase
--- SQL Editor, or let the GitHub integration apply it.
+-- SQL Editor, or let the GitHub integration apply it. Use only ONE of the two (see docs/cloud-setup.md).
 
 create table public.photos (
   id uuid primary key default gen_random_uuid(),
@@ -46,9 +46,13 @@ create policy "comparisons: rater adds" on public.comparisons
 create policy "comparisons: rater deletes" on public.comparisons for delete using (rater_id = auth.uid());
 
 -- Private bucket; each person can only touch the folder named after their own id.
+-- If a `photos` bucket already exists it is forced to private: a public bucket bypasses the policies below.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('photos', 'photos', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
-on conflict (id) do nothing;
+on conflict (id) do update
+  set public = false,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
 
 create policy "photos bucket: owner reads" on storage.objects
   for select using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
