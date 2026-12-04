@@ -10,6 +10,7 @@ import { ImageActions } from "@/components/analysis/ImageActions";
 import { useAnalysisStore } from "@/store/analysis";
 import { CORE_LANDMARKS_BY_VIEW } from "@facelab/domain/landmarks/catalog";
 import { sharedLabels } from "@facelab/domain/scoring/types";
+import { estimateFromRegions, isCalibratedProfile, LONDON_MODEL } from "@facelab/domain/scoring/calibration-models";
 import { cn, formatRelative } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar, ScorePill } from "@/components/ui/Indicators";
@@ -127,6 +128,13 @@ const OverviewContent = ({ id }: { id: string }) => {
       snapshot.profile.id !== analysis.profile.id ||
       snapshot.profile.version !== analysis.profile.version);
 
+  // Only for the exact profile the model was fitted on, and not when a person has overridden scores.
+  const estimate =
+    isCalibratedProfile(analysis.profile) &&
+    Object.keys(analysis.regionOverrides).length === 0 &&
+    Object.keys(analysis.pillarOverrides).length === 0
+      ? estimateFromRegions(scores.regions, analysis.settings.targetSex)
+      : null;
   const pillarItems = scores.pillars.map((p) => ({ id: p.id, label: p.label, value: p.score }));
   const provenanceParts = Object.entries(scores.provenanceMix).map(([key, value]) => ({
     id: key,
@@ -389,6 +397,25 @@ const OverviewContent = ({ id }: { id: string }) => {
               </div>
               <p className="mt-2 text-center text-xs leading-relaxed text-faint">{scores.explanation.at(-1)}</p>
             </div>
+            {estimate && (
+              <>
+                <Divider className="my-3" />
+                <div className="text-center" data-testid="calibrated-estimate">
+                  <div className="text-xs uppercase tracking-wide text-faint">Estimated rating by people</div>
+                  <div className="numeric mt-1 text-2xl text-ink">
+                    {estimate.rating.toFixed(1)} <span className="text-sm text-faint">/ 7</span>
+                  </div>
+                  <div className="numeric text-xs text-muted">
+                    likely {estimate.low.toFixed(1)}–{estimate.high.toFixed(1)} · about the{" "}
+                    {Math.round(estimate.percentile)}th percentile for your sex
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-faint">
+                    Rough guide, not a verdict. Fitted on {LONDON_MODEL.n} photographs (r≈{LONDON_MODEL.cvR.toFixed(2)}{" "}
+                    on unseen faces), so the range is wide.
+                  </p>
+                </div>
+              </>
+            )}
             <Divider className="my-3" />
             <div className="space-y-2.5">
               {scores.pillars.map((pillar) => (

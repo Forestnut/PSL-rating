@@ -59,3 +59,37 @@ describe("shipped London model", () => {
     expect(r.high - r.low).toBeGreaterThan(1); // the interval is wide
   });
 });
+
+import { estimateFromRegions, LONDON_MODEL } from "../src/scoring/calibration-models";
+
+describe("estimateFromRegions", () => {
+  const regionsAt = (score: number | null) => Object.keys(LONDON_MODEL.regionWeights).map((id) => ({ id, score }));
+
+  it("estimates from engine region results with the London model", () => {
+    const e = estimateFromRegions(regionsAt(70), "female");
+    expect(e?.rating).toBeGreaterThan(1);
+    expect(e?.rating).toBeLessThan(7);
+  });
+  it("gives nothing without sex or with a missing region", () => {
+    expect(estimateFromRegions(regionsAt(70), null)).toBeNull();
+    expect(estimateFromRegions(regionsAt(null), "male")).toBeNull();
+    expect(estimateFromRegions([], "male")).toBeNull();
+  });
+});
+
+import { BUILT_IN_PROFILES } from "../src/scoring/profiles";
+import { isCalibratedProfile } from "../src/scoring/calibration-models";
+
+describe("isCalibratedProfile", () => {
+  const psl = BUILT_IN_PROFILES.find((p) => p.id === "psl")!;
+  it("accepts the built-in PSL profile as shipped", () => {
+    expect(isCalibratedProfile(psl)).toBe(true);
+  });
+  it("rejects other profiles, edited copies and older versions", () => {
+    expect(isCalibratedProfile({ ...psl, id: "custom-1", builtIn: false })).toBe(false);
+    expect(isCalibratedProfile({ ...psl, builtIn: false })).toBe(false);
+    expect(isCalibratedProfile({ ...psl, version: psl.version - 1 })).toBe(false);
+    expect(isCalibratedProfile({ ...psl, aggregation: "geometric" as never })).toBe(false);
+    expect(isCalibratedProfile({ ...psl, metricWeights: { "jaw.gonial": 3 } as never })).toBe(false);
+  });
+});
