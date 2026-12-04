@@ -39,10 +39,12 @@ const overlaps = (a: Box, b: Box): boolean =>
 export const placeLabels = (
   candidates: LabelCandidate[],
   options: { fontSize: number; markerRadius: number; gap: number },
+  /** Every marker that is drawn, labelled or not: a label must not cover a neighbour's marker. */
+  otherMarkers: { x: number; y: number }[] = [],
 ): PlacedLabel[] => {
   const { fontSize, markerRadius, gap } = options;
   const height = fontSize * 1.3;
-  const markers: Box[] = candidates.map((c) => ({
+  const markers: Box[] = [...candidates, ...otherMarkers].map((c) => ({
     left: c.x - markerRadius,
     right: c.x + markerRadius,
     top: c.y - markerRadius,

@@ -341,6 +341,7 @@ export const ImageWithOverlay = ({
           priority: !!(p.active || p.selected),
         })),
       { fontSize: labelSize, markerRadius: dotRadius * 1.5, gap: 4 * unit },
+      points.map((p) => p.point),
     ).map((placed) => [placed.id, placed]),
   );
 

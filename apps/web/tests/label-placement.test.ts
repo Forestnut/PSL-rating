@@ -38,4 +38,10 @@ describe("placeLabels", () => {
     const crowd = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, x: 100 + i, y: 100, text: "abcd" }));
     expect(placeLabels(crowd, options)).toHaveLength(12);
   });
+
+  it("avoids the markers of points that carry no label", () => {
+    // A marker sits where the upper right label of "a" would be.
+    const [placed] = placeLabels([{ id: "a", x: 100, y: 100, text: "ex" }], options, [{ x: 112, y: 92 }]);
+    expect(placed).not.toMatchObject({ x: 108, y: 92, align: "start" });
+  });
 });
