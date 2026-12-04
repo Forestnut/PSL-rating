@@ -35,10 +35,14 @@ import { loadHarnessEnv, REPO_ROOT_DIR } from "../support/dotenv";
 import { launchBrowser, resolveChrome, type ChromeChoice } from "../support/browser";
 import { ensureModel } from "../support/fixtures";
 import { serveStatic, type StaticServer } from "../support/static-server";
-import { csvCell, parseInfo, parseRatings, pickPhotographs } from "./london";
+import { csvCell, londonFolderCandidates, parseInfo, parseRatings, pickPhotographs } from "./london";
 
 loadHarnessEnv();
-const folder = path.resolve(process.env.FACELAB_LONDON_DIR || path.join(REPO_ROOT_DIR, "datasets", "london"));
+const candidates = londonFolderCandidates(process.env.FACELAB_LONDON_DIR, REPO_ROOT_DIR);
+const folder =
+  candidates.find((dir) => existsSync(path.join(dir, "london_faces_ratings.csv"))) ??
+  candidates.find((dir) => existsSync(dir)) ??
+  candidates[0]!;
 const delegate = (process.env.FACELAB_EVAL_DELEGATE ?? "CPU") as "CPU" | "GPU";
 const limit = Number(process.env.FACELAB_EVAL_LIMIT ?? 0);
 const OUT = path.join(ARTIFACTS_DIR, "london");
@@ -123,10 +127,11 @@ describe("London Set: engine features next to ratings", () => {
   let photoDir = "";
   let allFiles: string[] = [];
   beforeAll(async () => {
-    if (!existsSync(folder))
+    if (!existsSync(path.join(folder, "london_faces_ratings.csv")))
       throw new Error(
-        `London Set folder not found: ${folder}\nPut the unpacked download there (london_faces_info.csv, london_faces_ratings.csv, neutral_front.zip), or set FACELAB_LONDON_DIR in .env.local (see .env.example).`,
+        `London Set not found. Looked for london_faces_ratings.csv in:\n${candidates.map((dir) => `  ${dir}`).join("\n")}\nPut the unpacked download (london_faces_info.csv, london_faces_ratings.csv, neutral_front.zip) in datasets\\london in the repository root, or set FACELAB_LONDON_DIR in .env.local (see .env.example).`,
       );
+    console.log(`London Set folder: ${folder}`);
     allFiles = walk(folder);
     photoDir = photographsDirectory(folder, allFiles);
     chrome = await resolveChrome();

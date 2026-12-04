@@ -1,7 +1,7 @@
 /** `pnpm eval:london`: engine features of the London Set faces next to their ratings. An evaluation, not a test suite. */
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { loadHarnessEnv } from "./support/dotenv";
+import { loadHarnessEnv } from "./support/dotenv.ts";
 
 // FACELAB_* settings from `.env.local` in the repository root (see `.env.example`).
 const env = loadHarnessEnv();
