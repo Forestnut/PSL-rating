@@ -18,3 +18,8 @@ next-env.d.ts
 # browser harness: downloaded fixtures, rendered images, screenshots and reports
 **/e2e/.cache/
 **/e2e/.artifacts/
+
+# datasets for the evaluations (CC-BY / research data): never in the repository
+datasets/
+facelab_london/
+*.zip

@@ -2,12 +2,15 @@
  * Features of the London Set faces next to their attractiveness ratings: the input of the calibration
  * (roadmap stage 1, `services/ml`).
  *
- *   FACELAB_LONDON_DIR=/folder pnpm eval:london
+ *   pnpm eval:london
  *
- * The folder is the unpacked download of https://figshare.com/articles/5047666 (CC-BY 4.0, DeBruine &
- * Jones): the photographs, `london_faces_info.csv` and `london_faces_ratings.csv`, anywhere below it.
- * Photographs are expected as `<face>_03.jpg` (neutral, frontal); `FACELAB_LONDON_PATTERN` replaces that
- * with another regular expression whose first group is the face id.
+ * The folder is the download of https://figshare.com/articles/5047666 (CC-BY 4.0, DeBruine & Jones),
+ * unpacked once: `london_faces_info.csv`, `london_faces_ratings.csv` and `neutral_front.zip` (the other
+ * zips are not used). It is looked for in `datasets/london` in the repository root (git ignores
+ * `datasets/`), or where `FACELAB_LONDON_DIR` points — set in `.env.local`, see `.env.example`. The zip
+ * is unpacked to `e2e/.cache/london` (ignored by git); loose photographs in the folder work as well.
+ * The face id is the first group of digits in a photograph's file name; `FACELAB_LONDON_PATTERN`
+ * replaces that with a regular expression whose first group is the face id.
  *
  * Each photograph goes through the detector exactly as the app does it (`e2e/support/detector`, the
  * app's `mapMeshToLandmarks`), then through `computeAnalysis` with the PSL profile. What is written, to
@@ -16,9 +19,10 @@
  * else of the dataset is written, and none of it goes into the repository: only the fitted calibration
  * does (`services/ml`).
  *
- * Without the variable the run reports itself as skipped.
+ * A missing folder or file is an error with the reason, never a silent skip.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { unzipSync } from "fflate";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "puppeteer-core";
@@ -26,17 +30,42 @@ import { computeAnalysis } from "@facelab/domain/analysis/compute";
 import { emptyAnalysis } from "@facelab/domain/analysis/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
 import { mapMeshToLandmarks, poseFromMatrix } from "@/lib/detection";
-import { ARTIFACTS_DIR, E2E_ROOT, REPO_ROOT } from "../support/env";
+import { ARTIFACTS_DIR, CACHE_DIR, E2E_ROOT, REPO_ROOT } from "../support/env";
+import { loadHarnessEnv, REPO_ROOT_DIR } from "../support/dotenv";
 import { launchBrowser, resolveChrome, type ChromeChoice } from "../support/browser";
 import { ensureModel } from "../support/fixtures";
 import { serveStatic, type StaticServer } from "../support/static-server";
 import { csvCell, parseInfo, parseRatings, pickPhotographs } from "./london";
 
-const folder = process.env.FACELAB_LONDON_DIR ? path.resolve(process.env.FACELAB_LONDON_DIR) : null;
+loadHarnessEnv();
+const folder = path.resolve(process.env.FACELAB_LONDON_DIR || path.join(REPO_ROOT_DIR, "datasets", "london"));
 const delegate = (process.env.FACELAB_EVAL_DELEGATE ?? "CPU") as "CPU" | "GPU";
 const limit = Number(process.env.FACELAB_EVAL_LIMIT ?? 0);
-const available = Boolean(folder && existsSync(folder));
 const OUT = path.join(ARTIFACTS_DIR, "london");
+
+/**
+ * The directory the photographs are served from: `neutral_front.zip` unpacked once into the cache, or
+ * the folder itself when it holds loose photographs. Only `.jpg`/`.jpeg` entries are written, flat,
+ * under their own base name — nothing in a zip can choose where it lands.
+ */
+const photographsDirectory = (dir: string, files: string[]): string => {
+  const zip = files.find((file) => path.basename(file).toLowerCase() === "neutral_front.zip");
+  if (!zip) return dir;
+  const target = path.join(CACHE_DIR, "london", "neutral_front");
+  const marker = path.join(target, ".unpacked");
+  if (!existsSync(marker)) {
+    mkdirSync(target, { recursive: true });
+    const entries = unzipSync(new Uint8Array(readFileSync(path.join(dir, zip))), {
+      filter: (entry) => /\.jpe?g$/i.test(entry.name) && !/__MACOSX/.test(entry.name),
+    });
+    for (const [name, bytes] of Object.entries(entries)) {
+      const base = name.split(/[\\/]/).pop()!;
+      if (base && !base.startsWith(".")) writeFileSync(path.join(target, base), bytes);
+    }
+    writeFileSync(marker, new Date().toISOString());
+  }
+  return target;
+};
 
 const walk = (dir: string, base = dir): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -90,15 +119,23 @@ let chrome: ChromeChoice;
 let browser: Browser;
 let server: StaticServer;
 
-describe.skipIf(!available)("London Set: engine features next to ratings", () => {
+describe("London Set: engine features next to ratings", () => {
+  let photoDir = "";
+  let allFiles: string[] = [];
   beforeAll(async () => {
+    if (!existsSync(folder))
+      throw new Error(
+        `London Set folder not found: ${folder}\nPut the unpacked download there (london_faces_info.csv, london_faces_ratings.csv, neutral_front.zip), or set FACELAB_LONDON_DIR in .env.local (see .env.example).`,
+      );
+    allFiles = walk(folder);
+    photoDir = photographsDirectory(folder, allFiles);
     chrome = await resolveChrome();
     const model = await ensureModel();
     browser = await launchBrowser(chrome);
     server = await serveStatic({
       "/lib/": path.join(REPO_ROOT, "node_modules", "@mediapipe", "tasks-vision"),
       "/model/face_landmarker.task": model,
-      "/images/": folder!,
+      "/images/": photoDir,
       "/": path.join(E2E_ROOT, "support", "detector"),
     });
     mkdirSync(OUT, { recursive: true });
@@ -110,10 +147,10 @@ describe.skipIf(!available)("London Set: engine features next to ratings", () =>
   });
 
   it("writes one row per face", async () => {
-    const files = walk(folder!);
+    const files = allFiles;
     const csvIn = (name: string) => {
       const found = files.find((file) => path.basename(file).toLowerCase() === name);
-      expect(found, `${name} not found below ${folder}`).toBeDefined();
+      if (!found) throw new Error(`${name} not found below ${folder}`);
       return readFileSync(path.join(folder!, found!), "utf8");
     };
     const ratings = new Map(parseRatings(csvIn("london_faces_ratings.csv")).map((row) => [row.face, row]));
@@ -121,7 +158,7 @@ describe.skipIf(!available)("London Set: engine features next to ratings", () =>
     const pattern = process.env.FACELAB_LONDON_PATTERN
       ? new RegExp(process.env.FACELAB_LONDON_PATTERN, "i")
       : undefined;
-    const photographs = pickPhotographs(files, pattern);
+    const photographs = pickPhotographs(photoDir === folder ? files : walk(photoDir), pattern);
     expect(
       photographs.size,
       `no photograph matched; some files below the folder: ${files.slice(0, 5).join(", ")}`,

@@ -54,13 +54,21 @@ describe("london set files", () => {
     ]);
   });
 
-  it("picks one neutral frontal photograph per face", () => {
-    const files = ["set/001_03.jpg", "set/001_04.jpg", "set/002_03.JPG", "set/readme.txt", "x/001_03.jpg"];
-    expect([...pickPhotographs(files)]).toEqual([
-      ["001", "set/001_03.jpg"],
-      ["002", "set/002_03.JPG"],
+  it("picks one photograph per face, by the digits in the file name", () => {
+    const files = [
+      "neutral_front/001_03.jpg",
+      "neutral_front/001_04.jpg",
+      "neutral_front\\002_03.JPG",
+      "__MACOSX/neutral_front/._003_03.jpg",
+      "neutral_front/readme.txt",
+      "neutral_front/face-017.jpeg",
+    ];
+    expect([...pickPhotographs(files)].sort()).toEqual([
+      ["001", "neutral_front/001_03.jpg"],
+      ["002", "neutral_front\\002_03.JPG"],
+      ["017", "neutral_front/face-017.jpeg"],
     ]);
-    expect([...pickPhotographs(files, /(\d{3})_04\.jpg$/)]).toEqual([["001", "set/001_04.jpg"]]);
+    expect([...pickPhotographs(files, /(\d{3})_04\.jpg$/)]).toEqual([["001", "neutral_front/001_04.jpg"]]);
   });
 
   it("quotes cells that need it", () => {
