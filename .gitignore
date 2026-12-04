@@ -21,8 +21,4 @@ next-env.d.ts
 
 # datasets for the evaluations (CC-BY / research data): never in the repository
 datasets/
-facelab_london/
 *.zip
-
-# the London Set, if it was put next to the harness code
-**/e2e/datasets/london/

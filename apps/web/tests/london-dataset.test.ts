@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   csvCell,
   faceKey,
-  londonFolderCandidates,
+  detectDelimiter,
+  diagnoseMismatch,
+  londonFolder,
   parseCsv,
   parseInfo,
   parseRatings,
@@ -79,18 +81,55 @@ describe("london set files", () => {
     expect(csvCell(3.5)).toBe("3.5");
   });
 
-  it("looks for the folder where it is likely to be, and resolves a relative setting against the repository root", () => {
+  it("uses datasets/london, or the configured folder resolved against the repository root", () => {
     const root = path.resolve("/repo");
-    expect(londonFolderCandidates(undefined, root)).toEqual([
-      path.resolve("/repo/datasets/london"),
-      path.resolve("/repo/facelab_london"),
-      path.resolve("/repo/apps/web/e2e/datasets/london"),
+    expect(londonFolder(undefined, root)).toBe(path.resolve("/repo/datasets/london"));
+    expect(londonFolder("  ", root)).toBe(path.resolve("/repo/datasets/london"));
+    expect(londonFolder("data/set", root)).toBe(path.resolve("/repo/data/set"));
+    expect(londonFolder("/elsewhere/set", root)).toBe(path.resolve("/elsewhere/set"));
+  });
+
+  it("reads semicolon and tab separated files and old line endings", () => {
+    expect(detectDelimiter("a;b;c")).toBe(";");
+    expect(detectDelimiter("a\tb\tc")).toBe("\t");
+    expect(detectDelimiter("abc")).toBe(",");
+    expect(parseRatings("rater;X001;X002\r1;3;4\r2;5;6\r").map((row) => [row.face, row.mean])).toEqual([
+      ["001", 4],
+      ["002", 5],
     ]);
-    expect(londonFolderCandidates("facelab_london", root)).toEqual([
-      path.resolve("/repo/facelab_london"),
-      path.resolve("/repo/datasets/london"),
-      path.resolve("/repo/apps/web/e2e/datasets/london"),
+    expect(parseInfo("face_id\tface_sex\tface_age\n001\tM\t25\n")).toEqual([{ face: "001", sex: "male", age: 25 }]);
+  });
+
+  it("reads ratings with one row per face and one column per rater", () => {
+    const rows = parseRatings("face,r1,r2,r3\n001,3,5,4\n002,7,,6\n");
+    expect(rows.map((row) => [row.face, row.mean, row.raters])).toEqual([
+      ["001", 4, 3],
+      ["002", 6.5, 2],
     ]);
-    expect(londonFolderCandidates("/elsewhere/set", root)[0]).toBe(path.resolve("/elsewhere/set"));
+  });
+
+  it("decides the layout by shape: faces are the smaller side", () => {
+    // Rows are faces, columns are raters with numbered headers and an unhelpful first header.
+    const header = ["subject_id", ...Array.from({ length: 12 }, (_, i) => `rater_${i + 1}`)].join(",");
+    const rows = ["001," + Array(12).fill("4").join(","), "002," + Array(12).fill("6").join(",")];
+    expect(parseRatings([header, ...rows].join("\n")).map((row) => [row.face, row.mean, row.raters])).toEqual([
+      ["001", 4, 12],
+      ["002", 6, 12],
+    ]);
+    // Rows are raters, columns are faces.
+    const wideHeader = ["rater", "X001", "X002"].join(",");
+    const wideRows = Array.from({ length: 10 }, (_, i) => `${i + 1},3,5`);
+    expect(parseRatings([wideHeader, ...wideRows].join("\n")).map((row) => [row.face, row.mean, row.raters])).toEqual([
+      ["001", 3, 10],
+      ["002", 5, 10],
+    ]);
+  });
+
+  it("shows what it read when nothing joins", () => {
+    const text = diagnoseMismatch("who,what\nx,y\n", "id\n7\n", ["a/b.jpg", "c.jpg"]);
+    expect(text).toContain("london_faces_ratings.csv: 2 columns, 1 rows");
+    expect(text).toContain("header: who | what");
+    expect(text).toContain("faces read from the ratings: 0");
+    expect(text).toContain("photographs: 2; first: a/b.jpg, c.jpg");
   });
 });
