@@ -35,14 +35,10 @@ import { loadHarnessEnv, REPO_ROOT_DIR } from "../support/dotenv";
 import { launchBrowser, resolveChrome, type ChromeChoice } from "../support/browser";
 import { ensureModel } from "../support/fixtures";
 import { serveStatic, type StaticServer } from "../support/static-server";
-import { csvCell, londonFolderCandidates, parseInfo, parseRatings, pickPhotographs } from "./london";
+import { csvCell, diagnoseMismatch, londonFolder, parseInfo, parseRatings, pickPhotographs } from "./london";
 
 loadHarnessEnv();
-const candidates = londonFolderCandidates(process.env.FACELAB_LONDON_DIR, REPO_ROOT_DIR);
-const folder =
-  candidates.find((dir) => existsSync(path.join(dir, "london_faces_ratings.csv"))) ??
-  candidates.find((dir) => existsSync(dir)) ??
-  candidates[0]!;
+const folder = londonFolder(process.env.FACELAB_LONDON_DIR, REPO_ROOT_DIR);
 const delegate = (process.env.FACELAB_EVAL_DELEGATE ?? "CPU") as "CPU" | "GPU";
 const limit = Number(process.env.FACELAB_EVAL_LIMIT ?? 0);
 const OUT = path.join(ARTIFACTS_DIR, "london");
@@ -129,7 +125,7 @@ describe("London Set: engine features next to ratings", () => {
   beforeAll(async () => {
     if (!existsSync(path.join(folder, "london_faces_ratings.csv")))
       throw new Error(
-        `London Set not found. Looked for london_faces_ratings.csv in:\n${candidates.map((dir) => `  ${dir}`).join("\n")}\nPut the unpacked download (london_faces_info.csv, london_faces_ratings.csv, neutral_front.zip) in datasets\\london in the repository root, or set FACELAB_LONDON_DIR in .env.local (see .env.example).`,
+        `London Set not found: ${path.join(folder, "london_faces_ratings.csv")} does not exist.\nPut london_faces_info.csv, london_faces_ratings.csv and neutral_front.zip from the download in ${folder}, or set FACELAB_LONDON_DIR in .env.local (see .env.example).`,
       );
     console.log(`London Set folder: ${folder}`);
     allFiles = walk(folder);
@@ -158,20 +154,23 @@ describe("London Set: engine features next to ratings", () => {
       if (!found) throw new Error(`${name} not found below ${folder}`);
       return readFileSync(path.join(folder!, found!), "utf8");
     };
-    const ratings = new Map(parseRatings(csvIn("london_faces_ratings.csv")).map((row) => [row.face, row]));
-    const info = new Map(parseInfo(csvIn("london_faces_info.csv")).map((row) => [row.face, row]));
+    const ratingsText = csvIn("london_faces_ratings.csv");
+    const infoText = csvIn("london_faces_info.csv");
+    const ratings = new Map(parseRatings(ratingsText).map((row) => [row.face, row]));
+    const info = new Map(parseInfo(infoText).map((row) => [row.face, row]));
     const pattern = process.env.FACELAB_LONDON_PATTERN
       ? new RegExp(process.env.FACELAB_LONDON_PATTERN, "i")
       : undefined;
-    const photographs = pickPhotographs(photoDir === folder ? files : walk(photoDir), pattern);
-    expect(
-      photographs.size,
-      `no photograph matched; some files below the folder: ${files.slice(0, 5).join(", ")}`,
-    ).toBeGreaterThan(0);
+    const photoFiles = photoDir === folder ? files : walk(photoDir);
+    const photographs = pickPhotographs(photoFiles, pattern);
     const faces = [...photographs.keys()].filter((face) => ratings.has(face)).slice(0, limit > 0 ? limit : undefined);
     console.log(
       `${faces.length} faces with a photograph and ratings (of ${photographs.size} photographs, ${ratings.size} rated)`,
     );
+    if (faces.length === 0)
+      throw new Error(
+        `No photograph could be joined to a rating.\n${diagnoseMismatch(ratingsText, infoText, photoFiles.filter((file) => /\.jpe?g$/i.test(file)))}\nSend this to the maintainer, or set FACELAB_LONDON_PATTERN in .env.local.`,
+      );
 
     const page: Page = await browser.newPage();
     await page.goto(`${server.url}/detect.html`);

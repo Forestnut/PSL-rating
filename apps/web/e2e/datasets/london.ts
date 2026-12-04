@@ -8,8 +8,22 @@ import path from "node:path";
  * photograph nor a rating of the dataset is ever written into the repository.
  */
 
+/** The separator a file uses: the most frequent of comma, semicolon and tab in its first line. */
+export const detectDelimiter = (firstLine: string): string => {
+  let best = ",";
+  let count = 0;
+  for (const candidate of [",", ";", "\t"]) {
+    const n = firstLine.split(candidate).length - 1;
+    if (n > count) {
+      best = candidate;
+      count = n;
+    }
+  }
+  return best;
+};
+
 /** Split one CSV line, with quotes. */
-export const splitCsvLine = (line: string): string[] => {
+export const splitCsvLine = (line: string, delimiter = ","): string[] => {
   const cells: string[] = [];
   let cell = "";
   let quoted = false;
@@ -22,7 +36,7 @@ export const splitCsvLine = (line: string): string[] => {
       } else if (ch === '"') quoted = false;
       else cell += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === ",") {
+    else if (ch === delimiter) {
       cells.push(cell);
       cell = "";
     } else cell += ch;
@@ -32,10 +46,14 @@ export const splitCsvLine = (line: string): string[] => {
 };
 
 export const parseCsv = (text: string): { header: string[]; rows: string[][] } => {
-  const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
+  const lines = text
+    .replace(/^\uFEFF/, "")
+    .split(/\r\n|\n|\r/)
+    .filter((line) => line.trim() !== "");
   if (lines.length === 0) return { header: [], rows: [] };
-  const header = splitCsvLine(lines[0]!.replace(/^\uFEFF/, "")).map((cell) => cell.trim());
-  return { header, rows: lines.slice(1).map(splitCsvLine) };
+  const delimiter = detectDelimiter(lines[0]!);
+  const header = splitCsvLine(lines[0]!, delimiter).map((cell) => cell.trim());
+  return { header, rows: lines.slice(1).map((line) => splitCsvLine(line, delimiter)) };
 };
 
 /** `X001`, `001`, `1` and `face_001` all mean face 1. */
@@ -82,11 +100,28 @@ export const parseRatings = (text: string): FaceRating[] => {
       if (face && (row[ratingColumn] ?? "").trim() !== "") add(face, Number(row[ratingColumn]));
     }
   } else {
-    header.forEach((name, column) => {
-      const face = /\d/.test(name) ? faceKey(name) : null;
-      if (!face) return;
-      for (const row of rows) if ((row[column] ?? "").trim() !== "") add(face, Number(row[column]));
-    });
+    const wide = () =>
+      header.forEach((name, column) => {
+        const face = /\d/.test(name) ? faceKey(name) : null;
+        if (!face) return;
+        for (const row of rows) if ((row[column] ?? "").trim() !== "") add(face, Number(row[column]));
+      });
+    // One row per face, one column per rater: the first cell names the face.
+    const transposed = () => {
+      for (const row of rows) {
+        const face = faceKey(row[0] ?? "");
+        if (!face) continue;
+        for (const cell of row.slice(1)) if (cell.trim() !== "") add(face, Number(cell));
+      }
+    };
+    // A first column called "face", "image" and the like says the rows are faces, whatever the other headers look like.
+    if (/face|stim|image|photo|item/i.test(header[0] ?? "")) {
+      transposed();
+      if (byFace.size === 0) wide();
+    } else {
+      wide();
+      if (byFace.size === 0) transposed();
+    }
   }
   return [...byFace.entries()]
     .map(([face, values]) => ({ face, raters: values.length, ...summarise(values) }))
@@ -146,21 +181,39 @@ export const csvCell = (value: string | number | null): string => {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
+/** The London Set folder: `FACELAB_LONDON_DIR` (a relative path is relative to the repository root), else `datasets/london` there. */
+export const londonFolder = (configured: string | undefined, root: string): string =>
+  path.resolve(root, configured && configured.trim() ? configured.trim() : path.join("datasets", "london"));
+
+const clip = (text: string, length = 80): string => (text.length > length ? `${text.slice(0, length)}…` : text);
+
 /**
- * Where the London Set folder is looked for, best guess first: `FACELAB_LONDON_DIR` (a relative path is
- * relative to the repository root, whatever directory the command ran in), then `datasets/london` and,
- * because the download is easily put there, `facelab_london` in the root and the harness's own
- * `e2e/datasets/london`. The first that holds `london_faces_ratings.csv` wins.
+ * What to show when no photograph could be joined to a rating: the shape of each file as it was read
+ * and some file names, so the cause (a delimiter, a column, a naming scheme) is visible at a glance.
  */
-export const londonFolderCandidates = (configured: string | undefined, root: string): string[] => {
-  const list: string[] = [];
-  const add = (dir: string) => {
-    const resolved = path.resolve(root, dir);
-    if (!list.includes(resolved)) list.push(resolved);
+export const diagnoseMismatch = (
+  ratingsText: string,
+  infoText: string,
+  photographNames: readonly string[],
+): string => {
+  const describe = (label: string, text: string): string[] => {
+    const { header, rows } = parseCsv(text);
+    return [
+      `${label}: ${header.length} columns, ${rows.length} rows`,
+      `  header: ${clip(header.slice(0, 12).join(" | "), 160)}${header.length > 12 ? " …" : ""}`,
+      `  first row: ${clip((rows[0] ?? []).slice(0, 12).join(" | "), 160)}`,
+    ];
   };
-  if (configured && configured.trim()) add(configured.trim());
-  add(path.join("datasets", "london"));
-  add("facelab_london");
-  add(path.join("apps", "web", "e2e", "datasets", "london"));
-  return list;
+  const ratings = parseRatings(ratingsText);
+  const info = parseInfo(infoText);
+  return [
+    ...describe("london_faces_ratings.csv", ratingsText),
+    ...describe("london_faces_info.csv", infoText),
+    `faces read from the ratings: ${ratings.length} (first: ${ratings
+      .slice(0, 3)
+      .map((row) => row.face)
+      .join(", ") || "none"})`,
+    `faces read from the info file: ${info.length}`,
+    `photographs: ${photographNames.length}; first: ${photographNames.slice(0, 5).join(", ") || "none"}`,
+  ].join("\n");
 };
