@@ -7,7 +7,7 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },
   test: {
     environment: "node",
-    include: ["e2e/datasets/**/*.exp.ts"],
+    include: ["e2e/datasets/muct.exp.ts"],
     fileParallelism: false,
     testTimeout: 14_400_000,
     hookTimeout: 900_000,

@@ -1,0 +1,15 @@
+/** `pnpm eval:london`: engine features of the London Set faces next to their ratings. An evaluation, not a test suite. */
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },
+  test: {
+    environment: "node",
+    include: ["e2e/datasets/london.exp.ts"],
+    fileParallelism: false,
+    testTimeout: 3_600_000,
+    hookTimeout: 900_000,
+    retry: 0,
+  },
+});
