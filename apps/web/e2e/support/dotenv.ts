@@ -36,6 +36,11 @@ export const loadHarnessEnv = (root: string = REPO_ROOT_DIR): Record<string, str
     for (const [key, value] of Object.entries(parseEnvFile(readFileSync(file, "utf8"))))
       if (!(key in loaded)) loaded[key] = value;
   }
-  for (const [key, value] of Object.entries(loaded)) if (process.env[key] === undefined) process.env[key] = value;
-  return loaded;
+  // A shell value wins, and what is returned is what the run will see (Vitest's `test.env` is applied on top of the inherited environment).
+  const effective: Record<string, string> = {};
+  for (const [key, value] of Object.entries(loaded)) {
+    if (process.env[key] === undefined) process.env[key] = value;
+    effective[key] = process.env[key]!;
+  }
+  return effective;
 };
