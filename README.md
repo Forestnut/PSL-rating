@@ -99,7 +99,8 @@ optional.
 - **Score calibration:** a metric inside its reference band scores 100, and the 0–100 aggregate maps linearly onto the
   1–10 scale. A rendered head scan with 55 % of the model evaluated reads 7.38 "High". Until the score is calibrated
   against rated faces, treat the headline number as a relative indicator, not a PSL position.
-- **Detection accuracy** was measured once, on 3755 studio photographs (MUCT): frontal median error 3.6 % of the
+- **Detection accuracy** was measured once, on 3755 studio photographs (MUCT) — a historical measurement, not
+  repeated and not used further unless the dataset's authors permit it: frontal median error 3.6 % of the
   interpupillary distance. Turned heads, real occlusion and phone photographs are not measured; hidden points of a
   turned head are reported as detected. Details: [`docs/research/real-photo-evaluation.md`](./docs/research/real-photo-evaluation.md).
 - Phones: every view works at 320–430 px in emulation; no real device has been tested

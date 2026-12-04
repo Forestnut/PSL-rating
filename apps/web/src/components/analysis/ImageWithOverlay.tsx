@@ -11,6 +11,7 @@
  *  - every primitive kind can carry a label (points, segments, lines, arcs), drawn with a dark chip
  *    and a leader offset so it remains legible over skin, hair and background.
  */
+import { placeLabels } from "@/lib/labelPlacement";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import type { OverlayPrimitive, OverlayTone } from "@facelab/domain/metrics/overlay";
@@ -326,6 +327,24 @@ export const ImageWithOverlay = ({
     }
   };
 
+  // Names of the landmarks that are shown, each at a corner of its point where it overlaps neither
+  // another name nor a marker (`lib/labelPlacement.ts`).
+  const labelAt = new Map(
+    placeLabels(
+      points
+        .filter((p) => (showLabels || p.active || p.selected) && p.label)
+        .map((p) => ({
+          id: p.id,
+          x: p.point.x,
+          y: p.point.y,
+          text: p.label as string,
+          priority: !!(p.active || p.selected),
+        })),
+      { fontSize: labelSize, markerRadius: dotRadius * 1.5, gap: 4 * unit },
+      points.map((p) => p.point),
+    ).map((placed) => [placed.id, placed]),
+  );
+
   const standaloneLabels = primitives.filter((primitive) => primitive.kind === "label");
   const geometry = primitives.filter((primitive) => primitive.kind !== "label");
 
@@ -434,12 +453,12 @@ export const ImageWithOverlay = ({
                   style={{ cursor: onPointPointerDown ? "grab" : "default", transition: "r 120ms ease-out" }}
                   onPointerDown={(event) => onPointPointerDown?.(p.id, event)}
                 />
-                {(showLabels || p.active || p.selected) && p.label && (
+                {labelAt.has(p.id) && p.label && (
                   <Chip
-                    at={{ x: p.point.x + r + 4 * unit, y: p.point.y - r - 4 * unit }}
+                    at={{ x: labelAt.get(p.id)!.x, y: labelAt.get(p.id)!.y }}
                     text={p.label}
                     color={color}
-                    align="start"
+                    align={labelAt.get(p.id)!.align}
                     boxed={false}
                   />
                 )}
