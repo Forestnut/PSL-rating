@@ -1,3 +1,5 @@
+import path from "node:path";
+
 /**
  * The Face Research Lab London Set (DeBruine & Jones 2017, figshare 5047666, CC-BY): 102 adult
  * faces, neutral and frontal, with attractiveness ratings from 2513 people on a 1–7 scale.
@@ -142,4 +144,23 @@ export const csvCell = (value: string | number | null): string => {
   if (value === null) return "";
   const text = String(value);
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+/**
+ * Where the London Set folder is looked for, best guess first: `FACELAB_LONDON_DIR` (a relative path is
+ * relative to the repository root, whatever directory the command ran in), then `datasets/london` and,
+ * because the download is easily put there, `facelab_london` in the root and the harness's own
+ * `e2e/datasets/london`. The first that holds `london_faces_ratings.csv` wins.
+ */
+export const londonFolderCandidates = (configured: string | undefined, root: string): string[] => {
+  const list: string[] = [];
+  const add = (dir: string) => {
+    const resolved = path.resolve(root, dir);
+    if (!list.includes(resolved)) list.push(resolved);
+  };
+  if (configured && configured.trim()) add(configured.trim());
+  add(path.join("datasets", "london"));
+  add("facelab_london");
+  add(path.join("apps", "web", "e2e", "datasets", "london"));
+  return list;
 };

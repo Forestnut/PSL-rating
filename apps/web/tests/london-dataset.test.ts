@@ -1,8 +1,10 @@
 /** The file handling behind `pnpm eval:london`, on made-up rows in the dataset's formats. */
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   csvCell,
   faceKey,
+  londonFolderCandidates,
   parseCsv,
   parseInfo,
   parseRatings,
@@ -75,5 +77,20 @@ describe("london set files", () => {
     expect(csvCell('a,"b"')).toBe('"a,""b"""');
     expect(csvCell(null)).toBe("");
     expect(csvCell(3.5)).toBe("3.5");
+  });
+
+  it("looks for the folder where it is likely to be, and resolves a relative setting against the repository root", () => {
+    const root = path.resolve("/repo");
+    expect(londonFolderCandidates(undefined, root)).toEqual([
+      path.resolve("/repo/datasets/london"),
+      path.resolve("/repo/facelab_london"),
+      path.resolve("/repo/apps/web/e2e/datasets/london"),
+    ]);
+    expect(londonFolderCandidates("facelab_london", root)).toEqual([
+      path.resolve("/repo/facelab_london"),
+      path.resolve("/repo/datasets/london"),
+      path.resolve("/repo/apps/web/e2e/datasets/london"),
+    ]);
+    expect(londonFolderCandidates("/elsewhere/set", root)[0]).toBe(path.resolve("/elsewhere/set"));
   });
 });

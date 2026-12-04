@@ -23,3 +23,6 @@ next-env.d.ts
 datasets/
 facelab_london/
 *.zip
+
+# the London Set, if it was put next to the harness code
+**/e2e/datasets/london/
