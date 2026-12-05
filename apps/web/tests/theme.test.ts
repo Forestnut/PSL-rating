@@ -47,6 +47,17 @@ describe("theme", () => {
     expect(() => saveTheme("warm", broken)).not.toThrow();
   });
 
+  it("falls back to dark when reading storage throws", () => {
+    const broken = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    };
+    expect(readTheme(broken)).toBe("dark");
+  });
+
   it("sets data-theme on the root, and removes it for dark", () => {
     const root = fakeRoot();
     applyTheme("warm", root);

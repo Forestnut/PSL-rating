@@ -29,8 +29,13 @@ const storage = (): Store | null => {
 };
 
 export function readTheme(store: Store | null = storage()): Theme {
-  const stored = store?.getItem(THEME_KEY);
-  return isTheme(stored) ? stored : DEFAULT_THEME;
+  try {
+    const stored = store?.getItem(THEME_KEY);
+    return isTheme(stored) ? stored : DEFAULT_THEME;
+  } catch {
+    // A storage that throws on read (blocked cookies, sandboxed frame) must not stop the app mounting.
+    return DEFAULT_THEME;
+  }
 }
 
 /** Sets the theme on <html>. The default (dark) leaves the attribute off. */
