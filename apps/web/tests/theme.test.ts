@@ -21,18 +21,18 @@ const fakeRoot = () => {
 };
 
 describe("theme", () => {
-  it("falls back to dark when nothing or garbage is stored", () => {
+  it("falls back to light when nothing or garbage is stored", () => {
     const store = memory();
     expect(readTheme(store)).toBe(DEFAULT_THEME);
     store.data.set(THEME_KEY, "neon");
-    expect(readTheme(store)).toBe("dark");
+    expect(readTheme(store)).toBe("light");
   });
 
   it("round-trips a chosen theme and clears the key for the default", () => {
     const store = memory();
-    saveTheme("light", store);
-    expect(readTheme(store)).toBe("light");
     saveTheme("dark", store);
+    expect(readTheme(store)).toBe("dark");
+    saveTheme("light", store);
     expect(store.data.has(THEME_KEY)).toBe(false);
   });
 
@@ -47,7 +47,7 @@ describe("theme", () => {
     expect(() => saveTheme("warm", broken)).not.toThrow();
   });
 
-  it("falls back to dark when reading storage throws", () => {
+  it("falls back to light when reading storage throws", () => {
     const broken = {
       getItem: () => {
         throw new Error("blocked");
@@ -55,15 +55,15 @@ describe("theme", () => {
       setItem: () => {},
       removeItem: () => {},
     };
-    expect(readTheme(broken)).toBe("dark");
+    expect(readTheme(broken)).toBe("light");
   });
 
-  it("sets data-theme on the root, and removes it for dark", () => {
+  it("always writes data-theme, including for the stylesheet's bare dark palette", () => {
     const root = fakeRoot();
     applyTheme("warm", root);
     expect(root.attrs.get("data-theme")).toBe("warm");
     applyTheme("dark", root);
-    expect(root.attrs.has("data-theme")).toBe(false);
+    expect(root.attrs.get("data-theme")).toBe("dark");
   });
 
   it("rejects unknown names", () => {
