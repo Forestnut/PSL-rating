@@ -734,12 +734,9 @@ export default function LibraryPage() {
   return (
     <Page>
       <div>
-        <div className="micro-label">Configuration</div>
-        <h1 className="text-lg font-medium tracking-tight text-ink">Metric library</h1>
-        <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
-          The catalogue of everything FaceLab measures, plus your own metrics written in a validated expression
-          language. Custom metrics are declarative data: they are stored with the analysis and recomputed from landmarks
-          every time.
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">Metric library</h1>
+        <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-muted">
+          Everything FaceLab measures, plus metrics you write yourself.
         </p>
       </div>
 

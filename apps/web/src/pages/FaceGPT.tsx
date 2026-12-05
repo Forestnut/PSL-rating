@@ -325,11 +325,9 @@ export default function FaceGPTPage() {
     <div className="mx-auto flex min-h-[calc(100vh-56px)] max-w-[1240px] flex-col gap-3 p-4 lg:h-[calc(100vh-56px)] lg:min-h-0 lg:p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <div className="micro-label">Assistant</div>
-          <h1 className="text-lg font-medium tracking-tight text-ink">FaceGPT</h1>
-          <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
-            A conversational layer over your own measurements. It receives the numeric summary of one analysis and can
-            only reason about what is in it — it never measures anything itself.
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">FaceGPT</h1>
+          <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-muted">
+            Ask about your own measurements. It only sees the numbers of one analysis and never measures anything.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">

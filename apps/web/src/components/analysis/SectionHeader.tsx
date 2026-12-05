@@ -1,43 +1,27 @@
 import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { Link } from "react-router";
-import { ChevronRight } from "lucide-react";
 import { useActiveAnalysis } from "@/hooks/useAnalysisData";
 import type { MetricResult } from "@facelab/domain/metrics/types";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/Indicators";
 
 export const SectionHeader = ({
-  id,
   title,
   description,
   actions,
 }: {
-  id: string;
+  /** The analysis this section belongs to; the top bar names it, so the header does not repeat it. */
+  id?: string;
   title: string;
   description?: string;
   actions?: React.ReactNode;
 }) => {
-  const analysis = useActiveAnalysis();
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <div className="mb-1 flex items-center gap-1 text-xs text-faint">
-          {/* From `sm` up a long name is cut at 240 px and the pointer shows the rest; below, where there
-              is no pointer, it wraps. (Cut inside a span: on a touch screen the link is a flex box, and
-              a flex box draws no ellipsis for text that is its direct content.) */}
-          <Link
-            to={`/analysis/${id}`}
-            className="tap-link min-w-0 hover:text-ink sm:max-w-[240px]"
-            title={analysis?.name}
-          >
-            <span className="block min-w-0 break-words sm:truncate">{analysis?.name ?? "Analysis"}</span>
-          </Link>
-          <ChevronRight className="h-3 w-3 shrink-0" />
-          <span className="text-muted">{title}</span>
-        </div>
-        <h1 className="text-lg font-medium tracking-tight text-ink">{title}</h1>
-        {description && <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">{description}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-muted">{description}</p>}
       </div>
       {/* `max-w-full`: without it the row keeps the width of all its controls side by side and
           cannot wrap them — the Scoring page was 422 px wide on a 390 px screen. */}

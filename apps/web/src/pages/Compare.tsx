@@ -314,11 +314,9 @@ export default function ComparePage() {
     <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="micro-label">Comparison</div>
-          <h1 className="text-lg font-medium tracking-tight text-ink">Compare</h1>
-          <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
-            Compare current states or frozen snapshots. A snapshot comparison isolates real change from later edits to
-            landmarks or the scoring profile.
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Compare</h1>
+          <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-muted">
+            Two states side by side. Snapshots show real change, free of later edits.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

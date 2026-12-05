@@ -526,12 +526,9 @@ export default function ProfilesPage() {
     <Page>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <div className="micro-label">Configuration</div>
-          <h1 className="text-lg font-medium tracking-tight text-ink">Scoring profiles</h1>
-          <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
-            A profile decides how measured values become a score: which metrics count, how much, how steeply scores fall
-            away outside a band, and how provenance and missing data are treated. Profiles are data; no profile is a
-            scientific standard.
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Scoring profiles</h1>
+          <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-muted">
+            A profile decides how measurements become a score. Profiles are data, not scientific standards.
           </p>
         </div>
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 text-sm text-muted hover:text-ink">
