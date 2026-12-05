@@ -16,10 +16,26 @@ Dwie drogi naraz się gryzą: ręczne uruchomienie nie zapisuje migracji w histo
 - **Droga A (zalecana, projekt jest podpięty do repo):** w ustawieniach integracji GitHub projektu ustaw **Working directory** na `.` (katalog główny repo, bo `supabase/` leży w głównym katalogu) i produkcyjną gałąź `main`. Migracja wykona się po merge'u tego PR-a. Nic nie wklejasz ręcznie.
 - **Droga B (gdy integracja jest wyłączona):** panel projektu → **SQL Editor** → wklej `supabase/migrations/20261205000000_comparisons.sql` → **Run**. Tylko raz.
 
-Potem, w obu przypadkach:
+### Jak sprawdzić, że migracja zadziałała
 
-1. **Authentication → Providers**: zostaw włączone logowanie e-mailem.
-2. **Project settings → API**: skopiuj URL i klucz `anon` do `.env.local`. Klucza `service_role` nigdzie nie wklejaj.
+1. W panelu projektu wejdź w **Table Editor**. Powinny być dwie tabele: `photos` i `comparisons`. Jeśli ich nie ma, migracja nie ruszyła.
+2. Wejdź w **Storage**. Powinien być zasobnik `photos` z napisem **Private**.
+3. Opcjonalnie **Database → Migrations**: widać wpis `20261205000000_comparisons`. Jeśli integracja z GitHubem się nie uruchomiła, zrób Drogę B.
+
+Gałęzie podglądowe („Branching”) wymagają planu Pro i nie są nam potrzebne. Integracja z GitHubem i tak zastosuje migracje na głównym projekcie.
+
+### Dwie wartości do `.env.local`
+
+Skopiuj `.env.example` do `.env.local` (plik nie trafia do gita) i uzupełnij:
+
+| Zmienna | Skąd | Jak wygląda |
+|---|---|---|
+| `FACELAB_SUPABASE_URL` | **Project settings → Data API → API URL**, ale bez końcówki `/rest/v1/` | `https://mvykxkozrvbpammlubxj.supabase.co` |
+| `FACELAB_SUPABASE_ANON_KEY` | **Project settings → API Keys → Publishable key** | zaczyna się od `sb_publishable_` |
+
+- **Publishable key** jest zrobiony do przeglądarki: sam nie daje dostępu do cudzych danych, pilnuje tego zabezpieczenie wierszy z migracji.
+- **Secret key** (`sb_secret_`) i `service_role` omijają to zabezpieczenie. Nie wklejamy ich do `.env.local`, do repo, do czatu ani do aplikacji.
+- Nazwa zmiennej zostaje `..._ANON_KEY`, bo tak nazywał się klucz publiczny wcześniej. Aplikacja przyjmie zarówno nowy klucz publishable, jak i dawny `anon`.
 
 Migracja zawsze ustawia zasobnik `photos` jako prywatny, nawet jeśli taki zasobnik już istniał jako publiczny.
 
