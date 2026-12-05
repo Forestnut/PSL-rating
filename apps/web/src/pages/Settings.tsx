@@ -59,6 +59,7 @@ import { Badge, StatusDot, ConfidenceBar } from "@/components/ui/Indicators";
 import { Callout, Divider, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Field, Input, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
 import { Modal } from "@/components/ui/Overlay";
+import { applyTheme, readTheme, saveTheme, THEMES, THEME_LABELS, isTheme, type Theme } from "@/lib/theme";
 
 type Tab = "ai" | "defaults" | "privacy" | "detection" | "interface" | "about";
 
@@ -271,6 +272,7 @@ export default function SettingsPage() {
   const wipeLocalData = useAnalysisStore((s) => s.wipeLocalData);
   const profiles = useProfiles();
   const [tab, setTab] = React.useState<Tab>("ai");
+  const [theme, setTheme] = React.useState<Theme>(() => readTheme());
   const [providers, setProviders] = React.useState<ProviderStatus[]>([]);
   const [modelCache, setModelCache] = React.useState<Record<string, ModelInfo[]>>({});
   const [loadingProviders, setLoadingProviders] = React.useState(true);
@@ -861,6 +863,23 @@ export default function SettingsPage() {
           <Panel>
             <PanelHeader title="Appearance" dense />
             <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+              <Field label="Theme" hint="Kept in this browser only. Dark is the default.">
+                <Select
+                  value={theme}
+                  onChange={(event) => {
+                    if (!isTheme(event.target.value)) return;
+                    setTheme(event.target.value);
+                    saveTheme(event.target.value);
+                    applyTheme(event.target.value);
+                  }}
+                >
+                  {THEMES.map((t) => (
+                    <option key={t} value={t}>
+                      {THEME_LABELS[t]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
               <Field
                 label="Overlays"
                 hint="Guides and metric constructions drawn over photographs outside the editor. The editor always draws them — that is its job."

@@ -53,8 +53,8 @@ const config: Config = {
       },
       borderRadius: { card: "0.75rem" },
       boxShadow: {
-        panel: "0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.7)",
-        pop: "0 24px 64px -16px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(var(--line))",
+        panel: "var(--shadow-panel)",
+        pop: "var(--shadow-pop)",
       },
       keyframes: {
         "fade-in": { from: { opacity: "0", transform: "translateY(4px)" }, to: { opacity: "1", transform: "none" } },
