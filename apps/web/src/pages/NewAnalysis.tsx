@@ -1,8 +1,7 @@
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { useNavigate } from "react-router";
-import { Link } from "react-router";
-import { AlertTriangle, ArrowLeft, Camera, Check, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Check, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
@@ -14,7 +13,7 @@ import type { ViewType } from "@facelab/domain/landmarks/types";
 import { uid, cn, formatBytes } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar } from "@/components/ui/Indicators";
-import { Callout, Panel, PanelHeader, SectionHeader } from "@/components/ui/Surfaces";
+import { Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Field, Input, SegmentedControl, Select } from "@/components/ui/Controls";
 import { toast } from "@/store/ui";
 
@@ -179,19 +178,12 @@ export default function NewAnalysisPage() {
 
   return (
     <Page width="form">
-      <div className="flex items-center gap-2">
-        <Link to="/" className="tap-link inline-flex items-center gap-1 text-sm text-faint hover:text-muted">
-          <ArrowLeft className="h-3 w-3" /> Dashboard
-        </Link>
-        <span className="text-line">/</span>
-        <span className="text-sm text-muted">New analysis</span>
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">New analysis</h1>
+        <p className="mt-1 max-w-xl text-[15px] leading-relaxed text-muted">
+          Add a straight-on front photo and, if you have one, a true profile. Everything stays on this device.
+        </p>
       </div>
-
-      <SectionHeader
-        eyebrow="Step 1 · photographs"
-        title="Add photographs"
-        description="Use a straight-on front view and, ideally, a true profile. Shoot with the rear camera at arm's length or farther, level with the face, in soft even light. FaceLab measures lens-dependent distortion only indirectly, so a close selfie will skew width ratios."
-      />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
         <div className="space-y-3">
@@ -207,20 +199,19 @@ export default function NewAnalysisPage() {
               void addFiles(event.dataTransfer.files);
             }}
             className={cn(
-              "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center transition-colors",
+              "flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-6 py-16 text-center transition-colors",
               dragging ? "border-accent/60 bg-accent/[0.04]" : "border-line bg-panel/40 hover:border-faint/50",
             )}
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-raised text-muted">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
             </div>
-            <div className="text-md text-ink">Drop images here</div>
-            <div className="text-sm text-faint">or choose files from your device — JPEG, PNG or WebP</div>
+            <div className="text-[17px] font-semibold text-ink">Drop images here</div>
+            <div className="text-[14px] text-muted">or choose files from your device. JPEG, PNG or WebP.</div>
             <Button
-              size="sm"
-              variant="secondary"
+              variant="primary"
               onClick={() => inputRef.current?.click()}
-              leadingIcon={<ImagePlus className="h-3.5 w-3.5" />}
+              leadingIcon={<ImagePlus className="h-4 w-4" />}
             >
               Choose files
             </Button>
@@ -364,19 +355,11 @@ export default function NewAnalysisPage() {
             </div>
           </Panel>
 
-          <Callout tone="measured" title="What happens next" icon={<Camera className="h-4 w-4" />}>
-            Landmark detection runs in your browser. If the model file is unavailable, the editor falls back to guided
-            manual placement and tells you exactly which points are missing.
-          </Callout>
-
-          <Callout
-            tone="warn"
-            title="Photography matters more than the model"
-            icon={<AlertTriangle className="h-4 w-4" />}
-          >
-            Head rotation inflates asymmetry, close-ups widen the nose and narrow the face, and a neutral expression is
-            required for lip metrics. Check the quality report before trusting any score.
-          </Callout>
+          <p className="text-[13px] leading-relaxed text-muted">
+            Tip: shoot with the rear camera at arm&apos;s length, level with the face, in soft light. A close selfie
+            widens the nose and skews width ratios, and head rotation inflates asymmetry. Detection runs in your
+            browser; if it is unavailable the editor switches to guided manual placement.
+          </p>
         </div>
       </div>
     </Page>

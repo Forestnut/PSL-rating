@@ -16,7 +16,7 @@ import { cn, formatRelative } from "@/lib/utils";
 import { downloadJson, metricsToCsv, downloadText, slugify } from "@/lib/export";
 import { Button, IconButton as _IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
-import { Panel, PanelHeader, Stat, Callout, Divider } from "@/components/ui/Surfaces";
+import { Panel, PanelHeader, Stat, Divider } from "@/components/ui/Surfaces";
 import { CompositionBar, ScoreDial, TrendChart } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
 import {
@@ -200,7 +200,7 @@ const ScoringContent = ({ id }: { id: string }) => {
       <SectionHeader
         id={id}
         title="Scoring"
-        description="A profile turns measured values into a score. The profile is data — weights, curves, aggregation and trust levels — and every step of the calculation is shown below."
+        description="How your measurements become a score, step by step."
         actions={
           <>
             <Select
@@ -238,10 +238,10 @@ const ScoringContent = ({ id }: { id: string }) => {
       />
 
       {analysis.profile.builtIn && (
-        <Callout tone="accent" title="Built-in profiles are configurable models, not standards">
-          “{analysis.profile.name}” is one declared assessment model. Duplicate it to change weights, curve steepness or
-          missing-data policy; the original stays untouched for comparison.
-        </Callout>
+        <p className="-mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">
+          “{analysis.profile.name}” is a built-in model, not a standard. Duplicate it to change weights or curves; the
+          original stays untouched.
+        </p>
       )}
 
       <PartialModelNotice report={scores} scale={scores.scale} />
