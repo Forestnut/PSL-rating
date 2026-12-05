@@ -49,7 +49,7 @@ export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; 
     : null;
 
   return (
-    <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/85 px-3 backdrop-blur-md supports-[backdrop-filter]:bg-canvas/70 lg:px-5">
+    <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-3 border-b glass px-3 lg:px-5">
       <IconButton
         label="Open navigation"
         onClick={onMenu}

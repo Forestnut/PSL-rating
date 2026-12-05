@@ -87,7 +87,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
   const analysisId = pathname.match(/^\/analysis\/([^/]+)/)?.[1] ?? null;
 
   return (
-    <div className="flex h-full w-full flex-col bg-panel/60">
+    <div className="flex h-full w-full flex-col glass">
       <div className="flex h-14 items-center gap-2.5 border-b border-line px-3.5">
         <BrandMark className="h-6 w-6" />
         <div className="min-w-0">

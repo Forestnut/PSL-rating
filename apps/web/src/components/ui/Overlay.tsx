@@ -131,7 +131,7 @@ export const Modal = ({
         aria-label={typeof title === "string" ? title : "Dialog"}
         tabIndex={-1}
         className={cn(
-          "relative w-full animate-fade-in rounded-xl border border-line bg-panel shadow-pop outline-none",
+          "relative w-full animate-fade-in rounded-xl border glass-strong shadow-pop outline-none",
           sizes[size],
         )}
       >
@@ -189,7 +189,7 @@ export const Sheet = ({
         aria-label={typeof title === "string" ? title : "Details"}
         tabIndex={-1}
         className={cn(
-          "relative flex h-full w-full animate-slide-in flex-col border-l border-line bg-panel shadow-pop outline-none",
+          "relative flex h-full w-full animate-slide-in flex-col border-l glass-strong shadow-pop outline-none",
           width === "wide" ? "max-w-[560px]" : "max-w-[420px]",
         )}
       >
