@@ -10,6 +10,7 @@ import { AnalysisSwitcher } from "./AnalysisSwitcher";
 import { CONFIG_NAV, WORKSPACE_NAV } from "./navigation";
 
 const SECTIONS: Record<string, string> = {
+  summary: "Summary",
   editor: "Landmark Editor",
   harmony: "Harmony",
   angularity: "Angularity",
@@ -39,11 +40,7 @@ export const TopBar = ({ onMenu, mobileNavOpen = false }: { onMenu: () => void; 
 
   const analysisMatch = pathname.match(/^\/analysis\/([^/]+)(?:\/([^/]+))?/);
   const analysisId = analysisMatch?.[1];
-  const section = analysisMatch?.[2]
-    ? (SECTIONS[analysisMatch[2]] ?? analysisMatch[2])
-    : analysisId
-      ? "Overview"
-      : null;
+  const section = analysisMatch?.[2] ? (SECTIONS[analysisMatch[2]] ?? analysisMatch[2]) : analysisId ? "Results" : null;
   const topLevel = !analysisId
     ? (WORKSPACE_NAV.concat(CONFIG_NAV).find((n) => n.href === pathname)?.label ?? SECTIONS[pathname.slice(1)])
     : null;

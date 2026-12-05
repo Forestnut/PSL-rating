@@ -387,7 +387,7 @@ const WIDER_WIDTHS = [600, 768, 1024, 1280] as const;
 const places = (full: string): { name: string; path: string; ready: string }[] => [
   { name: "dashboard", path: "/", ready: `a[href="/analysis/${full}"]` },
   { name: "new", path: "/new", ready: 'input[type="file"]' },
-  { name: "overview", path: `/analysis/${full}`, ready: '[data-testid="radar-chart"] svg' },
+  { name: "overview", path: `/analysis/${full}/summary`, ready: '[data-testid="radar-chart"] svg' },
   { name: "editor", path: `/analysis/${full}/editor?view=front`, ready: '[data-point-id="menton"]' },
   { name: "report", path: `/analysis/${full}/report`, ready: '[data-testid="report-row-reference"]' },
   { name: "scoring", path: `/analysis/${full}/scoring`, ready: "[data-pillar]" },
@@ -513,7 +513,7 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
       },
       {
         name: "overview",
-        path: `/analysis/${full}`,
+        path: `/analysis/${full}/summary`,
         ready: '[data-testid="radar-chart"] svg',
         purpose: async () => {
           const problems: string[] = [];
@@ -900,7 +900,7 @@ describe("every view at 320, 360, 375, 390 and 430 px — and at the widths abov
 
     it("opens the navigation with a tap, lists every destination at finger size, and goes where it is told", async () => {
       const DRAWER = '[data-testid="navigation-drawer"]';
-      await page.goto(`${session.baseUrl}/analysis/${full}`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${session.baseUrl}/analysis/${full}/summary`, { waitUntil: "domcontentloaded" });
       await page.waitForSelector('[data-testid="radar-chart"] svg', { timeout: 60_000 });
       const finger = await fingers(page);
       try {

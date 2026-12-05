@@ -6,6 +6,8 @@ import { Toaster } from "@/components/ui/Overlay";
 import { CommandPalette } from "./CommandPalette";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { MetricDetailDrawer } from "./MetricDetailDrawer";
+import { AmbientBackdrop, LiquidGlassDefs } from "@/components/ui/Glass";
+import { supportsRefraction } from "@/lib/liquidGlass";
 
 export const AppProviders = ({ children }: { children: React.ReactNode }) => {
   const hydrateSettings = useSettingsStore((s) => s.hydrate);
@@ -23,6 +25,11 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
     if (reduceMotion) root.dataset.reduceMotion = "true";
     else delete root.dataset.reduceMotion;
   }, [reduceMotion]);
+
+  // Refraction through an SVG filter is Chromium-only; elsewhere the glass is blur and saturation alone.
+  React.useEffect(() => {
+    if (supportsRefraction()) document.documentElement.classList.add("lg-refract-on");
+  }, []);
 
   // Every change is copied to the recovery journal as it is made; pending changes are written the
   // moment the page is hidden, reloaded or closed, and other tabs are told about stored changes. Installed before start-up reads storage, so a change recovered
@@ -85,6 +92,8 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <>
+      <AmbientBackdrop />
+      <LiquidGlassDefs />
       {children}
       <Toaster />
       <CommandPalette onShowShortcuts={() => setShortcutsOpen(true)} />

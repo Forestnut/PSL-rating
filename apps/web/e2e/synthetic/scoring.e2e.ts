@@ -51,7 +51,7 @@ describe("scoring pages (synthetic renders)", () => {
 
   it("says on the overview how many inputs it does not list", async () => {
     const { keys } = await missingInputs(tab.page, session.baseUrl, id);
-    await tab.page.goto(`${session.baseUrl}/analysis/${id}`, { waitUntil: "domcontentloaded" });
+    await tab.page.goto(`${session.baseUrl}/analysis/${id}/summary`, { waitUntil: "domcontentloaded" });
     await tab.page.waitForFunction(() => /inputs missing/.test(document.body.innerText), { timeout: 60_000 });
     const text = await tab.page.evaluate(() => {
       const details = [...document.querySelectorAll("details")].find((element) =>
@@ -125,7 +125,7 @@ describe("scoring pages (synthetic renders)", () => {
     });
 
     it("carries the caveat to the overview and the printed report", async () => {
-      for (const route of ["", "/report"]) {
+      for (const route of ["/summary", "/report"]) {
         await tab.page.goto(`${session.baseUrl}/analysis/${frontOnly}${route}`, { waitUntil: "domcontentloaded" });
         await tab.page.waitForSelector('[data-testid="coverage-note"]', { timeout: 60_000 });
         const note = await tab.page.$eval('[data-testid="coverage-note"]', (element) => element.textContent ?? "");
@@ -139,7 +139,7 @@ describe("scoring pages (synthetic renders)", () => {
     });
 
     it("says on the overview how many metrics wait for the side photograph", async () => {
-      await tab.page.goto(`${session.baseUrl}/analysis/${frontOnly}`, { waitUntil: "domcontentloaded" });
+      await tab.page.goto(`${session.baseUrl}/analysis/${frontOnly}/summary`, { waitUntil: "domcontentloaded" });
       await tab.page.waitForSelector('[data-testid="side-view-waiting"]', { timeout: 60_000 });
       // The notice used to read "0 side-view metrics cannot be evaluated".
       expect(await tab.page.$eval('[data-testid="side-view-waiting"]', (element) => element.textContent)).toBe(
