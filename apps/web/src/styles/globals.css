@@ -38,6 +38,16 @@
     --warn: 240 184 92;
     --bad: 240 115 106;
 
+    /* Glass: panel colour at --glass-alpha over a soft wash of three tints (see .glass in components). */
+    --glass-alpha: 0.82;
+    --glass-blur: 20px;
+    --glass-edge: 255 255 255;
+    --glass-edge-alpha: 0.08;
+    --glass-highlight: 0.06;
+    --wash-1: 18 30 48;
+    --wash-2: 30 22 46;
+    --wash-3: 14 34 36;
+
     --shadow-panel: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.7);
     --shadow-pop: 0 24px 64px -16px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(var(--line));
 
@@ -66,6 +76,14 @@
     --warn: 154 72 0;
     --bad: 190 40 40;
 
+    --glass-alpha: 0.72;
+    --glass-edge: 255 255 255;
+    --glass-edge-alpha: 0.75;
+    --glass-highlight: 0.9;
+    --wash-1: 208 224 255;
+    --wash-2: 232 216 255;
+    --wash-3: 255 228 216;
+
     --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.06);
     --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.25), 0 0 0 1px rgb(var(--line));
 
@@ -89,6 +107,14 @@
     --warn: 154 72 0;
     --bad: 190 40 40;
 
+    --glass-alpha: 0.76;
+    --glass-edge: 255 255 255;
+    --glass-edge-alpha: 0.7;
+    --glass-highlight: 0.85;
+    --wash-1: 250 226 200;
+    --wash-2: 244 214 214;
+    --wash-3: 226 232 206;
+
     --shadow-panel: 0 1px 2px 0 rgb(43 33 24 / 0.08);
     --shadow-pop: 0 16px 40px -12px rgb(43 33 24 / 0.3), 0 0 0 1px rgb(var(--line));
 
@@ -106,6 +132,11 @@
 
   body {
     @apply bg-canvas text-ink font-sans;
+    background-image:
+      radial-gradient(60rem 40rem at 8% -8%, rgb(var(--wash-1) / 0.9), transparent 70%),
+      radial-gradient(50rem 36rem at 96% 4%, rgb(var(--wash-2) / 0.75), transparent 70%),
+      radial-gradient(56rem 40rem at 60% 108%, rgb(var(--wash-3) / 0.7), transparent 70%);
+    background-attachment: fixed;
     font-feature-settings: "cv11", "ss01";
     font-variant-numeric: tabular-nums;
   }
@@ -174,8 +205,52 @@
     @apply font-mono tabular-nums;
   }
 
+  /*
+   * Liquid glass. `.panel` is translucent with a light edge and a top highlight but no blur (it sits
+   * on the page wash, and blurring dozens of cards costs more than it shows). Chrome that content
+   * scrolls or opens over — sidebar, top bar, dialogs, drawers, the command palette — uses `.glass`,
+   * which also blurs what is behind it. Text colours are checked against the worst blend in
+   * tests/contrast.test.ts.
+   */
   .panel {
-    @apply rounded-card border border-line bg-panel shadow-panel;
+    @apply rounded-card border shadow-panel;
+    background: rgb(var(--panel) / var(--glass-alpha));
+    border-color: rgb(var(--glass-edge) / var(--glass-edge-alpha));
+    box-shadow:
+      var(--shadow-panel),
+      inset 0 1px 0 rgb(255 255 255 / var(--glass-highlight));
+  }
+
+  .glass {
+    background: rgb(var(--panel) / var(--glass-alpha));
+    border-color: rgb(var(--glass-edge) / var(--glass-edge-alpha));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+  }
+
+  /* Dialogs sit over a dim backdrop and must stay legible whatever is behind them. */
+  .glass-strong {
+    background: rgb(var(--panel) / calc(var(--glass-alpha) + 0.18));
+    border-color: rgb(var(--glass-edge) / var(--glass-edge-alpha));
+    -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.4)) saturate(1.8);
+    backdrop-filter: blur(calc(var(--glass-blur) * 1.4)) saturate(1.8);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass,
+    .glass-strong {
+      background: rgb(var(--panel));
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .glass,
+    .glass-strong,
+    .panel {
+      background: rgb(var(--panel));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 
   .panel-inset {

@@ -65,7 +65,7 @@ export const AppShell = ({ children }: { children: React.ReactNode }) => {
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
-            className="relative h-full w-[260px] animate-slide-in border-r border-line bg-panel"
+            className="relative h-full w-[260px] animate-slide-in border-r glass-strong"
           >
             <div className="absolute right-2 top-2 z-10">
               <IconButton label="Close navigation" size="xs" onClick={() => setMobileOpen(false)}>

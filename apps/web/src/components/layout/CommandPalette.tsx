@@ -176,7 +176,7 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
   return (
     <div className="fixed inset-0 z-[70] flex items-start justify-center px-4 pt-[12vh]">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-[2px]" onClick={() => setOpen(false)} aria-hidden />
-      <div className="relative w-full max-w-xl animate-fade-in overflow-hidden rounded-xl border border-line bg-panel shadow-pop">
+      <div className="relative w-full max-w-xl animate-fade-in overflow-hidden rounded-xl border glass-strong shadow-pop">
         <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
           <Search className="h-3.5 w-3.5 text-faint" />
           <input

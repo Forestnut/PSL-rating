@@ -109,3 +109,35 @@ describe.each(["light", "warm"])("WCAG AA for text in the %s theme", (theme) => 
     }
   });
 });
+
+describe.each([null, "light", "warm"])("glass surfaces keep text readable (%s theme)", (theme) => {
+  const num = (name: string) => {
+    const match = themeCss().match(new RegExp(`--${name}:\\s*([\\d.]+);`));
+    if (!match) throw new Error(`token --${name} not found`);
+    return Number(match[1]);
+  };
+  const blend = (
+    top: [number, number, number],
+    bottom: [number, number, number],
+    alpha: number,
+  ): [number, number, number] =>
+    [0, 1, 2].map((i) => top[i]! * alpha + bottom[i]! * (1 - alpha)) as [number, number, number];
+
+  it.each(textColors)("text-%s on a translucent panel over the worst wash", (name) => {
+    activeTheme = theme;
+    try {
+      const alpha = num("glass-alpha");
+      for (const wash of ["wash-1", "wash-2", "wash-3"]) {
+        // The overlay palette uses the strong variant (+0.18), the plain one is the weaker case.
+        const surface = blend(token("panel"), token(wash), alpha);
+        const ratio = contrast(token(name), surface);
+        expect(
+          ratio,
+          `${theme ?? "dark"}: ${name} on glass over ${wash} is ${ratio.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(AA);
+      }
+    } finally {
+      activeTheme = null;
+    }
+  });
+});
