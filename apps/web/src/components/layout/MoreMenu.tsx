@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Link, useLocation } from "react-router";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { ShieldCheck, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CONFIG_NAV, WORKSPACE_NAV, analysisNav, type NavItem } from "./navigation";

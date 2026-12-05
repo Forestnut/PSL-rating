@@ -1,5 +1,6 @@
 import * as React from "react";
-import { animate, useReducedMotion } from "motion/react";
+import { animate } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { motionReduced } from "@/lib/liquidGlass";
 
 /** A number that counts up to its value when it appears and glides to a new one when it changes. */

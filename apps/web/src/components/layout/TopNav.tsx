@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Link, useLocation } from "react-router";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { LayoutGroup, motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Command, MoreHorizontal, Plus, Search } from "lucide-react";
 import { Glass } from "@/components/ui/Glass";
 import { StatusDot } from "@/components/ui/Indicators";

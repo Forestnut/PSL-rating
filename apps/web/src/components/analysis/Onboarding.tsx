@@ -1,115 +1,87 @@
 import { Link } from "react-router";
-import { ArrowRight, Camera, Crosshair, ListChecks, ScanLine, ShieldCheck } from "lucide-react";
+import { motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { Camera, Crosshair, Gauge, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Indicators";
-import { Panel } from "@/components/ui/Surfaces";
+import { Glass } from "@/components/ui/Glass";
 
 const STEPS = [
   {
-    title: "Add your photographs",
-    body: "One straight-on front view and one true profile. The quality panel checks sharpness, exposure, head rotation and landmark coverage before you rely on any number.",
+    title: "Add photos",
+    body: "A straight-on front view and a true profile. A quick quality check tells you if they are good enough.",
     icon: Camera,
   },
   {
-    title: "Place and correct landmarks",
-    body: "MediaPipe detects 45 of the 51 catalogue landmarks in the browser; the remaining six are placed by hand. Every point is draggable, and any point you disagree with can be replaced.",
+    title: "Check the landmarks",
+    body: "Points are found in your browser. Drag any that sit in the wrong place.",
     icon: Crosshair,
   },
   {
-    title: "Read the geometry",
-    body: "91 metrics are computed from the landmarks with plain trigonometry — thirds, fifths, canthal tilt, gonial angle, E-line. No model guesses a measurement.",
-    icon: ScanLine,
-  },
-  {
-    title: "Score, interpret, track",
-    body: "Pick a scoring profile, override anything you disagree with, then snapshot the analysis to compare it later without history being rewritten.",
-    icon: ListChecks,
+    title: "Read your results",
+    body: "See every measurement on your face, ranked by what needs attention first.",
+    icon: Gauge,
   },
 ];
 
-export const Onboarding = ({ onDismiss }: { onDismiss?: () => void }) => (
-  <div className="mx-auto flex max-w-5xl flex-col gap-6">
-    <div>
-      <Badge tone="accent">Start here</Badge>
-      <h1 className="mt-3 text-2xl font-medium tracking-tight text-ink">A measurement workbench for your face</h1>
-      <p className="mt-2 max-w-2xl text-base leading-relaxed text-muted">
-        FaceLab separates what can be measured from what can only be judged. Landmarks produce deterministic geometry;
-        scoring profiles decide what those numbers mean; AI, when you enable it, only interprets — it never invents a
-        measurement.
-      </p>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Link to="/new">
-          <Button variant="primary" size="lg" leadingIcon={<Camera className="h-4 w-4" />}>
-            Create your first analysis
-          </Button>
-        </Link>
-        <Link to="/library">
-          <Button variant="outline" size="lg">
-            Browse the metric catalogue
-          </Button>
-        </Link>
+/** First run: what the app does in three steps and one button. The detail lives in Results. */
+export const Onboarding = ({ onDismiss }: { onDismiss?: () => void }) => {
+  const reduced = useReducedMotion();
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col items-center gap-10 pt-6 text-center lg:pt-12">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Measure your face, step by step</h1>
+        <p className="mx-auto mt-3 max-w-xl text-[17px] leading-relaxed text-muted">
+          Landmarks give exact geometry. A scoring profile decides what the numbers mean. AI is optional and never
+          invents a measurement.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+          <Link to="/new">
+            <Button variant="primary" size="lg" leadingIcon={<Camera className="h-4 w-4" />}>
+              Create your first analysis
+            </Button>
+          </Link>
+          <Link to="/library">
+            <Button variant="ghost" size="lg">
+              Browse the metric catalogue
+            </Button>
+          </Link>
+        </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-faint">
-        <span className="flex items-center gap-1.5">
-          <ShieldCheck className="h-3 w-3 text-good" />
-          Photos are stored in this browser only. Nothing is uploaded unless you explicitly send it to a provider.
-        </span>
-        {onDismiss && (
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="tap-link rounded text-faint underline decoration-line underline-offset-2 transition-colors hover:text-muted hover:decoration-faint"
+
+      <ol className="grid w-full grid-cols-1 gap-3 text-left md:grid-cols-3">
+        {STEPS.map((step, index) => (
+          <motion.li
+            key={step.title}
+            initial={reduced ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.08 * index, type: "spring", stiffness: 160, damping: 22 }}
           >
+            <Glass className="h-full p-5">
+              <step.icon className="h-5 w-5 text-accent" strokeWidth={1.7} aria-hidden />
+              <h2 className="mt-3 text-[16px] font-semibold text-ink">
+                <span className="sr-only">Step {index + 1}: </span>
+                {step.title}
+              </h2>
+              <p className="mt-1 text-[14px] leading-relaxed text-muted">{step.body}</p>
+            </Glass>
+          </motion.li>
+        ))}
+      </ol>
+
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[14px] text-muted">
+        <span className="flex items-center gap-1.5">
+          <ShieldCheck className="h-4 w-4 text-good" aria-hidden />
+          Photos stay on this device unless you send them to a provider.
+        </span>
+        <Link to="/history" className="tap-link text-accent hover:underline">
+          Already have analyses? Open history
+        </Link>
+        {onDismiss && (
+          <button type="button" onClick={onDismiss} className="tap-link underline underline-offset-2 hover:text-ink">
             Hide this page
           </button>
         )}
       </div>
     </div>
-
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-      {STEPS.map((step, index) => (
-        <Panel key={step.title} className="flex flex-col gap-2 p-4">
-          <div className="flex items-center justify-between">
-            <step.icon className="h-4 w-4 text-accent" strokeWidth={1.6} />
-            <span className="numeric text-xs text-faint">0{index + 1}</span>
-          </div>
-          <div className="text-md font-medium text-ink">{step.title}</div>
-          <p className="text-sm leading-relaxed text-muted">{step.body}</p>
-        </Panel>
-      ))}
-    </div>
-
-    <Panel className="grid grid-cols-1 gap-4 p-4 md:grid-cols-3">
-      <div>
-        <div className="micro-label mb-1">Deterministic by design</div>
-        <p className="text-sm leading-relaxed text-muted">
-          Every ratio, angle and score is computed from landmark coordinates with unit-tested functions. The same inputs
-          always produce the same output, and every metric shows its formula and source points.
-        </p>
-      </div>
-      <div>
-        <div className="micro-label mb-1">Honest uncertainty</div>
-        <p className="text-sm leading-relaxed text-muted">
-          Camera rotation, focal length and landmark confidence are quantified. Metrics that cannot be trusted are
-          flagged or left empty instead of being filled with a plausible-looking guess.
-        </p>
-      </div>
-      <div>
-        <div className="micro-label mb-1">Yours to configure</div>
-        <p className="text-sm leading-relaxed text-muted">
-          Reference ranges, weights, region models and scales are data, not code. Clone the PSL model, reweight it, or
-          build a profile that ignores everything you consider noise.
-        </p>
-      </div>
-    </Panel>
-
-    <div className="flex items-center justify-between rounded-lg border border-line bg-panel/60 px-4 py-3">
-      <div className="text-base text-muted">
-        Already have analyses? They are listed on this dashboard, with the newest first.
-      </div>
-      <Link to="/history" className="inline-flex items-center gap-1 text-base text-accent hover:underline">
-        Open history <ArrowRight className="h-3 w-3" />
-      </Link>
-    </div>
-  </div>
-);
+  );
+};

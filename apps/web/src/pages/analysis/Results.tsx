@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useParams, useSearchParams } from "react-router";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { LayoutGroup, motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { RefreshCw } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { Page } from "@/components/layout/Page";

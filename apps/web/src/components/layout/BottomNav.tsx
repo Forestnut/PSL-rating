@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { LayoutGroup, motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Menu } from "lucide-react";
 import { Glass } from "@/components/ui/Glass";
 import { cn } from "@/lib/utils";

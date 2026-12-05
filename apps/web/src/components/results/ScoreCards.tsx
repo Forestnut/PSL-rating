@@ -1,4 +1,5 @@
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Glass } from "@/components/ui/Glass";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { scoreColor } from "@/components/ui/DataViz";
