@@ -34,15 +34,15 @@ const config: Config = {
       /**
        * One type scale. Before this the UI used seventeen ad-hoc `text-[Npx]` sizes; the utilities
        * below map each of those buckets to the same pixel value, so call sites read as a scale
-       * (`text-3xs` … `text-lg`) while the rendered size is byte-for-byte what it was.
+       * (`text-3xs` … `text-lg`) while the rendered size is the size each one had when the scale was introduced; raised one step (below) because the dense screens were hard to read.
        */
       fontSize: {
-        "3xs": ["8px", { lineHeight: "1.15" }],
-        "2xs": ["9px", { lineHeight: "1.25" }],
-        xs: ["10px", { lineHeight: "1.35" }],
-        sm: ["11px", { lineHeight: "1.45" }],
-        base: ["12px", { lineHeight: "1.5" }],
-        md: ["13px", { lineHeight: "1.55" }],
+        "3xs": ["9px", { lineHeight: "1.15" }],
+        "2xs": ["10px", { lineHeight: "1.25" }],
+        xs: ["11px", { lineHeight: "1.35" }],
+        sm: ["12px", { lineHeight: "1.45" }],
+        base: ["13px", { lineHeight: "1.5" }],
+        md: ["14px", { lineHeight: "1.55" }],
         lg: ["19px", { lineHeight: "1.3" }],
         section: ["17px", { lineHeight: "1.35" }],
         // Display sizes: a page title, a headline figure, and the two largest numbers the app shows.

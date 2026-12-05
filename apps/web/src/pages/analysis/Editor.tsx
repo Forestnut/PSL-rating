@@ -854,7 +854,7 @@ const EditorContent = () => {
     // the landmark list and the photograph was centred in a canvas far taller than the window. On wide
     // screens the editor fills the viewport below the 56 px top bar and the side panel scrolls on its own.
     <div
-      className="flex min-h-0 flex-col lg:h-[calc(100vh-56px)]"
+      className="mx-3 mt-3 flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line/60 bg-panel/90 shadow-sm lg:mx-5 lg:h-[calc(100svh-7rem)]"
       data-testid="landmark-editor"
       data-view={view}
       data-detection={detecting ? "running" : detectRuns === 0 ? "idle" : (detectKind ?? "ok")}
@@ -1039,7 +1039,7 @@ const EditorContent = () => {
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-col border-l border-line bg-panel/40">
+        <div className="flex min-h-0 flex-col border-l border-line bg-canvas/50">
           <div className="flex border-b border-line">
             {(
               [
