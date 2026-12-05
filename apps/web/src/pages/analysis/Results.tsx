@@ -1,7 +1,7 @@
 import * as React from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { FileText, LayoutList, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
@@ -159,11 +159,6 @@ const ResultsContent = ({ id }: { id: string }) => {
           <h1 className="break-words text-2xl font-semibold tracking-tight text-ink">{analysis.name}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={`/analysis/${id}/summary`}>
-            <Button size="sm" variant="secondary" leadingIcon={<LayoutList className="h-3.5 w-3.5" />}>
-              Summary
-            </Button>
-          </Link>
           <Button
             size="sm"
             variant="secondary"
@@ -175,11 +170,6 @@ const ResultsContent = ({ id }: { id: string }) => {
           >
             Snapshot
           </Button>
-          <Link to={`/analysis/${id}/report`}>
-            <Button size="sm" variant="primary" leadingIcon={<FileText className="h-3.5 w-3.5" />}>
-              Report
-            </Button>
-          </Link>
         </div>
       </div>
 
@@ -208,7 +198,7 @@ const ResultsContent = ({ id }: { id: string }) => {
       />
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="sticky top-14 z-20 lg:top-20">
+        <div className="sticky top-[5.5rem] z-20 lg:top-24">
           <FaceStage
             analysisId={id}
             view={view}

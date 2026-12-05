@@ -91,7 +91,7 @@ const LatestAnalysisPanel = () => {
                   Landmarks
                 </Button>
               </Link>
-              <Link to={`/analysis/${latest.id}/harmony`}>
+              <Link to={`/analysis/${latest.id}`}>
                 <Button size="sm" variant="outline">
                   Harmony
                 </Button>
