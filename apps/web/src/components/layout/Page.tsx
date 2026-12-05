@@ -17,7 +17,7 @@ export const Page = ({
 }: React.HTMLAttributes<HTMLDivElement> & { width?: "wide" | "form" | "report" }) => (
   <div
     className={cn(
-      "mx-auto flex min-w-0 flex-col gap-4 p-4 lg:gap-5 lg:p-6",
+      "mx-auto flex min-w-0 flex-col gap-4 p-4 pt-8 lg:gap-5 lg:p-6 lg:pt-10",
       width === "wide" && "max-w-[1240px]",
       width === "form" && "max-w-[1120px]",
       width === "report" && "max-w-[1000px]",

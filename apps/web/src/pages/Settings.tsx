@@ -393,11 +393,9 @@ export default function SettingsPage() {
   return (
     <Page width="form">
       <div>
-        <div className="micro-label">Configuration</div>
-        <h1 className="text-lg font-medium tracking-tight text-ink">Settings</h1>
-        <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
-          Preferences are stored in this browser only. Provider credentials are written to a server-side vault and are
-          never returned to the browser after saving.
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">Settings</h1>
+        <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-muted">
+          Stored in this browser only. Provider keys are never shown again after saving.
         </p>
       </div>
 
