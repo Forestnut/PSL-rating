@@ -13,6 +13,7 @@ import { REFERENCE_LINE_PRESETS } from "@facelab/domain/analysis/measurements";
 import { LANDMARK_CATALOG } from "@facelab/domain/landmarks/catalog";
 import { EVIDENCE_HINT, EVIDENCE_LABEL, type EvidenceLevel } from "@facelab/domain/metrics/reference";
 import { deletePrompt, listPrompts, savePrompt, type SavedPrompt } from "@/lib/persistence";
+import { Glass } from "@/components/ui/Glass";
 import { cn, formatRelative, uid } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
@@ -740,32 +741,38 @@ export default function LibraryPage() {
         </p>
       </div>
 
-      <div className="flex gap-1">
+      <Glass
+        pill
+        className="flex w-fit max-w-full gap-1 overflow-x-auto p-1"
+        role="tablist"
+        aria-label="Library sections"
+      >
         {STORTER_TABS.map((item) => (
           <button
             key={item.id}
+            role="tab"
+            aria-selected={tab === item.id}
             onClick={() => setTab(item.id)}
             className={cn(
-              "rounded-md border px-2.5 py-1 text-sm transition-colors",
-              tab === item.id ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink",
+              "shrink-0 rounded-full px-3.5 py-1.5 text-sm transition-colors",
+              tab === item.id ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
             )}
           >
             {item.label}
           </button>
         ))}
-      </div>
+      </Glass>
 
       {tab === "custom" && <CustomMetrics />}
       {tab === "catalog" && <Catalogue />}
       {tab === "lines" && <ReferenceLines />}
       {tab === "prompts" && <Prompts />}
 
-      <div className="flex items-start gap-2 rounded-md border border-line bg-panel/50 px-3 py-2 text-xs leading-relaxed text-faint">
+      <div className="flex items-start gap-2 text-xs leading-relaxed text-faint">
         <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
         <span>
-          Formulas never execute arbitrary code: the parser only accepts numbers, landmark ids, the fixed function set
-          and arithmetic. Division by zero yields “no value” instead of an error, and a metric that cannot resolve its
-          landmarks is reported as missing rather than guessed. See{" "}
+          Formulas never run arbitrary code. Division by zero gives “no value”, and a metric whose landmarks are missing
+          is reported as missing, never guessed. See{" "}
           <Link to="/profiles" className="text-accent hover:underline">
             scoring profiles
           </Link>{" "}
