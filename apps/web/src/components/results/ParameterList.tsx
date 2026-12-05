@@ -1,5 +1,6 @@
 import * as React from "react";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Link } from "react-router";
 import { ArrowUpRight, Search } from "lucide-react";
 import type { MetricResult } from "@facelab/domain/metrics/types";

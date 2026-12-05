@@ -1,4 +1,5 @@
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { domainFor, scoreColor } from "@/components/ui/DataViz";
 import type { ReferenceRange } from "@facelab/domain/metrics/reference";
 

@@ -1,5 +1,6 @@
 import * as React from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Camera, Crosshair, Eye, EyeOff, ImagePlus } from "lucide-react";
 import { ImageWithOverlay, type OverlayPoint } from "@/components/analysis/ImageWithOverlay";
 import { ImageActions } from "@/components/analysis/ImageActions";

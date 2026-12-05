@@ -1,5 +1,6 @@
 import { Link } from "react-router";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Camera, Crosshair, Gauge, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Glass } from "@/components/ui/Glass";
