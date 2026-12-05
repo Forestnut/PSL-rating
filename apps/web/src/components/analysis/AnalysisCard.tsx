@@ -27,7 +27,7 @@ export const AnalysisThumb = ({ analysis, className }: { analysis: Analysis; cla
 export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
   const snapshot = newestScoredSnapshot(analysis);
   const display = snapshot?.scores.display ?? null;
-  const scale = analysis.profile.scale;
+  const scale = snapshot?.scores.scale ?? analysis.profile.scale;
   const percent = display === null ? null : ((display - scale.min) / (scale.max - scale.min)) * 100;
 
   return (

@@ -27,7 +27,7 @@ const LatestHero = () => {
   const url = useImageUrl(image?.blobId);
   if (!latest) return null;
   const snapshot = newestScoredSnapshot(latest);
-  const scale = latest.profile.scale;
+  const scale = snapshot?.scores.scale ?? latest.profile.scale;
   const display = snapshot?.scores.display ?? null;
   const percent = display === null ? null : ((display - scale.min) / (scale.max - scale.min)) * 100;
   const pillars = Object.entries(snapshot?.summary.pillars ?? {}).filter(([, v]) => v !== null) as [string, number][];
