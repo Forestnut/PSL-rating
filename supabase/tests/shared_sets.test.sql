@@ -121,6 +121,7 @@ select tests.eq('leaving takes the friend''s photo out of the set',
   (select count(*) from public.set_photos where added_by = tests.uid(2)), 0::bigint);
 select tests.as_user(2);
 select tests.eq('ex-member no longer sees the owner''s photos', tests.count('select 1 from public.photos where owner_id = tests.uid(1)'), 0::bigint);
+select tests.eq('ex-member cannot read the set votes they cast', tests.count('select 1 from public.comparisons'), 0::bigint);
 select tests.as_user(1);
 select tests.eq('owner cannot leave their own set', tests.rows_changed($q$delete from public.rating_set_members where user_id = tests.uid(1)$q$), 0::bigint);
 select tests.eq('owner deletes the set', tests.rows_changed('delete from public.rating_sets'), 1::bigint);

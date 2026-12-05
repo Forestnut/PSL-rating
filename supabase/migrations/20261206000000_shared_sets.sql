@@ -180,5 +180,10 @@ create policy "comparisons: rater adds in a set" on public.comparisons
     and (select count(*) from public.set_photos sp where sp.set_id = comparisons.set_id and sp.photo_id in (winner_id, loser_id)) = 2
     and not exists (select 1 from public.photos p where p.id in (winner_id, loser_id) and p.owner_id = auth.uid())
   );
+-- The first migration let a rater read every vote they cast. Policies are OR-ed, so that would let a
+-- former member keep reading a set's votes: limit it to private votes.
+drop policy "comparisons: rater reads" on public.comparisons;
+create policy "comparisons: rater reads private votes" on public.comparisons
+  for select using (rater_id = auth.uid() and set_id is null);
 create policy "comparisons: members read their set's votes" on public.comparisons
   for select using (set_id is not null and public.is_set_member(set_id));
