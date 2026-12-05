@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_THEME, THEME_KEY, applyTheme, isTheme, readTheme, saveTheme } from "../src/lib/theme";
+import { DEFAULT_THEME, THEME_COLORS, THEME_KEY, applyTheme, isTheme, readTheme, saveTheme } from "../src/lib/theme";
 
 const memory = () => {
   const data = new Map<string, string>();
@@ -64,6 +64,15 @@ describe("theme", () => {
     expect(root.attrs.get("data-theme")).toBe("warm");
     applyTheme("dark", root);
     expect(root.attrs.get("data-theme")).toBe("dark");
+  });
+
+  it("keeps the browser theme colour in step with the theme", () => {
+    const root = fakeRoot();
+    const meta = { content: THEME_COLORS.light };
+    applyTheme("dark", root, meta);
+    expect(meta.content).toBe(THEME_COLORS.dark);
+    applyTheme("warm", root, meta);
+    expect(meta.content).toBe(THEME_COLORS.warm);
   });
 
   it("rejects unknown names", () => {
