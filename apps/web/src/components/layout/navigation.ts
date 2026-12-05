@@ -29,27 +29,9 @@ export const analysisNav = (id: string): NavItem[] => [
   },
   {
     href: `/analysis/${id}/editor`,
-    label: "Landmark Editor",
+    label: "Landmarks",
     icon: "Crosshair",
     description: "Detect, place and correct landmarks",
-  },
-  {
-    href: `/analysis/${id}/harmony`,
-    label: "Harmony",
-    icon: "Ruler",
-    description: "Front and side proportion metrics",
-  },
-  {
-    href: `/analysis/${id}/angularity`,
-    label: "Angularity",
-    icon: "Triangle",
-    description: "Bone structure and jaw geometry",
-  },
-  {
-    href: `/analysis/${id}/dimorphism`,
-    label: "Dimorphism",
-    icon: "Scale",
-    description: "Sex-typical shape descriptors",
   },
   {
     href: `/analysis/${id}/features`,
@@ -65,10 +47,11 @@ export const analysisNav = (id: string): NavItem[] => [
   },
   {
     href: `/analysis/${id}/ai`,
-    label: "AI Analysis",
+    label: "AI",
     icon: "Sparkles",
-    description: "Interpretation and recommendations",
+    description: "Optional interpretation and recommendations",
   },
+  { href: `/analysis/${id}/report`, label: "Report", icon: "FileText", description: "A printable report" },
 ];
 
 export const CONFIG_NAV: NavItem[] = [

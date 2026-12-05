@@ -1,0 +1,182 @@
+import * as React from "react";
+import { Link, useLocation } from "react-router";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ShieldCheck, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { CONFIG_NAV, WORKSPACE_NAV, analysisNav, type NavItem } from "./navigation";
+import { NAV_ICONS } from "./navIcons";
+
+const Row = ({ item, onNavigate, active }: { item: NavItem; onNavigate: () => void; active: boolean }) => {
+  const Icon = NAV_ICONS[item.icon] ?? NAV_ICONS.LayoutDashboard;
+  return (
+    <Link
+      to={item.href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "focusring tap-row flex items-center gap-3 rounded-xl px-3 py-2 text-base transition-colors",
+        active ? "bg-panel/90 text-ink" : "text-muted hover:bg-panel/60 hover:text-ink",
+      )}
+    >
+      <Icon className={cn("h-4 w-4 shrink-0", active ? "text-accent" : "text-faint")} strokeWidth={1.8} />
+      <span className="min-w-0">
+        <span className="block truncate">{item.label}</span>
+        <span className="block truncate text-xs text-faint">{item.description}</span>
+      </span>
+    </Link>
+  );
+};
+
+const Sections = ({ onNavigate, everything }: { onNavigate: () => void; everything: boolean }) => {
+  const pathname = useLocation().pathname;
+  const analysisId = pathname.match(/^\/analysis\/([^/]+)/)?.[1] ?? null;
+  const sections: { title: string; items: NavItem[] }[] = [];
+  if (everything && analysisId) sections.push({ title: "This analysis", items: analysisNav(analysisId) });
+  if (everything) sections.push({ title: "Places", items: WORKSPACE_NAV });
+  sections.push({ title: "Configure", items: CONFIG_NAV });
+  return (
+    <div className="space-y-3">
+      {sections.map((section) => (
+        <div key={section.title}>
+          <div className="px-3 pb-1 text-xs font-medium text-faint">{section.title}</div>
+          {section.items.map((item) => (
+            <Row key={item.href} item={item} onNavigate={onNavigate} active={pathname === item.href} />
+          ))}
+        </div>
+      ))}
+      <div className="flex items-start gap-2 px-3 pt-1 text-xs leading-relaxed text-faint">
+        <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-good" strokeWidth={1.8} />
+        <span>Local-first: photos stay in this browser. External AI is opt-in per request and clearly labelled.</span>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Everything that is not one of the few places in the bar. On a wide screen a popover under the
+ * button; on a phone a sheet from the bottom, which holds every destination.
+ */
+export const MoreMenu = ({
+  variant,
+  open,
+  onClose,
+}: {
+  variant: "popover" | "sheet";
+  open: boolean;
+  onClose: () => void;
+}) => {
+  const reduced = useReducedMotion();
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const key = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    const outside = (event: MouseEvent) => {
+      if (variant === "popover" && ref.current && !ref.current.contains(event.target as Node)) {
+        // The button that opens it handles its own click.
+        if (!(event.target as HTMLElement).closest("[aria-haspopup='menu']")) onClose();
+      }
+    };
+    document.addEventListener("keydown", key);
+    document.addEventListener("mousedown", outside);
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("mousedown", outside);
+    };
+  }, [open, onClose, variant]);
+
+  // The sheet is a dialog: focus goes in, Tab stays in, and focus returns to the button on close.
+  React.useEffect(() => {
+    if (!open || variant !== "sheet") return;
+    const previous = document.activeElement as HTMLElement | null;
+    const container = ref.current;
+    container?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !container) return;
+      const items = [...container.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")];
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", trap, true);
+    return () => {
+      document.removeEventListener("keydown", trap, true);
+      previous?.focus?.({ preventScroll: true });
+    };
+  }, [open, variant]);
+
+  if (variant === "popover") {
+    return (
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            ref={ref}
+            role="menu"
+            aria-label="More"
+            initial={reduced ? false : { opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            className="absolute right-0 top-12 z-40 w-[19rem] origin-top-right"
+          >
+            <div className="rounded-2xl border border-line/70 bg-panel p-2 shadow-pop">
+              <Sections onNavigate={onClose} everything={false} />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
+  }
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 lg:hidden" data-testid="navigation-drawer">
+          <motion.div
+            className="absolute inset-0 bg-black/40"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            aria-hidden
+          />
+          <motion.div
+            ref={ref}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation"
+            id="mobile-navigation"
+            initial={reduced ? false : { y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ type: "spring", stiffness: 380, damping: 38 }}
+            className="absolute inset-x-0 bottom-0 max-h-[85svh] overflow-y-auto"
+          >
+            <div className="rounded-t-3xl border border-line/70 bg-panel p-3 pb-6 shadow-pop">
+              <div className="mb-2 flex items-center justify-between px-3">
+                <span className="text-md font-semibold text-ink">Menu</span>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close navigation"
+                  className="focusring flex h-9 w-9 items-center justify-center rounded-full bg-panel/70 text-muted"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <Sections onNavigate={onClose} everything />
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+};
