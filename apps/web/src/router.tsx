@@ -41,6 +41,7 @@ export const routes: RouteObject[] = [
               { path: "compare", ...page(() => import("@/pages/Compare")) },
               { path: "profiles", ...page(() => import("@/pages/Profiles")) },
               { path: "facegpt", ...page(() => import("@/pages/FaceGPT")) },
+              { path: "rate", ...page(() => import("@/pages/Rate")) },
               { path: "account", ...page(() => import("@/pages/Account")) },
               { path: "settings", ...page(() => import("@/pages/Settings")) },
               {
