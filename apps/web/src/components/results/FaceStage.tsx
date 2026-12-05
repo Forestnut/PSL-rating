@@ -41,10 +41,12 @@ export const FaceStage = ({
   const [showAll, setShowAll] = React.useState(false);
   const [zoom, setZoom] = React.useState(true);
 
+  // A photograph turned a quarter in the editor is shown turned: the stage takes its turned shape.
+  const quarterTurn = !!image && Math.abs(Math.round(image.rotation / 90)) % 2 === 1;
   const frame = React.useMemo(() => {
-    if (!image || !zoom) return { scale: 1, x: 0, y: 0 };
+    if (!image || !zoom || quarterTurn) return { scale: 1, x: 0, y: 0 };
     return frameFor(focusOf(overlay, image.width, image.height), image.width, image.height);
-  }, [image, overlay, zoom]);
+  }, [image, overlay, zoom, quarterTurn]);
 
   const allPoints = React.useMemo<OverlayPoint[]>(() => {
     if (!showAll || !landmarkSet) return [];
@@ -73,7 +75,7 @@ export const FaceStage = ({
     );
   }
 
-  const aspect = image.width / image.height;
+  const aspect = quarterTurn ? image.height / image.width : image.width / image.height;
   const animate = !(reduced || motionReduced());
 
   return (
@@ -90,17 +92,22 @@ export const FaceStage = ({
           animate={{ scale: frame.scale, x: `${frame.x * 100}%`, y: `${frame.y * 100}%` }}
           transition={animate ? { type: "spring", stiffness: 120, damping: 22, mass: 0.9 } : { duration: 0 }}
         >
-          <ImageWithOverlay
-            src={imageUrl}
-            width={image.width}
-            height={image.height}
-            rotation={image.rotation}
-            viewportScale={frame.scale}
-            primitives={overlay?.primitives ?? []}
-            points={allPoints}
-            className="h-full w-full"
-            alt={`${title}, ${VIEW_NAME[view]} photograph`}
-          />
+          <div
+            className={quarterTurn ? "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" : "h-full w-full"}
+            style={quarterTurn ? { width: `${(1 / aspect) * 100}%`, height: `${aspect * 100}%` } : undefined}
+          >
+            <ImageWithOverlay
+              src={imageUrl}
+              width={image.width}
+              height={image.height}
+              rotation={image.rotation}
+              viewportScale={frame.scale}
+              primitives={overlay?.primitives ?? []}
+              points={allPoints}
+              className="h-full w-full"
+              alt={`${title}, ${VIEW_NAME[view]} photograph`}
+            />
+          </div>
         </motion.div>
         <div className="absolute left-2.5 top-2.5">
           <span className="lg lg-pill inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium text-ink">
