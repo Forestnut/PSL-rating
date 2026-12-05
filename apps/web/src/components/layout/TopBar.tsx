@@ -24,6 +24,7 @@ const SECTIONS: Record<string, string> = {
   profiles: "Scoring Profiles",
   settings: "Settings",
   facegpt: "FaceGPT",
+  account: "Account",
   new: "New analysis",
 };
 

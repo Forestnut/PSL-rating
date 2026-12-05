@@ -13,6 +13,10 @@ const host = process.env.FACELAB_WEB_HOST ?? "127.0.0.1";
 
 export default defineConfig({
   plugins: [react()],
+  // `.env.local` lives at the repository root. Only the two public cloud values are exposed to the
+  // browser (the project URL and the publishable key); nothing else from the environment is.
+  envDir: fileURLToPath(new URL("../..", import.meta.url)),
+  envPrefix: ["VITE_", "FACELAB_SUPABASE_"],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
