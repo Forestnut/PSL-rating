@@ -30,7 +30,7 @@ Stan z 2026-12-05. Krótko i szczerze.
 
 ## Co dalej (w tej kolejności)
 
-1. **Zebrać własne porównania** na stronie Rate faces: kilkadziesiąt zdjęć za zgodą osób, kilkaset głosów (od kilku osób, każda na swoim koncie).
+1. **Zebrać własne porównania** na stronie Rate faces: kilkadziesiąt zdjęć za zgodą osób i kilkaset głosów. Dziś każde konto widzi tylko własne zdjęcia (tak ustawiono zabezpieczenia), więc głosy zbiera jedno konto: znajomi głosują na nim po kolei, na jednym urządzeniu. To wystarcza na ranking zbiorczy, ale nie rozróżnia, kto jak głosował. Wspólny zbiór dla wielu kont (zaproszenia, osobne głosy każdej osoby, zgoda na pokazywanie zdjęcia innym) to osobna zmiana schematu, którą zrobimy, gdy będzie taka potrzeba.
 2. **Zmierzyć** korelację rankingu znajomych z oceną modelu na tych samych twarzach (model ich nie widział). To da pierwszą uczciwą liczbę.
 3. Jeśli wyjdzie dobrze: dopasować skalę PSL i pokazać drugą liczbę. Jeśli słabo: powiedzieć to wprost w aplikacji i rozbudować dane, zamiast poprawiać wzór.
 4. Normy osobno dla płci wymagają źródeł; nie dodajemy ich bez nich.
