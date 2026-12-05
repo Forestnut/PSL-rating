@@ -2,16 +2,17 @@ import { isEmptySnapshot } from "@facelab/domain/analysis/snapshots";
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { Link } from "react-router";
-import { ArrowUpRight, CalendarClock, GitCompareArrows } from "lucide-react";
+import { ArrowUpRight, CalendarClock, Download, GitCompareArrows } from "lucide-react";
 import { useAnalysisLibrary } from "@/store/analysis";
 import { useAnalysisStore } from "@/store/analysis";
 import { formatRelative } from "@/lib/utils";
 import { slugify, snapshotToJson } from "@/lib/export";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, Delta, ScorePill } from "@/components/ui/Indicators";
-import { EmptyState, Panel, PanelHeader, Skeleton, Stat } from "@/components/ui/Surfaces";
+import { EmptyState, Skeleton, Stat } from "@/components/ui/Surfaces";
 import { TrendChart } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
+import { Glass } from "@/components/ui/Glass";
 import { hasModelCoverage, LEGACY_COVERAGE_NOTE } from "@facelab/domain/scoring/describe";
 
 interface Row {
@@ -113,21 +114,17 @@ export default function HistoryPage() {
     latest && first && latest.overall !== null && first.overall !== null ? latest.overall - first.overall : null;
 
   return (
-    <Page>
+    <Page className="gap-6 pt-8 lg:gap-7 lg:pt-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="micro-label">Progress tracking</div>
-          <h1 className="text-lg font-medium tracking-tight text-ink">History</h1>
-          <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted">
-            Every snapshot is immutable: it stores measurements, scores, feature ratings and a copy of the scoring
-            profile. Comparing snapshots therefore compares like with like.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">History</h1>
+          <p className="mt-1 text-[15px] text-muted">Snapshots never change, so every comparison is like with like.</p>
         </div>
         <div className="flex items-center gap-2">
           <Select
             value={analysisFilter}
             onChange={(event) => setAnalysisFilter(event.target.value)}
-            className="h-7 w-[190px] text-sm"
+            className="h-9 w-[200px] text-base"
           >
             <option value="all">All analyses</option>
             {library.map((analysis) => (
@@ -137,7 +134,7 @@ export default function HistoryPage() {
             ))}
           </Select>
           <Link to="/compare">
-            <Button size="sm" variant="secondary" leadingIcon={<GitCompareArrows className="h-3.5 w-3.5" />}>
+            <Button variant="secondary" leadingIcon={<GitCompareArrows className="h-4 w-4" />}>
               Compare
             </Button>
           </Link>
@@ -165,7 +162,10 @@ export default function HistoryPage() {
       ) : (
         <>
           {/* Two by two on a phone: four short figures one under the other pushed the chart off the first screen. */}
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 sm:gap-2" data-testid="history-stats">
+          <Glass
+            className="grid grid-cols-2 gap-x-4 gap-y-4 p-4 sm:grid-cols-4 sm:gap-6 sm:p-5"
+            data-testid="history-stats"
+          >
             <Stat
               label="Snapshots"
               value={`${filtered.length}`}
@@ -186,38 +186,36 @@ export default function HistoryPage() {
               value={`${new Set(filtered.map((row) => `${row.profileName} v${row.profileVersion}`)).size}`}
               hint="profile changes split the series"
             />
-          </div>
+          </Glass>
 
-          {chartAnalysis && chartSeries.length > 0 && (
-            <Panel>
-              <PanelHeader
-                title={`Progress · ${chartAnalysis.name}`}
-                subtitle="Overall score and pillar scores at each snapshot. A vertical profile change can move the line without any change to the face."
-                action={
-                  <Link
-                    to={`/analysis/${chartAnalysis.id}/scoring`}
-                    className="text-sm text-accent hover:underline tap-link"
-                  >
-                    Scoring detail
-                  </Link>
-                }
-                dense
-              />
-              <div className="p-3">
-                <TrendChart series={chartSeries} height={200} formatY={(value) => value.toFixed(0)} />
+          {chartAnalysis && (chartSeries[0]?.points.length ?? 0) >= 2 && (
+            <Glass className="p-4 sm:p-5">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h2 className="text-[17px] font-semibold text-ink">Progress · {chartAnalysis.name}</h2>
+                  <p className="text-[13px] text-muted">
+                    A change of scoring profile can move the line without any change to the face.
+                  </p>
+                </div>
+                <Link
+                  to={`/analysis/${chartAnalysis.id}/scoring`}
+                  className="text-[14px] text-accent hover:underline tap-link"
+                >
+                  Scoring detail
+                </Link>
               </div>
-            </Panel>
+              <TrendChart series={chartSeries} height={200} formatY={(value) => value.toFixed(0)} />
+            </Glass>
           )}
 
-          <Panel>
-            <PanelHeader
-              title="Timeline"
-              subtitle="Newest first. Export any snapshot as JSON to keep an independent copy."
-              dense
-            />
+          <Glass className="overflow-hidden">
+            <div className="px-4 pb-2 pt-4 sm:px-5">
+              <h2 className="text-[17px] font-semibold text-ink">Timeline</h2>
+              <p className="text-[13px] text-muted">Newest first. Export any snapshot as JSON to keep a copy.</p>
+            </div>
             {filtered.some((row) => !row.modelCoverage) && filtered.some((row) => row.modelCoverage) && (
               <p
-                className="border-b border-line/60 px-3 py-2 text-xs leading-snug text-warn"
+                className="border-y border-line/60 px-4 py-2 text-sm leading-snug text-warn sm:px-5"
                 data-testid="coverage-versions-note"
               >
                 Coverage is counted differently since engine 0.5.2: every input a profile asks for now counts,
@@ -229,7 +227,7 @@ export default function HistoryPage() {
               {filtered.map((row) => (
                 <div
                   key={`${row.analysisId}-${row.snapshotId}`}
-                  className="flex flex-wrap items-center gap-2 px-3 py-2"
+                  className="flex flex-wrap items-center gap-2 px-4 py-3 sm:px-5"
                   data-testid="history-row"
                   data-snapshot={row.snapshotId}
                 >
@@ -239,7 +237,7 @@ export default function HistoryPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Link
                         to={`/analysis/${row.analysisId}`}
-                        className="min-w-0 break-words text-base text-ink hover:text-accent tap-link"
+                        className="min-w-0 break-words text-[15px] font-medium text-ink hover:text-accent tap-link"
                         data-part="name"
                       >
                         {row.analysisName}
@@ -278,12 +276,12 @@ export default function HistoryPage() {
                       if (snapshot) snapshotToJson(snapshot, slugify(row.analysisName));
                     }}
                   >
-                    <ArrowUpRight className="h-3 w-3" />
+                    <Download className="h-3.5 w-3.5" />
                   </IconButton>
                 </div>
               ))}
             </div>
-          </Panel>
+          </Glass>
         </>
       )}
     </Page>
