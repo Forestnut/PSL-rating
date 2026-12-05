@@ -47,7 +47,7 @@ export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
             <div className="min-w-0">
               {/* The name is what tells one card from another: below `sm`, where no pointer shows the rest, it wraps. */}
               <div
-                className="break-words text-md font-medium leading-snug text-ink group-hover:text-white sm:truncate"
+                className="break-words text-md font-medium leading-snug text-ink group-hover:text-accent sm:truncate"
                 title={analysis.name}
               >
                 {analysis.name}

@@ -12,8 +12,16 @@ import { describe, expect, it } from "vitest";
 
 const css = readFileSync(path.resolve(__dirname, "../src/styles/globals.css"), "utf8");
 
+let activeTheme: string | null = null;
+const themeCss = () => {
+  if (!activeTheme) return css;
+  const start = css.indexOf(`:root[data-theme="${activeTheme}"]`);
+  if (start < 0) throw new Error(`theme ${activeTheme} not found`);
+  return css.slice(start, css.indexOf("}", start));
+};
+
 const token = (name: string): [number, number, number] => {
-  const match = css.match(new RegExp(`--${name}:\\s*(\\d+)\\s+(\\d+)\\s+(\\d+);`));
+  const match = themeCss().match(new RegExp(`--${name}:\\s*(\\d+)\\s+(\\d+)\\s+(\\d+);`));
   if (!match) throw new Error(`token --${name} not found in globals.css`);
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 };
@@ -84,5 +92,20 @@ describe("WCAG AA for text", () => {
     expect(focus).not.toBeNull();
     // The ring colour against the surface behind it.
     expect(contrast(token("accent"), token("canvas"))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe.each(["light", "warm"])("WCAG AA for text in the %s theme", (theme) => {
+  it.each(textColors)("text-%s is readable on every surface", (name) => {
+    activeTheme = theme;
+    try {
+      const fg = token(name);
+      for (const surface of surfaces) {
+        const ratio = contrast(fg, token(surface));
+        expect(ratio, `${theme}: ${name} on ${surface} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA);
+      }
+    } finally {
+      activeTheme = null;
+    }
   });
 });
