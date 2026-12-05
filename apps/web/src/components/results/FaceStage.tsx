@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Link } from "react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { Camera, Crosshair, Eye, EyeOff, ImagePlus } from "lucide-react";
 import { ImageWithOverlay, type OverlayPoint } from "@/components/analysis/ImageWithOverlay";
@@ -7,10 +6,17 @@ import { ImageActions } from "@/components/analysis/ImageActions";
 import { Glass } from "@/components/ui/Glass";
 import { motionReduced } from "@/lib/liquidGlass";
 import type { MetricOverlay } from "@facelab/domain/metrics/overlay";
+import type { MetricResult } from "@facelab/domain/metrics/types";
+import { SCORE_BAND_LABEL, scoreBand } from "@facelab/domain/metrics/reference";
+import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import type { ViewType } from "@facelab/domain/landmarks/types";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 import { LANDMARK_BY_ID } from "@facelab/domain/landmarks/catalog";
 import { focusOf, frameFor } from "./model";
+
+/** A score colour that reads on a dark gradient (the page colours are tuned for light panels). */
+const bright = (score: number): string =>
+  score >= 90 ? "#6ee7b0" : score >= 70 ? "#7dd3fc" : score >= 45 ? "#fcd34d" : "#fca5a5";
 
 const VIEW_NAME: Record<ViewType, string> = { front: "front", threeQuarter: "three-quarter", side: "profile" };
 
@@ -19,7 +25,6 @@ const VIEW_NAME: Record<ViewType, string> = { front: "front", threeQuarter: "thr
  * the frame to the part of the face it measures.
  */
 export const FaceStage = ({
-  analysisId,
   view,
   image,
   imageUrl,
@@ -27,8 +32,8 @@ export const FaceStage = ({
   overlay,
   caption,
   title,
+  selected,
 }: {
-  analysisId: string;
   view: ViewType;
   image: { width: number; height: number; rotation: number } | null;
   imageUrl: string | null;
@@ -36,6 +41,7 @@ export const FaceStage = ({
   overlay: MetricOverlay | null;
   caption?: string;
   title: string;
+  selected: MetricResult | null;
 }) => {
   const reduced = useReducedMotion();
   const [showAll, setShowAll] = React.useState(false);
@@ -81,7 +87,7 @@ export const FaceStage = ({
   return (
     <Glass className="overflow-hidden p-2 max-lg:!bg-panel/95">
       <div
-        className="relative mx-auto overflow-hidden rounded-xl bg-canvas [--stage-h:36svh] lg:[--stage-h:calc(100svh-18rem)]"
+        className="relative mx-auto overflow-hidden rounded-xl bg-canvas [--stage-h:36svh] lg:[--stage-h:calc(100svh-22rem)]"
         style={{ aspectRatio: String(aspect), width: `min(100%, calc(var(--stage-h) * ${aspect}))` }}
         data-testid="face-stage"
       >
@@ -114,36 +120,53 @@ export const FaceStage = ({
             <Camera className="h-3.5 w-3.5 text-muted" /> {VIEW_NAME[view]}
           </span>
         </div>
-        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              aria-pressed={showAll}
-              aria-label="Show all landmarks"
-              onClick={() => setShowAll((v) => !v)}
-              className="lg lg-pill focusring inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-ink"
-            >
-              {showAll ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}{" "}
-              <span className="hidden sm:inline">All landmarks</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={zoom}
-              aria-label="Follow the selected measurement"
-              onClick={() => setZoom((v) => !v)}
-              className="lg lg-pill focusring inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-ink"
-            >
-              <Crosshair className="h-3.5 w-3.5" />{" "}
-              <span className="hidden sm:inline">{zoom ? "Following" : "Whole face"}</span>
-            </button>
-          </div>
-          <Link
-            to={`/analysis/${analysisId}/editor?view=${view}`}
-            className="lg lg-pill focusring tap-link px-3 py-1.5 text-sm font-medium text-ink"
+        <div className="absolute right-2.5 top-2.5 flex gap-1.5">
+          <button
+            type="button"
+            aria-pressed={showAll}
+            aria-label="Show all landmarks"
+            title="Show all landmarks"
+            onClick={() => setShowAll((v) => !v)}
+            className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
           >
-            Edit landmarks
-          </Link>
+            {showAll ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            aria-pressed={zoom}
+            aria-label="Follow the selected measurement"
+            title={
+              zoom
+                ? "Following the measurement. Click to show the whole face"
+                : "Showing the whole face. Click to follow"
+            }
+            onClick={() => setZoom((v) => !v)}
+            className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
+          >
+            <Crosshair className="h-4 w-4" />
+          </button>
         </div>
+        {selected && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/70 via-black/35 to-transparent p-4 pt-12 text-white">
+            <div className="min-w-0">
+              <div className="truncate text-[17px] font-semibold leading-tight">{selected.label}</div>
+              <div className="mt-0.5 truncate text-[13px] text-white/75">
+                {selected.group} · {selected.formatted}
+              </div>
+            </div>
+            {selected.score !== null && (
+              <div className="shrink-0 text-right" aria-live="polite">
+                <div
+                  className="numeric text-[34px] font-semibold leading-none"
+                  style={{ color: bright(selected.score) }}
+                >
+                  <AnimatedNumber value={Math.round(selected.score)} duration={0.5} />
+                </div>
+                <div className="mt-1 text-[12px] text-white/75">{SCORE_BAND_LABEL[scoreBand(selected.score)]}</div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
       {caption && <p className="px-2 pb-1 pt-2 text-sm leading-snug text-muted">{caption}</p>}
     </Glass>

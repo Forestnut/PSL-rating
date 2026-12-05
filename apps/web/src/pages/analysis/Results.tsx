@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/Indicators";
 import { Glass } from "@/components/ui/Glass";
 import { FaceStage } from "@/components/results/FaceStage";
 import { ParameterList } from "@/components/results/ParameterList";
-import { ScoreCard, type ScoreCardData } from "@/components/results/ScoreCards";
+import { ScoreCard, ScoreStrip, type ScoreCardData } from "@/components/results/ScoreCards";
 import {
   isStudioTab,
   needsAttention,
@@ -54,7 +54,7 @@ const TabBar = ({
               title={t.hint}
               onClick={() => onChange(t.id)}
               className={cn(
-                "focusring relative z-[1] whitespace-nowrap rounded-full px-4 py-1.5 text-base font-medium transition-colors",
+                "focusring relative z-[1] whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] font-medium transition-colors",
                 active ? "text-ink" : "text-muted hover:text-ink",
               )}
             >
@@ -66,7 +66,7 @@ const TabBar = ({
                 />
               )}
               {t.label}
-              <span className="numeric ml-1.5 text-xs text-faint">{counts[t.id]}</span>
+              <span className="numeric ml-1.5 text-[12px] text-faint">{counts[t.id]}</span>
             </button>
           );
         })}
@@ -94,10 +94,13 @@ const ResultsContent = ({ id }: { id: string }) => {
 
   const results = byTab[tab] ?? [];
   const requestedMetric = params.get("m");
-  // A metric of this tab that is asked for; otherwise the first one that has a value, so the screen
-  // opens on the top of the list and not somewhere down it.
+  // A metric of this tab that is asked for; otherwise the one at the top of the list, which opens
+  // sorted by what needs attention (see ParameterList), so the face shows the first thing to look at.
   const selected =
-    results.find((r) => r.metricId === requestedMetric) ?? results.find((r) => r.value !== null) ?? results[0] ?? null;
+    results.find((r) => r.metricId === requestedMetric) ??
+    [...results].filter((r) => r.value !== null).sort((a, b) => (a.score ?? 101) - (b.score ?? 101))[0] ??
+    results[0] ??
+    null;
 
   const view: ViewType = selected ? (selected.sourceView ?? selected.view) : tab === "side" ? "side" : "front";
   const image = analysis?.images.find((i) => i.role === view);
@@ -173,8 +176,8 @@ const ResultsContent = ({ id }: { id: string }) => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3" data-testid="score-cards">
-        <ScoreCard card={overall} primary />
+      <ScoreStrip>
+        <ScoreCard card={overall} />
         {cards.map((card, i) => (
           <ScoreCard
             key={card.id}
@@ -183,7 +186,7 @@ const ResultsContent = ({ id }: { id: string }) => {
             onSelect={() => setTab(i === 0 ? "front" : "side")}
           />
         ))}
-      </div>
+      </ScoreStrip>
 
       <TabBar
         tab={tab}
@@ -200,13 +203,13 @@ const ResultsContent = ({ id }: { id: string }) => {
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="sticky top-[5.5rem] z-20 lg:top-24">
           <FaceStage
-            analysisId={id}
             view={view}
             image={image ? { width: image.width, height: image.height, rotation: image.transform.rotation } : null}
             imageUrl={imageUrl}
             landmarkSet={analysis.landmarkSets[view]}
             overlay={overlay}
-            caption={overlay?.caption ?? selected?.label}
+            caption={overlay?.caption}
+            selected={selected}
             title={analysis.name}
           />
         </div>

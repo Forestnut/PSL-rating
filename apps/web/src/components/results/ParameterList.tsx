@@ -14,8 +14,8 @@ import { needsAttention } from "./model";
 
 type Sort = "default" | "worst" | "best";
 const SORTS: { id: Sort; label: string }[] = [
-  { id: "default", label: "Default" },
   { id: "worst", label: "Needs attention first" },
+  { id: "default", label: "Grouped by region" },
   { id: "best", label: "Strongest first" },
 ];
 
@@ -34,7 +34,7 @@ const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => v
     aria-pressed={active}
     onClick={onClick}
     className={cn(
-      "focusring whitespace-nowrap rounded-full border px-3 py-1 text-sm font-medium transition-colors",
+      "focusring whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
       active
         ? "border-transparent bg-ink text-canvas"
         : "border-line/80 bg-panel/40 text-muted hover:bg-panel/80 hover:text-ink",
@@ -62,7 +62,7 @@ export const ParameterList = ({
   const reduced = useReducedMotion();
   const [query, setQuery] = React.useState("");
   const [region, setRegion] = React.useState<string>("all");
-  const [sort, setSort] = React.useState<Sort>("default");
+  const [sort, setSort] = React.useState<Sort>("worst");
   const [onlyFlagged, setOnlyFlagged] = React.useState(false);
 
   const regions = React.useMemo(() => {
@@ -112,14 +112,14 @@ export const ParameterList = ({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find a measurement"
               aria-label="Find a measurement"
-              className="focusring h-9 w-full rounded-full border border-line/70 bg-panel/50 pl-9 pr-3 text-base text-ink placeholder:text-faint"
+              className="focusring h-10 w-full rounded-full border border-line/70 bg-panel/50 pl-9 pr-3 text-[14px] text-ink placeholder:text-faint"
             />
           </label>
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as Sort)}
             aria-label="Sort measurements"
-            className="focusring h-9 rounded-full border border-line/70 bg-panel/50 px-3 text-base text-ink"
+            className="focusring h-10 rounded-full border border-line/70 bg-panel/50 px-3 text-[14px] text-ink"
           >
             {SORTS.map((s) => (
               <option key={s.id} value={s.id}>
@@ -161,6 +161,13 @@ export const ParameterList = ({
               const lowReliability = r.value !== null && r.reliability < LOW_RELIABILITY_THRESHOLD;
               return (
                 <div key={r.metricId} className="relative rounded-xl">
+                  {selected && r.score !== null && (
+                    <span
+                      aria-hidden
+                      className="absolute bottom-3 left-0 top-3 z-[1] w-[3px] rounded-full"
+                      style={{ background: scoreColor(r.score) }}
+                    />
+                  )}
                   {selected && (
                     <motion.div
                       layoutId="row-highlight"
@@ -175,13 +182,13 @@ export const ParameterList = ({
                     aria-pressed={selected}
                     onClick={() => onSelect(r.metricId)}
                     onKeyDown={(e) => move(e, index)}
-                    className="focusring relative grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2.5 text-left sm:grid-cols-[minmax(0,1.25fr)_4.5rem_minmax(7rem,1fr)_2.25rem]"
+                    className="focusring relative grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2.5 text-left sm:grid-cols-[minmax(0,1.25fr)_4.5rem_minmax(7rem,1fr)_2.5rem]"
                   >
                     <span className="min-w-0">
-                      <span className="block truncate text-base font-medium text-ink">{r.label}</span>
-                      <span className="block truncate text-xs text-faint">{r.group}</span>
+                      <span className="block truncate text-[15px] font-medium text-ink">{r.label}</span>
+                      <span className="block truncate text-[12px] text-faint">{r.group}</span>
                     </span>
-                    <span className="numeric text-right text-base text-ink sm:order-none">{r.formatted}</span>
+                    <span className="numeric text-right text-[13px] text-muted sm:order-none">{r.formatted}</span>
                     <span className="order-last col-span-3 sm:order-none sm:col-span-1">
                       <RangeMeter
                         value={r.value}
@@ -191,7 +198,7 @@ export const ParameterList = ({
                       />
                     </span>
                     <span
-                      className="numeric text-right text-base font-semibold"
+                      className="numeric text-right text-[19px] font-semibold"
                       style={{ color: r.score === null ? undefined : scoreColor(r.score) }}
                     >
                       {r.score === null ? <span className="text-faint">—</span> : Math.round(r.score)}
@@ -208,15 +215,15 @@ export const ParameterList = ({
                         className="relative overflow-hidden"
                       >
                         <div className="space-y-3 px-3 pb-3 pt-0.5">
-                          <p className="max-w-prose text-sm leading-relaxed text-muted">{meaning(r)}</p>
-                          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
+                          <p className="max-w-prose text-[14px] leading-relaxed text-muted">{meaning(r)}</p>
+                          <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[14px] sm:grid-cols-3">
                             <div>
-                              <dt className="text-xs text-faint">Reference</dt>
+                              <dt className="text-[12px] text-faint">Reference</dt>
                               <dd className="numeric text-ink">{formatReference(r.reference, r.unit)}</dd>
                             </div>
                             {r.deviation && (
                               <div>
-                                <dt className="text-xs text-faint">Against reference</dt>
+                                <dt className="text-[12px] text-faint">Against reference</dt>
                                 <dd className="numeric text-ink">
                                   {r.deviation.direction === "inside"
                                     ? "Inside"
@@ -225,24 +232,24 @@ export const ParameterList = ({
                               </div>
                             )}
                             <div>
-                              <dt className="text-xs text-faint">Reliability</dt>
+                              <dt className="text-[12px] text-faint">Reliability</dt>
                               <dd className={cn("numeric", lowReliability ? "text-warn" : "text-ink")}>
                                 {Math.round(r.reliability * 100)}%{lowReliability ? " · check landmarks" : ""}
                               </dd>
                             </div>
                           </dl>
-                          {def?.formula && <p className="numeric text-xs text-faint">{def.formula}</p>}
+                          {def?.formula && <p className="numeric text-[12px] text-faint">{def.formula}</p>}
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
                               onClick={() => onOpenDetail(r.metricId)}
-                              className="focusring inline-flex items-center gap-1 rounded-full bg-ink px-3.5 py-1.5 text-sm font-medium text-canvas"
+                              className="focusring inline-flex items-center gap-1 rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-canvas"
                             >
                               Full details <ArrowUpRight className="h-3.5 w-3.5" />
                             </button>
                             <Link
                               to={editorHref(r)}
-                              className="focusring tap-link rounded-full border border-line/80 px-3.5 py-1.5 text-sm font-medium text-muted hover:text-ink"
+                              className="focusring tap-link rounded-full border border-line/80 px-4 py-2 text-[13px] font-medium text-muted hover:text-ink"
                             >
                               Check landmarks
                             </Link>
