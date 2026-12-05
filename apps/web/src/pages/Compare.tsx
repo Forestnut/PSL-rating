@@ -13,6 +13,7 @@ import { Badge, Delta, EvidenceBadge, ScorePill } from "@/components/ui/Indicato
 import { EmptyState, Panel, PanelHeader, Skeleton } from "@/components/ui/Surfaces";
 import { Dumbbell, MiniBars, ScoreDial } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
+import { Glass } from "@/components/ui/Glass";
 import { toast } from "@/store/ui";
 
 interface Selection {
@@ -311,7 +312,7 @@ export default function ComparePage() {
       : [];
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-4 p-4 lg:p-6">
+    <div className="mx-auto max-w-[1240px] space-y-5 p-4 pt-8 lg:p-6 lg:pt-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Compare</h1>
@@ -326,7 +327,7 @@ export default function ComparePage() {
       </div>
 
       {profileMismatch && (
-        <div className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs leading-relaxed text-muted">
+        <div className="flex items-start gap-2 rounded-xl border border-warn/30 bg-warn/[0.06] px-4 py-3 text-xs leading-relaxed text-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
           <span>
             These two sides were scored with different profiles or profile versions. Score differences therefore mix
@@ -342,12 +343,12 @@ export default function ComparePage() {
             {[leftLoaded, rightLoaded].map((side, index) => (
               <React.Fragment key={index}>
                 {index === 1 && (
-                  <div className="flex flex-col items-center justify-center gap-1 px-2">
+                  <div className="flex flex-row items-center justify-center gap-2 px-2 md:flex-col md:gap-1">
                     <Delta value={overallDelta} suffix="" />
-                    <span className="text-2xs uppercase tracking-wider text-faint">overall</span>
+                    <span className="text-xs text-faint">overall change</span>
                   </div>
                 )}
-                <Panel className="flex min-w-0 items-center gap-3 p-3">
+                <Glass className="flex min-w-0 items-center gap-4 p-4 sm:p-5">
                   <ScoreDial
                     score={side.scores.raw}
                     display={side.scores.display === null ? "—" : side.scores.display.toFixed(0)}
@@ -356,10 +357,10 @@ export default function ComparePage() {
                     coverage={side.scores.coverage}
                     partial={side.scores.partial}
                     basis={side.scores.basis}
-                    size={96}
+                    size={104}
                   />
                   <div className="min-w-0">
-                    <div className="break-words text-base text-ink">{side.name}</div>
+                    <div className="break-words text-md font-medium text-ink">{side.name}</div>
                     <div className="text-xs text-faint">{side.subtitle}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <Badge tone="neutral">
@@ -378,7 +379,7 @@ export default function ComparePage() {
                       <span className="text-2xs text-faint">{side.measurementCount} measurements</span>
                     </div>
                   </div>
-                </Panel>
+                </Glass>
               </React.Fragment>
             ))}
           </div>
