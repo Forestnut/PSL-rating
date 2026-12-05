@@ -38,7 +38,61 @@
     --warn: 240 184 92;
     --bad: 240 115 106;
 
+    --shadow-panel: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.7);
+    --shadow-pop: 0 24px 64px -16px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(var(--line));
+
     color-scheme: dark;
+  }
+
+  /*
+   * Alternative themes: same token names, different values, chosen with `data-theme` on <html>
+   * (see src/lib/theme.ts). The dark palette above stays the default. Every text token is kept
+   * above WCAG AA 4.5:1 on canvas, panel and raised; tests/contrast.test.ts checks each theme.
+   */
+  :root[data-theme="light"] {
+    --canvas: 245 245 247;
+    --panel: 255 255 255;
+    --raised: 236 236 241;
+    --ink: 29 29 31;
+    --muted: 78 78 84;
+    --faint: 102 102 108;
+    --line: 214 214 220;
+
+    --accent: 0 102 204;
+    --measured: 0 106 138;
+    --manual: 109 40 217;
+    --ai: 154 72 0;
+    --good: 16 122 72;
+    --warn: 154 72 0;
+    --bad: 190 40 40;
+
+    --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.06);
+    --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.25), 0 0 0 1px rgb(var(--line));
+
+    color-scheme: light;
+  }
+
+  :root[data-theme="warm"] {
+    --canvas: 246 241 233;
+    --panel: 255 253 248;
+    --raised: 238 230 218;
+    --ink: 43 33 24;
+    --muted: 90 76 62;
+    --faint: 107 91 75;
+    --line: 218 205 187;
+
+    --accent: 176 56 8;
+    --measured: 15 106 120;
+    --manual: 109 40 217;
+    --ai: 154 72 0;
+    --good: 12 112 66;
+    --warn: 154 72 0;
+    --bad: 190 40 40;
+
+    --shadow-panel: 0 1px 2px 0 rgb(43 33 24 / 0.08);
+    --shadow-pop: 0 16px 40px -12px rgb(43 33 24 / 0.3), 0 0 0 1px rgb(var(--line));
+
+    color-scheme: light;
   }
 
   * {

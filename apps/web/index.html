@@ -9,6 +9,12 @@
       name="description"
       content="A local-first workbench for facial anthropometry: landmark editing, deterministic geometry, configurable scoring profiles and provider-independent AI interpretation."
     />
+    <script>
+      try {
+        var t = localStorage.getItem("facelab.theme");
+        if (t === "light" || t === "warm") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    </script>
     <title>FaceLab — Facial Analysis Workbench</title>
   </head>
   <body class="min-h-screen bg-canvas antialiased">

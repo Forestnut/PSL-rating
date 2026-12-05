@@ -10,7 +10,7 @@ type Size = "xs" | "sm" | "md" | "lg";
  * disabled pair chosen to stay above 4.5:1 on every surface.
  */
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-ink text-canvas hover:bg-white disabled:bg-raised disabled:text-muted border border-transparent",
+  primary: "bg-ink text-canvas hover:bg-ink/85 disabled:bg-raised disabled:text-muted border border-transparent",
   secondary:
     "bg-raised text-ink border border-line hover:border-faint/60 hover:bg-raised/80 disabled:border-line disabled:text-muted",
   ghost:
