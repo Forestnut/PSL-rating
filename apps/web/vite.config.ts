@@ -1,4 +1,6 @@
 import { defineConfig } from "vitest/config";
+import { loadEnv } from "vite";
+import { pickCloudEnv } from "./src/lib/cloud";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
@@ -11,8 +13,15 @@ const proxy = { "/api": { target: api, changeOrigin: true } };
 // FACELAB_WEB_HOST=0.0.0.0 (a container, a phone on the same network).
 const host = process.env.FACELAB_WEB_HOST ?? "127.0.0.1";
 
+const cloudEnv = pickCloudEnv(
+  loadEnv(process.env.NODE_ENV ?? "development", fileURLToPath(new URL("../..", import.meta.url)), "FACELAB_SUPABASE_"),
+);
+
 export default defineConfig({
   plugins: [react()],
+  // `.env.local` lives at the repository root. Exactly two public cloud values are compiled into the
+  // browser bundle, picked by name (see `pickCloudEnv`); no variable is exposed by a shared prefix.
+  define: { __FACELAB_CLOUD__: JSON.stringify(cloudEnv) },
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

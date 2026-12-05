@@ -68,6 +68,7 @@ export const CONFIG_NAV: NavItem[] = [
     icon: "Library",
     description: "Custom metrics, reference lines, prompts",
   },
+  { href: "/account", label: "Account", icon: "UserRound", description: "Sign in to use the cloud" },
   { href: "/settings", label: "Settings", icon: "Settings", description: "AI providers, privacy and data" },
 ];
 
