@@ -43,3 +43,22 @@ describe("readCloudConfig", () => {
     ).toMatchObject({ ok: false, reason: "bad-url" });
   });
 });
+
+import { pickCloudEnv } from "../src/lib/cloud";
+
+describe("pickCloudEnv", () => {
+  it("keeps only the two public values, never any other matching variable", () => {
+    const picked = pickCloudEnv({
+      FACELAB_SUPABASE_URL: "https://x.supabase.co",
+      FACELAB_SUPABASE_ANON_KEY: "sb_publishable_a",
+      FACELAB_SUPABASE_SERVICE_ROLE_KEY: "very-secret",
+      FACELAB_SUPABASE_ANYTHING: "else",
+      OTHER: "nope",
+    });
+    expect(picked).toEqual({
+      FACELAB_SUPABASE_URL: "https://x.supabase.co",
+      FACELAB_SUPABASE_ANON_KEY: "sb_publishable_a",
+    });
+    expect(JSON.stringify(picked)).not.toContain("secret");
+  });
+});

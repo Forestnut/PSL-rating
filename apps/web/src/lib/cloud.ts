@@ -19,6 +19,14 @@ function jwtRole(token: string): string | null {
   }
 }
 
+/** The only two variables that may reach the browser bundle. Everything else is dropped by name. */
+export function pickCloudEnv(env: Record<string, string | undefined>): CloudEnv {
+  return {
+    FACELAB_SUPABASE_URL: env.FACELAB_SUPABASE_URL,
+    FACELAB_SUPABASE_ANON_KEY: env.FACELAB_SUPABASE_ANON_KEY,
+  };
+}
+
 export function readCloudConfig(env: CloudEnv): CloudConfig {
   const rawUrl = env.FACELAB_SUPABASE_URL?.trim();
   const key = env.FACELAB_SUPABASE_ANON_KEY?.trim();

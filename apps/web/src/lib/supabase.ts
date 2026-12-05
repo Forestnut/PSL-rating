@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { readCloudConfig, type CloudConfig } from "./cloud";
 
-export const cloudConfig: CloudConfig = readCloudConfig(import.meta.env as Record<string, string | undefined>);
+export const cloudConfig: CloudConfig = readCloudConfig(__FACELAB_CLOUD__);
 
 let client: SupabaseClient | null = null;
 
