@@ -151,7 +151,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
       <SectionHeader
         id={id}
         title="Features"
-        description="Qualities that landmarks cannot measure: skin, under-eye area, eyes and brows, lips, teeth, hair. Ratings are subjective by construction, so every entry records whether a human or a model produced it."
+        description="Skin, eyes, lips, hair and other qualities landmarks cannot measure. Each rating records who made it."
         actions={
           <>
             <Button
@@ -172,35 +172,10 @@ const FeaturesContent = ({ id }: { id: string }) => {
         }
       />
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-        <Panel className="p-2.5">
-          <div className="micro-label">Rated features</div>
-          <div className="numeric mt-0.5 text-2xl text-ink">
-            {rated.length}
-            <span className="text-sm text-faint">/{FEATURES.length}</span>
-          </div>
-        </Panel>
-        <Panel className="p-2.5">
-          <div className="micro-label">By you</div>
-          <div className="numeric mt-0.5 flex items-center gap-1.5 text-2xl text-ink">
-            {manual.length}
-            <ProvenanceBadge provenance="manual" withHint={false} />
-          </div>
-        </Panel>
-        <Panel className="p-2.5">
-          <div className="micro-label">By a model</div>
-          <div className="numeric mt-0.5 flex items-center gap-1.5 text-2xl text-ink">
-            {aiRated.length}
-            <ProvenanceBadge provenance="ai" withHint={false} />
-          </div>
-        </Panel>
-        <Panel className="p-2.5">
-          <div className="micro-label">Your mean</div>
-          <div className="numeric mt-0.5 text-2xl text-ink">
-            {overallManual === null ? "—" : overallManual.toFixed(0)}
-          </div>
-        </Panel>
-      </div>
+      <p className="-mt-2 text-[14px] text-muted" data-testid="features-status">
+        {rated.length} of {FEATURES.length} rated · {manual.length} by you · {aiRated.length} by a model ·{" "}
+        {overallManual === null ? "no mean yet" : `your mean ${overallManual.toFixed(0)}`}
+      </p>
 
       {!ai.bindingFor("vision") && (
         <Callout tone="accent" title="No vision model configured" icon={<AlertTriangle className="h-4 w-4" />}>
