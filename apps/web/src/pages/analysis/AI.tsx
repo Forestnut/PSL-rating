@@ -209,7 +209,7 @@ const AIContent = ({ id }: { id: string }) => {
       <SectionHeader
         id={id}
         title="AI analysis"
-        description="Language models explain and contextualise what the deterministic engine already measured. They never measure, score or override a value — every stored answer is labelled with its provider, model and timestamp."
+        description="Optional plain-language explanations of your results. A model never measures, scores or changes a value."
         actions={
           <Link to="/settings#ai">
             <Button size="sm" variant="secondary" leadingIcon={<Sparkles className="h-3.5 w-3.5" />}>
@@ -219,28 +219,12 @@ const AIContent = ({ id }: { id: string }) => {
         }
       />
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-        <Panel className="p-2.5">
-          <div className="micro-label">Bound model</div>
-          <div className="mt-0.5 truncate text-base text-ink">{binding ? `${binding.label}` : "None"}</div>
-          <div className="truncate text-xs text-faint">{binding ? binding.model : "configure in settings"}</div>
-        </Panel>
-        <Panel className="p-2.5">
-          <div className="micro-label">Stored explanations</div>
-          <div className="numeric mt-0.5 text-2xl text-ink">{stored.length}</div>
-        </Panel>
-        <Panel className="p-2.5">
-          <div className="micro-label">Providers configured</div>
-          <div className="numeric mt-0.5 text-2xl text-ink">{ai.configuredCount}</div>
-        </Panel>
-        <Panel className="p-2.5">
-          <div className="micro-label">External images</div>
-          <div className="mt-0.5 text-base text-ink">{settings.ai.consentExternalImages ? "allowed" : "blocked"}</div>
-          <div className="text-xs text-faint">
-            {settings.ai.consentExternalImages ? "remote vision possible" : "local vision only"}
-          </div>
-        </Panel>
-      </div>
+      <p className="-mt-2 text-[14px] text-muted" data-testid="ai-status">
+        {binding ? `${binding.label} · ${binding.model}` : "No model bound"} · {stored.length} stored{" "}
+        {stored.length === 1 ? "explanation" : "explanations"} · {ai.configuredCount}{" "}
+        {ai.configuredCount === 1 ? "provider" : "providers"} configured ·{" "}
+        {settings.ai.consentExternalImages ? "remote vision allowed" : "local vision only"}
+      </p>
 
       {ai.error && (
         <Callout tone="warn" title="Provider status unavailable" icon={<AlertTriangle className="h-4 w-4" />}>
