@@ -122,13 +122,20 @@ export default function RatePage() {
       if (ins.error) throw ins.error;
     });
 
-  const ranking = React.useMemo(() => {
-    const strength = fitBradleyTerry(comparisons).strength;
-    return photos
-      .filter((p) => p.id in strength)
-      .map((p) => ({ photo: p, value: strength[p.id]! }))
-      .sort((a, b) => b.value - a.value);
-  }, [photos, comparisons]);
+  // Photographs of different sexes are never compared with each other, so each sex is ranked on its own.
+  const rankings = React.useMemo(
+    () =>
+      (["female", "male"] as const).map((group) => {
+        const ids = new Set(photos.filter((p) => p.sex === group).map((p) => p.id));
+        const strength = fitBradleyTerry(comparisons.filter((c) => ids.has(c.winner) && ids.has(c.loser))).strength;
+        const ranked = photos
+          .filter((p) => p.sex === group && p.id in strength)
+          .map((p) => ({ photo: p, value: strength[p.id]! }))
+          .sort((x, y) => y.value - x.value);
+        return { group, ranked };
+      }),
+    [photos, comparisons],
+  );
 
   if (!cloudConfig.ok) {
     return (
@@ -211,19 +218,24 @@ export default function RatePage() {
         </div>
       </Panel>
 
-      {ranking.length > 0 && (
-        <Panel className="p-4">
-          <PanelHeader title="Ranking so far" subtitle="Strength from the choices, higher is chosen more often." />
-          <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {ranking.map(({ photo, value }) => (
-              <li key={photo.id} className="space-y-1">
-                {img(photo.id)}
-                <div className="numeric text-sm text-muted">{value.toFixed(2)}</div>
-              </li>
-            ))}
-          </ol>
-        </Panel>
-      )}
+      {rankings
+        .filter((r) => r.ranked.length > 0)
+        .map(({ group, ranked }) => (
+          <Panel key={group} className="p-4">
+            <PanelHeader
+              title={`Ranking so far: ${group}`}
+              subtitle="Strength from the choices; higher is chosen more often. Compared only within this group."
+            />
+            <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {ranked.map(({ photo, value }) => (
+                <li key={photo.id} className="space-y-1">
+                  {img(photo.id)}
+                  <div className="numeric text-sm text-muted">{value.toFixed(2)}</div>
+                </li>
+              ))}
+            </ol>
+          </Panel>
+        ))}
 
       {photos.length > 0 && (
         <Panel className="p-4">
