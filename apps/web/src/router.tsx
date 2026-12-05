@@ -47,7 +47,8 @@ export const routes: RouteObject[] = [
               {
                 path: "analysis/:id",
                 children: [
-                  { index: true, ...page(() => import("@/pages/analysis/Overview")) },
+                  { index: true, ...page(() => import("@/pages/analysis/Results")) },
+                  { path: "summary", ...page(() => import("@/pages/analysis/Overview")) },
                   { path: "editor", ...page(() => import("@/pages/analysis/Editor")) },
                   { path: "harmony", ...page(() => import("@/pages/analysis/Harmony")) },
                   { path: "angularity", ...page(() => import("@/pages/analysis/Angularity")) },

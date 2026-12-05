@@ -22,7 +22,7 @@ interface Domain {
   hi: number;
 }
 
-const domainFor = (ref: ReferenceRange): Domain => {
+export const domainFor = (ref: ReferenceRange): Domain => {
   const sigma = defaultSigma(ref);
   switch (ref.kind) {
     case "band":

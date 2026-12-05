@@ -15,7 +15,18 @@ export const WORKSPACE_NAV: NavItem[] = [
 ];
 
 export const analysisNav = (id: string): NavItem[] => [
-  { href: `/analysis/${id}`, label: "Overview", icon: "Gauge", description: "Pillars, key metrics and image previews" },
+  {
+    href: `/analysis/${id}`,
+    label: "Results",
+    icon: "Gauge",
+    description: "Scores, face overlay and every measurement",
+  },
+  {
+    href: `/analysis/${id}/summary`,
+    label: "Summary",
+    icon: "LayoutList",
+    description: "Coverage, snapshots and next steps",
+  },
   {
     href: `/analysis/${id}/editor`,
     label: "Landmark Editor",

@@ -1,0 +1,204 @@
+/*
+ * Liquid glass.
+ *
+ * Four layers, as in iOS: (1) the material — a backdrop that is blurred, saturated and lifted so
+ * what is behind it shows through as colour, not detail; (2) a rim of light, brighter at the top-left
+ * corner and fading round the edge; (3) a specular highlight that follows the pointer; (4) on
+ * Chromium, a faint refraction of the backdrop through an SVG displacement filter (`.lg-refract`,
+ * switched on by `html.lg-refract-on`, see `lib/liquidGlass.ts`).
+ *
+ * Fallbacks: no backdrop-filter → an opaque panel; "reduce transparency" → an opaque panel;
+ * reduced motion → no moving highlight. Text colours are checked in tests/contrast.test.ts against
+ * the panel colour, which is what the material falls back to.
+ */
+:root {
+  --lg-fill-top: 255 255 255;
+  --lg-fill-top-alpha: 0.09;
+  --lg-fill-bottom-alpha: 0.04;
+  --lg-rim: 255 255 255;
+  --lg-rim-alpha: 0.28;
+  --lg-spec-alpha: 0.18;
+  --lg-shadow: 0 0 0;
+  --lg-shadow-alpha: 0.45;
+}
+:root[data-theme="light"],
+:root[data-theme="warm"] {
+  --lg-fill-top-alpha: 0.55;
+  --lg-fill-bottom-alpha: 0.26;
+  --lg-rim-alpha: 0.95;
+  --lg-spec-alpha: 0.75;
+  --lg-shadow: 28 40 74;
+  --lg-shadow-alpha: 0.2;
+}
+
+.lg {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(
+      160deg,
+      rgb(var(--lg-fill-top) / var(--lg-fill-top-alpha)),
+      rgb(var(--lg-fill-top) / var(--lg-fill-bottom-alpha))
+    ),
+    rgb(var(--panel) / 0.34);
+  -webkit-backdrop-filter: blur(22px) saturate(1.9) brightness(1.04);
+  backdrop-filter: blur(22px) saturate(1.9) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgb(var(--lg-rim) / var(--lg-rim-alpha)),
+    inset 0 -1px 0 rgb(var(--lg-rim) / calc(var(--lg-rim-alpha) * 0.35)),
+    inset 0 0 18px rgb(var(--lg-rim) / calc(var(--lg-rim-alpha) * 0.14)),
+    0 14px 38px -14px rgb(var(--lg-shadow) / var(--lg-shadow-alpha)),
+    0 2px 6px -2px rgb(var(--lg-shadow) / calc(var(--lg-shadow-alpha) * 0.5));
+}
+
+/* The rim: a 1px light edge, bright at the corner the light comes from. */
+.lg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(
+    from 215deg at 50% 50%,
+    rgb(var(--lg-rim) / 0.95),
+    rgb(var(--lg-rim) / 0.12) 22%,
+    rgb(var(--lg-rim) / 0.5) 50%,
+    rgb(var(--lg-rim) / 0.1) 74%,
+    rgb(var(--lg-rim) / 0.95)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: calc(0.35 + var(--lg-rim-alpha) * 0.65);
+  z-index: 1;
+}
+
+/* The specular highlight follows the pointer (set by <Glass interactive>). */
+.lg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    240px circle at var(--mx, 30%) var(--my, 0%),
+    rgb(255 255 255 / var(--lg-spec-alpha)),
+    transparent 62%
+  );
+  opacity: var(--spec, 0.55);
+  transition: opacity 220ms ease-out;
+  z-index: 0;
+}
+.lg[data-interactive="true"]:hover {
+  --spec: 1;
+}
+
+.lg-pill {
+  border-radius: 999px;
+}
+
+/* Chromium only: the backdrop is bent a little at the edges. Opt-in, small surfaces only. */
+html.lg-refract-on .lg-refract {
+  -webkit-backdrop-filter: url(#lg-refraction) blur(14px) saturate(1.9) brightness(1.05);
+  backdrop-filter: url(#lg-refraction) blur(14px) saturate(1.9) brightness(1.05);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .lg {
+    background: rgb(var(--panel));
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .lg,
+  html.lg-refract-on .lg-refract {
+    background: rgb(var(--panel));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .lg::after {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg::after {
+    transition: none;
+  }
+}
+
+/* Ambient colour behind the glass: slow, large, and the only thing on the page that moves by itself. */
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ambient i {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.7;
+  will-change: transform;
+}
+.ambient i:nth-child(1) {
+  width: 46vmax;
+  height: 46vmax;
+  left: -12vmax;
+  top: -14vmax;
+  background: rgb(var(--blob-1));
+  animation: ambient-a 46s ease-in-out infinite alternate;
+}
+.ambient i:nth-child(2) {
+  width: 38vmax;
+  height: 38vmax;
+  right: -10vmax;
+  top: 10vh;
+  background: rgb(var(--blob-2));
+  animation: ambient-b 58s ease-in-out infinite alternate;
+}
+.ambient i:nth-child(3) {
+  width: 42vmax;
+  height: 42vmax;
+  left: 30vw;
+  bottom: -22vmax;
+  background: rgb(var(--blob-3));
+  animation: ambient-a 64s ease-in-out infinite alternate-reverse;
+}
+:root {
+  --blob-1: 30 64 120;
+  --blob-2: 76 44 130;
+  --blob-3: 16 92 96;
+}
+:root[data-theme="light"] {
+  --blob-1: 150 196 255;
+  --blob-2: 214 178 255;
+  --blob-3: 255 206 178;
+}
+:root[data-theme="warm"] {
+  --blob-1: 255 214 170;
+  --blob-2: 255 188 188;
+  --blob-3: 206 224 170;
+}
+@keyframes ambient-a {
+  to {
+    transform: translate3d(7vmax, 5vmax, 0) scale(1.08);
+  }
+}
+@keyframes ambient-b {
+  to {
+    transform: translate3d(-8vmax, 6vmax, 0) scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient i {
+    animation: none;
+  }
+}
+html[data-reduce-motion="true"] .ambient i {
+  animation: none;
+}

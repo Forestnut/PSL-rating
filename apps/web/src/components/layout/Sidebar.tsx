@@ -3,6 +3,7 @@ import { useLocation } from "react-router";
 import {
   Crosshair,
   Gauge,
+  LayoutList,
   GitCompareArrows,
   History,
   LayoutDashboard,
@@ -31,6 +32,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string; strokeWidt
   GitCompareArrows,
   MessageSquare,
   Gauge,
+  LayoutList,
   Crosshair,
   Ruler,
   Triangle,
