@@ -44,3 +44,13 @@ Migracja zawsze ustawia zasobnik `photos` jako prywatny, nawet jeśli taki zasob
 - Zdjęcia osób tylko z ich zgodą.
 - Usuwanie konta: Supabase nie usunie użytkownika, który ma pliki w Storage, a skasowanie wiersza w `photos` nie kasuje pliku. Dlatego funkcja „usuń konto” w aplikacji musi najpierw usunąć pliki przez API Storage, a dopiero potem użytkownika (wiersze `photos` i `comparisons` znikną same). Do czasu zrobienia tej funkcji usuwamy je ręcznie w panelu.
 - Darmowy plan: baza 500 MB, pliki 1 GB, projekt bez ruchu przez tydzień jest wstrzymywany (wznowienie ręczne w panelu).
+
+## Wspólny zbiór dla kilku kont (jeszcze niewłączony)
+
+Migracja `supabase/migrations/20261206000000_shared_sets.sql` dodaje zbiory, do których zaprasza się znajomych kodem. Nic jej jeszcze nie używa w aplikacji i **nie musisz jej uruchamiać**, dopóki nie powstanie ekran (osobny PR). Zasady:
+
+- Każdy zalogowany może założyć zbiór i zostaje jego właścicielem. Znajomy wpisuje kod zaproszenia (ważny 7 dni, domyślnie do 10 osób).
+- Każdy sam decyduje, które **swoje** zdjęcia pokazać w zbiorze. To kliknięcie jest zgodą na pokazanie twarzy członkom tego jednego zbioru i nikomu więcej.
+- Głosuje się tylko na zdjęcia z zbioru, nigdy na własną twarz. Głosy widzą członkowie zbioru (potrzebne do rankingu), nikt spoza.
+- Kto wychodzi ze zbioru, zabiera z niego swoje zdjęcia. Właściciel zbioru może usunąć członka lub cały zbiór.
+- Testy bezpieczeństwa (kto co widzi) uruchamiają się lokalnie i w CI: `supabase/tests/run.sh` (wymaga Postgresa; stawia tymczasową bazę, nic nie dotyka Twojego projektu).

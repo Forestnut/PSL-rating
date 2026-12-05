@@ -35,3 +35,14 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+
+  database:
+    name: Supabase migrations and row level security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Postgres
+        run: sudo apt-get install -y --no-install-recommends postgresql
+      - name: Run migrations and security tests
+        run: supabase/tests/run.sh
