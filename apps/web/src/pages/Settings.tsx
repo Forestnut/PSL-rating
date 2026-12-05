@@ -863,7 +863,7 @@ export default function SettingsPage() {
           <Panel>
             <PanelHeader title="Appearance" dense />
             <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
-              <Field label="Theme" hint="Kept in this browser only. Dark is the default.">
+              <Field label="Theme" hint="Kept in this browser only. Light is the default.">
                 <Select
                   value={theme}
                   onChange={(event) => {

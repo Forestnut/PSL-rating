@@ -3,17 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-    <meta name="theme-color" content="#090a0c" />
+    <meta name="theme-color" content="#f5f5f7" />
     <meta name="robots" content="noindex, nofollow" />
     <meta
       name="description"
       content="A local-first workbench for facial anthropometry: landmark editing, deterministic geometry, configurable scoring profiles and provider-independent AI interpretation."
     />
     <script>
-      try {
-        var t = localStorage.getItem("facelab.theme");
-        if (t === "light" || t === "warm") document.documentElement.setAttribute("data-theme", t);
-      } catch (e) {}
+      (function () {
+        var colors = { light: "#f5f5f7", dark: "#090a0c", warm: "#f6f1e9" };
+        var t = "light";
+        try {
+          var stored = localStorage.getItem("facelab.theme");
+          if (stored === "dark" || stored === "warm") t = stored;
+        } catch (e) {}
+        document.documentElement.setAttribute("data-theme", t);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", colors[t]);
+      })();
     </script>
     <title>FaceLab — Facial Analysis Workbench</title>
   </head>
