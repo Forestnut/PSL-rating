@@ -17,6 +17,7 @@ import {
   SlidersVertical,
   Triangle,
   UserRound,
+  UsersRound,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CONFIG_NAV, WORKSPACE_NAV, analysisNav, type NavItem } from "./navigation";
@@ -40,6 +41,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string; strokeWidt
   Library,
   Settings,
   UserRound,
+  UsersRound,
 };
 
 const NavLink = ({ item, active, dense }: { item: NavItem; active: boolean; dense?: boolean }) => {
