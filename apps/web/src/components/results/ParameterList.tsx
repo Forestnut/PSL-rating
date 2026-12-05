@@ -51,6 +51,7 @@ export const ParameterList = ({
   onOpenDetail,
   editorHref,
   emptyMessage,
+  header,
 }: {
   results: readonly MetricResult[];
   selectedId: string | null;
@@ -58,6 +59,8 @@ export const ParameterList = ({
   onOpenDetail: (metricId: string) => void;
   editorHref: (result: MetricResult) => string;
   emptyMessage: React.ReactNode;
+  /** Something that belongs above this list only (the reference presentation for dimorphism). */
+  header?: React.ReactNode;
 }) => {
   const reduced = useReducedMotion();
   const [query, setQuery] = React.useState("");
@@ -103,6 +106,7 @@ export const ParameterList = ({
   return (
     <Glass className="flex flex-col overflow-hidden">
       <div className="space-y-3 border-b border-line/50 p-3">
+        {header}
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[10rem] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />

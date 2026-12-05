@@ -75,6 +75,54 @@ const TabBar = ({
   );
 };
 
+/** Which sex-typical bands dimorphism is read against: a setting of this analysis, so it lives with its results. */
+const ReferencePresentation = () => {
+  const analysis = useActiveAnalysis();
+  const patch = useAnalysisStore((s) => s.patch);
+  if (!analysis) return null;
+  const trait = analysis.settings.targetSex ?? "neutral";
+  const options = [
+    { value: "female", label: "Feminine-typical" },
+    { value: "neutral", label: "Neutral / pooled" },
+    { value: "male", label: "Masculine-typical" },
+  ] as const;
+  const set = (next: (typeof options)[number]["value"]) =>
+    patch((draft) => {
+      draft.settings.targetSex = next === "neutral" ? null : next;
+      draft.settings.referenceSex = next === "neutral" ? null : next;
+    });
+  return (
+    <div className="space-y-1.5" data-testid="reference-presentation">
+      <div className="text-[13px] font-medium text-ink">Reference presentation</div>
+      <div role="radiogroup" aria-label="Reference presentation" className="flex flex-wrap gap-1.5">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={trait === o.value}
+            onClick={() => set(o.value)}
+            className={cn(
+              "focusring rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
+              trait === o.value
+                ? "border-transparent bg-ink text-canvas"
+                : "border-line/80 bg-panel/40 text-muted hover:bg-panel/80 hover:text-ink",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <p className="text-[12px] leading-snug text-faint">
+        {trait === "neutral"
+          ? "Uses the pooled reference band where one exists."
+          : `Uses reference bands reported for ${trait === "male" ? "men" : "women"} where the literature provides them.`}{" "}
+        Population tendencies with very large overlap: they describe geometry, not identity.
+      </p>
+    </div>
+  );
+};
+
 const ResultsContent = ({ id }: { id: string }) => {
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
@@ -215,6 +263,7 @@ const ResultsContent = ({ id }: { id: string }) => {
         </div>
         <ParameterList
           results={results}
+          header={tab === "dimorphism" ? <ReferencePresentation /> : undefined}
           selectedId={selected?.metricId ?? null}
           onSelect={select}
           onOpenDetail={(metricId) => openMetricDetail(metricId, view)}
