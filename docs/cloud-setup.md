@@ -30,7 +30,7 @@ Skopiuj `.env.example` do `.env.local` (plik nie trafia do gita) i uzupełnij:
 
 | Zmienna | Skąd | Jak wygląda |
 |---|---|---|
-| `FACELAB_SUPABASE_URL` | **Project settings → Data API → API URL**, ale bez końcówki `/rest/v1/` | `https://mvykxkozrvbpammlubxj.supabase.co` |
+| `FACELAB_SUPABASE_URL` | `https://` + identyfikator projektu (**Project settings → General → Reference ID**, ten sam jest w adresie panelu) + `.supabase.co`. Strona **Integrations → Data API** pokazuje ten sam adres, ale z końcówką `/rest/v1/`, której nie bierzemy | `https://mvykxkozrvbpammlubxj.supabase.co` |
 | `FACELAB_SUPABASE_ANON_KEY` | **Project settings → API Keys → Publishable key** | zaczyna się od `sb_publishable_` |
 
 - **Publishable key** jest zrobiony do przeglądarki: sam nie daje dostępu do cudzych danych, pilnuje tego zabezpieczenie wierszy z migracji.
