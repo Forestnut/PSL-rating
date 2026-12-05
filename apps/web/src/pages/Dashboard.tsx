@@ -2,110 +2,105 @@ import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { Link } from "react-router";
-import { ArrowUpRight, Camera, Database, Gauge, Layers, Radar, Share2 } from "lucide-react";
+import { motion } from "motion/react";
+import { ArrowUpRight, Camera } from "lucide-react";
 import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
 import { AnalysisCard } from "@/components/analysis/AnalysisCard";
 import { Onboarding } from "@/components/analysis/Onboarding";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Indicators";
-import { EmptyState, Panel, PanelHeader, SectionHeader, Skeleton } from "@/components/ui/Surfaces";
-import { MiniBars, ScoreDial, TrendChart } from "@/components/ui/DataViz";
+import { Glass } from "@/components/ui/Glass";
+import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
+import { Skeleton } from "@/components/ui/Surfaces";
+import { TrendChart, scoreColor } from "@/components/ui/DataViz";
 import { METRIC_CATEGORY_LABEL } from "@facelab/domain/scoring/types";
-import { describeCoverage, hasModelCoverage } from "@facelab/domain/scoring/describe";
 import { useImageUrl } from "@/hooks/useAnalysisData";
 import { useSettingsStore } from "@/store/settings";
 
 const pillarLabel = (id: string) =>
   id === "features" ? "Features" : (METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id);
 
-const LatestAnalysisPanel = () => {
+/** The newest analysis, large: the face, the one number, the pillars, and where to go next. */
+const LatestHero = () => {
   const library = useAnalysisLibrary();
   const latest = library[0];
   const image = latest?.images.find((i) => i.role === "front") ?? latest?.images[0];
   const url = useImageUrl(image?.blobId);
   if (!latest) return null;
   const snapshot = newestScoredSnapshot(latest);
-  const pillars = snapshot?.summary.pillars ?? {};
+  const scale = latest.profile.scale;
+  const display = snapshot?.scores.display ?? null;
+  const percent = display === null ? null : ((display - scale.min) / (scale.max - scale.min)) * 100;
+  const pillars = Object.entries(snapshot?.summary.pillars ?? {}).filter(([, v]) => v !== null) as [string, number][];
 
   return (
-    <Panel className="overflow-hidden">
-      <PanelHeader
-        title="Latest analysis"
-        subtitle={latest.name}
-        action={
+    <Glass refract className="grid grid-cols-1 gap-6 p-4 sm:p-5 md:grid-cols-[220px_1fr]" data-testid="latest-analysis">
+      <div className="overflow-hidden rounded-2xl bg-canvas md:h-[280px]">
+        {url ? (
+          <img src={url} alt="" className="h-52 w-full object-cover object-[50%_25%] md:h-full" />
+        ) : (
+          <div className="flex h-64 items-center justify-center text-faint md:h-full">
+            <Camera className="h-6 w-6" aria-hidden />
+          </div>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col justify-between gap-5">
+        <div>
+          <div className="text-[13px] text-muted">Latest analysis</div>
+          <h2 className="mt-0.5 truncate text-xl font-semibold tracking-tight text-ink" title={latest.name}>
+            {latest.name}
+          </h2>
+          <div className="mt-4 flex items-end gap-3">
+            {display === null ? (
+              <span className="text-md text-muted">Not scored yet. Open it to place landmarks.</span>
+            ) : (
+              <>
+                <span
+                  className="numeric text-[56px] font-semibold leading-none tracking-tight"
+                  style={{ color: scoreColor(percent) }}
+                >
+                  <AnimatedNumber value={display} decimals={scale.decimals} />
+                </span>
+                <span className="pb-1.5 text-[14px] text-muted">
+                  {scale.label}
+                  {snapshot?.scores.tier ? ` · ${snapshot.scores.tier}` : ""}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+        {pillars.length > 0 && (
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
+            {pillars.slice(0, 6).map(([id, value]) => (
+              <li key={id} className="min-w-0">
+                <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                  <span className="truncate text-muted">{pillarLabel(id)}</span>
+                  <span className="numeric font-semibold text-ink">{Math.round(value)}</span>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line/70">
+                  <motion.div
+                    className="h-full rounded-full"
+                    style={{ background: scoreColor(value) }}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${Math.max(2, Math.min(100, value))}%` }}
+                    transition={{ type: "spring", stiffness: 120, damping: 22 }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
           <Link to={`/analysis/${latest.id}`}>
-            <Button size="sm" variant="secondary" trailingIcon={<ArrowUpRight className="h-3 w-3" />}>
-              Open
+            <Button variant="primary" trailingIcon={<ArrowUpRight className="h-4 w-4" />}>
+              Open results
             </Button>
           </Link>
-        }
-      />
-      <div className="grid grid-cols-1 gap-0 md:grid-cols-[190px_1fr]">
-        <div className="relative border-b border-line p-3 md:border-b-0 md:border-r">
-          {url ? (
-            <img src={url} alt="" className="h-[210px] w-full rounded-md border border-line object-cover" />
-          ) : (
-            <div className="flex h-[210px] items-center justify-center rounded-md border border-dashed border-line text-faint">
-              <Camera className="h-5 w-5" />
-            </div>
-          )}
-          <div className="mt-2 flex flex-wrap gap-1">
-            {latest.images.map((img) => (
-              <Badge key={img.id} tone="neutral">
-                {img.role}
-              </Badge>
-            ))}
-          </div>
-        </div>
-        <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-[auto_1fr]">
-          <div className="flex flex-col items-center gap-2">
-            <ScoreDial
-              score={snapshot?.summary.overall ?? null}
-              display={snapshot ? snapshot.scores.displayLabel.split(" ")[0] : "—"}
-              label={latest.profile.scale.label}
-              tier={snapshot?.scores.tier}
-              coverage={snapshot?.summary.coverage}
-              partial={snapshot ? describeCoverage(snapshot.scores).partial : undefined}
-              basis={snapshot?.scores.basis}
-              size={128}
-            />
-            <Link to={`/analysis/${latest.id}/scoring`} className="tap-link text-xs text-accent hover:underline">
-              {latest.profile.name}
-            </Link>
-          </div>
-          <div className="min-w-0 space-y-3">
-            {Object.keys(pillars).length > 0 ? (
-              <MiniBars
-                items={Object.entries(pillars)
-                  .filter(([, v]) => v !== null)
-                  .map(([id, value]) => ({ id, label: pillarLabel(id), value: value ?? null }))}
-              />
-            ) : (
-              <div className="rounded border border-dashed border-line px-3 py-4 text-center text-sm text-faint">
-                No snapshot yet. Open the analysis and take one to record scores and start tracking.
-              </div>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              <Link to={`/analysis/${latest.id}/editor`}>
-                <Button size="sm" variant="secondary">
-                  Landmarks
-                </Button>
-              </Link>
-              <Link to={`/analysis/${latest.id}`}>
-                <Button size="sm" variant="outline">
-                  Harmony
-                </Button>
-              </Link>
-              <Link to={`/analysis/${latest.id}/report`}>
-                <Button size="sm" variant="ghost">
-                  Report
-                </Button>
-              </Link>
-            </div>
-          </div>
+          <Link to={`/analysis/${latest.id}/editor`}>
+            <Button variant="ghost">Edit landmarks</Button>
+          </Link>
         </div>
       </div>
-    </Panel>
+    </Glass>
   );
 };
 
@@ -117,24 +112,14 @@ export default function DashboardPage() {
 
   const updateSettings = useSettingsStore((s) => s.update);
 
-  const stats = React.useMemo(() => {
-    const images = library.reduce((acc, a) => acc + a.images.length, 0);
-    const snapshots = library.reduce((acc, a) => acc + a.snapshots.length, 0);
-    // Only figures counted the same way are averaged: before engine 0.5.2 coverage left out the
-    // inputs a pillar could not evaluate, and read higher.
-    const withCoverage = library.filter((a) => newestScoredSnapshot(a)?.summary.coverage);
-    const covered = withCoverage.filter((a) => hasModelCoverage(newestScoredSnapshot(a)?.scores));
-    const coverage = covered.length
-      ? covered.reduce((acc, a) => acc + (newestScoredSnapshot(a)?.summary.coverage ?? 0), 0) / covered.length
-      : null;
-    return {
+  const stats = React.useMemo(
+    () => ({
       analyses: library.length,
-      images,
-      snapshots,
-      coverage,
-      coverageLeftOut: withCoverage.length - covered.length,
-    };
-  }, [library]);
+      images: library.reduce((acc, x) => acc + x.images.length, 0),
+      snapshots: library.reduce((acc, x) => acc + x.snapshots.length, 0),
+    }),
+    [library],
+  );
 
   const trend = React.useMemo(() => {
     const points = library
@@ -177,110 +162,49 @@ export default function DashboardPage() {
   }
 
   return (
-    <Page>
+    <Page className="gap-6 pt-8 lg:gap-8 lg:pt-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="micro-label mb-1">Workspace</div>
-          <h1 className="text-xl font-medium tracking-tight text-ink">Analysis library</h1>
-          <p className="mt-0.5 text-base text-muted">
-            {stats.analyses} analyses · {stats.images} images · {stats.snapshots} snapshots stored locally
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Your analyses</h1>
+          <p className="mt-1 text-[15px] text-muted">
+            {stats.analyses} {stats.analyses === 1 ? "analysis" : "analyses"} · {stats.images} photos ·{" "}
+            {stats.snapshots} snapshots, stored on this device
           </p>
         </div>
-        <Link to="/new">
-          <Button variant="primary" leadingIcon={<Camera className="h-4 w-4" />}>
-            New analysis
-          </Button>
-        </Link>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: "Analyses", value: String(stats.analyses), icon: Database, hint: "Stored in this browser" },
-          { label: "Images", value: String(stats.images), icon: Layers, hint: "Front, three-quarter and side" },
-          { label: "Snapshots", value: String(stats.snapshots), icon: Gauge, hint: "Immutable score records" },
-          {
-            label: "Mean coverage",
-            value: stats.coverage === null ? "—" : `${Math.round(stats.coverage * 100)}%`,
-            icon: Radar,
-            hint:
-              stats.coverageLeftOut > 0
-                ? `Share of the scoring model evaluated · ${stats.coverageLeftOut} older snapshot${stats.coverageLeftOut === 1 ? "" : "s"} left out (counted differently)`
-                : "Share of the scoring model evaluated",
-          },
-        ].map((stat) => (
-          <Panel key={stat.label} className="flex items-start justify-between p-3.5">
-            <div>
-              <div className="micro-label">{stat.label}</div>
-              <div className="numeric mt-1 text-xl font-medium text-ink">{stat.value}</div>
-              <div className="mt-0.5 text-xs text-faint">{stat.hint}</div>
-            </div>
-            <stat.icon className="h-4 w-4 text-faint" strokeWidth={1.5} />
-          </Panel>
-        ))}
-      </div>
+      <LatestHero />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
-        <LatestAnalysisPanel />
-        <Panel>
-          <PanelHeader title="Score history" subtitle="Overall score across stored snapshots" />
-          <div className="p-3">
-            {trend[0].points.length >= 2 ? (
-              <TrendChart series={trend} height={170} yMin={0} yMax={10} formatY={(v) => v.toFixed(1)} />
-            ) : (
-              <EmptyState
-                icon={<Gauge className="h-4 w-4" />}
-                title="No trend yet"
-                description="Snapshots from two analyses (or two points in time) are needed before a trend is meaningful."
-                className="py-8"
-              />
-            )}
-            <p className="mt-2 text-xs leading-relaxed text-faint">
-              Snapshots keep the scoring profile they were produced with, so scores from different profiles are only
-              comparable if you compare the same profile.
-            </p>
-          </div>
-        </Panel>
-      </div>
+      {trend[0].points.length >= 3 && (
+        <Glass className="p-4 sm:p-5">
+          <h2 className="text-[15px] font-semibold text-ink">Score over time</h2>
+          <p className="mb-3 text-[13px] text-muted">Overall score across stored snapshots.</p>
+          <TrendChart series={trend} height={150} yMin={0} yMax={10} formatY={(v) => v.toFixed(1)} />
+        </Glass>
+      )}
 
-      <SectionHeader
-        eyebrow="Library"
-        title="All analyses"
-        description="Each card reads the newest stored snapshot — never a live recomputation, so historical scores stay stable."
-        action={
-          <Link to="/history" className="text-sm text-accent hover:underline tap-link">
-            Open history
-          </Link>
-        }
-      />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {library.map((analysis) => (
-          <AnalysisCard key={analysis.id} analysis={analysis} />
-        ))}
-      </div>
-
-      <Panel className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="flex items-center gap-2.5">
-          <Gauge className="h-4 w-4 text-accent" />
-          <div>
-            <div className="text-base text-ink">Compare two analyses</div>
-            <div className="text-sm text-faint">
-              Overlay images, diff measurements and see which metrics actually moved.
+      {library.length > 1 && (
+        <section aria-labelledby="library-heading">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="library-heading" className="text-[17px] font-semibold text-ink">
+              Library
+            </h2>
+            <div className="flex gap-4 text-[14px]">
+              <Link to="/history" className="tap-link text-accent hover:underline">
+                History
+              </Link>
+              <Link to="/compare" className="tap-link text-accent hover:underline">
+                Compare
+              </Link>
             </div>
           </div>
-        </div>
-        <div className="flex gap-2">
-          <Link to="/compare">
-            <Button size="sm" variant="secondary" leadingIcon={<Share2 className="h-3.5 w-3.5" />}>
-              Open compare
-            </Button>
-          </Link>
-          <Link to="/library">
-            <Button size="sm" variant="ghost">
-              Metric catalogue
-            </Button>
-          </Link>
-        </div>
-      </Panel>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {library.slice(1).map((analysis) => (
+              <AnalysisCard key={analysis.id} analysis={analysis} />
+            ))}
+          </div>
+        </section>
+      )}
     </Page>
   );
 }
