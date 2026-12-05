@@ -19,9 +19,9 @@ import { coverageLine } from "@facelab/domain/scoring/describe";
 import { Page } from "@/components/layout/Page";
 
 const Section = ({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) => (
-  <section className="break-inside-avoid border-t border-line pt-3">
-    <h2 className="text-md font-medium tracking-tight text-ink">{title}</h2>
-    {subtitle && <p className="mb-1.5 mt-0.5 text-xs leading-relaxed text-faint">{subtitle}</p>}
+  <section className="break-inside-avoid border-t border-line/70 pt-5">
+    <h2 className="text-section font-semibold tracking-tight text-ink">{title}</h2>
+    {subtitle && <p className="mb-3 mt-1 text-sm leading-relaxed text-faint">{subtitle}</p>}
     {children}
   </section>
 );
@@ -111,18 +111,19 @@ const ReportContent = ({ id }: { id: string }) => {
     <Page width="report">
       <div className="no-print flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-xs text-faint">
-            <Link to={`/analysis/${id}`} className="tap-link hover:text-ink">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Report</h1>
+          <p className="mt-1 text-[15px] text-muted">
+            A printable summary of{" "}
+            <Link to={`/analysis/${id}`} className="tap-link text-ink underline-offset-2 hover:underline">
               {analysis.name}
-            </Link>{" "}
-            / Report
-          </div>
-          <h1 className="text-lg font-medium tracking-tight text-ink">Assessment report</h1>
+            </Link>
+            .
+          </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           <Button
             size="sm"
-            variant="secondary"
+            variant="primary"
             leadingIcon={<Printer className="h-3.5 w-3.5" />}
             onClick={() => window.print()}
           >
@@ -168,11 +169,11 @@ const ReportContent = ({ id }: { id: string }) => {
         </div>
       </div>
 
-      <article className="space-y-4 rounded-lg border border-line bg-panel p-5 print:border-0 print:p-0">
+      <article className="space-y-6 rounded-2xl border border-line/60 bg-panel p-6 shadow-sm sm:p-8 print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <header className="flex items-start justify-between gap-4 border-b border-line pb-3">
           <div>
             <div className="micro-label">FaceLab · facial anthropometry workbench</div>
-            <h2 className="mt-0.5 text-xl font-medium tracking-tight text-ink">{analysis.name}</h2>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight text-ink">{analysis.name}</h2>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-faint">
               <Badge tone="neutral">engine {ENGINE_VERSION}</Badge>
               <Badge tone="neutral">
@@ -195,9 +196,9 @@ const ReportContent = ({ id }: { id: string }) => {
         </header>
 
         {/* A printed score must carry its own caveat: the page may be read without the app. */}
-        <CoverageNote report={scores} className="rounded border border-line px-3 py-2 text-xs leading-relaxed" />
+        <CoverageNote report={scores} className="rounded-xl border border-line px-4 py-3 text-xs leading-relaxed" />
 
-        <div className="rounded border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs leading-relaxed text-muted">
+        <div className="rounded-xl border border-warn/30 bg-warn/[0.06] px-4 py-3 text-xs leading-relaxed text-muted">
           <strong className="text-ink">This is an experimental aesthetic assessment, not a medical document.</strong> It
           compares measured geometry with published or modelled reference bands. It cannot diagnose, cannot assess
           health and says nothing about a person's worth. Reference bands are population averages; most people fall
@@ -215,7 +216,7 @@ const ReportContent = ({ id }: { id: string }) => {
                   key={role}
                   src={url}
                   alt={role}
-                  className="max-h-[220px] w-full rounded border border-line object-cover"
+                  className="max-h-[260px] w-full rounded-xl border border-line object-cover"
                 />
               ) : null,
             )}
