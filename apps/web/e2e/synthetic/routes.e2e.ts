@@ -7,7 +7,11 @@ import { createAnalysis, sleep, stageImages, waitForDetection, waitForSaved } fr
 const WORKSPACE_ROUTES = ["/", "/new", "/library", "/history", "/compare", "/facegpt", "/profiles", "/settings"];
 const ANALYSIS_SECTIONS = [
   "",
+  "/summary",
   "/editor",
+  "?tab=side",
+  "?tab=dimorphism",
+  // The old per-pillar pages now redirect to the matching Results tab; keep the links alive.
   "/harmony",
   "/angularity",
   "/dimorphism",
