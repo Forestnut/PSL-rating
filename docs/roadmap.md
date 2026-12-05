@@ -96,16 +96,18 @@ widocznością punktów z siatki MediaPipe, kalibrację pozy na skanie 3D.
 Dziś metryka w zakresie referencyjnym dostaje 100, a średnia 0–100 przechodzi liniowo na skalę 1–10. Wyrenderowana
 głowa testowa ma 7.38 „High” — w kulturze PSL to okolice modela.
 
-- [ ] Dwie liczby: **Indeks harmonii** (obecny, geometryczny, w pełni wyjaśnialny) i **PSL** (skalibrowany do ocen
-      ludzi). Obie widoczne, z jasnym opisem różnicy.
+- [~] Dwie liczby: **Indeks harmonii** (obecny, geometryczny, w pełni wyjaśnialny) i **PSL** (skalibrowany do ocen
+      ludzi). Obie widoczne, z jasnym opisem różnicy. *Jest: szacowana ocena ludzi (1–7) obok wskaźnika. Brakuje:
+      przeliczenia na skalę PSL — czeka na więcej danych (raport: `docs/research/stage1-report.md`).*
 - [x] Gładka krzywa wokół optimum zamiast „płaskowyżu 100” (silnik 0.7.0, 2026-12-04).
 - [ ] Normy osobno dla płci (potrzebują źródeł; dziś część metryk ma `bySex`).
-- [ ] Zbiór kalibracyjny: publiczny zbiór ocen atrakcyjności (np. SCUT-FBP5500, MEBeauty — najpierw licencja, także
-      pod kątem komercyjnym) na start, potem własny: znajomi porównują pary twarzy, ranking liczony modelem
-      Bradleya–Terry’ego / Elo.
-- [ ] Kalibracja w Pythonie (klasyczna regresja, bez LLM, działa offline), wynik eksportowany do `packages/domain`
-      jako dane.
-- [ ] Wynik jako **przedział + percentyl** („5.2, przedział 4.8–5.6, lepiej niż 64 % mężczyzn w zbiorze”).
+- [x] Zbiór kalibracyjny: London Set (CC BY 4.0, 102 twarze; SCUT-FBP5500 i MEBeauty odpadły przez licencję) oraz
+      własny: ekran „Rate faces” (konto, zgoda osoby na zdjęciu, pary, ranking Bradleya–Terry’ego). *Własnych danych
+      jeszcze nie ma — trzeba je zebrać.*
+- [x] Kalibracja w Pythonie (klasyczna regresja, bez LLM, działa offline), wynik eksportowany do `packages/domain`
+      jako dane (`services/ml`, `calibration-london.json`).
+- [x] Wynik jako **przedział + percentyl** („5.2, przedział 4.8–5.6, lepiej niż 64 % mężczyzn w zbiorze”). *Jest dla
+      szacowanej oceny ludzi: zakres 80% i percentyl wśród tej samej płci (porównanie predykcji z predykcjami).*
 
 ### Etap 2 — Nowy wygląd i główny flow
 
