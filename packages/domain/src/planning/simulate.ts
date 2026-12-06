@@ -60,6 +60,8 @@ export interface SimulationLever {
   /** The measured value and its score now. */
   current: number;
   currentScore: number | null;
+  /** The best score the slider can reach inside its range; equal to `currentScore` when moving it is worth nothing. */
+  reachableScore: number | null;
   /** Realistic range of the slider, in metric units; `min < max` always. */
   min: number;
   max: number;
@@ -84,10 +86,10 @@ const niceStep = (span: number): number => {
 export const decimalsOf = (step: number): number => Math.max(0, Math.min(6, Math.ceil(-Math.log10(step) - 1e-9)));
 
 /**
- * The measurements a person can try values on: scored, with a value, and not fixed. Fixed ones stay out
+ * The measurements a person can try values on: scored, with a value, not fixed, and close enough to their range that moving them within it changes the score. Fixed ones stay out
  * on purpose — a slider on a jaw angle would suggest it is something to work on.
  */
-export const simulationLevers = (results: readonly MetricResult[]): SimulationLever[] => {
+export const simulationLevers = (results: readonly MetricResult[], profile: ScoringProfile): SimulationLever[] => {
   const out: SimulationLever[] = [];
   for (const result of results) {
     if (result.value === null || !result.reference || !finite(result.value)) continue;
@@ -99,14 +101,20 @@ export const simulationLevers = (results: readonly MetricResult[]): SimulationLe
     const decimals = decimalsOf(step);
     const round = (n: number) => Number(n.toFixed(decimals));
     const shape = referenceCentre(result.reference);
+    const lo = round(result.value - half);
+    const hi = round(result.value + half);
+    const reachable = Math.max(withValue(result, lo, profile).score ?? 0, withValue(result, hi, profile).score ?? 0);
+    // Too far outside its range for the slider's reach to matter: a slider there would only do nothing.
+    if ((result.score ?? 0) < 70 && reachable < (result.score ?? 0) + 3) continue;
     out.push({
       metricId: result.metricId,
       label: result.label,
       unit: result.unit,
       current: result.value,
       currentScore: result.score,
-      min: round(result.value - half),
-      max: round(result.value + half),
+      min: lo,
+      max: hi,
+      reachableScore: reachable,
       step,
       ideal: shape ? shape.centre : null,
       reference: result.reference,

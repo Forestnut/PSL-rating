@@ -118,7 +118,20 @@ export const buildPlan = (request: ScoreRequest, max: number = PLAN_MAX_ITEMS): 
     list.push(r);
   }
 
-  const items = changeable.slice(0, max).map((r) => toItem(r, request));
+  // A measurement so far outside its range that a realistic change does not move its score is no plan
+  // item; it is reported with the fixed ones, with that reason. Look a little past `max` for such cases.
+  const considered = changeable.slice(0, max * 3).map((r) => toItem(r, request));
+  const withEffect = considered.filter((i) => i.overallGain > 0 || (i.targetScore ?? 0) > i.score + 1);
+  const items = withEffect.slice(0, max);
+  const tooFar = considered
+    .filter((i) => !withEffect.includes(i))
+    .map((i) => ({
+      ...i,
+      areas: [],
+      target: null,
+      targetScore: null,
+      note: "Too far from its range for everyday changes to move its score. If it matters to you, a qualified professional can say what is possible.",
+    }));
   items.sort((a, b) => b.overallGain - a.overallGain || a.score - b.score);
 
   const targets = Object.fromEntries(items.filter((i) => i.target !== null).map((i) => [i.metricId, i.target!]));
@@ -126,7 +139,7 @@ export const buildPlan = (request: ScoreRequest, max: number = PLAN_MAX_ITEMS): 
   const report: ScoreReport = combined.before;
   return {
     items,
-    fixed: fixed.slice(0, 3).map((r) => toItem(r, request)),
+    fixed: [...tooFar.slice(0, 2), ...fixed.slice(0, 3).map((r) => toItem(r, request))].slice(0, 4),
     overall: { now: report.display, projected: combined.after.display },
     partial: !!report.partial,
     disclaimer: PLAN_DISCLAIMER,

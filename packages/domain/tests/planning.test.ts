@@ -95,7 +95,7 @@ describe("simulate", () => {
 describe("simulation levers", () => {
   it("offers sliders only for measurements that are not fixed, in a realistic range around the value", () => {
     const request = fixture();
-    const levers = simulationLevers(request.results);
+    const levers = simulationLevers(request.results, request.profile);
     expect(levers.length).toBeGreaterThan(5);
     for (const l of levers) {
       expect(leverFor(l.metricId).changeability).not.toBe("fixed");
@@ -105,6 +105,18 @@ describe("simulation levers", () => {
     }
     expect(levers.find((l) => l.metricId === "profile.gonialAngle")).toBeUndefined();
     expect(levers.find((l) => l.metricId === "harmony.browTilt")).toBeDefined();
+  });
+
+  it("leaves out a measurement too far outside its range for its slider to change the score", () => {
+    const request = fixture();
+    const far = request.results.map((r) =>
+      r.metricId === "harmony.browTilt" ? withValue(r, 400, request.profile) : r,
+    );
+    expect(simulationLevers(far, request.profile).find((l) => l.metricId === "harmony.browTilt")).toBeUndefined();
+    for (const l of simulationLevers(request.results, request.profile)) {
+      expect(l.reachableScore!).toBeGreaterThanOrEqual(0);
+      if ((l.currentScore ?? 0) < 70) expect(l.reachableScore!).toBeGreaterThan(l.currentScore! + 2.9);
+    }
   });
 
   it("derives a step with no float noise", () => {
@@ -177,5 +189,19 @@ describe("plan", () => {
       expect(stepTowardsReference(v, sym, 1)).toBeLessThan(v);
       expect(stepTowardsReference(sym.reference.max! / 2, sym, 1)).toBe(sym.reference.max! / 2);
     }
+  });
+});
+
+describe("plan: out of reach", () => {
+  it("reports a measurement too far from its range to move as a note, not as a plan item", () => {
+    const request = fixture();
+    const results = request.results.map((r) =>
+      r.metricId === "harmony.browTilt" ? withValue(r, 400, request.profile) : r,
+    );
+    const plan = buildPlan({ ...request, results });
+    expect(plan.items.find((i) => i.metricId === "harmony.browTilt")).toBeUndefined();
+    const far = plan.fixed.find((i) => i.metricId === "harmony.browTilt");
+    expect(far?.areas).toEqual([]);
+    expect(far?.target).toBeNull();
   });
 });
