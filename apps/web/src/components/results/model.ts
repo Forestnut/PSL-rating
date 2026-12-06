@@ -94,6 +94,35 @@ export const overlayFor = (metricId: string, resolver: LandmarkResolver | undefi
   }
 };
 
+/** The profile measurements that read at a glance, in the order they are drawn: contour first, then lips, then the jaw and neck. */
+export const KEY_PROFILE_METRICS: readonly string[] = [
+  "profile.nasofrontal",
+  "profile.nasolabial",
+  "profile.eLineUpper",
+  "profile.facialConvexity",
+  "profile.chinProjection",
+  "profile.gonialAngle",
+  "profile.cervicomentalAngle",
+];
+
+/**
+ * All the key constructions of a tab drawn together on one photograph, each quiet, so the whole
+ * profile can be read at once. Only the profile has one: the front tab's measures cross each other.
+ */
+export const overviewFor = (tab: StudioTab, resolver: LandmarkResolver | undefined): MetricOverlay | null => {
+  if (tab !== "side" || !resolver) return null;
+  const primitives: OverlayPrimitive[] = [];
+  for (const id of KEY_PROFILE_METRICS) {
+    const overlay = overlayFor(id, resolver);
+    if (!overlay) continue;
+    for (const primitive of overlay.primitives) {
+      if (primitive.kind === "label") continue;
+      primitives.push({ ...primitive, tone: "muted", label: undefined });
+    }
+  }
+  return primitives.length ? { primitives, caption: "Key profile lines together" } : null;
+};
+
 const pointsOf = (primitive: OverlayPrimitive): Point[] => {
   switch (primitive.kind) {
     case "point":

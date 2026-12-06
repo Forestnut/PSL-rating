@@ -1,8 +1,8 @@
 import * as React from "react";
-import { useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { LayoutGroup, motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Share2 } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +15,7 @@ import {
   isStudioTab,
   needsAttention,
   overlayFor,
+  overviewFor,
   resultsForTab,
   STUDIO_TABS,
   type StudioTab,
@@ -159,6 +160,8 @@ const ResultsContent = ({ id }: { id: string }) => {
     [selected, computation, view],
   );
 
+  const overview = React.useMemo(() => overviewFor(tab, computation?.resolvers[view]), [tab, computation, view]);
+
   if (!analysis || !computation) return null;
   const { scores } = computation;
 
@@ -222,6 +225,11 @@ const ResultsContent = ({ id }: { id: string }) => {
           >
             Snapshot
           </Button>
+          <Link to={`/analysis/${id}/card`}>
+            <Button size="sm" variant="secondary" leadingIcon={<Share2 className="h-3.5 w-3.5" />}>
+              Share card
+            </Button>
+          </Link>
         </div>
       </div>
 
@@ -257,6 +265,7 @@ const ResultsContent = ({ id }: { id: string }) => {
             imageUrl={imageUrl}
             landmarkSet={analysis.landmarkSets[view]}
             overlay={overlay}
+            overview={overview}
             caption={overlay?.caption}
             selected={selected}
             title={analysis.name}
