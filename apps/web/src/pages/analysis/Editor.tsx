@@ -18,7 +18,12 @@ import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/
 import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
-import { CORE_LANDMARKS_BY_VIEW, LANDMARK_BY_ID, LANDMARK_CATALOG } from "@facelab/domain/landmarks/catalog";
+import {
+  LANDMARK_BY_ID,
+  LANDMARK_CATALOG,
+  landmarkNameForView,
+  missingCoreLandmarks,
+} from "@facelab/domain/landmarks/catalog";
 import {
   forgetRemoval,
   placeLandmarkInSet,
@@ -439,8 +444,7 @@ const EditorContent = () => {
   };
 
   const startGuidedPlacement = () => {
-    const core = CORE_LANDMARKS_BY_VIEW[view];
-    const missing = core.filter((landmarkId) => !set?.points[landmarkId]);
+    const missing = missingCoreLandmarks(view, set?.points);
     if (missing.length === 0) {
       toast.info("Core landmarks complete", "Every core landmark for this view is placed.");
       return;
@@ -714,11 +718,11 @@ const EditorContent = () => {
   if (!analysis || !computation) return null;
 
   const activeTool = TOOL_BY_ID[tool];
-  const missingCore = CORE_LANDMARKS_BY_VIEW[view].filter((landmarkId) => !set?.points[landmarkId]);
+  const missingCore = missingCoreLandmarks(view, set?.points);
   const placingAs = placingQueue[0] ?? null;
   const placingDescription = placingAs ? (LANDMARK_BY_ID[placingAs]?.description ?? "") : "";
   const canvasHint = placingAs
-    ? `Placing ${LANDMARK_BY_ID[placingAs]?.name ?? placingAs} — click its anatomical position (${placingQueue.length} left)`
+    ? `Placing ${landmarkNameForView(placingAs, view)} — click its anatomical position (${placingQueue.length} left)`
     : activeTool.group === "measure"
       ? pending.length > 0
         ? `${activeTool.label}: ${pending.length} of ${activeTool.picks} picked — Esc cancels`
@@ -887,6 +891,7 @@ const EditorContent = () => {
 
       {placingAs && (
         <PlacementBanner
+          view={view}
           landmarkId={placingAs}
           description={placingDescription}
           remaining={placingQueue.length}

@@ -105,3 +105,20 @@ describe("profile metrics on a hand-built profile", () => {
     expect(value("profile.facialPlaneAngle")).toBeCloseTo(-(Math.atan2(10, 250) * 180) / Math.PI, 6);
   });
 });
+
+describe("the profile contract", () => {
+  it("lists each paired point once and includes the orbitale, which the Frankfurt plane needs", async () => {
+    const { CORE_PROFILE_LANDMARKS, isCorePlaced, missingCoreLandmarks, landmarkNameForView } =
+      await import("../src/landmarks/catalog");
+    expect(CORE_PROFILE_LANDMARKS).toContain("orbitale");
+    expect(CORE_PROFILE_LANDMARKS.filter((id) => id.endsWith(".r"))).toEqual([]);
+    expect(new Set(CORE_PROFILE_LANDMARKS).size).toBe(CORE_PROFILE_LANDMARKS.length);
+    // Either half of a pair stands for the point on a side view, and only there.
+    expect(isCorePlaced("side", { "gonion.r": {} }, "gonion.l")).toBe(true);
+    expect(isCorePlaced("front", { "gonion.r": {} }, "gonion.l")).toBe(false);
+    expect(missingCoreLandmarks("side", { "gonion.r": {}, "tragion.r": {} })).not.toContain("gonion.l");
+    expect(missingCoreLandmarks("side", undefined)).toEqual([...CORE_PROFILE_LANDMARKS]);
+    expect(landmarkNameForView("gonion.l", "side")).toBe("Gonion");
+    expect(landmarkNameForView("gonion.l", "front")).toBe("Left gonion");
+  });
+});
