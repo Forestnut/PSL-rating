@@ -34,6 +34,7 @@ export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
+      { path: "welcome", ...page(() => import("@/pages/Welcome")), errorElement: <RouteError /> },
       {
         element: <WorkspaceLayout />,
         children: [
@@ -59,6 +60,8 @@ export const routes: RouteObject[] = [
                   { path: "harmony", element: <ToResults tab="front" /> },
                   { path: "angularity", element: <ToResults tab="angularity" /> },
                   { path: "dimorphism", element: <ToResults tab="dimorphism" /> },
+                  { path: "plan", ...page(() => import("@/pages/analysis/Plan")) },
+                  { path: "simulate", ...page(() => import("@/pages/analysis/Simulate")) },
                   { path: "features", ...page(() => import("@/pages/analysis/Features")) },
                   { path: "scoring", ...page(() => import("@/pages/analysis/Scoring")) },
                   { path: "ai", ...page(() => import("@/pages/analysis/AI")) },

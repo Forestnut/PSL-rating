@@ -7,7 +7,7 @@
  */
 import { distance, type Point } from "../geometry";
 import type { LandmarkResolver } from "../landmarks/resolver";
-import { anteriorDir, facialAxisDir, mean, verticalExtent } from "./util";
+import { anteriorDir, facialAxisDir, mean, profileVerticalExtent, verticalExtent } from "./util";
 
 export const fwhr = (r: LandmarkResolver): number | null => {
   const brow = r.mid("brow.medial.l", "brow.medial.r");
@@ -66,7 +66,7 @@ export const chinProjection = (r: LandmarkResolver): number | null => {
   const pg = r.get("pogonion");
   const sn = r.get("subnasale");
   const dir = anteriorDir(r);
-  const lower = verticalExtent(r, "subnasale", "menton");
+  const lower = profileVerticalExtent(r, "subnasale", "menton");
   if (!pg || !sn || !dir || !lower) return null;
   const offset = (pg.x - sn.x) * dir.x + (pg.y - sn.y) * dir.y;
   return lower > 1 ? offset / lower : null;

@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { ArrowUpRight, Search } from "lucide-react";
 import type { MetricResult } from "@facelab/domain/metrics/types";
 import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";
-import { formatReference } from "@facelab/domain/metrics/reference";
+import { EVIDENCE_HINT, EVIDENCE_LABEL, formatReference } from "@facelab/domain/metrics/reference";
 import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction";
 import { scoreColor } from "@/components/ui/DataViz";
 import { Glass } from "@/components/ui/Glass";
@@ -233,6 +233,15 @@ export const ParameterList = ({
                                   {r.deviation.direction === "inside"
                                     ? "Inside"
                                     : `${r.deviation.relative > 0 ? "+" : ""}${(r.deviation.relative * 100).toFixed(0)}%`}
+                                </dd>
+                              </div>
+                            )}
+                            {def && (
+                              <div className="col-span-2 sm:col-span-3" data-testid="metric-evidence">
+                                <dt className="text-[12px] text-faint">Where the reference comes from</dt>
+                                <dd className="text-ink" title={EVIDENCE_HINT[def.evidence]}>
+                                  {EVIDENCE_LABEL[def.evidence]}
+                                  {def.source ? ` · ${def.source}` : " · no single source; see the notes on norms"}
                                 </dd>
                               </div>
                             )}

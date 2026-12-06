@@ -10,7 +10,7 @@
  * instead of pretending to detect them.
  */
 import type { LandmarkPoint, LandmarkSet, ViewType } from "../landmarks/types";
-import { CORE_LANDMARKS_BY_VIEW } from "../landmarks/catalog";
+import { CORE_LANDMARKS_BY_VIEW, isCorePlaced } from "../landmarks/catalog";
 import type { HeadPose, ImageQualityReport, QualityIssue } from "./types";
 
 export interface PixelStats {
@@ -175,7 +175,7 @@ export const composeQuality = (args: {
   const pitch = args.pose?.pitch ?? null;
 
   const core = set ? CORE_LANDMARKS_BY_VIEW[set.view] : [];
-  const present = set ? core.filter((id) => set.points[id]).length : 0;
+  const present = set ? core.filter((id) => isCorePlaced(set.view, set.points, id)).length : 0;
   const coveragePct = core.length ? present / core.length : 0;
 
   if (!stats) {

@@ -1,5 +1,5 @@
 import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
-import { CORE_LANDMARKS_BY_VIEW } from "@facelab/domain/landmarks/catalog";
+import { missingCoreLandmarks } from "@facelab/domain/landmarks/catalog";
 import type { Analysis, AnalysisSnapshot } from "@facelab/domain/analysis/types";
 import type { ViewType } from "@facelab/domain/landmarks/types";
 
@@ -20,7 +20,7 @@ const hasDetectedPoints = (analysis: Analysis): boolean =>
 
 const hasCompleteCoreSet = (analysis: Analysis): boolean =>
   (Object.entries(analysis.landmarkSets ?? {}) as [ViewType, Analysis["landmarkSets"][ViewType]][]).some(
-    ([view, set]) => !!set && CORE_LANDMARKS_BY_VIEW[view].every((id) => !!set.points[id]),
+    ([view, set]) => !!set && missingCoreLandmarks(view, set.points).length === 0,
   );
 
 /**
