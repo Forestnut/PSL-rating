@@ -13,8 +13,12 @@ import { scoreColor } from "@/components/ui/DataViz";
 import { RangeMeter } from "@/components/results/RangeMeter";
 import { useActiveAnalysis } from "@/hooks/useAnalysisData";
 import { useScoreRequest } from "@/hooks/useScoreRequest";
+import { usePlanProgress } from "@/hooks/usePlanProgress";
+import { Sparkline } from "@/components/ui/DataViz";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { buildPlan, type PlanItem } from "@facelab/domain/planning/plan";
+import { PROGRESS_CAVEAT, summariseProgress, type PlanProgress } from "@facelab/domain/planning/progress";
+import type { AreaId } from "@facelab/domain/planning/levers";
 import { CHANGEABILITY_HINT, CHANGEABILITY_LABEL } from "@facelab/domain/planning/levers";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +31,11 @@ const PlanCard = ({
   id,
   resultReference,
   decimals,
+  followed,
+  onToggle,
 }: {
+  followed: ReadonlySet<AreaId>;
+  onToggle: (id: AreaId) => void;
   item: PlanItem;
   rank: number;
   id: string;
@@ -110,6 +118,19 @@ const PlanCard = ({
                 </span>
               </div>
               <p className="mt-1 text-[13px] leading-snug text-muted">{area.detail}</p>
+              <button
+                type="button"
+                aria-pressed={followed.has(area.id)}
+                onClick={() => onToggle(area.id)}
+                className={cn(
+                  "focusring mt-2 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors",
+                  followed.has(area.id)
+                    ? "border-transparent bg-ink text-canvas"
+                    : "border-line/80 bg-panel/40 text-muted hover:bg-panel/80 hover:text-ink",
+                )}
+              >
+                {followed.has(area.id) ? "Following" : "Work on this"}
+              </button>
               {area.caution && <p className="mt-1.5 text-[12px] leading-snug text-faint">{area.caution}</p>}
             </li>
           ))}
@@ -138,10 +159,94 @@ const FixedRow = ({ item }: { item: PlanItem }) => (
   </li>
 );
 
+const ProgressPanel = ({
+  progress,
+  snapshots,
+  decimals,
+  onStop,
+  id,
+}: {
+  progress: PlanProgress;
+  snapshots: readonly {
+    createdAt: number;
+    profile: { id: string; version: number };
+    scores: { display: number | null };
+  }[];
+  decimals: number;
+  onStop: (id: AreaId) => void;
+  id: string;
+}) => {
+  const summary = React.useMemo(
+    () =>
+      summariseProgress(
+        progress,
+        snapshots.map((s) => ({
+          at: s.createdAt,
+          profileKey: `${s.profile.id}@${s.profile.version}`,
+          display: s.scores.display,
+        })),
+        Date.now(),
+      ),
+    [progress, snapshots],
+  );
+  if (summary.active.length === 0) return null;
+  return (
+    <Glass className="space-y-3 p-4 sm:p-5" data-testid="plan-progress">
+      <h2 className="text-[17px] font-semibold tracking-tight text-ink">Your progress</h2>
+      <ul className="flex flex-wrap gap-2">
+        {summary.active.map((a) => (
+          <li
+            key={a.id}
+            className="flex items-center gap-2 rounded-full border border-line/70 bg-panel/50 py-1 pl-3 pr-1.5 text-[13px]"
+          >
+            <span className="text-ink">{a.title}</span>
+            <span className="numeric text-faint">{a.days === 0 ? "today" : `${a.days} d`}</span>
+            <button
+              type="button"
+              onClick={() => onStop(a.id)}
+              className="focusring rounded-full px-2 py-0.5 text-[12px] text-muted hover:text-ink"
+              aria-label={`Stop following ${a.title}`}
+            >
+              Stop
+            </button>
+          </li>
+        ))}
+      </ul>
+      {summary.delta !== null && summary.before && summary.after ? (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="text-[14px] text-muted">
+            Score <span className="numeric font-medium text-ink">{summary.before.display?.toFixed(decimals)}</span>{" "}
+            before you started,{" "}
+            <span className="numeric font-medium text-ink">{summary.after.display?.toFixed(decimals)}</span> in the
+            newest snapshot{" "}
+            <span className={cn("numeric font-semibold", summary.delta >= 0 ? "text-good" : "text-bad")}>
+              ({summary.delta >= 0 ? "+" : ""}
+              {summary.delta.toFixed(Math.max(1, decimals))})
+            </span>
+          </div>
+          <Sparkline values={summary.series.map((p) => p.display)} width={160} height={32} />
+        </div>
+      ) : (
+        <p className="text-[14px] text-muted">{summary.hint}</p>
+      )}
+      <p className="text-[12px] leading-snug text-faint">
+        {PROGRESS_CAVEAT} Take a snapshot from the{" "}
+        <Link to={`/analysis/${id}`} className="underline">
+          Results
+        </Link>{" "}
+        screen after a new photograph.
+      </p>
+    </Glass>
+  );
+};
+
 const PlanContent = ({ id }: { id: string }) => {
   const analysis = useActiveAnalysis();
   const request = useScoreRequest();
   const plan = React.useMemo(() => (request ? buildPlan(request) : null), [request]);
+  const { progress, start, stop } = usePlanProgress(id);
+  const followed = React.useMemo(() => new Set(Object.keys(progress.actions) as AreaId[]), [progress]);
+  const toggle = (areaId: AreaId) => (followed.has(areaId) ? stop(areaId) : start(areaId));
   if (!analysis || !request || !plan) return null;
   const scale = analysis.profile.scale;
   const decimals = scale.decimals;
@@ -209,6 +314,8 @@ const PlanContent = ({ id }: { id: string }) => {
         {plan.disclaimer}
       </Callout>
 
+      <ProgressPanel progress={progress} snapshots={analysis.snapshots} decimals={decimals} onStop={stop} id={id} />
+
       {plan.items.length === 0 ? (
         <EmptyState
           title="Nothing here to work on"
@@ -224,6 +331,8 @@ const PlanContent = ({ id }: { id: string }) => {
               id={id}
               resultReference={references.get(item.metricId)}
               decimals={decimals}
+              followed={followed}
+              onToggle={toggle}
             />
           ))}
         </ol>
