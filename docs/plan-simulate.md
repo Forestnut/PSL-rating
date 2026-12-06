@@ -29,4 +29,4 @@ pomiaru. Wynik grupy i wynik ogólny przeliczają się na żywo. Nic się nie za
 
 ## Do dopracowania
 
-Tabela `LEVER_RULES` to ręczna, ostrożna ocena, nie wynik badań. Wartości `reach` warto zweryfikować z literaturą.
+Tabela `LEVER_RULES` to ręczna, ostrożna ocena, nie wynik badań. Tropy do weryfikacji: `docs/plan-simulate-sources.md`.
