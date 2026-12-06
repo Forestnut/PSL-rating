@@ -22,10 +22,10 @@ const VARIANTS: Record<Variant, string> = {
 };
 
 const SIZES: Record<Size, string> = {
-  xs: "h-6 px-2 text-sm gap-1 rounded-md",
-  sm: "h-8 px-3 text-base gap-1.5 rounded-md",
-  md: "h-9 px-3.5 text-md gap-2 rounded-md",
-  lg: "h-11 px-5 text-md gap-2 rounded-lg",
+  xs: "h-6 px-2 text-sm gap-1 rounded-lg",
+  sm: "h-8 px-3 text-base gap-1.5 rounded-lg",
+  md: "h-9 px-3.5 text-md gap-2 rounded-lg",
+  lg: "h-11 px-5 text-md gap-2 rounded-xl",
 };
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -45,7 +45,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       ref={ref}
       disabled={disabled || loading}
       className={cn(
-        "inline-flex select-none items-center justify-center whitespace-nowrap font-medium transition-colors focusring",
+        "inline-flex select-none items-center justify-center whitespace-nowrap font-medium transition-[background-color,border-color,color,transform] duration-150 focusring enabled:active:scale-[0.97] motion-reduce:transition-colors motion-reduce:enabled:active:scale-100",
         VARIANTS[variant],
         SIZES[size],
         className,

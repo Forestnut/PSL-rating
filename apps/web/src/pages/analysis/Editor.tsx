@@ -18,7 +18,12 @@ import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/
 import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
-import { CORE_LANDMARKS_BY_VIEW, LANDMARK_BY_ID, LANDMARK_CATALOG } from "@facelab/domain/landmarks/catalog";
+import {
+  LANDMARK_BY_ID,
+  LANDMARK_CATALOG,
+  landmarkNameForView,
+  missingCoreLandmarks,
+} from "@facelab/domain/landmarks/catalog";
 import {
   forgetRemoval,
   placeLandmarkInSet,
@@ -130,6 +135,18 @@ const EditorContent = () => {
     const metric = params.get("metric");
     if (metric && METRIC_BY_ID[metric]) setFocusedMetricId(metric);
   }, []);
+
+  // Opened without a view in the address: the front photograph first — and when there is none, the first
+  // view that has a photograph, so a profile-only analysis does not open on "No front image".
+  const openedOn = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!analysis || openedOn.current === analysis.id) return;
+    openedOn.current = analysis.id;
+    if (new URLSearchParams(window.location.search).get("view")) return;
+    if (analysis.images.some((i) => i.role === "front")) return;
+    const first = (["side", "threeQuarter"] as const).find((v) => analysis.images.some((i) => i.role === v));
+    if (first) setView(first);
+  }, [analysis]);
 
   const image = analysis?.images.find((i) => i.role === view);
   const set = analysis?.landmarkSets[view] ?? null;
@@ -439,8 +456,7 @@ const EditorContent = () => {
   };
 
   const startGuidedPlacement = () => {
-    const core = CORE_LANDMARKS_BY_VIEW[view];
-    const missing = core.filter((landmarkId) => !set?.points[landmarkId]);
+    const missing = missingCoreLandmarks(view, set?.points);
     if (missing.length === 0) {
       toast.info("Core landmarks complete", "Every core landmark for this view is placed.");
       return;
@@ -590,6 +606,9 @@ const EditorContent = () => {
   // person has already worked on (see the guard below).
   React.useEffect(() => {
     if (autoRan.current || !analysis || !image) return;
+    // Never on a profile by itself: the detector is a frontal face model, and its points on a true side
+    // photograph are guesses. The profile is placed by hand (guided), or detected when asked for.
+    if (view === "side") return;
     const requested = new URLSearchParams(window.location.search).get("autodetect") === "1";
     if (!requested && !settings.detection.autoRunOnOpen) return;
     const hasPoints = Object.keys(analysis.landmarkSets[view]?.points ?? {}).length > 0;
@@ -599,6 +618,19 @@ const EditorContent = () => {
     autoRan.current = true;
     void runDetection(true);
   }, [analysis, image, runDetection, settings.detection.autoRunOnOpen, view]);
+
+  // A profile photograph that was just imported has no points and no detector to start it: the guided
+  // placement begins by itself, down the profile line.
+  const autoGuided = React.useRef(false);
+  React.useEffect(() => {
+    if (autoGuided.current || !analysis || !image || view !== "side") return;
+    if (new URLSearchParams(window.location.search).get("guide") !== "1") return;
+    if (Object.keys(analysis.landmarkSets.side?.points ?? {}).length > 0) return;
+    autoGuided.current = true;
+    setTab("landmarks");
+    setTool("add");
+    setPlacingQueue(missingCoreLandmarks("side", undefined));
+  }, [analysis, image, view]);
 
   const recomputeQuality = async () => {
     if (!image) return;
@@ -714,11 +746,11 @@ const EditorContent = () => {
   if (!analysis || !computation) return null;
 
   const activeTool = TOOL_BY_ID[tool];
-  const missingCore = CORE_LANDMARKS_BY_VIEW[view].filter((landmarkId) => !set?.points[landmarkId]);
+  const missingCore = missingCoreLandmarks(view, set?.points);
   const placingAs = placingQueue[0] ?? null;
   const placingDescription = placingAs ? (LANDMARK_BY_ID[placingAs]?.description ?? "") : "";
   const canvasHint = placingAs
-    ? `Placing ${LANDMARK_BY_ID[placingAs]?.name ?? placingAs} — click its anatomical position (${placingQueue.length} left)`
+    ? `Placing ${landmarkNameForView(placingAs, view)} — click its anatomical position (${placingQueue.length} left)`
     : activeTool.group === "measure"
       ? pending.length > 0
         ? `${activeTool.label}: ${pending.length} of ${activeTool.picks} picked — Esc cancels`
@@ -888,6 +920,7 @@ const EditorContent = () => {
 
       {placingAs && (
         <PlacementBanner
+          view={view}
           landmarkId={placingAs}
           description={placingDescription}
           remaining={placingQueue.length}

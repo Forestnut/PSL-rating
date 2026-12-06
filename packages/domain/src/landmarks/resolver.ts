@@ -16,7 +16,7 @@ import {
   directedAngle,
   projectPointOnLine,
 } from "../geometry";
-import { HOMOLOGOUS_PAIRS, LANDMARK_BY_ID, CORE_LANDMARKS_BY_VIEW } from "./catalog";
+import { HOMOLOGOUS_PAIRS, LANDMARK_BY_ID, CORE_LANDMARKS_BY_VIEW, isCorePlaced } from "./catalog";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "./types";
 
 const num = (v: number | undefined): number => (typeof v === "number" && Number.isFinite(v) ? v : 1);
@@ -201,7 +201,9 @@ export class LandmarkResolver {
 
   /** Landmarks that the current view's core contract still needs. */
   missingCore(): string[] {
-    return CORE_LANDMARKS_BY_VIEW[this.view].filter((id) => !this.get(id));
+    return CORE_LANDMARKS_BY_VIEW[this.view].filter(
+      (id) => !this.get(id) && !isCorePlaced(this.view, this.set.points, id),
+    );
   }
 
   label(id: string): string {

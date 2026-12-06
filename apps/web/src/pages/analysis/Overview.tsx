@@ -8,7 +8,7 @@ import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
 import { ImageActions } from "@/components/analysis/ImageActions";
 import { useAnalysisStore } from "@/store/analysis";
-import { CORE_LANDMARKS_BY_VIEW } from "@facelab/domain/landmarks/catalog";
+import { CORE_LANDMARKS_BY_VIEW, isCorePlaced } from "@facelab/domain/landmarks/catalog";
 import { sharedLabels } from "@facelab/domain/scoring/types";
 import { estimateFromRegions, isCalibratedProfile, LONDON_MODEL } from "@facelab/domain/scoring/calibration-models";
 import { cn, formatRelative } from "@/lib/utils";
@@ -31,7 +31,7 @@ const ImageCard = ({ view }: { view: ViewType }) => {
   const url = useImageUrl(image?.blobId);
   const set = analysis?.landmarkSets[view];
   const core = CORE_LANDMARKS_BY_VIEW[view];
-  const placed = set ? core.filter((id) => set.points[id]).length : 0;
+  const placed = set ? core.filter((id) => isCorePlaced(view, set.points, id)).length : 0;
   const coverage = core.length ? placed / core.length : 0;
 
   if (!image) {

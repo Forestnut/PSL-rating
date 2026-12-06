@@ -386,7 +386,7 @@ export default function ComparePage() {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
             <Panel className="min-w-0">
               <PanelHeader title="Pillars" subtitle="Left is the hollow marker, right is the filled marker." dense />
               <div className="p-3">
@@ -398,26 +398,38 @@ export default function ComparePage() {
               </div>
             </Panel>
             <Panel className="min-w-0">
-              <PanelHeader title="Images" subtitle="Same view, side by side." dense />
-              <div className="grid grid-cols-2 gap-1.5 p-2">
-                {[leftLoaded, rightLoaded].map((side, index) => {
-                  const image = side.images.find((item) => item.role === "front") ?? side.images[0];
+              <PanelHeader title="Images" subtitle="Drag the handle to wipe between the two." dense />
+              {(() => {
+                const pick = (side: typeof leftLoaded) =>
+                  side?.images.find((item) => item.role === "front") ?? side?.images[0];
+                const leftImage = pick(leftLoaded);
+                const rightImage = pick(rightLoaded);
+                if (leftImage && rightImage) {
                   return (
-                    <div key={index} className="min-w-0 space-y-0.5">
-                      {image ? (
-                        <ImageThumb blobId={image.blobId} />
-                      ) : (
-                        <div className="flex h-28 items-center justify-center rounded border border-dashed border-line text-xs text-faint">
-                          no image
-                        </div>
-                      )}
-                      <div className="text-2xs text-faint">
-                        {index === 0 ? "left" : "right"} · {image?.role ?? "none"}
-                      </div>
+                    <div className="p-3">
+                      <BeforeAfter leftBlobId={leftImage.blobId} rightBlobId={rightImage.blobId} />
                     </div>
                   );
-                })}
-              </div>
+                }
+                return (
+                  <div className="grid grid-cols-2 gap-1.5 p-2">
+                    {[leftImage, rightImage].map((image, index) => (
+                      <div key={index} className="min-w-0 space-y-0.5">
+                        {image ? (
+                          <ImageThumb blobId={image.blobId} />
+                        ) : (
+                          <div className="flex h-28 items-center justify-center rounded border border-dashed border-line text-xs text-faint">
+                            no image
+                          </div>
+                        )}
+                        <div className="text-2xs text-faint">
+                          {index === 0 ? "left" : "right"} · {image?.role ?? "none"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </Panel>
           </div>
 
@@ -650,5 +662,92 @@ const ImageThumb = ({ blobId }: { blobId: string }) => {
     <img src={url} alt="" className="h-28 w-full rounded border border-line object-cover object-[center_35%]" />
   ) : (
     <div className="h-28 w-full animate-pulse rounded border border-line bg-raised" />
+  );
+};
+
+const useBlobUrl = (blobId: string | undefined) => {
+  const [url, setUrl] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!blobId) {
+      setUrl(null);
+      return;
+    }
+    let cancelled = false;
+    void import("@/lib/imageCache").then(({ getImageUrl }) =>
+      getImageUrl(blobId).then((next) => {
+        if (!cancelled) setUrl(next);
+      }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [blobId]);
+  return url;
+};
+
+/** Two photos in one frame: drag the handle (or use the arrow keys) to wipe from left to right. */
+const BeforeAfter = ({ leftBlobId, rightBlobId }: { leftBlobId: string; rightBlobId: string }) => {
+  const leftUrl = useBlobUrl(leftBlobId);
+  const rightUrl = useBlobUrl(rightBlobId);
+  const [position, setPosition] = React.useState(50);
+  const frame = React.useRef<HTMLDivElement>(null);
+
+  const moveTo = (clientX: number) => {
+    const box = frame.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return;
+    setPosition(Math.min(100, Math.max(0, ((clientX - box.left) / box.width) * 100)));
+  };
+
+  if (!leftUrl || !rightUrl) return <div className="aspect-[4/5] w-full animate-pulse rounded-xl bg-raised" />;
+  return (
+    <div
+      ref={frame}
+      data-testid="before-after"
+      className="relative mx-auto aspect-[4/5] w-full max-w-[340px] touch-none select-none overflow-hidden rounded-xl border border-line"
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        moveTo(event.clientX);
+      }}
+      onPointerMove={(event) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) moveTo(event.clientX);
+      }}
+    >
+      <img src={rightUrl} alt="Right state" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+      <img
+        src={leftUrl}
+        alt="Left state"
+        draggable={false}
+        className="absolute inset-0 h-full w-full object-cover"
+        style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
+      />
+      <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-2xs text-white">
+        Left
+      </span>
+      <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-2xs text-white">
+        Right
+      </span>
+      <div
+        className="pointer-events-none absolute inset-y-0 w-px bg-white/90 shadow"
+        style={{ left: `${position}%` }}
+      />
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label="Compare left and right photo"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(position)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft") setPosition((value) => Math.max(0, value - 5));
+          if (event.key === "ArrowRight") setPosition((value) => Math.min(100, value + 5));
+        }}
+        className="absolute top-1/2 grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize place-items-center rounded-full border border-white/80 bg-white/30 text-white shadow-lg outline-none backdrop-blur focus-visible:ring-2 focus-visible:ring-accent"
+        style={{ left: `${position}%` }}
+      >
+        <span aria-hidden className="text-xs leading-none">
+          ⇆
+        </span>
+      </div>
+    </div>
   );
 };
