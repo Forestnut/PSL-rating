@@ -17,8 +17,19 @@ const cloudEnv = pickCloudEnv(
   loadEnv(process.env.NODE_ENV ?? "development", fileURLToPath(new URL("../..", import.meta.url)), "FACELAB_SUPABASE_"),
 );
 
+// Link previews (Open Graph) need an absolute image address. Vercel names the production domain at
+// build time; anywhere else it can be given by hand (FACELAB_SITE_URL). Left empty, the address stays
+// relative, which a browser tab does not mind and a link preview ignores.
+const siteUrl = (
+  process.env.FACELAB_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "")
+).replace(/\/+$/, "");
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    { name: "facelab-site-url", transformIndexHtml: (html: string) => html.replaceAll("%SITE_URL%", siteUrl) },
+  ],
   // `.env.local` lives at the repository root. Exactly two public cloud values are compiled into the
   // browser bundle, picked by name (see `pickCloudEnv`); no variable is exposed by a shared prefix.
   define: { __FACELAB_CLOUD__: JSON.stringify(cloudEnv) },
@@ -27,7 +38,30 @@ export default defineConfig({
   },
   server: { host, port: 3000, proxy },
   preview: { host, port: 3000, proxy },
-  build: { outDir: "dist", sourcemap: true },
+  build: {
+    outDir: "dist",
+    sourcemap: true,
+    rolldownOptions: {
+      output: {
+        // The framework changes rarely, the app on every deploy: separate files let a returning visitor
+        // keep the first from cache and fetch only the second.
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: "vendor-motion",
+              test: /node_modules[\\/](motion|motion-dom|motion-utils|framer-motion)[\\/]/,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
