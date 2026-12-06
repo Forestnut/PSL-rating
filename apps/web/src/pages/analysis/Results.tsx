@@ -1,8 +1,8 @@
 import * as React from "react";
-import { useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { LayoutGroup, motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Share2 } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
@@ -222,6 +222,11 @@ const ResultsContent = ({ id }: { id: string }) => {
           >
             Snapshot
           </Button>
+          <Link to={`/analysis/${id}/card`}>
+            <Button size="sm" variant="secondary" leadingIcon={<Share2 className="h-3.5 w-3.5" />}>
+              Share card
+            </Button>
+          </Link>
         </div>
       </div>
 
