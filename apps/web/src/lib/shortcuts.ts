@@ -20,7 +20,23 @@ export interface Shortcut {
 export const GLOBAL_SHORTCUTS: Shortcut[] = [
   { keys: ["Ctrl", "K"], label: "Open the command palette", where: "global", kind: "command" },
   { keys: ["?"], label: "Show this list", where: "global", kind: "command" },
+  { keys: ["G", "D"], label: "Go to the dashboard", where: "global", kind: "command" },
+  { keys: ["G", "N"], label: "Go to a new analysis", where: "global", kind: "command" },
+  { keys: ["G", "H"], label: "Go to history", where: "global", kind: "command" },
+  { keys: ["G", "C"], label: "Go to compare", where: "global", kind: "command" },
+  { keys: ["G", "L"], label: "Go to the library", where: "global", kind: "command" },
+  { keys: ["G", "S"], label: "Go to settings", where: "global", kind: "command" },
 ];
+
+/** Second key of a "G then …" sequence → route. Press G, then the letter within a second. */
+export const GO_TO_ROUTES: Record<string, string> = {
+  d: "/",
+  n: "/new",
+  h: "/history",
+  c: "/compare",
+  l: "/library",
+  s: "/settings",
+};
 
 /** Tool keys, one row each: a range would claim binds it does not prove. */
 export const editorToolShortcuts = (tools: readonly { id: string; label: string; hotkey?: string }[]): Shortcut[] =>

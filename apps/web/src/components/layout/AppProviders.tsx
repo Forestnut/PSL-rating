@@ -1,4 +1,6 @@
 import * as React from "react";
+import { useNavigate } from "react-router";
+import { GO_TO_ROUTES } from "@/lib/shortcuts";
 import { useSettingsStore } from "@/store/settings";
 import { installAutosaveGuards, useAnalysisStore } from "@/store/analysis";
 import { toast, useUIStore } from "@/store/ui";
@@ -69,6 +71,8 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
   }, [recovered]);
 
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
+  const navigate = useNavigate();
+  const goPending = React.useRef<number | null>(null);
 
   React.useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -80,6 +84,23 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
         setPaletteOpen(true);
         return;
       }
+      // "G then a letter" jumps between the main pages. The first key only arms the sequence.
+      if (!typing && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+        const key = event.key.toLowerCase();
+        if (goPending.current !== null) {
+          window.clearTimeout(goPending.current);
+          goPending.current = null;
+          const route = GO_TO_ROUTES[key];
+          if (route) {
+            event.preventDefault();
+            navigate(route);
+            return;
+          }
+        } else if (key === "g") {
+          goPending.current = window.setTimeout(() => (goPending.current = null), 1000);
+          return;
+        }
+      }
       // `?` opens the shortcut list, unless a text field has focus — where it is a question mark.
       if (!typing && !event.metaKey && !event.ctrlKey && (event.key === "?" || (event.key === "/" && event.shiftKey))) {
         event.preventDefault();
@@ -87,8 +108,11 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
       }
     };
     window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [setPaletteOpen]);
+    return () => {
+      window.removeEventListener("keydown", handler);
+      if (goPending.current !== null) window.clearTimeout(goPending.current);
+    };
+  }, [setPaletteOpen, navigate]);
 
   return (
     <>
