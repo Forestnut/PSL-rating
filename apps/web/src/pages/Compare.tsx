@@ -141,6 +141,7 @@ const SidePicker = ({
     <div className="flex flex-wrap items-center gap-1.5">
       <span className="micro-label w-full">{label}</span>
       <Select
+        aria-label={`${label}: analysis`}
         value={analysis?.id ?? ""}
         onChange={(event) => onChange({ analysisId: event.target.value, snapshotId: null })}
         className="h-7 w-[160px] text-sm"
@@ -152,6 +153,7 @@ const SidePicker = ({
         ))}
       </Select>
       <Select
+        aria-label={`${label}: snapshot`}
         value={value?.snapshotId ?? "current"}
         onChange={(event) =>
           onChange({

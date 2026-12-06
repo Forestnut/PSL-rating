@@ -159,6 +159,7 @@ const OverviewContent = ({ id }: { id: string }) => {
 
   return (
     <Page>
+      <h1 className="sr-only">Summary</h1>
       {/* The name keeps a usable width: when the actions do not fit beside it they go underneath. With
           `min-w-0` alone the name field was 10 px wide on a 320 px screen, under the buttons. */}
       <div className="flex flex-wrap items-start justify-between gap-3">

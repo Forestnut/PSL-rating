@@ -1,6 +1,29 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+/**
+ * What a Field tells the control inside it: the id its label points to and the ids of its hint and
+ * error. A control that takes no id of its own picks them up, so a label is always connected to its
+ * field without every page having to pair `htmlFor` with `id` by hand.
+ */
+const FieldContext = React.createContext<{ id: string; describedBy?: string; invalid: boolean } | null>(null);
+
+type FieldAttributes = {
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: React.AriaAttributes["aria-invalid"];
+};
+
+const useFieldProps = (own: FieldAttributes) => {
+  const field = React.useContext(FieldContext);
+  if (!field) return own;
+  return {
+    id: own.id ?? field.id,
+    "aria-describedby": own["aria-describedby"] ?? field.describedBy,
+    "aria-invalid": own["aria-invalid"] ?? (field.invalid ? true : undefined),
+  };
+};
+
 export const Field = ({
   label,
   hint,
@@ -15,21 +38,33 @@ export const Field = ({
   htmlFor?: string;
   children: React.ReactNode;
   className?: string;
-}) => (
-  <div className={cn("flex flex-col gap-1.5", className)}>
-    {label && (
-      <label htmlFor={htmlFor} className="micro-label">
-        {label}
-      </label>
-    )}
-    {children}
-    {error ? (
-      <p className="text-sm leading-snug text-bad">{error}</p>
-    ) : hint ? (
-      <p className="text-sm leading-snug text-faint">{hint}</p>
-    ) : null}
-  </div>
-);
+}) => {
+  const generated = React.useId();
+  const id = htmlFor ?? generated;
+  const noteId = `${id}-note`;
+  const note = error || hint;
+  return (
+    <FieldContext.Provider value={{ id, describedBy: note ? noteId : undefined, invalid: Boolean(error) }}>
+      <div className={cn("flex flex-col gap-1.5", className)}>
+        {label && (
+          <label htmlFor={id} className="micro-label">
+            {label}
+          </label>
+        )}
+        {children}
+        {error ? (
+          <p id={noteId} role="alert" className="text-sm leading-snug text-bad">
+            {error}
+          </p>
+        ) : hint ? (
+          <p id={noteId} className="text-sm leading-snug text-faint">
+            {hint}
+          </p>
+        ) : null}
+      </div>
+    </FieldContext.Provider>
+  );
+};
 
 const CONTROL_BASE =
   "w-full rounded-md border border-line bg-canvas/80 px-2.5 text-md text-ink placeholder:text-faint transition-colors hover:border-faint/50 focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/30 disabled:text-muted";
@@ -38,7 +73,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
   { className, ...props },
   ref,
 ) {
-  return <input ref={ref} className={cn(CONTROL_BASE, "h-8", className)} {...props} />;
+  return <input ref={ref} className={cn(CONTROL_BASE, "h-8", className)} {...props} {...useFieldProps(props)} />;
 });
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
@@ -48,6 +83,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
         ref={ref}
         className={cn(CONTROL_BASE, "min-h-[72px] resize-y py-2 leading-relaxed", className)}
         {...props}
+        {...useFieldProps(props)}
       />
     );
   },
@@ -105,7 +141,12 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
   function Select({ className, children, ...props }, ref) {
     return (
       <span className="relative block">
-        <select ref={ref} className={cn(CONTROL_BASE, "h-8 appearance-none pr-7", className)} {...props}>
+        <select
+          ref={ref}
+          className={cn(CONTROL_BASE, "h-8 appearance-none pr-7", className)}
+          {...props}
+          {...useFieldProps(props)}
+        >
           {children}
         </select>
         <span aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-faint">

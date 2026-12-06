@@ -120,11 +120,12 @@ export default function HistoryPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-ink">History</h1>
           <p className="mt-1 text-[15px] text-muted">Snapshots never change, so every comparison is like with like.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <Select
             value={analysisFilter}
             onChange={(event) => setAnalysisFilter(event.target.value)}
-            className="h-9 w-[200px] text-base"
+            aria-label="Show snapshots of"
+            className="h-9 w-[200px] max-w-full text-base"
           >
             <option value="all">All analyses</option>
             {library.map((analysis) => (

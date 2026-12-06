@@ -131,7 +131,19 @@ run reports itself as skipped.
 unresolved (`docs/research/real-photo-evaluation.md` §1). The run is kept so the published figures can be traced, not to be
 repeated or extended.
 
-### Phones
+### Every screen: `views.e2e.ts`
+
+The short, current check (about three minutes): every screen of the app at 320, 360, 375, 390 and 430 px is as wide
+as the screen, controls a finger presses are 40 px high, and on a desktop every screen has one `h1`, a `main`, a
+title, a language, and a name or label on every button, link and field. Run it after a UI change:
+`pnpm --filter @facelab/web build && pnpm test:e2e:run -- e2e/synthetic/views.e2e.ts`. (The e2e run serves `dist/`, so
+build first.)
+
+### Phones (older, long suite)
+
+> `responsive.e2e.ts` was written for the UI before the rebuild (old menus, pages that no longer exist) and its
+> set-up fails in a container. Treat it as a source of ideas until it is brought up to date; `views.e2e.ts` is the
+> current check.
 
 `responsive.e2e.ts` opens every view of the app — seventeen — at 320, 360, 375, 390 and 430 px, as a phone:
 `asPhone(page, width)` sets the viewport with `isMobile` and `hasTouch`, so the browser lays the page out the way a

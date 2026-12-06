@@ -864,6 +864,7 @@ const EditorContent = () => {
       data-can-redo={future.length > 0}
       data-tool={tool}
     >
+      <h1 className="sr-only">Landmarks</h1>
       <EditorToolbar
         analysis={analysis}
         view={view}

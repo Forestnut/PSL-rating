@@ -91,9 +91,12 @@ export const EmptyState = ({
   description,
   action,
   className,
+  titleAs: Title = "div",
 }: {
   icon?: React.ReactNode;
   title: string;
+  /** The element for the title: "h1" when the empty state is all a page has. */
+  titleAs?: "div" | "h1" | "h2";
   description?: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
@@ -105,7 +108,7 @@ export const EmptyState = ({
       </div>
     )}
     <div>
-      <div className="text-md font-medium text-ink">{title}</div>
+      <Title className="text-md font-medium text-ink">{title}</Title>
       {description && <div className="mx-auto mt-1 max-w-md text-base leading-relaxed text-muted">{description}</div>}
     </div>
     {action}
