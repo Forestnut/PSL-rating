@@ -41,7 +41,7 @@ Rejestracja wysyła maila z linkiem potwierdzającym. Supabase wpuści z niego t
 
 1. Supabase → projekt FaceLab → **Authentication → URL Configuration**.
 2. **Site URL**: wpisz adres z Vercela, np. `https://psl-rating.vercel.app`.
-3. **Redirect URLs**: dodaj `https://psl-rating.vercel.app/**`. Zostaw też `http://localhost:3000/**`, żeby lokalne uruchamianie dalej działało.
+3. **Redirect URLs**: dodaj `https://facelab-alpha.vercel.app/**`. Zostaw też `http://localhost:3000/**`, żeby lokalne uruchamianie dalej działało.
 4. Zapisz (**Save**).
 
 Adresy podglądowe Vercela (`...-git-nazwa-gałęzi.vercel.app`) nie będą wpuszczane; do codziennego użytku wystarczy adres główny.
