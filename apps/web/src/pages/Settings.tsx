@@ -59,6 +59,7 @@ import { Badge, StatusDot, ConfidenceBar } from "@/components/ui/Indicators";
 import { Callout, Divider, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Field, Input, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
 import { Modal } from "@/components/ui/Overlay";
+import { Glass } from "@/components/ui/Glass";
 import { applyTheme, readTheme, saveTheme, THEMES, THEME_LABELS, isTheme, type Theme } from "@/lib/theme";
 
 type Tab = "ai" | "defaults" | "privacy" | "detection" | "interface" | "about";
@@ -399,7 +400,7 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-1" id="ai">
+      <Glass pill className="flex w-fit max-w-full gap-1 overflow-x-auto p-1" id="ai">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -407,14 +408,14 @@ export default function SettingsPage() {
             data-settings-tab={item.id}
             aria-pressed={tab === item.id}
             className={cn(
-              "rounded-md border px-2.5 py-1 text-sm transition-colors",
-              tab === item.id ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-ink",
+              "shrink-0 rounded-full px-3.5 py-1.5 text-sm transition-colors",
+              tab === item.id ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
             )}
           >
             {item.label}
           </button>
         ))}
-      </div>
+      </Glass>
 
       {tab === "ai" && (
         <div className="space-y-3">
