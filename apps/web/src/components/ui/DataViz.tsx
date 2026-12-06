@@ -5,6 +5,8 @@
  * (reference bands, provenance, coverage) and benefit from full control over density and colour.
  */
 import * as React from "react";
+import { motion } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { cn } from "@/lib/utils";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { defaultSigma, formatValue, scoreBand, type ReferenceRange } from "@facelab/domain/metrics/reference";
@@ -325,6 +327,8 @@ export const RadarChart = ({
   className?: string;
 }) => {
   const [ref, measured] = useElementWidth<HTMLDivElement>();
+  const reduceMotion = useReducedMotion();
+  const [active, setActive] = React.useState<number | null>(null);
   const count = Math.max(3, items.length);
   const angleFor = (index: number) => (index / count) * Math.PI * 2 - Math.PI / 2;
   // A label starts at the tip of its axis and runs outwards, so the widest label decides how large
@@ -378,27 +382,73 @@ export const RadarChart = ({
             <line key={item.id} x1={centerX} y1={centerY} x2={p.x} y2={p.y} stroke="rgb(var(--line))" strokeWidth={1} />
           );
         })}
-        <polygon
-          points={polygon}
-          fill="rgb(var(--measured) / 0.14)"
-          stroke="rgb(var(--measured))"
-          strokeWidth={1.5}
-          strokeLinejoin="round"
-        />
+        <motion.g
+          style={{ transformOrigin: `${centerX}px ${centerY}px`, transformBox: "view-box" }}
+          initial={reduceMotion ? false : { scale: 0.2, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 140, damping: 20 }}
+        >
+          <polygon
+            points={polygon}
+            fill="rgb(var(--measured) / 0.14)"
+            stroke="rgb(var(--measured))"
+            strokeWidth={1.5}
+            strokeLinejoin="round"
+          />
+        </motion.g>
         {items.map((item, index) => {
           const p = pointFor(index, item.value ?? 0);
           const labelP = pointFor(index, max * LABEL_REACH);
           const anchor = labelP.x > centerX + 4 ? "start" : labelP.x < centerX - 4 ? "end" : "middle";
           return (
             <g key={item.id}>
-              {item.value !== null && <circle cx={p.x} cy={p.y} r={2.5} fill="rgb(var(--measured))" />}
+              {active === index && (
+                <line
+                  x1={centerX}
+                  y1={centerY}
+                  x2={pointFor(index, max).x}
+                  y2={pointFor(index, max).y}
+                  stroke="rgb(var(--measured))"
+                  strokeWidth={1.25}
+                />
+              )}
+              {item.value !== null && (
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={active === index ? 4.5 : 2.5}
+                  fill="rgb(var(--measured))"
+                  style={{ transition: "r 150ms ease" }}
+                />
+              )}
+              {item.value !== null && (
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r={14}
+                fill="transparent"
+                tabIndex={0}
+                role="img"
+                aria-label={`${item.label}: ${item.value?.toFixed(0)}`}
+                className="cursor-default outline-none"
+                onMouseEnter={() => setActive(index)}
+                onMouseLeave={() => setActive((c) => (c === index ? null : c))}
+                onFocus={() => setActive(index)}
+                onBlur={() => setActive((c) => (c === index ? null : c))}
+              />
+              )}
               <text
                 x={labelP.x}
                 y={labelP.y}
                 textAnchor={anchor}
                 dominantBaseline="middle"
                 data-radar-label={item.id}
-                style={{ fill: "rgb(var(--muted))", fontSize: LABEL_SIZE, letterSpacing: "0.02em" }}
+                style={{
+                  fill: active === index ? "rgb(var(--ink))" : "rgb(var(--muted))",
+                  fontSize: LABEL_SIZE,
+                  letterSpacing: "0.02em",
+                  fontWeight: active === index ? 600 : 400,
+                }}
               >
                 {item.label}
               </text>
