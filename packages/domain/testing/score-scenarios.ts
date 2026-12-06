@@ -399,3 +399,14 @@ export const fingerprint060 = (report: ScoreReport, evaluatedIds: ReadonlySet<st
     pillarInputs: { count: pillarInputs.length, digest: digest(pillarInputs) },
   };
 };
+
+/**
+ * A fingerprint without what engine 0.8.0 changed for every analysis: it asks two more inputs (H and Z
+ * angle), so the list of inputs a pillar was scored on and the "asked" count of the basis differ.
+ * The records of 0.6.0–0.7.1 predate them, so those tests compare every score but not those two.
+ */
+export const withoutInputList = <T extends { pillarInputs?: unknown; basis?: unknown }>(fingerprint: T) => {
+  const { pillarInputs: _inputs, basis, ...rest } = fingerprint;
+  const [scored, , partial] = basis as [number, number, boolean];
+  return { ...rest, basis: [scored, partial] };
+};

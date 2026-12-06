@@ -253,8 +253,12 @@ export interface Analysis {
  *         every analysis with side landmarks and for nothing else. The 0.5.1–0.7.0 records still
  *         hold for scenarios without a side photograph; `tests/score-golden-0.7.1.test.ts` holds the
  *         record for all of them.
+ * 0.8.0 — two profile measures are new, the Holdaway H angle (weight 0.6) and the Merrifield Z
+ *         angle (weight 0.5), and the facial convexity band is narrowed to 160–176°. The number of
+ *         inputs grows by two, so coverage figures and `penalize` scores move for every analysis;
+ *         `tests/score-golden-0.8.0.test.ts` holds the new record.
  */
-export const ENGINE_VERSION = "0.7.1";
+export const ENGINE_VERSION = "0.8.0";
 
 export const emptyAnalysis = (id: string, profile: ScoringProfile, ownerId: string = LOCAL_OWNER_ID): Analysis => ({
   schemaVersion: ANALYSIS_SCHEMA_VERSION,

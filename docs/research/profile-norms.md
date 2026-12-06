@@ -21,7 +21,7 @@ Wartości „w aplikacji” to przedział, w którym wynik jest najlepszy (wynik
 
 | Pomiar | W aplikacji | Co mówi źródło | Status |
 |---|---|---|---|
-| Wypukłość twarzy (G–Sn–Pg) | 160–180° | 168° ± 4° (Legan i Burstone) | sprawdzone; nasz przedział jest szerszy i środek wypada o 2° za wysoko. Do zawężenia do 160–176° przy następnej zmianie silnika |
+| Wypukłość twarzy (G–Sn–Pg) | 160–180° | 168° ± 4° (Legan i Burstone) | sprawdzone; od silnika 0.8.0 przedział to 160–176° (środek 168°) |
 | Kąt nosowo-czołowy | 115–132° | ok. 115–130° (Powell i Humphreys 1984) | z podręcznika |
 | Kąt nosowo-wargowy | 90–110° (kobiety 95–115°) | 102° ± 8° (Legan i Burstone), 110° (Björk) | sprawdzone, zgodne |
 | Kąt bródkowo-wargowy | 115–135° | źródła się rozjeżdżają | robocze, oznaczone jako sporne |
@@ -37,12 +37,21 @@ Wartości „w aplikacji” to przedział, w którym wynik jest najlepszy (wynik
 | Udziały pionowe (nos, warga, broda, podbródek) | patrz kod | klasyczna zasada „dolna trzecia 1/3 + 2/3” | sporne lub robocze |
 | Czoło, policzek, rozpiętość oczodół–tragion | patrz kod | brak | robocze |
 
+## Silnik 0.8.0 (2026-12-06)
+
+- **Kąt H (Holdaway)**: kąt między płaszczyzną twarzy (nasion–pogonion) a linią H (pogonion–labrale superius). Przedział
+  7–15°; 7–14° jest sprawdzone (badanie polskie wyżej), 15° to górna granica z podręcznika, niesprawdzona. Pewność:
+  ustalona. Waga 0,6.
+- **Kąt Z (Merrifield)**: kąt między poziomą Frankfurtu a linią od pogonion do bardziej wysuniętej wargi. Przedział
+  71–89° (80° ± 9°), z podręcznika, oznaczony jako sporny. Waga 0,5.
+- **Wypukłość twarzy** zawężona do 160–176°.
+- Dwa nowe wejścia zwiększają liczbę wejść modelu z 123 do 125, więc zmieniają się liczniki pokrycia i wynik każdej
+  analizy z profilem bocznym. Zapis wzorca: `tests/golden/scores-0.8.0.json`.
+
 ## Co jeszcze nie jest zrobione
 
-- **Kąt Z (Merrifield) i kąt H (Holdaway).** Obie normy są w literaturze (H: 7–14°, sprawdzone wyżej; Z: ok. 80° ± 9°,
-  z podręcznika). Dodanie ich zmienia liczbę wejść modelu (123 → 125), więc rusza wiele zapisanych wzorców i testów.
-  Zrobię to jednym osobnym ruchem jako silnik 0.8.0.
-- **Zawężenie dwóch przedziałów** (wypukłość, kąt żuchwowo-szyjny) do źródeł wyżej, też jako 0.8.0.
+- **Kąt żuchwowo-szyjny**: nasz dolny kraniec (90°) jest niższy niż w źródle (105–120°). Nie ruszam go bez sprawdzenia
+  oryginału, bo to wartość z podręcznika.
 - **Normy według płci i pochodzenia.** Wszystkie wartości wyżej opisują głównie dorosłych rasy białej. Dla innych grup
   rozrzut jest duży (np. kąt nosowo-wargowy 95,8° w próbie z północnych Indii wobec 102°), więc wynik trzeba czytać
   jako położenie względem tego odniesienia, nie jako ocenę.

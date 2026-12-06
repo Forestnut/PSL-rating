@@ -26,12 +26,14 @@ const BASE: Record<string, [number, number]> = {
   cervicale: [400, 790],
 };
 
-const resolverFor = (options: { mirror?: boolean; roll?: number } = {}) => {
-  const { mirror = false, roll = 0 } = options;
+const resolverFor = (
+  options: { mirror?: boolean; roll?: number; override?: Record<string, [number, number]> } = {},
+) => {
+  const { mirror = false, roll = 0, override = {} } = options;
   const c = Math.cos(roll);
   const s = Math.sin(roll);
   const points: LandmarkSet["points"] = {};
-  for (const [id, [x0, y0]] of Object.entries(BASE)) {
+  for (const [id, [x0, y0]] of Object.entries({ ...BASE, ...override })) {
     const x = (mirror ? 1000 - x0 : x0) - 500;
     const y = y0 - 600;
     const p = { x: 500 + x * c - y * s, y: 600 + x * s + y * c, confidence: 1, source: "manual" as const };
@@ -73,6 +75,8 @@ describe("profile metrics read the same however the photograph is turned", () =>
     "profile.chinHeightShareSide",
     "profile.submentalShare",
     "profile.nasolabial",
+    "profile.hAngle",
+    "profile.zAngle",
   ];
   for (const id of ids) {
     it(`${id}: mirrored and rolled 15° give the same value`, () => {
@@ -103,6 +107,28 @@ describe("profile metrics on a hand-built profile", () => {
 
   it("facial plane angle: pogonion 10 px in front of the nasion over 250 px leans forward (negative)", () => {
     expect(value("profile.facialPlaneAngle")).toBeCloseTo(-(Math.atan2(10, 250) * 180) / Math.PI, 6);
+  });
+});
+
+describe("Holdaway H angle and Merrifield Z angle", () => {
+  it("H angle: the upper lip 14 px in front of the facial plane's line reads as a positive angle", () => {
+    const h = value("profile.hAngle")!;
+    expect(h).toBeGreaterThan(5);
+    expect(h).toBeLessThan(20);
+    // angle at pogonion between (nasion − pogonion) and (labrale superius − pogonion)
+    const a = [-10, -250];
+    const b = [14, -85];
+    const cos = (a[0] * b[0] + a[1] * b[1]) / (Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1]));
+    expect(h).toBeCloseTo((Math.acos(cos) * 180) / Math.PI, 6);
+  });
+
+  it("H angle is negative when the lip is behind the facial plane", () => {
+    const behind = resolverFor({ override: { "labrale.superius": [440, 615] } });
+    expect(METRIC_BY_ID["profile.hAngle"].compute(behind)!).toBeLessThan(0);
+  });
+
+  it("Z angle: the profile line from the chin to the more prominent lip against the Frankfurt horizontal", () => {
+    expect(value("profile.zAngle")).toBeCloseTo((Math.acos(14 / Math.hypot(14, 85)) * 180) / Math.PI, 6);
   });
 });
 
