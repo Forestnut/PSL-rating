@@ -2,7 +2,7 @@
 
 `npm run test:photos` imports photographs from a folder on your machine, runs detection, and compares the result with
 reference landmarks you placed by hand. It is the only check in this repository that says anything about accuracy on
-photographs — and it says it about *those* photographs only.
+photographs — and it says it about _those_ photographs only.
 
 Nothing here is ever committed: the folder lives outside the repository, the report goes to `e2e/.artifacts/`
 (ignored by git), and the browser is kept offline for every host except the local app.
@@ -17,15 +17,15 @@ Without the variable the suite reports itself as skipped.
 
 The folder holds the photographs and a `manifest.json` (see `manifest.example.json`):
 
-| Field | Meaning |
-| --- | --- |
-| `description` | who placed the reference points, how, and with what consent the photographs are used |
-| `photos[].file` | file name inside the folder |
-| `photos[].view` | `front`, `side` or `threeQuarter` — the role the image is imported under |
-| `photos[].width`, `height` | pixel size of the file; reference points are mapped onto the stored, possibly downscaled image |
-| `photos[].landmarks` | `{ "<landmark id>": [x, y] }` in pixels of the file; ids as in `src/domain/landmarks/catalog.ts` |
-| `photos[].expect` | `ok` (default) or `no-face` — a true profile is expected to answer `no-face` today |
-| `photos[].maxMeanErrorPercent` | optional gate; without it the suite measures and reports but does not judge |
+| Field                          | Meaning                                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `description`                  | who placed the reference points, how, and with what consent the photographs are used             |
+| `photos[].file`                | file name inside the folder                                                                      |
+| `photos[].view`                | `front`, `side` or `threeQuarter` — the role the image is imported under                         |
+| `photos[].width`, `height`     | pixel size of the file; reference points are mapped onto the stored, possibly downscaled image   |
+| `photos[].landmarks`           | `{ "<landmark id>": [x, y] }` in pixels of the file; ids as in `src/domain/landmarks/catalog.ts` |
+| `photos[].expect`              | `ok` (default) or `no-face` — a true profile is expected to answer `no-face` today               |
+| `photos[].maxMeanErrorPercent` | optional gate; without it the suite measures and reports but does not judge                      |
 
 ## What is reported
 

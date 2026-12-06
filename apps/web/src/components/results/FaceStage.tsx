@@ -1,7 +1,7 @@
 import * as React from "react";
 import { motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { Camera, Crosshair, Eye, EyeOff, ImagePlus } from "lucide-react";
+import { Camera, Crosshair, Eye, EyeOff, ImagePlus, Layers } from "lucide-react";
 import { ImageWithOverlay, type OverlayPoint } from "@/components/analysis/ImageWithOverlay";
 import { ImageActions } from "@/components/analysis/ImageActions";
 import { Glass } from "@/components/ui/Glass";
@@ -34,6 +34,7 @@ export const FaceStage = ({
   caption,
   title,
   selected,
+  overview,
 }: {
   view: ViewType;
   image: { width: number; height: number; rotation: number } | null;
@@ -43,17 +44,26 @@ export const FaceStage = ({
   caption?: string;
   title: string;
   selected: MetricResult | null;
+  /** The key constructions of the tab drawn together; when given, a button shows them behind the selected one. */
+  overview?: MetricOverlay | null;
 }) => {
   const reduced = useReducedMotion();
   const [showAll, setShowAll] = React.useState(false);
   const [zoom, setZoom] = React.useState(true);
+  const [showOverview, setShowOverview] = React.useState(false);
+  const overviewOn = showOverview && !!overview;
 
   // A photograph turned a quarter in the editor is shown turned: the stage takes its turned shape.
   const quarterTurn = !!image && Math.abs(Math.round(image.rotation / 90)) % 2 === 1;
   const frame = React.useMemo(() => {
-    if (!image || !zoom || quarterTurn) return { scale: 1, x: 0, y: 0 };
+    if (!image || !zoom || quarterTurn || overviewOn) return { scale: 1, x: 0, y: 0 };
     return frameFor(focusOf(overlay, image.width, image.height), image.width, image.height);
-  }, [image, overlay, zoom, quarterTurn]);
+  }, [image, overlay, zoom, quarterTurn, overviewOn]);
+
+  const primitives = React.useMemo(
+    () => (overviewOn ? [...overview.primitives, ...(overlay?.primitives ?? [])] : (overlay?.primitives ?? [])),
+    [overviewOn, overview, overlay],
+  );
 
   const allPoints = React.useMemo<OverlayPoint[]>(() => {
     if (!showAll || !landmarkSet) return [];
@@ -109,7 +119,7 @@ export const FaceStage = ({
               height={image.height}
               rotation={image.rotation}
               viewportScale={frame.scale}
-              primitives={overlay?.primitives ?? []}
+              primitives={primitives}
               points={allPoints}
               className="h-full w-full"
               alt={`${title}, ${VIEW_NAME[view]} photograph`}
@@ -122,6 +132,19 @@ export const FaceStage = ({
           </span>
         </div>
         <div className="absolute right-2.5 top-2.5 flex gap-1.5">
+          {overview && (
+            <button
+              type="button"
+              aria-pressed={showOverview}
+              aria-label="Show the key lines together"
+              title={showOverview ? "Showing the key lines together" : "Show the key lines together"}
+              onClick={() => setShowOverview((v) => !v)}
+              data-testid="stage-overview"
+              className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
+            >
+              <Layers className={showOverview ? "h-4 w-4 text-accent" : "h-4 w-4"} />
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={showAll}
@@ -169,7 +192,9 @@ export const FaceStage = ({
           </div>
         )}
       </div>
-      {caption && <p className="px-2 pb-1 pt-2 text-sm leading-snug text-muted">{caption}</p>}
+      {(overviewOn ? overview.caption : caption) && (
+        <p className="px-2 pb-1 pt-2 text-sm leading-snug text-muted">{overviewOn ? overview.caption : caption}</p>
+      )}
     </Glass>
   );
 };

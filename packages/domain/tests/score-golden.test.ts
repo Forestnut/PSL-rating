@@ -28,6 +28,7 @@ import {
   PROFILE_IDS,
   SCORE_SCENARIOS,
   fingerprint,
+  usesSideLandmarks,
   type ScoreFingerprint,
 } from "../testing/score-scenarios";
 
@@ -103,6 +104,8 @@ describe("every score equals what engine 0.5.1 produced, except where 0.6.0 mean
       it(`${profile}, ${policy.id}: ${scenarios.length} scenarios`, () => {
         expect(scenarios.length).toBeGreaterThan(0);
         for (const scenario of scenarios) {
+          // Side-view geometry was corrected in 0.7.1; those scenarios are recorded in scores-0.7.1.json.
+          if (usesSideLandmarks(scenario)) continue;
           const { name: _name, before: _before, ...expected } = recorded.get(scenario.name)!;
           if (movedIn060(scenario)) expect(scoresOf(scenario), scenario.name).not.toEqual(expected);
           else expect(scoresOf(scenario), scenario.name).toEqual(expected);

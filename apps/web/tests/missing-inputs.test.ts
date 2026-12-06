@@ -129,24 +129,25 @@ describe("missing inputs are listed once per input", () => {
     const frontOnly = computeAnalysis(analysisWith({ front: frontSet() })).scores;
     expect(frontOnly.raw).toBeCloseTo(92.73, 2);
     expect(legacyAbsentRows(analysisWith({ front: frontSet() }))).toHaveLength(65); // as before
-    expect(absentRows(frontOnly)).toHaveLength(95); // + 30 side metrics, now listed in their pillars
-    expect(frontOnly.missing).toHaveLength(62); // was 41: 21 side metrics used to appear nowhere at all
+    expect(absentRows(frontOnly)).toHaveLength(97); // + 32 side metrics, now listed in their pillars
+    expect(frontOnly.missing).toHaveLength(64); // was 41: 23 side metrics used to appear nowhere at all
     expect(frontOnly.coverage).toBeCloseTo(0.5508, 4); // was 0.610
     expect(frontOnly.photoCoverage).toBeCloseTo(0.712, 4);
 
     const both = computeAnalysis(analysisWith({ front: frontSet(), side: sideSet() })).scores;
-    expect(both.raw).toBeCloseTo(78.54, 2);
+    // 78.54 until engine 0.7.1 corrected the profile geometry (side-view "in front of" was a vertical); 80.52 until 0.8.0 added the H and Z angle.
+    expect(both.raw).toBeCloseTo(80.75, 2);
     expect(legacyAbsentRows(analysisWith({ front: frontSet(), side: sideSet() }))).toHaveLength(57);
     expect(absentRows(both)).toHaveLength(57); // every view has landmarks: nothing new to list
     expect(both.missing).toHaveLength(33); // as before
-    expect(both.coverage).toBeCloseTo(0.7423, 4); // was 0.740
-    expect(both.photoCoverage).toBeCloseTo(0.7423, 4);
+    expect(both.coverage).toBeCloseTo(0.7426, 4); // was 0.740
+    expect(both.photoCoverage).toBeCloseTo(0.7426, 4);
 
     const empty = computeAnalysis(analysisWith({})).scores;
     expect(empty.raw).toBeNull();
     expect(legacyAbsentRows(analysisWith({}))).toHaveLength(97);
-    expect(absentRows(empty)).toHaveLength(188); // + all 91 metrics in their pillars
-    expect(empty.missing).toHaveLength(123); // was 73: 91 metrics + 32 features
+    expect(absentRows(empty)).toHaveLength(190); // + all 91 metrics in their pillars
+    expect(empty.missing).toHaveLength(125); // was 73: 91 metrics + 32 features
     expect(empty.coverage).toBe(0);
   });
 });

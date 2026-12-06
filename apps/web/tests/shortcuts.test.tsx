@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import * as React from "react";
-import { EDITOR_COMMAND_SHORTCUTS, GLOBAL_SHORTCUTS, editorToolShortcuts } from "../src/lib/shortcuts";
+import { EDITOR_COMMAND_SHORTCUTS, GLOBAL_SHORTCUTS, GO_TO_ROUTES, editorToolShortcuts } from "../src/lib/shortcuts";
 import { TOOLS } from "../src/components/editor/tools";
 import { ShortcutSheet } from "../src/components/layout/ShortcutSheet";
 
@@ -43,6 +43,11 @@ describe("the keyboard map", () => {
       expect(row.label.length).toBeGreaterThan(3);
       expect(row.keys.length).toBeGreaterThan(0);
     }
+  });
+
+  it("lists every go-to sequence it binds, and binds every one it lists", () => {
+    const listed = GLOBAL_SHORTCUTS.filter((row) => row.keys[0] === "G").map((row) => row.keys[1].toLowerCase());
+    expect(listed.sort()).toEqual(Object.keys(GO_TO_ROUTES).sort());
   });
 
   it("renders nothing while closed", () => {
