@@ -5,11 +5,12 @@ import { EmptyState, Panel } from "@/components/ui/Surfaces";
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-screen items-center justify-center p-4" data-testid="not-found">
+    <main className="flex min-h-screen items-center justify-center p-4" data-testid="not-found">
       <Panel className="w-full max-w-lg">
         <EmptyState
           icon={<Compass className="h-4 w-4" />}
           title="This page does not exist"
+          titleAs="h1"
           description="The address is not one FaceLab serves. Everything stays in this browser, so the library and your analyses are untouched."
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -27,6 +28,6 @@ export default function NotFound() {
           }
         />
       </Panel>
-    </div>
+    </main>
   );
 }

@@ -1,6 +1,11 @@
 import * as React from "react";
 import { Crosshair, Eye, EyeOff, MapPin, MapPinOff, Trash2 } from "lucide-react";
-import { LANDMARK_CATALOG, LANDMARK_GROUPS, CORE_LANDMARKS_BY_VIEW } from "@facelab/domain/landmarks/catalog";
+import {
+  LANDMARK_CATALOG,
+  LANDMARK_GROUPS,
+  CORE_LANDMARKS_BY_VIEW,
+  isCorePlaced,
+} from "@facelab/domain/landmarks/catalog";
 import { isRemoved } from "@facelab/domain/landmarks/removal";
 import {
   GROUP_LABEL,
@@ -52,8 +57,7 @@ export const LandmarkPanel = ({
 
   const available = React.useMemo(() => LANDMARK_CATALOG.filter((l) => l.views.includes(view)), [view]);
   const core = CORE_LANDMARKS_BY_VIEW[view];
-  const placed = set ? Object.keys(set.points) : [];
-  const placedCore = core.filter((id) => placed.includes(id));
+  const placedCore = core.filter((id) => isCorePlaced(view, set?.points ?? {}, id));
   const selected = selectedId ? (set?.points[selectedId] as LandmarkPoint | undefined) : undefined;
   const selectedDef = selectedId ? LANDMARK_CATALOG.find((l) => l.id === selectedId) : undefined;
   const selectedCustom = selectedId ? set?.customDefs.find((c) => c.id === selectedId) : undefined;

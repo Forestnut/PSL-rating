@@ -1,8 +1,11 @@
 import { Sparkles, X } from "lucide-react";
-import { LANDMARK_BY_ID } from "@facelab/domain/landmarks/catalog";
+import { landmarkNameForView } from "@facelab/domain/landmarks/catalog";
+import type { ViewType } from "@facelab/domain/landmarks/types";
 import { IconButton } from "@/components/ui/Button";
+import { ProfileGuide } from "./ProfileGuide";
 
 interface PlacementBannerProps {
+  view: ViewType;
   landmarkId: string;
   description: string;
   remaining: number;
@@ -11,6 +14,7 @@ interface PlacementBannerProps {
 
 /** The line shown while the guided placement asks for the next landmark. */
 export const PlacementBanner = ({
+  view,
   landmarkId: placingAs,
   description: placingDescription,
   remaining,
@@ -23,8 +27,9 @@ export const PlacementBanner = ({
     data-remaining={remaining}
   >
     <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
+    {view === "side" && <ProfileGuide landmarkId={placingAs} />}
     <span className="min-w-0 flex-1 break-words text-ink lg:flex-initial">
-      Placing <strong>{LANDMARK_BY_ID[placingAs]?.name ?? placingAs}</strong>
+      Placing <strong>{landmarkNameForView(placingAs, view)}</strong>
     </span>
     {/* Where the landmark is. Beside the canvas (`lg`) it is one line, cut to fit, as it was. Below
         that the four parts of this row stood as four columns, the description in one a few words

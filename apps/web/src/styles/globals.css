@@ -287,6 +287,15 @@ input[type="range"] {
   background: rgb(var(--line));
   outline: none;
 }
+/* The track has no outline of its own; the thumb shows where the keyboard focus is. */
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 1px rgb(var(--line)),
+    0 0 0 4px rgb(var(--accent) / 0.55);
+}
+input[type="range"]:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px rgb(var(--accent) / 0.55);
+}
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
@@ -432,5 +441,17 @@ html[data-reduce-motion="true"] *::after {
     border-color: #ddd !important;
     background: white !important;
     box-shadow: none !important;
+  }
+}
+
+/* Empty states settle in instead of popping. */
+@keyframes fl-empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
