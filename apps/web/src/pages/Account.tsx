@@ -38,6 +38,7 @@ export default function AccountPage() {
 
   return (
     <Page width="form">
+      <h1 className="sr-only">Account</h1>
       <Panel className="p-4">
         <PanelHeader title="Account" subtitle="Needed only for the cloud features. The app works without it." />
         {!cloudConfig.ok ? (

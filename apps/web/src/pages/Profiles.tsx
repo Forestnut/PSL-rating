@@ -278,6 +278,7 @@ const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: (
                 </div>
                 <span className="numeric w-10 text-xs text-faint">×{category.weight.toFixed(2)}</span>
                 <Select
+                  aria-label={`How ${METRIC_CATEGORY_LABEL[category.id as keyof typeof METRIC_CATEGORY_LABEL] ?? category.id} is combined`}
                   value={category.aggregation}
                   onChange={(event) =>
                     update(

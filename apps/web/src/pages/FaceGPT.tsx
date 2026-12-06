@@ -332,6 +332,7 @@ export default function FaceGPTPage() {
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Select
+            aria-label="Analysis to talk about"
             value={analysisId ?? ""}
             onChange={(event) => setAnalysisId(event.target.value)}
             className="h-7 w-[150px] text-sm"
@@ -344,6 +345,7 @@ export default function FaceGPTPage() {
             ))}
           </Select>
           <Select
+            aria-label="Provider"
             value={providerId}
             onChange={(event) => {
               setProviderId(event.target.value);
@@ -358,7 +360,12 @@ export default function FaceGPTPage() {
               </option>
             ))}
           </Select>
-          <Select value={model} onChange={(event) => setModel(event.target.value)} className="h-7 w-[160px] text-sm">
+          <Select
+            aria-label="Model"
+            value={model}
+            onChange={(event) => setModel(event.target.value)}
+            className="h-7 w-[160px] text-sm"
+          >
             {loadingModels && <option value="">loading…</option>}
             {models.map((item) => (
               <option key={item.id} value={item.id}>

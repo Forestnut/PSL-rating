@@ -199,11 +199,7 @@ const clip = (text: string, length = 80): string => (text.length > length ? `${t
  * What to show when no photograph could be joined to a rating: the shape of each file as it was read
  * and some file names, so the cause (a delimiter, a column, a naming scheme) is visible at a glance.
  */
-export const diagnoseMismatch = (
-  ratingsText: string,
-  infoText: string,
-  photographNames: readonly string[],
-): string => {
+export const diagnoseMismatch = (ratingsText: string, infoText: string, photographNames: readonly string[]): string => {
   const describe = (label: string, text: string): string[] => {
     const { header, rows } = parseCsv(text);
     return [
@@ -217,10 +213,12 @@ export const diagnoseMismatch = (
   return [
     ...describe("london_faces_ratings.csv", ratingsText),
     ...describe("london_faces_info.csv", infoText),
-    `faces read from the ratings: ${ratings.length} (first: ${ratings
-      .slice(0, 3)
-      .map((row) => row.face)
-      .join(", ") || "none"})`,
+    `faces read from the ratings: ${ratings.length} (first: ${
+      ratings
+        .slice(0, 3)
+        .map((row) => row.face)
+        .join(", ") || "none"
+    })`,
     `faces read from the info file: ${info.length}`,
     `photographs: ${photographNames.length}; first: ${photographNames.slice(0, 5).join(", ") || "none"}`,
   ].join("\n");

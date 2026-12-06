@@ -140,6 +140,7 @@ export default function RatePage() {
   if (!cloudConfig.ok) {
     return (
       <Page width="form">
+        <h1 className="sr-only">Rate faces</h1>
         <Callout tone="warn">{CLOUD_PROBLEM[cloudConfig.reason]}</Callout>
       </Page>
     );
@@ -147,6 +148,7 @@ export default function RatePage() {
   if (session === null) {
     return (
       <Page width="form">
+        <h1 className="sr-only">Rate faces</h1>
         <Callout tone="neutral">
           Comparing faces needs a cloud account.{" "}
           <Link to="/account" className="text-accent hover:underline">
@@ -163,6 +165,7 @@ export default function RatePage() {
 
   return (
     <Page width="form">
+      <h1 className="sr-only">Rate faces</h1>
       {error && <Callout tone="bad">{error}</Callout>}
 
       <Panel className="p-4">

@@ -354,6 +354,7 @@ export default function SettingsPage() {
         {/* Two equal halves below `sm`: sized by their content, the provider took the room and the model read "first availa". */}
         <div className="mt-1.5 grid grid-cols-2 gap-1 sm:flex" data-testid="task-binding">
           <Select
+            aria-label={`Provider for ${AI_TASK_LABEL[task]}`}
             value={providerId}
             onChange={(event) => {
               const nextProvider = event.target.value;
@@ -372,6 +373,7 @@ export default function SettingsPage() {
             ))}
           </Select>
           <Select
+            aria-label={`Model for ${AI_TASK_LABEL[task]}`}
             value={binding?.model ?? ""}
             onChange={(event) =>
               update((draft) => void (draft.ai.taskBindings[task] = { providerId, model: event.target.value }))
