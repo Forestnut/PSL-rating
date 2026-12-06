@@ -1,6 +1,6 @@
 # FaceLab — roadmapa
 
-Stan na 2026-12-03. Ta roadmapa zastępuje poprzednią ([`archive/roadmap-2026-11.md`](./archive/roadmap-2026-11.md)),
+Stan na 2026-12-06 (etap 0 zamknięty, etap 1 skończony w kodzie, etap 2 i 4 w toku). Ta roadmapa zastępuje poprzednią ([`archive/roadmap-2026-11.md`](./archive/roadmap-2026-11.md)),
 która opisywała głównie szczegóły techniczne. Ta opisuje produkt: dla kogo, po co i w jakiej kolejności.
 
 Nazwa robocza produktu to **FaceLab** (decyzja z 2026-12-03); repozytorium nazywa się `PSL-rating`, a „PSL” to nazwa
@@ -74,22 +74,15 @@ Każdy etap ma cel i kryterium zakończenia. Czasy zakładają pracę po godzina
 | 6. Twarz 3D | Skan 3D z adnotacjami | Prototyp: model 3D twarzy ze zdjęć / filmu z punktami i liniami; zmierzona dokładność | otwarte, ścieżka badawcza |
 | 7. Przygotowanie komercyjne | Gotowość prawna i biznesowa | Zgodność z RODO potwierdzona, płatności, strona produktu | otwarte |
 
-### Etap 0 — Fundament
+### Etap 0 — Fundament (zrobione, zamknięte 2026-12-04)
 
-- [ ] Ochrona gałęzi `main`: zmiany tylko przez PR, wymagane zielone CI.
-- [ ] CI w GitHub Actions: typecheck, testy jednostkowe, build przy każdym PR.
-- [ ] ESLint (flat config, `typescript-eslint`, `react-hooks`) i Prettier.
-- [ ] Monorepo (pnpm workspaces): `packages/domain` wydzielone z `src/domain` bez zmian w logice.
-- [ ] `apps/web`: migracja z Next.js na Vite + React Router (te same strony i komponenty).
-- [ ] `apps/api`: NestJS przejmuje trasy `/api/ai/*` (dostawcy, klucze, czat, interpretacja, cechy) z autoryzacją
-      (na start: hasło z `.env`) i listą dozwolonych adresów dostawców.
-- [ ] Rozbić `store/analysis.ts` (~1700 linii) i stronę edytora (~1360 linii) na mniejsze moduły.
-- [ ] Wprowadzić zatwierdzone decyzje scoringu (zob. [`decisions-before-release.md`](./decisions-before-release.md),
-      zatwierdzone 2026-12-03) — jako silnik 0.6.0 z nowym złotym rekordem.
-- [ ] Poprawić drobne błędy UI: toast po utworzeniu analizy, nakładające się etykiety na twarzy, „Low confidence: 0”.
+Ochrona `main` (ruleset, PR-y z wymaganym zielonym CI), CI w GitHub Actions, ESLint i Prettier, monorepo pnpm
+(`packages/domain`, `apps/web`, `apps/api`), migracja z Next.js na Vite + React Router, NestJS z hasłem i listą
+dozwolonych dostawców dla `/api/ai/*`, silnik scoringu 0.6.0 z zatwierdzonymi decyzjami, drobne poprawki UI.
+Store analizy został częściowo rozbity na moduły (kolejka zapisu zostaje w jednym pliku świadomie).
 
-**Zamrażamy** (nie rozwijamy dalej, ale nie usuwamy): ochronę dwóch kart, dziennik odzyskiwania, eksperymenty z
-widocznością punktów z siatki MediaPipe, kalibrację pozy na skanie 3D.
+**Zamrożone** (nie rozwijamy dalej, ale nie usuwamy): ochrona dwóch kart, dziennik odzyskiwania, eksperymenty z
+widocznością punktów z siatki MediaPipe, kalibracja pozy na skanie 3D.
 
 ### Etap 1 — Wiarygodny wynik
 
@@ -114,8 +107,10 @@ głowa testowa ma 7.38 „High” — w kulturze PSL to okolice modela.
 Obecny interfejs jest nieczytelny i wygląda jak panel admina. Kierunek: nowoczesny, czysty, „w stylu Apple”, z
 inspiracją FaceIQ Labs, ale z własnym charakterem.
 
-- [ ] 2–3 kierunki wizualne jako makiety kluczowych ekranów (jeden z nich czysty, jasny „Apple-like”); wybór jednego.
-- [ ] Design system: tokeny, typografia (tekst min. 15–16 px), komponenty na Radix/shadcn, animacje przez Motion.
+- [x] Kierunki wizualne i wybór: **A, jasny „Apple-like” z liquid glass w stylu iOS** (2026-12-05).
+- [~] Design system: tokeny, typografia (tekst min. 15–16 px), animacje przez Motion, wspólne `Field`/`Page`/`Glass`.
+      *Jest: jasny motyw domyślny, szkło, jedna nawigacja (górny pasek + dolny na telefonie), etykiety i nagłówki
+      sprawdzane testem w przeglądarce. Brakuje: komponentów na Radix, pełnego dostrojenia ciemnego motywu.*
 - [ ] **Prowadzone zdjęcie lub krótki film z kamery**: na żywo obrót głowy, światło, odległość i ostrość; zdjęcie
       robi się samo, gdy wszystko jest w normie. Film daje kilka ujęć i jest wstępem do 3D (etap 6).
 - [ ] **Ekran wyniku**: wynik z przedziałem, mocne i słabe strony, twarz z punktami, liniami i uzasadnieniem każdej
@@ -136,11 +131,13 @@ inspiracją FaceIQ Labs, ale z własnym charakterem.
 
 ### Etap 4 — Dla znajomych (chmura i wdrożenie)
 
-- [ ] PostgreSQL (Prisma lub Drizzle) w NestJS, zdjęcia w magazynie S3-zgodnym, szyfrowane; konta i zaproszenia.
+- [~] Konta, baza i pliki: **Supabase** (Auth + Postgres + Storage z zabezpieczeniem wierszy) zamiast własnego Postgresa w
+      NestJS — mniej do utrzymania za darmo. *Jest: logowanie e-mail/hasło, Google za przełącznikiem, „Rate faces”
+      ze zgodą osoby, wspólne zbiory z kodem zaproszenia (czeka na migrację u Jakuba). Brakuje: usuwania konta wraz z plikami.*
 - [ ] Nowy adapter persystencji zamiast IndexedDB (granica `persistence` jest na to gotowa); import kopii JSON.
 - [ ] Prywatne grupy znajomych, porównania, karta wyniku do udostępnienia.
-- [ ] Wdrożenie na darmowych planach (np. frontend na Cloudflare Pages lub Vercel, baza na Neon lub Supabase, API na
-      darmowym planie hostingu kontenerów) — konkretny wybór przy starcie etapu, bo darmowe plany często się zmieniają.
+- [x] Wdrożenie: frontend na Vercel Hobby (`https://facelab-alpha.vercel.app`), baza i konta na Supabase Free; API z AI
+      nie jest wystawiane. Hobby = tylko użytek niekomercyjny, przy komercjalizacji zmiana planu lub hostingu.
 
 ### Etap 5 — Społeczność i coach
 
@@ -185,8 +182,9 @@ Cel: model 3D twarzy z adnotacjami — punkty, linie i uzasadnienia na obracanym
 | Nazwa | FaceLab na razie wszędzie (2026-12-03) |
 | Stack | React + Vite, NestJS, monorepo, Python dla ML (2026-12-03) |
 | AI | Zawsze opcjonalne; na razie darmowe limity i Ollama (2026-12-03) |
-| Kierunek wizualny | Otwarte — po obejrzeniu 2–3 makiet w etapie 2 |
-| Źródło danych kalibracyjnych | Otwarte — publiczny zbiór na start po sprawdzeniu licencji, potem własne porównania |
+| Kierunek wizualny | A: jasny, Apple-like, liquid glass (2026-12-05) |
+| Chmura | Supabase (Auth, Postgres, Storage), hosting Vercel Hobby; własny backend dopiero, gdy będzie potrzebny (2026-12-05) |
+| Źródło danych kalibracyjnych | London Set (CC BY 4.0) + własne porównania par ze znajomych; SCUT-FBP5500 i MEBeauty odpadły przez licencję (2026-12-04) |
 
 ## Jak utrzymywać ten dokument
 
