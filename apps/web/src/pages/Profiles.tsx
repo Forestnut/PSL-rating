@@ -531,7 +531,7 @@ export default function ProfilesPage() {
             A profile decides how measurements become a score. Profiles are data, not scientific standards.
           </p>
         </div>
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 text-sm text-muted hover:text-ink">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-line bg-panel/70 px-3.5 py-1.5 text-sm text-muted transition-colors hover:text-ink">
           <Upload className="h-3.5 w-3.5" />
           Import JSON
           <input
@@ -548,18 +548,20 @@ export default function ProfilesPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[250px_1fr]">
-        <div className="space-y-1">
+        <div className="space-y-2">
           {profiles.map((profile) => (
             <button
               key={profile.id}
               onClick={() => setSelectedId(profile.id)}
               className={cn(
-                "w-full rounded-md border px-2.5 py-1.5 text-left transition-colors",
-                selected?.id === profile.id ? "border-accent/40 bg-accent/[0.06]" : "border-line hover:bg-raised/40",
+                "w-full rounded-xl border px-3.5 py-2.5 text-left transition-colors",
+                selected?.id === profile.id
+                  ? "border-accent/50 bg-panel shadow-sm"
+                  : "border-line/60 bg-panel/50 hover:bg-panel/80",
               )}
             >
               <div className="flex items-center gap-1.5">
-                <span className="truncate text-sm text-ink">{profile.name}</span>
+                <span className="truncate text-sm font-medium text-ink">{profile.name}</span>
                 {profile.isPslStyle && <Badge tone="accent">PSL-style</Badge>}
               </div>
               <div className="text-2xs text-faint">
