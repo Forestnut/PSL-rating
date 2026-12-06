@@ -58,7 +58,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Concave profile — midface retrusion or prominent chin.",
     },
     evidence: "established",
-    source: "Legan & Burstone; Powell & Humphreys profile analysis",
+    source:
+      "Legan & Burstone 1980: convexity 12° ± 4° of a straight line, i.e. 168° ± 4° here (checked in a reproduction of their table)",
     sources: ["glabella", "subnasale", "pogonion"],
     reference: { kind: "band", min: 160, max: 180, tolerance: 7, evidence: "established" },
     weight: 1,
@@ -93,6 +94,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Flat nasal root.",
     },
     evidence: "established",
+    source: "Powell & Humphreys 1984 (about 115–130°); textbook value, not re-checked against the paper",
     sources: ["glabella", "nasion", "pronasale"],
     reference: { kind: "band", min: 115, max: 132, tolerance: 9, evidence: "established" },
     weight: 0.7,
@@ -127,6 +129,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Obtuse angle — upturned tip and/or prominent upper lip.",
     },
     evidence: "established",
+    source: "Legan & Burstone 1980: 102° ± 8° (checked in a reproduction of their table); Björk/Polish baseline 110°",
     sources: ["pronasale", "subnasale", "labrale.superius"],
     reference: {
       kind: "band",
@@ -177,6 +180,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Flat transition — retruded chin or protruding lower lip.",
     },
     evidence: "contested",
+    source: "Quoted ranges for the mentolabial angle vary between sources; no single norm",
     sources: ["labrale.inferius", "mentolabial", "pogonion"],
     reference: { kind: "band", min: 115, max: 135, tolerance: 10, evidence: "contested" },
     weight: 0.6,
@@ -198,6 +202,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Strong dorsal projection.",
     },
     evidence: "established",
+    source: "Powell & Humphreys 1984 (about 30–40°); textbook value, not re-checked against the paper",
     sources: ["pronasale", "nasion", "pogonion"],
     reference: { kind: "band", min: 30, max: 40, tolerance: 5, evidence: "established" },
     weight: 0.6,
@@ -291,6 +296,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Steep mandibular plane — long lower face.",
     },
     evidence: "established",
+    source: "Tweed FMA 25° ± 5 and Steiner; textbook values, not re-checked against the papers",
     sources: ["gonion.l", "gonion.r", "menton", "tragion.l", "tragion.r", "orbitale"],
     reference: { kind: "band", min: 18, max: 30, tolerance: 5, evidence: "established" },
     weight: 0.9,
@@ -325,6 +331,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Retruded chin.",
     },
     evidence: "contested",
+    source:
+      "Downs facial angle 87.8° ± 3.6 and Holdaway soft-tissue facial angle 91° (84–98°); converted to a lean from the vertical",
     sources: ["nasion", "pogonion", "tragion.l", "tragion.r", "orbitale"],
     reference: { kind: "band", min: -2, max: 7, tolerance: 5, evidence: "contested" },
     weight: 0.6,
@@ -402,7 +410,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Upper lip protruding past the line.",
     },
     evidence: "established",
-    source: "Ricketts E-line",
+    source:
+      "Ricketts 1957: upper lip −4 mm, lower −2 mm to the E-line (checked in the Polish baseline, Head & Face Medicine 2015); here as a share of nose-tip–pogonion length",
     sources: ["pronasale", "pogonion", "labrale.superius"],
     reference: { kind: "band", min: -0.09, max: 0.01, tolerance: 0.035, evidence: "established" },
     weight: 0.8,
@@ -439,7 +448,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Lower lip protruding past the line.",
     },
     evidence: "established",
-    source: "Ricketts E-line",
+    source:
+      "Ricketts 1957: lower lip −2 mm to the E-line (checked in the Polish baseline, Head & Face Medicine 2015); here as a share of nose-tip–pogonion length",
     sources: ["pronasale", "pogonion", "labrale.inferius"],
     reference: { kind: "band", min: -0.06, max: 0.03, tolerance: 0.03, evidence: "established" },
     weight: 0.7,
@@ -466,6 +476,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Obtuse angle — submental fullness or a low hyoid.",
     },
     evidence: "contested",
+    source:
+      "Powell & Humphreys 1984 quote about 105–120°; the band here is lower and not yet reconciled (see docs/research/profile-norms.md)",
     sources: ["menton", "submental", "cervicale"],
     reference: {
       kind: "band",
