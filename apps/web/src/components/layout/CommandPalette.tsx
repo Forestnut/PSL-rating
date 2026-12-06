@@ -8,6 +8,7 @@ import { ALL_NAV } from "./navigation";
 import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/Indicators";
 import { toast } from "@/store/ui";
+import { THEMES, THEME_LABELS, applyTheme, saveTheme } from "@/lib/theme";
 
 interface Item {
   id: string;
@@ -110,6 +111,29 @@ export const CommandPalette = ({ onShowShortcuts }: { onShowShortcuts?: () => vo
         },
       },
     ];
+    for (const theme of THEMES) {
+      actionItems.push({
+        id: `action:theme:${theme}`,
+        label: `Switch to the ${THEME_LABELS[theme].toLowerCase()} theme`,
+        hint: "Applies now and is remembered in this browser",
+        group: "Actions",
+        run: () => {
+          applyTheme(theme);
+          saveTheme(theme);
+          setOpen(false);
+        },
+      });
+    }
+    actionItems.push({
+      id: "action:welcome",
+      label: "What is FaceLab?",
+      hint: "The short tour, with an example face",
+      group: "Actions",
+      run: () => {
+        navigate("/welcome");
+        setOpen(false);
+      },
+    });
     if (analysisId) {
       actionItems.push(
         {

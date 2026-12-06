@@ -168,7 +168,13 @@ export default function NewAnalysisPage() {
         draft.analysis.referenceSex = targetSex;
       });
       toast.success("Analysis created", "Run landmark detection in the editor, or place points manually.");
-      navigate(`/analysis/${analysisId}/editor${settings.analysis.autoDetectOnUpload ? "?autodetect=1" : ""}`);
+      // A profile photograph alone has nothing to detect: the editor opens on it and starts placing points.
+      const profileOnly = staged.length > 0 && staged.every((entry) => entry.role === "side");
+      navigate(
+        profileOnly
+          ? `/analysis/${analysisId}/editor?view=side&guide=1`
+          : `/analysis/${analysisId}/editor${settings.analysis.autoDetectOnUpload ? "?autodetect=1" : ""}`,
+      );
     } catch (error) {
       toast.error("Could not create the analysis", error instanceof Error ? error.message : undefined);
       setBusy(false);
