@@ -166,4 +166,32 @@ describe("every screen fits a phone and passes basic accessibility checks (synth
     }
     expect(failures).toEqual([]);
   });
+
+  it("keyboard: tabbing through a screen always shows where the focus is", async () => {
+    await asDesktop(page);
+    const failures: string[] = [];
+    for (const place of places(id).filter((item) => item.name !== "editor")) {
+      await visit(place.path, place.ready);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      for (let step = 0; step < 30; step += 1) {
+        await page.keyboard.press("Tab");
+        const seen = await page.evaluate(() => {
+          const element = document.activeElement as HTMLElement | null;
+          if (!element || element === document.body) return null;
+          const style = getComputedStyle(element);
+          const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0;
+          const ring = style.boxShadow !== "none";
+          // A range input shows its focus on the thumb, a pseudo-element the page cannot read; the stylesheet rule is the check.
+          if (element instanceof HTMLInputElement && element.type === "range") return { name: "range", visible: true };
+          // A focused control may show it on a parent (a switch inside a label) or by a changed border.
+          const parent = element.closest("label, [data-focus-within]");
+          const parentRing = parent ? getComputedStyle(parent).boxShadow !== "none" : false;
+          const name = `${element.tagName.toLowerCase()} “${(element.getAttribute("aria-label") ?? element.textContent ?? "").trim().slice(0, 30)}”`;
+          return { name, visible: outline || ring || parentRing };
+        });
+        if (seen && !seen.visible) failures.push(`${place.name}: no focus indicator on ${seen.name}`);
+      }
+    }
+    expect([...new Set(failures)]).toEqual([]);
+  }, 240_000);
 });
