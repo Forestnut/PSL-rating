@@ -1,6 +1,6 @@
 # Plan i Simulate: źródła do tabeli „co jest zmienne”
 
-Stan: **niezweryfikowane**. To lista tropów znalezionych wyszukiwaniem (6.12.2026), czytałem tylko
+Stan: **w większości niezweryfikowane**; dwie prace przeczytane w streszczeniu, patrz „Przeczytane”. To lista tropów znalezionych wyszukiwaniem (6.12.2026), czytałem tylko
 tytuły i adresy, nie treść prac. Wartości `reach` w `packages/domain/src/planning/levers.ts` pozostają
 ostrożną oceną własną i **nie zostały zmienione na podstawie tych źródeł**. Zanim ktoś napisze „źródło
 potwierdza X”, trzeba przeczytać pracę.
@@ -32,3 +32,16 @@ potwierdza X”, trzeba przeczytać pracę.
 
 Nie szukałem jeszcze: fryzura i linia włosów, zarost a postrzegany kontur żuchwy, okulary, sen i
 opuchlizna okolicy oczu. Nie dodawać ich do planu jako „potwierdzonych”, dopóki nie ma źródeł.
+
+## Przeczytane (streszczenia, 6.12.2026) i co z nich wynika
+
+- Verma i in., przegląd metod rejestracji naturalnej pozycji głowy (PMC3941801): uzasadnia, że pomiary
+  powinny się odnosić do naturalnej pozycji głowy, ale **nie podaje liczb** o wpływie pochylenia głowy na
+  pomiary twarzy. Wspiera tylko jakościowo wskazówkę „zrób zdjęcie z głową w naturalnej, poziomej pozycji”.
+  Nie uzasadnia żadnej wartości `reach`.
+- Praca o wyglądzie po masywnej utracie masy (PubMed 26311559): 7 kobiet, po utracie ponad 45 kg, oceny
+  wieku ze zdjęć. Dotyczy **postrzeganego wieku**, nie konturu żuchwy ani kąta szyjno-bródkowego, i mała
+  próba. **Nie uzasadnia** żadnej wartości `reach` dla „leanness”.
+
+Wniosek: tabela `LEVER_RULES` nadal nie ma ilościowego oparcia w literaturze. Zostaje oznaczona jako
+ostrożna ocena własna, a ekran Plan mówi o wielkości efektu, nie o prognozie.
