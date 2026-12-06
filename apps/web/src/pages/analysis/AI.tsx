@@ -239,6 +239,7 @@ const AIContent = ({ id }: { id: string }) => {
           action={
             <div className="flex items-center gap-1.5">
               <Select
+                aria-label="AI task"
                 value={task}
                 onChange={(event) => setTask(event.target.value as AITask)}
                 className="h-7 w-[170px] text-sm"

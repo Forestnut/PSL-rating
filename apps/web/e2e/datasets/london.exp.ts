@@ -169,7 +169,11 @@ describe("London Set: engine features next to ratings", () => {
     );
     if (faces.length === 0)
       throw new Error(
-        `No photograph could be joined to a rating.\n${diagnoseMismatch(ratingsText, infoText, photoFiles.filter((file) => /\.jpe?g$/i.test(file)))}\nSend this to the maintainer, or set FACELAB_LONDON_PATTERN in .env.local.`,
+        `No photograph could be joined to a rating.\n${diagnoseMismatch(
+          ratingsText,
+          infoText,
+          photoFiles.filter((file) => /\.jpe?g$/i.test(file)),
+        )}\nSend this to the maintainer, or set FACELAB_LONDON_PATTERN in .env.local.`,
       );
 
     const page: Page = await browser.newPage();

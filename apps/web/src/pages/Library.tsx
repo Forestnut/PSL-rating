@@ -271,6 +271,7 @@ const CustomMetrics = () => {
               <div className="micro-label mb-1.5">Reference band (optional)</div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
                 <Select
+                  aria-label="Reference kind"
                   value={reference.kind}
                   onChange={(event) =>
                     setReference({ ...reference, kind: event.target.value as typeof reference.kind })
@@ -282,11 +283,13 @@ const CustomMetrics = () => {
                   <option value="target">target</option>
                 </Select>
                 <Input
+                  aria-label="Reference minimum"
                   placeholder="min"
                   value={reference.min}
                   onChange={(event) => setReference({ ...reference, min: event.target.value })}
                 />
                 <Input
+                  aria-label="Reference maximum or target"
                   placeholder="max / target"
                   value={reference.kind === "target" ? reference.target : reference.max}
                   onChange={(event) =>
@@ -294,6 +297,7 @@ const CustomMetrics = () => {
                   }
                 />
                 <Select
+                  aria-label="Strength of evidence"
                   value={reference.evidence}
                   onChange={(event) => setReference({ ...reference, evidence: event.target.value as EvidenceLevel })}
                 >
@@ -489,6 +493,7 @@ const Catalogue = () => {
           <div className="flex gap-1.5">
             <SearchInput value={query} onChange={setQuery} placeholder="Search metrics" className="w-40" />
             <Select
+              aria-label="Category"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
               className="h-7 w-[150px] text-sm"

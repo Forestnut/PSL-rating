@@ -204,6 +204,7 @@ const ScoringContent = ({ id }: { id: string }) => {
         actions={
           <>
             <Select
+              aria-label="Scoring profile"
               value={analysis.profile.id}
               onChange={(event) => switchProfile(event.target.value)}
               className="h-7 w-[190px] text-sm"

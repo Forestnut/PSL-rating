@@ -54,3 +54,27 @@ Migracja `supabase/migrations/20261206000000_shared_sets.sql` dodaje zbiory, do 
 - Głosuje się tylko na zdjęcia z zbioru, nigdy na własną twarz. Głosy widzą członkowie zbioru (potrzebne do rankingu), nikt spoza.
 - Kto wychodzi ze zbioru, zabiera z niego swoje zdjęcia. Właściciel zbioru może usunąć członka lub cały zbiór.
 - Testy bezpieczeństwa (kto co widzi) uruchamiają się lokalnie i w CI: `supabase/tests/run.sh` (wymaga Postgresa; stawia tymczasową bazę, nic nie dotyka Twojego projektu).
+
+## Logowanie przez Google (kod gotowy, trzeba kilku kliknięć)
+
+Aplikacja ma już przycisk „Continue with Google” na ekranie Account, ale **jest ukryty**, dopóki nie włączysz go zmienną `FACELAB_AUTH_GOOGLE=on`. Dzięki temu nikt nie trafi na przycisk, który jeszcze nie działa. Hasło i e-mail działają niezależnie od tego.
+
+Jednorazowo, około 10 minut (to Twoje konta, więc robisz to Ty):
+
+1. **Google Cloud.** Wejdź na <https://console.cloud.google.com>, utwórz projekt (np. `FaceLab`).
+2. **Ekran zgody.** *APIs & Services → OAuth consent screen* (w nowym panelu: *Google Auth Platform*): nazwa aplikacji `FaceLab`, Twój e-mail jako kontakt, typ **External**. Zakresy zostaw domyślne (e-mail, profil, openid). Na końcu kliknij **Publish app**. Te zakresy są niewrażliwe, więc nie potrzeba weryfikacji, a bez publikacji logować się mogą tylko dodani ręcznie testerzy.
+3. **Klucz OAuth.** *Credentials → Create credentials → OAuth client ID → Web application*.
+   - *Authorized JavaScript origins:* `https://facelab-alpha.vercel.app` oraz `http://localhost:3000`.
+   - *Authorized redirect URIs:* `https://mvykxkozrvbpammlubxj.supabase.co/auth/v1/callback` (adres projektu Supabase + `/auth/v1/callback`).
+   - Zapisz i skopiuj **Client ID** oraz **Client secret**.
+4. **Supabase.** Panel projektu → *Authentication → Sign In / Providers → Google* → włącz, wklej Client ID i Client secret → *Save*. Sekret trafia **tylko tutaj**: nie do repo, nie do Vercela, nie do czatu.
+5. **Adresy zwrotne.** *Authentication → URL Configuration*: *Site URL* = `https://facelab-alpha.vercel.app`; w *Redirect URLs* dodaj `https://facelab-alpha.vercel.app/account` i `http://localhost:3000/account`.
+6. **Vercel.** *Settings → Environment Variables*: `FACELAB_AUTH_GOOGLE` = `on` (Production, Preview, Development) → *Redeploy*. Lokalnie to samo w `.env.local`.
+7. **Test.** Otwórz `/account`, powinien być przycisk Google. Po zalogowaniu zobaczysz swój adres i dopisek „(Google)”.
+
+Jeśli po kliknięciu pojawi się komunikat o „provider is not enabled”, pominięty został krok 4 (albo zapisz nie przeszedł). Jeśli Google zgłasza `redirect_uri_mismatch`, adres z kroku 3 różni się od adresu w Twoim projekcie Supabase (porównaj literka po literce).
+
+### Reset hasła i potwierdzenie e-maila
+
+- „Forgot password” wysyła link; po jego otwarciu aplikacja pokazuje formularz nowego hasła.
+- Wiadomości wysyła domyślny serwer Supabase. Ma niski limit (kilka maili na godzinę); przy większym ruchu trzeba własnego SMTP (*Authentication → SMTP Settings*). Dla Ciebie i kilku znajomych wystarczy.

@@ -5,6 +5,8 @@ export type CloudConfig =
 interface CloudEnv {
   FACELAB_SUPABASE_URL?: string;
   FACELAB_SUPABASE_ANON_KEY?: string;
+  /** "on" shows the Google button on the Account screen. Set it only after Google is switched on in Supabase. */
+  FACELAB_AUTH_GOOGLE?: string;
 }
 
 function jwtRole(token: string): string | null {
@@ -19,12 +21,63 @@ function jwtRole(token: string): string | null {
   }
 }
 
-/** The only two variables that may reach the browser bundle. Everything else is dropped by name. */
+/** The only variables that may reach the browser bundle (two keys and one switch). Everything else is dropped by name. */
 export function pickCloudEnv(env: Record<string, string | undefined>): CloudEnv {
   return {
     FACELAB_SUPABASE_URL: env.FACELAB_SUPABASE_URL,
     FACELAB_SUPABASE_ANON_KEY: env.FACELAB_SUPABASE_ANON_KEY,
+    FACELAB_AUTH_GOOGLE: env.FACELAB_AUTH_GOOGLE,
   };
+}
+
+/** True when the Google button should be shown. */
+export function googleSignInEnabled(env: CloudEnv): boolean {
+  return ["on", "true", "1", "yes"].includes((env.FACELAB_AUTH_GOOGLE ?? "").trim().toLowerCase());
+}
+
+/**
+ * Sign-in errors in plain words. Supabase returns a machine code (`code`) and an English sentence
+ * written for developers; a person needs to know what to do next. Unknown errors keep their original
+ * text, so nothing is hidden.
+ */
+export function describeAuthError(
+  error: { message?: string; code?: string; status?: number } | null | undefined,
+): string {
+  if (!error) return "";
+  const code = (error.code ?? "").toLowerCase();
+  const text = (error.message ?? "").toLowerCase();
+  const has = (...needles: string[]) => needles.some((needle) => text.includes(needle));
+
+  if (code === "invalid_credentials" || has("invalid login credentials"))
+    return "Wrong e-mail or password. If you have not created an account yet, use “Create account”.";
+  if (code === "email_not_confirmed" || has("email not confirmed"))
+    return "This address is not confirmed yet. Open the link in the e-mail we sent, then sign in.";
+  if (code === "user_already_exists" || code === "email_exists" || has("already registered", "already been registered"))
+    return "An account with this e-mail already exists. Sign in instead, or use “Forgot password”.";
+  if (code === "weak_password" || has("password should be", "weak password"))
+    return "That password is too weak. Use at least 6 characters; a longer phrase is better.";
+  if (code === "same_password" || has("different from the old password"))
+    return "The new password must be different from the old one.";
+  if (
+    code === "over_email_send_rate_limit" ||
+    code === "over_request_rate_limit" ||
+    error.status === 429 ||
+    has("rate limit")
+  )
+    return "Too many attempts in a short time. Wait a few minutes and try again.";
+  if (code === "signup_disabled" || has("signups not allowed"))
+    return "Creating accounts is switched off for this project.";
+  if (code === "provider_disabled" || has("provider is not enabled", "unsupported provider"))
+    return "Google sign-in is not switched on yet for this project.";
+  if (code === "validation_failed" && has("email")) return "That does not look like an e-mail address.";
+  if (code === "otp_expired" || has("expired", "invalid or has expired"))
+    return "That link has expired. Ask for a new one.";
+  if (
+    has("failed to fetch", "networkerror", "network request failed", "load failed") ||
+    (code === "unexpected_failure" && has("fetch"))
+  )
+    return "Cannot reach the server. Check your connection and try again.";
+  return error.message?.trim() || "Something went wrong. Try again.";
 }
 
 export function readCloudConfig(env: CloudEnv): CloudConfig {
