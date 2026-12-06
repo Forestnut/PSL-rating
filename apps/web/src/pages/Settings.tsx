@@ -463,7 +463,7 @@ export default function SettingsPage() {
 
           {providersError && !loadingProviders && (
             <Callout tone="warn" title="The AI server did not list providers">
-              {providersError} AI stays optional: scores and everything else work without it.
+              {providersError.replace(/[.\s]+$/, "")}. AI stays optional: scores and everything else work without it.
             </Callout>
           )}
 
