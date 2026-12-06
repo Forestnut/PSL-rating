@@ -45,15 +45,26 @@ Migracja zawsze ustawia zasobnik `photos` jako prywatny, nawet jeśli taki zasob
 - Usuwanie konta: Supabase nie usunie użytkownika, który ma pliki w Storage, a skasowanie wiersza w `photos` nie kasuje pliku. Dlatego funkcja „usuń konto” w aplikacji musi najpierw usunąć pliki przez API Storage, a dopiero potem użytkownika (wiersze `photos` i `comparisons` znikną same). Do czasu zrobienia tej funkcji usuwamy je ręcznie w panelu.
 - Darmowy plan: baza 500 MB, pliki 1 GB, projekt bez ruchu przez tydzień jest wstrzymywany (wznowienie ręczne w panelu).
 
-## Wspólny zbiór dla kilku kont (jeszcze niewłączony)
+## Wspólny zbiór dla kilku kont (ekran gotowy, czeka na migrację)
 
-Migracja `supabase/migrations/20261206000000_shared_sets.sql` dodaje zbiory, do których zaprasza się znajomych kodem. Nic jej jeszcze nie używa w aplikacji i **nie musisz jej uruchamiać**, dopóki nie powstanie ekran (osobny PR). Zasady:
+Migracja `supabase/migrations/20261206000000_shared_sets.sql` dodaje zbiory, do których zaprasza się znajomych kodem. Ekran jest w aplikacji: **Rate faces → zakładka „Shared sets”**. Dopóki migracja nie jest uruchomiona, zakładka pokazuje spokojny komunikat „not switched on yet”, a reszta działa jak wcześniej.
 
-- Każdy zalogowany może założyć zbiór i zostaje jego właścicielem. Znajomy wpisuje kod zaproszenia (ważny 7 dni, domyślnie do 10 osób).
-- Każdy sam decyduje, które **swoje** zdjęcia pokazać w zbiorze. To kliknięcie jest zgodą na pokazanie twarzy członkom tego jednego zbioru i nikomu więcej.
-- Głosuje się tylko na zdjęcia z zbioru, nigdy na własną twarz. Głosy widzą członkowie zbioru (potrzebne do rankingu), nikt spoza.
-- Kto wychodzi ze zbioru, zabiera z niego swoje zdjęcia. Właściciel zbioru może usunąć członka lub cały zbiór.
+Żeby włączyć: uruchom tę migrację **tą samą drogą co pierwszą** (integracja GitHub albo SQL Editor, nigdy obie). Potem:
+
+1. Wejdź na `/rate` → **Shared sets** → **Create a set** (nazwa np. „Znajomi”).
+2. W zbiorze: **Create invite code** → skopiuj kod i wyślij znajomemu (komunikator). Kod ważny 7 dni, do 10 osób.
+3. Znajomy zakłada konto, wchodzi w **Shared sets → Join with a code** i wkleja kod.
+4. Każdy w „Your photographs in this set” zaznacza **swoje** zdjęcia, które chce pokazać w tym zbiorze (to jest jego zgoda, tylko dla tego zbioru).
+5. Głosujecie na zdjęcia **innych osób** (na własną twarz nie da się głosować; baza tego pilnuje). Ranking liczy się z głosów wszystkich członków, osobno dla każdej płci.
+
+Zasady (pilnuje je baza, nie tylko ekran):
+
+- Każdy zalogowany może założyć zbiór i zostaje jego właścicielem. Do zbioru wchodzi się tylko kodem.
+- Zdjęcie jest widoczne dla członków zbioru tylko dopóki leży w zbiorze. Kto wychodzi ze zbioru, zabiera z niego swoje zdjęcia. Właściciel może usunąć cały zbiór.
+- Głosy w zbiorze widzą członkowie (potrzebne do rankingu), nikt spoza. Głosy prywatne (poza zbiorem) są nadal widoczne tylko dla siebie.
+- Zakładka „My photographs” po migracji pokazuje wyłącznie Twoje zdjęcia i Twoje prywatne głosy (aplikacja filtruje po właścicielu i po braku zbioru), więc zdjęcia znajomych nie mieszają się z Twoją biblioteką.
 - Testy bezpieczeństwa (kto co widzi) uruchamiają się lokalnie i w CI: `supabase/tests/run.sh` (wymaga Postgresa; stawia tymczasową bazę, nic nie dotyka Twojego projektu).
+- Ekran był sprawdzony testami jednostkowymi warstwy danych i typami, ale **nie na żywej bazie** (migracja nie była u Ciebie uruchomiona). Po jej uruchomieniu przejdź kroki 1–5 z jednym znajomym i daj znać, co zgrzyta.
 
 ## Logowanie przez Google (kod gotowy, trzeba kilku kliknięć)
 
