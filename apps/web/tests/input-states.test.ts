@@ -112,7 +112,7 @@ describe("every input is in exactly one state", () => {
   it("says no-view when the photograph was never added, and which photograph would do", () => {
     const report = scoresOf(analysisWith({ front: frontSet() }));
     const side = pillarOf(report, "harmony.side");
-    expect(statesOf(side.contributions)).toEqual({ "no-view": 19 });
+    expect(statesOf(side.contributions)).toEqual({ "no-view": 21 });
     for (const c of side.contributions) {
       expect(c.reason).toBe("Needs a side photograph.");
       expect(c.views).toEqual(["side"]);
@@ -135,18 +135,18 @@ describe("every input is in exactly one state", () => {
   it("says missing-landmark — not no-view — for a photograph nobody has marked yet", () => {
     const marked = scoresOf(analysisWith({ front: frontSet() }, ["front"]));
     const unmarked = scoresOf(analysisWith({ front: frontSet() }, ["front", "side"]));
-    expect(statesOf(pillarOf(marked, "harmony.side").contributions)).toEqual({ "no-view": 19 });
+    expect(statesOf(pillarOf(marked, "harmony.side").contributions)).toEqual({ "no-view": 21 });
     const side = pillarOf(unmarked, "harmony.side");
-    expect(statesOf(side.contributions)).toEqual({ "missing-landmark": 19 });
+    expect(statesOf(side.contributions)).toEqual({ "missing-landmark": 21 });
     expect(new Set(side.contributions.map((c) => c.reason))).toEqual(
       new Set(["No landmarks on the side photograph yet."]),
     );
     // The advice differs; the score does not.
     expect(unmarked.raw).toBe(marked.raw);
     expect(unmarked.gaps!.map((gap) => gap.action)).toContain(
-      "Place the missing landmarks: 30 inputs have no value yet.",
+      "Place the missing landmarks: 32 inputs have no value yet.",
     );
-    expect(marked.gaps!.map((gap) => gap.action)).toContain("Add a side photograph: 30 inputs need one.");
+    expect(marked.gaps!.map((gap) => gap.action)).toContain("Add a side photograph: 32 inputs need one.");
   });
 
   it("names the landmarks that are not placed", () => {
@@ -286,7 +286,7 @@ describe("a pillar lists every input the profile asks for", () => {
     };
     // present / asked for
     expect(count("harmony.front.balance")).toEqual([43, 43]);
-    expect(count("harmony.side")).toEqual([0, 19]); // was 0 / 0: an empty pillar that showed nothing
+    expect(count("harmony.side")).toEqual([0, 21]); // was 0 / 0: an empty pillar that showed nothing
     expect(count("symmetry")).toEqual([6, 6]);
     expect(count("angularity")).toEqual([7, 13]); // was 7 / 7 and "100 %"
     expect(count("dimorphism")).toEqual([5, 10]); // was 5 / 5 and "100 %"
@@ -297,13 +297,13 @@ describe("a pillar lists every input the profile asks for", () => {
     expect(metrics.sort()).toEqual(ALL_METRICS.map((metric) => metric.id).sort());
   });
 
-  it("the 21 side metrics that used to appear nowhere are now among the missing inputs", () => {
+  it("the 23 side metrics that used to appear nowhere are now among the missing inputs", () => {
     const report = scoresOf(analysisWith({ front: frontSet() }));
     const noView = report.missing.filter((item) => item.state === "no-view");
-    expect(noView).toHaveLength(30);
+    expect(noView).toHaveLength(32);
     const namedByARegion = noView.filter((item) => item.usedBy!.some((usage) => usage.layer === "region"));
     expect(namedByARegion).toHaveLength(9); // these were listed before, as "Missing landmarks"
-    expect(noView.length - namedByARegion.length).toBe(21); // these were not listed anywhere
+    expect(noView.length - namedByARegion.length).toBe(23); // these were not listed anywhere
     for (const item of noView) expect(item.usedBy!.some((usage) => usage.layer === "pillar")).toBe(true);
   });
 
@@ -520,7 +520,7 @@ describe("coverage is computed the way the score is", () => {
     const analysis = analysisWith({ front: frontSet() });
     const computation = computeAnalysis(analysis);
     const snapshot = createSnapshot(analysis, computation);
-    expect(snapshot.engineVersion).toBe("0.7.0");
+    expect(snapshot.engineVersion).toBe("0.8.0");
     expect(snapshot.summary.coverage).toBe(computation.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(computation.scores.photoCoverage);
   });
@@ -532,11 +532,11 @@ describe("a score that rests on part of the model says so", () => {
   it("is partial whenever an input is missing — and the score is the score it would be without the label", () => {
     const report = scoresOf(analysisWith({ front: frontSet() }));
     expect(report.partial).toBe(true);
-    expect(report.basis).toEqual({ scored: 61, asked: 123 });
+    expect(report.basis).toEqual({ scored: 61, asked: 125 });
     expect(report.raw).toBeCloseTo(92.73, 2);
     expect(report.display).toBe(9.35);
     expect(describeCoverage(report).note).toBe(
-      "Partial: the score rests on 61 of the 123 inputs the profile asks for — 30 inputs need a side photograph, 32 features are not rated.",
+      "Partial: the score rests on 61 of the 125 inputs the profile asks for — 32 inputs need a side photograph, 32 features are not rated.",
     );
     expect(coverageLine(report)).toBe("55% of the model · 71% of the supplied photographs");
   });
@@ -553,13 +553,13 @@ describe("a score that rests on part of the model says so", () => {
     const nothing = scoresOf(analysisWith({}));
     expect(nothing.gaps!.map((gap) => [gap.state, gap.count, gap.views ?? null])).toEqual([
       ["no-view", 44, ["front", "threeQuarter"]],
-      ["no-view", 30, ["side"]],
+      ["no-view", 32, ["side"]],
       ["no-view", 17, ["front"]],
       ["unrated", 32, null],
     ]);
     expect(nothing.gaps!.map((gap) => gap.action)).toEqual([
       "Add a front or three-quarter photograph: 44 inputs need one.",
-      "Add a side photograph: 30 inputs need one.",
+      "Add a side photograph: 32 inputs need one.",
       "Add a front photograph: 17 inputs need one.",
       "Rate the features: 32 features are not rated.",
     ]);
@@ -602,7 +602,7 @@ describe("a score that rests on part of the model says so", () => {
   it("says it in the explanation, the AI grounding and the Markdown export — in the same words", () => {
     const analysis = analysisWith({ front: frontSet() });
     const computation = computeAnalysis(analysis);
-    const sentence = "30 inputs need a side photograph, 32 features are not rated";
+    const sentence = "32 inputs need a side photograph, 32 features are not rated";
     expect(computation.scores.explanation.join("\n")).toContain(
       `Partial: some inputs the profile asks for have no score. Not evaluated: ${sentence}.`,
     );
@@ -610,21 +610,21 @@ describe("a score that rests on part of the model says so", () => {
     const grounding = buildGrounding(analysis, computation);
     expect(grounding).toContain("model coverage 55%; photo coverage 71%.");
     expect(grounding).toContain(
-      "The score rests on: from 61 of 123 inputs · 30 need a side photograph · 32 features not rated.",
+      "The score rests on: from 61 of 125 inputs · 32 need a side photograph · 32 features not rated.",
     );
     expect(grounding).toContain(
-      `Partial: the score rests on 61 of the 123 inputs the profile asks for — ${sentence}. Say so whenever you quote the overall score`,
+      `Partial: the score rests on 61 of the 125 inputs the profile asks for — ${sentence}. Say so whenever you quote the overall score`,
     );
-    expect(grounding).toContain("  * Add a side photograph: 30 inputs need one.");
+    expect(grounding).toContain("  * Add a side photograph: 32 inputs need one.");
     expect(grounding).toMatch(/- Gonial angle \[[a-zA-Z.]+\]: Needs a side photograph\./);
 
     const markdown = analysisToMarkdown(analysis, computation);
     expect(markdown).toContain("- Coverage: 55% of the model · 71% of the supplied photographs");
-    expect(markdown).toContain("- Rests on: from 61 of 123 inputs · 30 need a side photograph · 32 features not rated");
+    expect(markdown).toContain("- Rests on: from 61 of 125 inputs · 32 need a side photograph · 32 features not rated");
     expect(markdown).toContain(
-      `- **Partial: the score rests on 61 of the 123 inputs the profile asks for — ${sentence}.**`,
+      `- **Partial: the score rests on 61 of the 125 inputs the profile asks for — ${sentence}.**`,
     );
-    expect(markdown).toContain("## Missing inputs (62)");
+    expect(markdown).toContain("## Missing inputs (64)");
     expect(markdown).toMatch(/\| Gonial angle \| [a-zA-Z.]+ \| No photograph \| Needs a side photograph\. \|/);
   });
 });
@@ -774,8 +774,8 @@ describe("a result keeps the photograph it was measured on", () => {
 });
 
 describe("engine version", () => {
-  it("is 0.7.0 (0.6.0 moved scores under penalize only, D2); every input still has one of these states", () => {
-    expect(ENGINE_VERSION).toBe("0.7.0");
+  it("is 0.8.0 (0.6.0 moved scores under penalize only, D2); every input still has one of these states", () => {
+    expect(ENGINE_VERSION).toBe("0.8.0");
     const states: InputState[] = [
       "measured",
       "overridden",

@@ -15,6 +15,7 @@ import {
   isStudioTab,
   needsAttention,
   overlayFor,
+  overviewFor,
   resultsForTab,
   STUDIO_TABS,
   type StudioTab,
@@ -159,6 +160,8 @@ const ResultsContent = ({ id }: { id: string }) => {
     [selected, computation, view],
   );
 
+  const overview = React.useMemo(() => overviewFor(tab, computation?.resolvers[view]), [tab, computation, view]);
+
   if (!analysis || !computation) return null;
   const { scores } = computation;
 
@@ -257,6 +260,7 @@ const ResultsContent = ({ id }: { id: string }) => {
             imageUrl={imageUrl}
             landmarkSet={analysis.landmarkSets[view]}
             overlay={overlay}
+            overview={overview}
             caption={overlay?.caption}
             selected={selected}
             title={analysis.name}

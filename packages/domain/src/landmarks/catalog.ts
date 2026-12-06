@@ -668,25 +668,31 @@ export const CORE_FRONT_LANDMARKS: readonly string[] = [
   "zygion.r",
 ];
 
-/** Profile contract — the extra points a side view needs beyond the frontal set. */
+/**
+ * Profile contract — what a side view needs, in the order a person traces it: down the profile line
+ * from the brow to the neck, then the ear, the orbital rim and the jaw. A profile shows one side of
+ * the head, so each paired point is listed once (as the left one); the right one counts as the same
+ * point (`isCorePlaced`). The orbitale is on the list because the Frankfurt horizontal (tragion →
+ * orbitale) is the reference plane of almost every profile measurement.
+ */
 export const CORE_PROFILE_LANDMARKS: readonly string[] = [
   "glabella",
   "nasion",
   "pronasale",
   "subnasale",
   "labrale.superius",
-  "labrale.inferius",
   "stomion",
+  "labrale.inferius",
+  "mentolabial",
   "pogonion",
-  "menton",
   "gnathion",
-  "gonion.l",
-  "gonion.r",
-  "tragion.l",
-  "tragion.r",
-  "condylion",
-  "cervicale",
+  "menton",
   "submental",
+  "cervicale",
+  "tragion.l",
+  "orbitale",
+  "gonion.l",
+  "condylion",
 ];
 
 export const CORE_LANDMARKS_BY_VIEW: Record<ViewType, readonly string[]> = {
@@ -700,3 +706,29 @@ export const landmarksForView = (view: ViewType): LandmarkDef[] =>
 
 export const landmarkLabel = (id: string, custom?: { name: string }): string =>
   LANDMARK_BY_ID[id]?.name ?? custom?.name ?? id;
+
+/**
+ * Whether a core landmark is placed. On a side view either half of a pair stands for the point,
+ * because only one side of the head is in the picture.
+ */
+export const isCorePlaced = (view: ViewType, points: Readonly<Record<string, unknown>>, id: string): boolean => {
+  if (points[id]) return true;
+  if (view !== "side") return false;
+  const mirror = LANDMARK_BY_ID[id]?.mirrorOf;
+  return !!mirror && !!points[mirror];
+};
+
+/** The core landmarks of a view that are not placed yet. */
+export const missingCoreLandmarks = (view: ViewType, points: Readonly<Record<string, unknown>> | undefined): string[] =>
+  CORE_LANDMARKS_BY_VIEW[view].filter((id) => !isCorePlaced(view, points ?? {}, id));
+
+/**
+ * The name to show for a landmark on a view. A profile shows one side of the head, so "Left gonion"
+ * is just "Gonion" there.
+ */
+export const landmarkNameForView = (id: string, view: ViewType): string => {
+  const name = LANDMARK_BY_ID[id]?.name ?? id;
+  if (view !== "side") return name;
+  const bare = name.replace(/^(Left|Right) /, "");
+  return bare.charAt(0).toUpperCase() + bare.slice(1);
+};
