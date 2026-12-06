@@ -9,8 +9,9 @@ language model explains the numbers — it never produces them.
 > Scores are experimental aesthetic assessments, not a medical or psychological judgement. **The headline score is
 > not yet calibrated against real faces** (see *Status*).
 
-**Stage:** private tool for the author and a few friends. Single user, no accounts, everything stored in the browser.
-The long-term goal is a commercial product; the plan is in [`docs/roadmap.md`](./docs/roadmap.md).
+**Stage:** private tool for the author and a few friends, live at <https://facelab-alpha.vercel.app>. Analyses are stored
+in the browser; an account (optional, Supabase) is needed only to rate faces with friends. The long-term goal is a
+commercial product; the plan is in [`docs/roadmap.md`](./docs/roadmap.md).
 
 ---
 
@@ -26,6 +27,8 @@ The long-term goal is a commercial product; the plan is in [`docs/roadmap.md`](.
 | Features | 32 observable features (skin, hair, eyes, brows, lips…) rated by hand or by a vision model |
 | History | Immutable snapshots, compare two states, progress charts |
 | AI (optional) | Ollama, OpenAI, Anthropic, Mistral or any OpenAI-compatible server; keys stay on the server; images go to a remote model only after explicit consent |
+| Rating | An estimate of how people would rate the face (1–7, with a range and a percentile), calibrated on a public dataset |
+| Rate faces | Optional account: add photographs with consent, vote in pairs, rank with Bradley–Terry; private or in shared sets with friends |
 | Data | IndexedDB in the browser, autosave with crash recovery, JSON backup / restore, CSV / Markdown / print-to-PDF export |
 
 ## Quick start
@@ -36,7 +39,8 @@ pnpm install          # also copies the MediaPipe WASM files into apps/web/publi
 pnpm dev              # http://localhost:3000
 ```
 
-Landmark detection needs the model file (otherwise place landmarks by hand):
+Landmark detection loads its model from `/models/face_landmarker.task` and, if that is missing, from Google's public
+model storage. To work offline, put the file there (otherwise place landmarks by hand):
 
 ```bash
 mkdir -p apps/web/public/models
@@ -86,28 +90,31 @@ React or the browser, so the server can compute the same scores. The rules every
 [`PROJECT_GUIDELINES.md`](./PROJECT_GUIDELINES.md).
 
 **Stack:** a pnpm monorepo. `apps/web`: React 19 + Vite + React Router (a client-side SPA), TypeScript 5.9,
-Tailwind CSS 3, zustand, zod, idb, MediaPipe Tasks Vision 0.10.35 (pinned exactly: 1.x sends usage metrics to Google —
+Tailwind CSS 3, zustand, zod, idb, Supabase (accounts, optional), MediaPipe Tasks Vision 0.10.35 (pinned exactly: 1.x sends usage metrics to Google —
 [`docs/research/mediapipe-benchmark.md`](./docs/research/mediapipe-benchmark.md)). `apps/api`: NestJS. Tests: Vitest,
 Puppeteer. Later `services/ml` (Python). Every feature keeps working without AI; language and vision models stay
 optional.
 
-## Status (2026-12-02)
+## Status (2026-12-06)
 
-- Type check clean, **978 unit tests in 44 files pass**, production build succeeds. About 200 browser tests exist
-  (`pnpm test:e2e`). CI (GitHub Actions, `.github/workflows/ci.yml`) runs lint, format check, typecheck, unit
-  tests and the build on every pull request and on `main`.
-- **Score calibration:** a metric inside its reference band scores 100, and the 0–100 aggregate maps linearly onto the
-  1–10 scale. A rendered head scan with 55 % of the model evaluated reads 7.38 "High". Until the score is calibrated
-  against rated faces, treat the headline number as a relative indicator, not a PSL position.
-- **Detection accuracy** was measured once, on 3755 studio photographs (MUCT) — a historical measurement, not
-  repeated and not used further unless the dataset's authors permit it: frontal median error 3.6 % of the
+- Lint, format check, type check and **over 1,100 unit tests** pass in CI on every pull request; the production build
+  succeeds. Browser tests (`pnpm test:e2e`) are run by hand — see [`apps/web/e2e/README.md`](./apps/web/e2e/README.md).
+- **Score calibration:** the geometric index (a metric inside its band scores 100, a smooth curve around the optimum)
+  is not a PSL position. Next to it the app shows an *estimated rating by people* (1–7, range, percentile), fitted on
+  the London Set (102 faces; cross-validated r ≈ 0.53, of which sex alone explains about 0.42). That is a first,
+  honest step, not a finished calibration: [`docs/research/calibration-london.md`](./docs/research/calibration-london.md).
+  A separate PSL number waits for more data (own pair comparisons from friends).
+- **Detection accuracy** was measured once, on 3755 studio photographs (MUCT): frontal median error 3.6 % of the
   interpupillary distance. Turned heads, real occlusion and phone photographs are not measured; hidden points of a
   turned head are reported as detected. Details: [`docs/research/real-photo-evaluation.md`](./docs/research/real-photo-evaluation.md).
-- Phones: every view works at 320–430 px in emulation; no real device has been tested
-  ([`docs/phone-test-checklist.md`](./docs/phone-test-checklist.md)).
-- Scoring and data decisions approved on 2026-12-03, not yet implemented: [`docs/decisions-before-release.md`](./docs/decisions-before-release.md).
+- **Interface:** light, Apple-like, with glass surfaces; works at 320–430 px in emulation and is checked by a browser
+  test for labels, headings and focus. No real phone has been tested ([`docs/phone-test-checklist.md`](./docs/phone-test-checklist.md)).
+- **Hosting and cloud:** the web app is a static site on Vercel; accounts, photographs and votes live in Supabase with
+  row level security ([`docs/deploy.md`](./docs/deploy.md), [`docs/cloud-setup.md`](./docs/cloud-setup.md)). The AI API is
+  not deployed online.
 
 ## Documentation
 
+[`docs/architecture.md`](./docs/architecture.md) is the one-page tour (in Polish) of how the pieces fit.
 [`docs/README.md`](./docs/README.md) is the map: roadmap, design papers, research write-ups, engineering limits and
 the archived log of the first development passes.
