@@ -17,6 +17,7 @@ import { ENGINE_VERSION } from "../src/analysis/types";
 import {
   SCORE_SCENARIOS_060,
   fingerprint060,
+  usesSideLandmarks,
   type ScoreFingerprint060,
   type ScoreScenario,
 } from "../testing/score-scenarios";
@@ -36,7 +37,7 @@ const at = (name: string) => recorded.get(name)!;
 describe("every score equals what engine 0.6.0 produced", () => {
   it("compares the scenarios that were recorded — all of them, and no others", () => {
     expect(golden.engineVersion).toBe("0.6.0");
-    expect(ENGINE_VERSION).toBe("0.7.0"); // the record is 0.6.0's; the engine has moved on (see score-golden-0.7.0)
+    expect(ENGINE_VERSION).toBe("0.7.1"); // the record is 0.6.0's; the engine has moved on (see score-golden-0.7.0)
     expect(SCORE_SCENARIOS_060.map((scenario) => scenario.name).sort()).toEqual([...recorded.keys()].sort());
     expect(SCORE_SCENARIOS_060.length).toBe(246);
   });
@@ -65,6 +66,8 @@ describe("every score equals what engine 0.6.0 produced", () => {
 
   it("each scenario, bit for bit", () => {
     for (const scenario of SCORE_SCENARIOS_060) {
+      // Side-view geometry was corrected in 0.7.1; those scenarios are recorded in scores-0.7.1.json.
+      if (usesSideLandmarks(scenario)) continue;
       const { name: _name, ...expected } = recorded.get(scenario.name)!;
       expect(scoresOf(scenario), scenario.name).toEqual(expected);
     }

@@ -273,6 +273,13 @@ export const SCORE_SCENARIOS: ScoreScenario[] = [
 ];
 
 /** The 0.5.1 scenarios, plus every profile × every landmark case under `PENALIZE_VIEWS_EXEMPT`. */
+/**
+ * True when the scenario has side-view landmarks. Engine 0.7.1 corrected the profile geometry, so the
+ * records of 0.5.1–0.7.0 no longer describe these; `golden/scores-0.7.1.json` does.
+ */
+export const usesSideLandmarks = (scenario: ScoreScenario): boolean =>
+  scenario.landmarks.includes("side") && !scenario.landmarks.includes("photo-unmarked");
+
 export const SCORE_SCENARIOS_060: ScoreScenario[] = [
   ...SCORE_SCENARIOS,
   ...PROFILE_IDS.flatMap((profileId) =>

@@ -10,7 +10,7 @@ import { distance, midpoint as mid2, type Point } from "../geometry";
 import type { LandmarkResolver } from "../landmarks/resolver";
 import type { MetricDef } from "./types";
 import type { OverlayPrimitive } from "./overlay";
-import { anteriorDir, frankfurtHorizontal, offsetFromLine, verticalExtent } from "./util";
+import { anteriorDir, frankfurtHorizontal, offsetFromLine, profileVerticalExtent } from "./util";
 import { chinProjection, gonialAngle, mandibularPlaneAngle, ramusRatio } from "./computations";
 
 const profileSide = (r: LandmarkResolver, id: "gonion" | "tragion") => r.pick(`${id}.l`, `${id}.r`);
@@ -225,7 +225,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     reference: { kind: "band", min: 0.5, max: 0.68, tolerance: 0.08, evidence: "contested" },
     weight: 0.5,
     compute: (r) => {
-      const length = verticalExtent(r, "nasion", "subnasale");
+      const length = profileVerticalExtent(r, "nasion", "subnasale");
       const offset = offsetFromLine(r, r.get("pronasale"), "nasion", "subnasale");
       return length && offset !== null && length > 1 ? Math.abs(offset) / length : null;
     },
@@ -357,7 +357,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     interpretation: { low: "Retruded chin.", typical: "Balanced chin projection.", high: "Strongly projecting chin." },
     evidence: "heuristic",
     sources: ["pogonion", "subnasale", "menton", "orbitale", "tragion.l", "tragion.r"],
-    reference: { kind: "band", min: 0.2, max: 0.42, tolerance: 0.08, evidence: "heuristic" },
+    reference: { kind: "band", min: -0.08, max: 0.02, tolerance: 0.06, evidence: "heuristic" },
     weight: 0.9,
     compute: chinProjection,
     overlay: (r) => {
@@ -535,7 +535,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     compute: (r) => {
       const gonion = profileSide(r, "gonion");
       const menton = r.get("menton");
-      const lower = verticalExtent(r, "subnasale", "menton");
+      const lower = profileVerticalExtent(r, "subnasale", "menton");
       if (!gonion || !menton || !lower) return null;
       return lower > 1 ? distance(gonion, menton) / lower : null;
     },

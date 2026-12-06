@@ -183,7 +183,7 @@ describe("coverage across engine versions", () => {
   it("a snapshot keeps both figures and the version that counted them", () => {
     const analysis = analysisWith({ front: frontSet() });
     const snapshot = createSnapshot(analysis, computeAnalysis(analysis));
-    expect(snapshot.engineVersion).toBe("0.7.0");
+    expect(snapshot.engineVersion).toBe("0.7.1");
     expect(snapshot.summary.coverage).toBe(snapshot.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(snapshot.scores.photoCoverage);
     expect(hasModelCoverage(snapshot.scores)).toBe(true);

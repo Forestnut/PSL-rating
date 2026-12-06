@@ -135,7 +135,8 @@ describe("missing inputs are listed once per input", () => {
     expect(frontOnly.photoCoverage).toBeCloseTo(0.712, 4);
 
     const both = computeAnalysis(analysisWith({ front: frontSet(), side: sideSet() })).scores;
-    expect(both.raw).toBeCloseTo(78.54, 2);
+    // 78.54 until engine 0.7.1 corrected the profile geometry (side-view "in front of" was a vertical).
+    expect(both.raw).toBeCloseTo(80.52, 2);
     expect(legacyAbsentRows(analysisWith({ front: frontSet(), side: sideSet() }))).toHaveLength(57);
     expect(absentRows(both)).toHaveLength(57); // every view has landmarks: nothing new to list
     expect(both.missing).toHaveLength(33); // as before
