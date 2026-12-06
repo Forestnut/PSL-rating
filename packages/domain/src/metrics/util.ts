@@ -66,25 +66,41 @@ export const frankfurtHorizontal = (r: LandmarkResolver): Segment | null => {
   return { a: tragion, b: orbitale };
 };
 
-/** Anterior direction of the head, perpendicular to the Frankfurt horizontal, pointing forward. */
+/**
+ * Anterior direction of the head: the unit vector along the Frankfurt horizontal, pointing the way the
+ * face looks (tragion → orbitale). It is the direction a point is "in front of" another, whichever way
+ * the photograph faces and however the head is rolled.
+ */
 export const anteriorDir = (r: LandmarkResolver): Point | null => {
   const fh = frankfurtHorizontal(r);
   if (!fh) return null;
   const d = normalize(sub(fh.b, fh.a));
-  const candidate = { x: -d.y, y: d.x };
+  if (!Number.isFinite(d.x) || (d.x === 0 && d.y === 0)) return null;
+  // The orbitale lies in front of the tragion on any real head; when the two were placed the wrong
+  // way round, the nose tip still says where the face looks.
   const pronasale = r.get("pronasale");
-  const tragion = fh.a;
-  if (pronasale && dot(sub(pronasale, tragion), candidate) < 0) {
-    return { x: -candidate.x, y: -candidate.y };
-  }
-  return candidate;
+  if (pronasale && dot(sub(pronasale, fh.a), d) < 0) return { x: -d.x, y: -d.y };
+  return d;
 };
 
-/** Vertical axis perpendicular to the Frankfurt horizontal (positive = upward on screen). */
+/** Vertical axis perpendicular to the Frankfurt horizontal, pointing up on the screen (an upright head). */
 export const frankfurtVertical = (r: LandmarkResolver): Point | null => {
   const anterior = anteriorDir(r);
   if (!anterior) return null;
-  return { x: anterior.y, y: -anterior.x };
+  const up = { x: -anterior.y, y: anterior.x };
+  return up.y > 0 ? { x: -up.x, y: -up.y } : up;
+};
+
+/**
+ * Vertical distance between two landmarks of a side photograph, along the Frankfurt vertical so a rolled
+ * head does not change it. Without the ear and the orbitale it falls back to the image vertical.
+ */
+export const profileVerticalExtent = (r: LandmarkResolver, a: string, b: string): number | null => {
+  const up = frankfurtVertical(r);
+  const pa = r.get(a);
+  const pb = r.get(b);
+  if (!up || !pa || !pb) return verticalExtent(r, a, b);
+  return Math.abs(dot(sub(pb, pa), up));
 };
 
 /** Angle in degrees between the segment a→b and the Frankfurt horizontal. */

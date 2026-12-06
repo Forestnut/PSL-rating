@@ -28,6 +28,18 @@ export const analysisNav = (id: string): NavItem[] => [
     description: "Coverage, snapshots and next steps",
   },
   {
+    href: `/analysis/${id}/plan`,
+    label: "Plan",
+    icon: "ListChecks",
+    description: "What is worth working on, and what it is worth",
+  },
+  {
+    href: `/analysis/${id}/simulate`,
+    label: "Simulate",
+    icon: "FlaskConical",
+    description: "Try values and watch the score respond",
+  },
+  {
     href: `/analysis/${id}/editor`,
     label: "Landmarks",
     icon: "Crosshair",

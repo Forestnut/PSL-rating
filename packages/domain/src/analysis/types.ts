@@ -245,8 +245,20 @@ export interface Analysis {
  *         Every score of a built-in profile moves. A profile is frozen per analysis, so an existing
  *         analysis keeps its `gaussian` curve and its scores until its profile is replaced;
  *         `tests/score-golden-0.7.0.test.ts` holds the new record.
+ * 0.7.1 — profile geometry fix. The "anterior direction" of a side photograph was the Frankfurt
+ *         *vertical* (a perpendicular of tragion → orbitale), not the direction the face looks. Every
+ *         profile metric that asks "how far in front of" was wrong: chin projection, both E-line
+ *         distances, facial plane angle, forehead slope, brow-ridge projection and the vertical
+ *         shares of the profile (nose height, upper lip, chin height, submental). Scores move for
+ *         every analysis with side landmarks and for nothing else. The 0.5.1–0.7.0 records still
+ *         hold for scenarios without a side photograph; `tests/score-golden-0.7.1.test.ts` holds the
+ *         record for all of them.
+ * 0.8.0 — two profile measures are new, the Holdaway H angle (weight 0.6) and the Merrifield Z
+ *         angle (weight 0.5), and the facial convexity band is narrowed to 160–176°. The number of
+ *         inputs grows by two, so coverage figures and `penalize` scores move for every analysis;
+ *         `tests/score-golden-0.8.0.test.ts` holds the new record.
  */
-export const ENGINE_VERSION = "0.7.0";
+export const ENGINE_VERSION = "0.8.0";
 
 export const emptyAnalysis = (id: string, profile: ScoringProfile, ownerId: string = LOCAL_OWNER_ID): Analysis => ({
   schemaVersion: ANALYSIS_SCHEMA_VERSION,

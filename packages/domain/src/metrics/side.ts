@@ -10,7 +10,7 @@ import { distance, midpoint as mid2, type Point } from "../geometry";
 import type { LandmarkResolver } from "../landmarks/resolver";
 import type { MetricDef } from "./types";
 import type { OverlayPrimitive } from "./overlay";
-import { anteriorDir, frankfurtHorizontal, offsetFromLine, verticalExtent } from "./util";
+import { anteriorDir, frankfurtHorizontal, frankfurtVertical, offsetFromLine, profileVerticalExtent } from "./util";
 import { chinProjection, gonialAngle, mandibularPlaneAngle, ramusRatio } from "./computations";
 
 const profileSide = (r: LandmarkResolver, id: "gonion" | "tragion") => r.pick(`${id}.l`, `${id}.r`);
@@ -58,9 +58,10 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Concave profile — midface retrusion or prominent chin.",
     },
     evidence: "established",
-    source: "Legan & Burstone; Powell & Humphreys profile analysis",
+    source:
+      "Legan & Burstone 1980: convexity 12° ± 4° of a straight line, i.e. 168° ± 4° here (checked in a reproduction of their table)",
     sources: ["glabella", "subnasale", "pogonion"],
-    reference: { kind: "band", min: 160, max: 180, tolerance: 7, evidence: "established" },
+    reference: { kind: "band", min: 160, max: 176, tolerance: 7, evidence: "established" },
     weight: 1,
     compute: (r) => r.angle("glabella", "subnasale", "pogonion"),
     overlay: (r) => {
@@ -93,6 +94,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Flat nasal root.",
     },
     evidence: "established",
+    source: "Powell & Humphreys 1984 (about 115–130°); textbook value, not re-checked against the paper",
     sources: ["glabella", "nasion", "pronasale"],
     reference: { kind: "band", min: 115, max: 132, tolerance: 9, evidence: "established" },
     weight: 0.7,
@@ -127,6 +129,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Obtuse angle — upturned tip and/or prominent upper lip.",
     },
     evidence: "established",
+    source: "Legan & Burstone 1980: 102° ± 8° (checked in a reproduction of their table); Björk/Polish baseline 110°",
     sources: ["pronasale", "subnasale", "labrale.superius"],
     reference: {
       kind: "band",
@@ -177,6 +180,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Flat transition — retruded chin or protruding lower lip.",
     },
     evidence: "contested",
+    source: "Quoted ranges for the mentolabial angle vary between sources; no single norm",
     sources: ["labrale.inferius", "mentolabial", "pogonion"],
     reference: { kind: "band", min: 115, max: 135, tolerance: 10, evidence: "contested" },
     weight: 0.6,
@@ -198,6 +202,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Strong dorsal projection.",
     },
     evidence: "established",
+    source: "Powell & Humphreys 1984 (about 30–40°); textbook value, not re-checked against the paper",
     sources: ["pronasale", "nasion", "pogonion"],
     reference: { kind: "band", min: 30, max: 40, tolerance: 5, evidence: "established" },
     weight: 0.6,
@@ -225,7 +230,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     reference: { kind: "band", min: 0.5, max: 0.68, tolerance: 0.08, evidence: "contested" },
     weight: 0.5,
     compute: (r) => {
-      const length = verticalExtent(r, "nasion", "subnasale");
+      const length = profileVerticalExtent(r, "nasion", "subnasale");
       const offset = offsetFromLine(r, r.get("pronasale"), "nasion", "subnasale");
       return length && offset !== null && length > 1 ? Math.abs(offset) / length : null;
     },
@@ -291,6 +296,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Steep mandibular plane — long lower face.",
     },
     evidence: "established",
+    source: "Tweed FMA 25° ± 5 and Steiner; textbook values, not re-checked against the papers",
     sources: ["gonion.l", "gonion.r", "menton", "tragion.l", "tragion.r", "orbitale"],
     reference: { kind: "band", min: 18, max: 30, tolerance: 5, evidence: "established" },
     weight: 0.9,
@@ -325,6 +331,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Retruded chin.",
     },
     evidence: "contested",
+    source:
+      "Downs facial angle 87.8° ± 3.6 and Holdaway soft-tissue facial angle 91° (84–98°); converted to a lean from the vertical",
     sources: ["nasion", "pogonion", "tragion.l", "tragion.r", "orbitale"],
     reference: { kind: "band", min: -2, max: 7, tolerance: 5, evidence: "contested" },
     weight: 0.6,
@@ -357,7 +365,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     interpretation: { low: "Retruded chin.", typical: "Balanced chin projection.", high: "Strongly projecting chin." },
     evidence: "heuristic",
     sources: ["pogonion", "subnasale", "menton", "orbitale", "tragion.l", "tragion.r"],
-    reference: { kind: "band", min: 0.2, max: 0.42, tolerance: 0.08, evidence: "heuristic" },
+    reference: { kind: "band", min: -0.08, max: 0.02, tolerance: 0.06, evidence: "heuristic" },
     weight: 0.9,
     compute: chinProjection,
     overlay: (r) => {
@@ -402,7 +410,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Upper lip protruding past the line.",
     },
     evidence: "established",
-    source: "Ricketts E-line",
+    source:
+      "Ricketts 1957: upper lip −4 mm, lower −2 mm to the E-line (checked in the Polish baseline, Head & Face Medicine 2015); here as a share of nose-tip–pogonion length",
     sources: ["pronasale", "pogonion", "labrale.superius"],
     reference: { kind: "band", min: -0.09, max: 0.01, tolerance: 0.035, evidence: "established" },
     weight: 0.8,
@@ -439,7 +448,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Lower lip protruding past the line.",
     },
     evidence: "established",
-    source: "Ricketts E-line",
+    source:
+      "Ricketts 1957: lower lip −2 mm to the E-line (checked in the Polish baseline, Head & Face Medicine 2015); here as a share of nose-tip–pogonion length",
     sources: ["pronasale", "pogonion", "labrale.inferius"],
     reference: { kind: "band", min: -0.06, max: 0.03, tolerance: 0.03, evidence: "established" },
     weight: 0.7,
@@ -447,6 +457,112 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       const line = distance(r.get("pronasale") ?? { x: 0, y: 0 }, r.get("pogonion") ?? { x: 0, y: 0 });
       const offset = anteriorOffset(r, r.get("labrale.inferius"), "pronasale", "pogonion");
       return line > 1 && offset !== null ? offset / line : null;
+    },
+  },
+  {
+    id: "profile.hAngle",
+    label: "Holdaway H angle",
+    abbreviation: "H",
+    category: "harmony.side",
+    group: "Chin & lips",
+    views: ["side"],
+    unit: "deg",
+    formula:
+      "angle between the soft-tissue facial plane (nasion → pogonion) and the H-line (pogonion → labrale superius); negative when the lip lies behind the plane",
+    description:
+      "How far the upper lip stands in front of the facial plane, as an angle. It reads the lip against the chin, so a strong chin and a full lip can balance.",
+    interpretation: {
+      low: "Upper lip flat or behind the facial plane, or a very prominent chin.",
+      typical: "Harmonious lip-to-chin relationship (Holdaway: about 7–15°).",
+      high: "Upper lip protrusive relative to the chin.",
+    },
+    evidence: "established",
+    source: "Holdaway 1983 (H angle); Polish baseline 7–14° (Head & Face Medicine 2015)",
+    sources: ["nasion", "pogonion", "labrale.superius", "pronasale"],
+    reference: { kind: "band", min: 7, max: 15, tolerance: 5, evidence: "established" },
+    weight: 0.6,
+    compute: (r) => {
+      const n = r.get("nasion");
+      const pg = r.get("pogonion");
+      const ls = r.get("labrale.superius");
+      const tip = r.get("pronasale");
+      if (!n || !pg || !ls || !tip) return null;
+      const a = { x: n.x - pg.x, y: n.y - pg.y };
+      const b = { x: ls.x - pg.x, y: ls.y - pg.y };
+      const la = Math.hypot(a.x, a.y);
+      const lb = Math.hypot(b.x, b.y);
+      if (la < 1e-6 || lb < 1e-6) return null;
+      const angle = (Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y) / (la * lb)))) * 180) / Math.PI;
+      // Which side of the facial plane the lip lies on, judged against the nose tip, which is in front of it.
+      const side = (p: Point) => (p.x - pg.x) * a.y - (p.y - pg.y) * a.x;
+      return side(ls) * side(tip) >= 0 ? angle : -angle;
+    },
+    overlay: (r) => {
+      const n = r.get("nasion");
+      const pg = r.get("pogonion");
+      const ls = r.get("labrale.superius");
+      if (!n || !pg || !ls) return null;
+      return {
+        primitives: [
+          { kind: "segment", from: n, to: pg, tone: "muted", label: "facial plane" },
+          { kind: "segment", from: pg, to: ls, label: "H-line" },
+          { kind: "arc", vertex: pg, from: n, to: ls },
+        ],
+        caption: "Holdaway H angle: upper lip against the facial plane",
+      };
+    },
+  },
+  {
+    id: "profile.zAngle",
+    label: "Merrifield Z angle",
+    abbreviation: "Z",
+    category: "harmony.side",
+    group: "Chin & lips",
+    views: ["side"],
+    unit: "deg",
+    formula: "angle between the Frankfurt horizontal and the profile line (pogonion → the more prominent lip)",
+    description:
+      "Tilt of the line that touches the chin and the more prominent lip, against the Frankfurt horizontal. A smaller angle means the lips lean further forward of the chin.",
+    interpretation: {
+      low: "Protrusive lips, or a retruded chin.",
+      typical: "Balanced lips and chin (Merrifield: about 80° ± 9).",
+      high: "Retrusive lips, or a prominent chin.",
+    },
+    evidence: "contested",
+    source: "Merrifield 1966 (Z angle). The 80° ± 9° value is quoted from textbooks, not re-checked against the paper.",
+    sources: ["pogonion", "labrale.superius", "labrale.inferius", "tragion.l", "tragion.r", "orbitale"],
+    reference: { kind: "band", min: 71, max: 89, tolerance: 8, evidence: "contested" },
+    weight: 0.5,
+    compute: (r) => {
+      const pg = r.get("pogonion");
+      const ls = r.get("labrale.superius");
+      const li = r.get("labrale.inferius");
+      const dir = anteriorDir(r);
+      const up = frankfurtVertical(r);
+      if (!pg || !ls || !li || !dir || !up) return null;
+      const ahead = (p: Point) => (p.x - pg.x) * dir.x + (p.y - pg.y) * dir.y;
+      const lip = ahead(ls) >= ahead(li) ? ls : li;
+      const v = { x: lip.x - pg.x, y: lip.y - pg.y };
+      const len = Math.hypot(v.x, v.y);
+      if (len < 1e-6 || v.x * up.x + v.y * up.y <= 0) return null;
+      return (Math.acos(Math.max(-1, Math.min(1, (v.x * dir.x + v.y * dir.y) / len))) * 180) / Math.PI;
+    },
+    overlay: (r) => {
+      const pg = r.get("pogonion");
+      const ls = r.get("labrale.superius");
+      const li = r.get("labrale.inferius");
+      const fh = frankfurtHorizontal(r);
+      const dir = anteriorDir(r);
+      if (!pg || !ls || !li || !fh || !dir) return null;
+      const ahead = (p: Point) => (p.x - pg.x) * dir.x + (p.y - pg.y) * dir.y;
+      const lip = ahead(ls) >= ahead(li) ? ls : li;
+      return {
+        primitives: [
+          { kind: "line", through: fh, tone: "muted", dashed: true, label: "Frankfurt" },
+          { kind: "segment", from: pg, to: lip, label: "profile line" },
+        ],
+        caption: "Merrifield Z angle: chin and most prominent lip against the Frankfurt horizontal",
+      };
     },
   },
   {
@@ -466,6 +582,8 @@ export const SIDE_METRICS: readonly MetricDef[] = [
       high: "Obtuse angle — submental fullness or a low hyoid.",
     },
     evidence: "contested",
+    source:
+      "Powell & Humphreys 1984 quote about 105–120°; the band here is lower and not yet reconciled (see docs/research/profile-norms.md)",
     sources: ["menton", "submental", "cervicale"],
     reference: {
       kind: "band",
@@ -535,7 +653,7 @@ export const SIDE_METRICS: readonly MetricDef[] = [
     compute: (r) => {
       const gonion = profileSide(r, "gonion");
       const menton = r.get("menton");
-      const lower = verticalExtent(r, "subnasale", "menton");
+      const lower = profileVerticalExtent(r, "subnasale", "menton");
       if (!gonion || !menton || !lower) return null;
       return lower > 1 ? distance(gonion, menton) / lower : null;
     },
