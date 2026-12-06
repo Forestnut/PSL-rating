@@ -57,7 +57,6 @@ export const LandmarkPanel = ({
 
   const available = React.useMemo(() => LANDMARK_CATALOG.filter((l) => l.views.includes(view)), [view]);
   const core = CORE_LANDMARKS_BY_VIEW[view];
-  const placed = set ? Object.keys(set.points) : [];
   const placedCore = core.filter((id) => isCorePlaced(view, set?.points ?? {}, id));
   const selected = selectedId ? (set?.points[selectedId] as LandmarkPoint | undefined) : undefined;
   const selectedDef = selectedId ? LANDMARK_CATALOG.find((l) => l.id === selectedId) : undefined;
