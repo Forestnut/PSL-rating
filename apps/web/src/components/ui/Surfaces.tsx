@@ -98,9 +98,14 @@ export const EmptyState = ({
   action?: React.ReactNode;
   className?: string;
 }) => (
-  <div className={cn("flex flex-col items-center justify-center gap-3 px-6 py-14 text-center", className)}>
+  <div
+    className={cn(
+      "flex animate-[fl-empty-in_0.35s_ease-out_both] flex-col items-center justify-center gap-3 px-6 py-14 text-center motion-reduce:animate-none",
+      className,
+    )}
+  >
     {icon && (
-      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-raised text-muted">
+      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-line/70 bg-panel/80 text-muted shadow-sm">
         {icon}
       </div>
     )}
@@ -149,7 +154,7 @@ export const Callout = ({
 
 export const Skeleton = ({ className }: { className?: string }) => (
   <div className={cn("relative overflow-hidden rounded bg-raised", className)}>
-    <div className="absolute inset-0 animate-sweep bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
+    <div className="absolute inset-0 animate-sweep bg-gradient-to-r from-transparent via-ink/[0.06] to-transparent" />
   </div>
 );
 
