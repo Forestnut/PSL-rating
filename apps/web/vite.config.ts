@@ -14,7 +14,10 @@ const proxy = { "/api": { target: api, changeOrigin: true } };
 const host = process.env.FACELAB_WEB_HOST ?? "127.0.0.1";
 
 const cloudEnv = pickCloudEnv(
-  loadEnv(process.env.NODE_ENV ?? "development", fileURLToPath(new URL("../..", import.meta.url)), "FACELAB_SUPABASE_"),
+  loadEnv(process.env.NODE_ENV ?? "development", fileURLToPath(new URL("../..", import.meta.url)), [
+    "FACELAB_SUPABASE_",
+    "FACELAB_AUTH_",
+  ]),
 );
 
 // Link previews (Open Graph) need an absolute image address. Vercel names the production domain at
