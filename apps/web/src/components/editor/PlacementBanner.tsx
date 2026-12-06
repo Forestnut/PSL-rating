@@ -2,6 +2,7 @@ import { Sparkles, X } from "lucide-react";
 import { landmarkNameForView } from "@facelab/domain/landmarks/catalog";
 import type { ViewType } from "@facelab/domain/landmarks/types";
 import { IconButton } from "@/components/ui/Button";
+import { ProfileGuide } from "./ProfileGuide";
 
 interface PlacementBannerProps {
   view: ViewType;
@@ -26,6 +27,7 @@ export const PlacementBanner = ({
     data-remaining={remaining}
   >
     <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
+    {view === "side" && <ProfileGuide landmarkId={placingAs} />}
     <span className="min-w-0 flex-1 break-words text-ink lg:flex-initial">
       Placing <strong>{landmarkNameForView(placingAs, view)}</strong>
     </span>
