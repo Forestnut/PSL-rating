@@ -422,20 +422,20 @@ export const RadarChart = ({
                 />
               )}
               {item.value !== null && (
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r={14}
-                fill="transparent"
-                tabIndex={0}
-                role="img"
-                aria-label={`${item.label}: ${item.value?.toFixed(0)}`}
-                className="cursor-default outline-none"
-                onMouseEnter={() => setActive(index)}
-                onMouseLeave={() => setActive((c) => (c === index ? null : c))}
-                onFocus={() => setActive(index)}
-                onBlur={() => setActive((c) => (c === index ? null : c))}
-              />
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={14}
+                  fill="transparent"
+                  tabIndex={0}
+                  role="img"
+                  aria-label={`${item.label}: ${item.value?.toFixed(0)}`}
+                  className="cursor-default outline-none"
+                  onMouseEnter={() => setActive(index)}
+                  onMouseLeave={() => setActive((c) => (c === index ? null : c))}
+                  onFocus={() => setActive(index)}
+                  onBlur={() => setActive((c) => (c === index ? null : c))}
+                />
               )}
               <text
                 x={labelP.x}
