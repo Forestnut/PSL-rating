@@ -6,7 +6,8 @@ import { nextPair } from "@facelab/domain/scoring/pairing";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
-import { Checkbox, Field, Select } from "@/components/ui/Controls";
+import { Checkbox, Field, SegmentedControl, Select } from "@/components/ui/Controls";
+import { SharedSets } from "@/components/rate/SharedSets";
 import { CLOUD_PROBLEM } from "@/lib/cloud";
 import { cloudConfig, supabase } from "@/lib/supabase";
 import { decodeFile, prepareStorageBlob } from "@/lib/image";
@@ -34,13 +35,21 @@ export default function RatePage() {
   const [sex, setSex] = React.useState<"male" | "female">("female");
   const [consent, setConsent] = React.useState(false);
   const [pair, setPair] = React.useState<[string, string] | null>(null);
+  const [tab, setTab] = React.useState<"mine" | "sets">("mine");
 
   const refresh = React.useCallback(async () => {
     if (!client) return;
-    const [p, c] = await Promise.all([
-      client.from("photos").select("id,sex,storage_path").order("created_at"),
-      client.from("comparisons").select("winner_id,loser_id"),
+    // Once shared sets are on, the database also returns what other people showed in a set (photographs)
+    // and every vote cast in a set. This tab is the private library: only my own photographs and my
+    // votes outside any set.
+    const userId = session?.user.id;
+    const mine = client.from("photos").select("id,sex,storage_path").order("created_at");
+    const [p, privateVotes] = await Promise.all([
+      userId ? mine.eq("owner_id", userId) : mine,
+      client.from("comparisons").select("winner_id,loser_id").is("set_id", null),
     ]);
+    // Before the shared-sets migration `comparisons` has no set_id column: the plain query is the same thing then.
+    const c = privateVotes.error ? await client.from("comparisons").select("winner_id,loser_id") : privateVotes;
     if (p.error || c.error) {
       setError((p.error ?? c.error)!.message);
       return;
@@ -59,7 +68,7 @@ export default function RatePage() {
       });
       setUrls(next);
     }
-  }, [client]);
+  }, [client, session]);
 
   React.useEffect(() => {
     if (!client) return;
@@ -165,92 +174,109 @@ export default function RatePage() {
     <Page width="form">
       {error && <Callout tone="bad">{error}</Callout>}
 
-      <Panel className="p-4">
-        <PanelHeader
-          title="Which looks better?"
-          subtitle="Pick one in each pair. Only photographs of the same sex are compared."
-        />
-        {pair ? (
-          <div className="grid grid-cols-2 gap-3">
-            {pair.map((id, i) => (
-              <button
-                key={id}
-                type="button"
-                disabled={busy}
-                onClick={() => void vote(id, pair[1 - i]!)}
-                className="rounded-lg border border-line p-1.5 text-left transition-colors hover:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/40"
-              >
-                {img(id)}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="text-md text-muted">Add at least two photographs of the same sex to start comparing.</p>
-        )}
-        <p className="mt-2 text-sm text-faint">{choices.length} choices so far.</p>
-      </Panel>
+      <SegmentedControl
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "mine", label: "My photographs" },
+          { value: "sets", label: "Shared sets" },
+        ]}
+      />
 
-      <Panel className="p-4">
-        <PanelHeader title="Add a photograph" subtitle="Only with the consent of the person shown." />
-        <div className="flex max-w-sm flex-col gap-3">
-          <Field label="Sex" htmlFor="rate-sex">
-            <Select id="rate-sex" value={sex} onChange={(e) => setSex(e.target.value as "male" | "female")}>
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-            </Select>
-          </Field>
-          <Checkbox
-            checked={consent}
-            onChange={setConsent}
-            label="This person agreed to have their photograph used for this."
-            description="You can delete it any time; the photograph is private to your account."
-          />
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            disabled={!consent || busy}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) void addPhoto(file);
-            }}
-          />
-        </div>
-      </Panel>
+      {tab === "sets" && client && session && (
+        <SharedSets client={client} userId={session.user.id} ownPhotos={photos} ownUrls={urls} />
+      )}
 
-      {rankings
-        .filter((r) => r.ranked.length > 0)
-        .map(({ group, ranked }) => (
-          <Panel key={group} className="p-4">
+      {tab === "mine" && (
+        <>
+          <Panel className="p-4">
             <PanelHeader
-              title={`Ranking so far: ${group}`}
-              subtitle="Strength from the choices; higher is chosen more often. Compared only within this group."
+              title="Which looks better?"
+              subtitle="Pick one in each pair. Only photographs of the same sex are compared."
             />
-            <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {ranked.map(({ photo, value }) => (
-                <li key={photo.id} className="space-y-1">
-                  {img(photo.id)}
-                  <div className="numeric text-sm text-muted">{value.toFixed(2)}</div>
-                </li>
-              ))}
-            </ol>
+            {pair ? (
+              <div className="grid grid-cols-2 gap-3">
+                {pair.map((id, i) => (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void vote(id, pair[1 - i]!)}
+                    className="rounded-lg border border-line p-1.5 text-left transition-colors hover:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/40"
+                  >
+                    {img(id)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-md text-muted">Add at least two photographs of the same sex to start comparing.</p>
+            )}
+            <p className="mt-2 text-sm text-faint">{choices.length} choices so far.</p>
           </Panel>
-        ))}
 
-      {photos.length > 0 && (
-        <Panel className="p-4">
-          <PanelHeader title="Your photographs" />
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {photos.map((photo) => (
-              <li key={photo.id} className="space-y-1.5">
-                {img(photo.id)}
-                <Button size="xs" variant="secondary" disabled={busy} onClick={() => void removePhoto(photo)}>
-                  Delete
-                </Button>
-              </li>
+          <Panel className="p-4">
+            <PanelHeader title="Add a photograph" subtitle="Only with the consent of the person shown." />
+            <div className="flex max-w-sm flex-col gap-3">
+              <Field label="Sex" htmlFor="rate-sex">
+                <Select id="rate-sex" value={sex} onChange={(e) => setSex(e.target.value as "male" | "female")}>
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                </Select>
+              </Field>
+              <Checkbox
+                checked={consent}
+                onChange={setConsent}
+                label="This person agreed to have their photograph used for this."
+                description="You can delete it any time; the photograph is private to your account."
+              />
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={!consent || busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void addPhoto(file);
+                }}
+              />
+            </div>
+          </Panel>
+
+          {rankings
+            .filter((r) => r.ranked.length > 0)
+            .map(({ group, ranked }) => (
+              <Panel key={group} className="p-4">
+                <PanelHeader
+                  title={`Ranking so far: ${group}`}
+                  subtitle="Strength from the choices; higher is chosen more often. Compared only within this group."
+                />
+                <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {ranked.map(({ photo, value }) => (
+                    <li key={photo.id} className="space-y-1">
+                      {img(photo.id)}
+                      <div className="numeric text-sm text-muted">{value.toFixed(2)}</div>
+                    </li>
+                  ))}
+                </ol>
+              </Panel>
             ))}
-          </ul>
-        </Panel>
+
+          {photos.length > 0 && (
+            <Panel className="p-4">
+              <PanelHeader title="Your photographs" />
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {photos.map((photo) => (
+                  <li key={photo.id} className="space-y-1.5">
+                    {img(photo.id)}
+                    <Button size="xs" variant="secondary" disabled={busy} onClick={() => void removePhoto(photo)}>
+                      Delete
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+        </>
       )}
     </Page>
   );
