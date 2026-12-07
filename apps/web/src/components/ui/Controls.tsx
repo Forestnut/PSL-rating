@@ -137,25 +137,170 @@ export const GrowingField = ({
   );
 };
 
-export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(
-  function Select({ className, children, ...props }, ref) {
-    return (
-      <span className="relative block">
-        <select
-          ref={ref}
-          className={cn(CONTROL_BASE, "h-8 appearance-none pr-7", className)}
-          {...props}
-          {...useFieldProps(props)}
-        >
-          {children}
-        </select>
-        <span aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-faint">
-          ▼
-        </span>
-      </span>
-    );
-  },
+/** Chevron drawn as SVG: the old "▼" glyph rendered differently on every platform. */
+const Chevron = () => (
+  <svg
+    aria-hidden
+    viewBox="0 0 16 16"
+    className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M4 6.5 8 10.5l4-4" />
+  </svg>
 );
+
+/**
+ * Still a native `<select>` underneath (keyboard, screen readers, the phone's own picker), drawn like
+ * the other fields: 44 px tall on a touch screen, 32 px with a mouse. `compact` is the pill used in
+ * toolbars.
+ */
+export const Select = React.forwardRef<
+  HTMLSelectElement,
+  React.SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean }
+>(function Select({ className, children, compact, ...props }, ref) {
+  return (
+    <span className="relative block">
+      <select
+        ref={ref}
+        className={cn(
+          CONTROL_BASE,
+          "appearance-none pr-9 [@media(pointer:coarse)]:h-11",
+          compact ? "h-10 rounded-full bg-panel/50 text-[14px]" : "h-8",
+          className,
+        )}
+        {...props}
+        {...useFieldProps(props)}
+      >
+        {children}
+      </select>
+      <Chevron />
+    </span>
+  );
+});
+
+/**
+ * Chooses files without the browser's own unstyled control. The native input stays (hidden, still in
+ * the tab order through the visible button) so `accept`, `multiple` and the phone's picker work.
+ * `variant`: "button" (default), "drop" (a drop zone), or "hidden" (only the input, for a caller that
+ * already draws its own button and opens it through the ref).
+ */
+export interface FileInputProps {
+  accept?: string;
+  multiple?: boolean;
+  disabled?: boolean;
+  /** Called with the chosen or dropped files (never empty). */
+  onFiles: (files: File[]) => void;
+  label?: React.ReactNode;
+  variant?: "button" | "drop" | "hidden";
+  icon?: React.ReactNode;
+  hint?: React.ReactNode;
+  /** Name of what is chosen, shown next to the button. */
+  fileName?: string | null;
+  error?: React.ReactNode;
+  ariaLabel?: string;
+  testId?: string;
+  className?: string;
+}
+
+export const FileInput = React.forwardRef<HTMLInputElement, FileInputProps>(function FileInput(
+  { accept, multiple, disabled, onFiles, label = "Choose file", variant = "button", icon, hint, fileName, error, ariaLabel, testId, className },
+  ref,
+) {
+  const inner = React.useRef<HTMLInputElement | null>(null);
+  const [dragging, setDragging] = React.useState(false);
+  const setRef = (node: HTMLInputElement | null) => {
+    inner.current = node;
+    if (typeof ref === "function") ref(node);
+    else if (ref) (ref as React.MutableRefObject<HTMLInputElement | null>).current = node;
+  };
+  const deliver = (list: FileList | null) => {
+    const files = list ? Array.from(list) : [];
+    if (files.length > 0) onFiles(multiple ? files : files.slice(0, 1));
+  };
+  const input = (
+    <input
+      ref={setRef}
+      type="file"
+      accept={accept}
+      multiple={multiple}
+      disabled={disabled}
+      tabIndex={-1}
+      className="hidden"
+      aria-label={ariaLabel ?? (typeof label === "string" ? label : "Choose file")}
+      data-testid={testId}
+      onChange={(event) => {
+        const list = event.target.files;
+        const files = list ? Array.from(list) : [];
+        // A file input that keeps its value cannot be used to pick the same file twice.
+        event.target.value = "";
+        if (files.length > 0) onFiles(multiple ? files : files.slice(0, 1));
+      }}
+    />
+  );
+  if (variant === "hidden") return input;
+  const open = () => inner.current?.click();
+  const button = (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={open}
+      aria-invalid={error ? true : undefined}
+      className="inline-flex h-10 select-none items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line bg-raised px-4 text-md font-medium text-ink transition-colors hover:border-faint/60 focusring disabled:cursor-not-allowed disabled:text-muted [@media(pointer:coarse)]:h-11"
+    >
+      {icon}
+      {label}
+    </button>
+  );
+  const tail = (
+    <>
+      {error && (
+        <p role="alert" className="text-sm text-bad">
+          {error}
+        </p>
+      )}
+    </>
+  );
+  if (variant === "drop") {
+    return (
+      <div
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!disabled) setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          if (!disabled) deliver(event.dataTransfer.files);
+        }}
+        className={cn(
+          "flex flex-col items-center gap-2 rounded-2xl border border-dashed px-4 py-6 text-center transition-colors",
+          dragging ? "border-accent/60 bg-accent/[0.04]" : "border-line bg-panel/40",
+          error && "border-bad/50",
+          disabled && "opacity-70",
+          className,
+        )}
+      >
+        {button}
+        <span className="text-sm text-muted">{fileName ?? hint ?? "or drop it here"}</span>
+        {tail}
+        {input}
+      </div>
+    );
+  }
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5", className)}>
+      {button}
+      {(fileName || hint) && <span className="min-w-0 truncate text-sm text-muted">{fileName ?? hint}</span>}
+      {tail}
+      {input}
+    </div>
+  );
+});
 
 export const Switch = ({
   checked,
