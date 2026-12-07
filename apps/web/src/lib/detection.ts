@@ -93,7 +93,12 @@ export const DETECTION_MAX_EDGE = 1024;
 export type DetectionSource = ImageBitmap | HTMLCanvasElement;
 
 export type DetectionErrorCode =
-  "invalid-input" | "unsupported-environment" | "wasm-load" | "model-load" | "inference" | "no-face";
+  | "invalid-input"
+  | "unsupported-environment"
+  | "wasm-load"
+  | "model-load"
+  | "inference"
+  | "no-face";
 
 export interface DetectionEnvironment {
   userAgent: string;
@@ -1185,7 +1190,12 @@ export const createSyntheticFaceCanvas = (size = 512): HTMLCanvasElement => {
 };
 
 export type SelfTestOutcome =
-  "detected" | "pipeline-ok" | "model-missing" | "runtime-unavailable" | "inference-failed" | "input-failed";
+  | "detected"
+  | "pipeline-ok"
+  | "model-missing"
+  | "runtime-unavailable"
+  | "inference-failed"
+  | "input-failed";
 
 export interface DetectionSelfTest {
   /** True when the pipeline executed end-to-end, whether or not a face was found. */
