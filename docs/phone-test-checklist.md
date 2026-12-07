@@ -4,7 +4,7 @@
 phone in the hand. Nothing in the repository is evidence that any step below passes on a device.
 
 What exists instead is an emulation: Chromium on a desktop, laid out at a phone's size, with touch events sent
-through the debugger (`e2e/synthetic/responsive.e2e.ts`, 99 tests, portrait sizes 320 × 568 to 430 × 932). It is a
+through the debugger (`e2e/synthetic/views.e2e.ts`, portrait sizes 320 to 430 px wide; the older finger-gesture suite was removed in P5). It is a
 check of the code's rules, not of a phone. The "Emulated" column says what that suite holds for a step — **✓** it
 asserts this behaviour, **part** it asserts something near it, **—** nothing of the kind was ever exercised, on any
 screen. Never exercised at all: a real finger, a real pinch, Safari, the on-screen keyboard, browser bars that come

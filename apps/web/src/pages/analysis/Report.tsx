@@ -106,8 +106,11 @@ const ReportContent = ({ id }: { id: string }) => {
   const ranked = scores.pillars
     .filter((pillar) => pillar.score !== null)
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  const strongestPillars = ranked.slice(0, 3);
-  const weakestPillars = ranked.length > 3 ? ranked.slice(-3).reverse() : ranked.slice(-1);
+  // A category appears on one side only: with few categories the list is split in half instead of
+  // naming the same one as both a strength and the thing holding the score back.
+  const strongCount = Math.min(3, Math.ceil(ranked.length / 2));
+  const strongestPillars = ranked.slice(0, strongCount);
+  const weakestPillars = ranked.slice(strongCount).slice(-3).reverse();
 
   const evidenceUsed = [
     ...new Set(computation.scoringResults.map((r) => r.reference?.evidence).filter(Boolean)),
@@ -176,9 +179,20 @@ const ReportContent = ({ id }: { id: string }) => {
       </div>
 
       <article className="space-y-6 rounded-2xl border border-line/60 bg-panel p-6 shadow-sm sm:p-8 print:rounded-none print:border-0 print:p-0 print:shadow-none">
+        {scores.partial && (
+          <div
+            className="rounded-xl border border-warn/40 bg-warn/[0.08] px-4 py-3 text-sm leading-relaxed text-muted"
+            data-testid="report-partial"
+          >
+            <strong className="text-ink">This report is incomplete.</strong> Some measurements are missing, so the score
+            above rests on part of the picture only.{" "}
+            {(scores.gaps ?? [])[0]?.action ?? "Add the missing photo or landmarks and the report updates itself."}
+          </div>
+        )}
+
         <header className="flex items-start justify-between gap-4 border-b border-line pb-3">
           <div>
-            <div className="micro-label">FaceLab · facial anthropometry workbench</div>
+            <div className="micro-label">FaceLab · face analysis report</div>
             <h2 className="mt-1 text-xl font-semibold tracking-tight text-ink">{analysis.name}</h2>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-faint">
               <Badge tone="neutral">engine {ENGINE_VERSION}</Badge>
@@ -229,17 +243,6 @@ const ReportContent = ({ id }: { id: string }) => {
           </div>
         )}
 
-        {scores.partial && (
-          <div
-            className="rounded-xl border border-warn/40 bg-warn/[0.08] px-4 py-3 text-sm leading-relaxed text-muted"
-            data-testid="report-partial"
-          >
-            <strong className="text-ink">This report is incomplete.</strong> Some measurements are missing, so the score
-            above rests on part of the picture only.{" "}
-            {(scores.gaps ?? [])[0]?.action ?? "Add the missing photo or landmarks and the report updates itself."}
-          </div>
-        )}
-
         <Section title="At a glance" subtitle="Strongest and weakest categories, and what to do next.">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="report-glance">
             <div>
@@ -282,7 +285,9 @@ const ReportContent = ({ id }: { id: string }) => {
                   {pillar.manualOverride && <span className="ml-1 text-manual">(manual)</span>}
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className="numeric text-faint">w {(pillar.weight * 100).toFixed(0)}%</span>
+                  <span className="text-faint" title="Share of the total score that this category carries.">
+                    {(pillar.weight * 100).toFixed(0)}% of score
+                  </span>
                   <span className="numeric text-ink">{pillar.score === null ? "—" : pillar.score.toFixed(0)}</span>
                 </span>
               </div>
