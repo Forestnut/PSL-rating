@@ -245,6 +245,28 @@ const ResultsContent = ({ id }: { id: string }) => {
         ))}
       </ScoreStrip>
 
+      <div className="space-y-2" data-testid="score-meaning">
+        <p className="max-w-3xl text-sm leading-relaxed text-muted">
+          <span className="font-medium text-ink">What this means: </span>
+          {scores.display === null
+            ? "Place landmarks and your score appears here."
+            : `the main number is an experimental estimate of how your face geometry compares with reference proportions${scores.tier ? ` (${scores.tier})` : ""}. It is an aesthetic estimate, not a medical or personal verdict, and it has some margin of error.`}
+        </p>
+        {scores.partial && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/40 bg-warn/[0.08] px-4 py-2.5 text-sm text-muted"
+            data-testid="partial-banner"
+          >
+            <span>Add the side photo to improve accuracy: part of the score is missing without it.</span>
+            <Link to={`/analysis/${id}/editor?view=side`}>
+              <Button size="sm" variant="secondary">
+                Add side photo
+              </Button>
+            </Link>
+          </div>
+        )}
+      </div>
+
       <TabBar
         tab={tab}
         onChange={setTab}

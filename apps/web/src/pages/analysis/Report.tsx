@@ -103,6 +103,12 @@ const ReportContent = ({ id }: { id: string }) => {
     .sort((a, b) => (a.score ?? 0) - (b.score ?? 0))
     .slice(0, 6);
 
+  const ranked = scores.pillars
+    .filter((pillar) => pillar.score !== null)
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const strongestPillars = ranked.slice(0, 3);
+  const weakestPillars = ranked.length > 3 ? ranked.slice(-3).reverse() : ranked.slice(-1);
+
   const evidenceUsed = [
     ...new Set(computation.scoringResults.map((r) => r.reference?.evidence).filter(Boolean)),
   ] as string[];
@@ -117,7 +123,7 @@ const ReportContent = ({ id }: { id: string }) => {
             <Link to={`/analysis/${id}`} className="tap-link text-ink underline-offset-2 hover:underline">
               {analysis.name}
             </Link>
-            .
+            . To get a PDF, press “Save as PDF” and choose “Save as PDF” as the printer in your browser.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -127,7 +133,7 @@ const ReportContent = ({ id }: { id: string }) => {
             leadingIcon={<Printer className="h-3.5 w-3.5" />}
             onClick={() => window.print()}
           >
-            Print / save PDF
+            Save as PDF
           </Button>
           <Button
             size="sm"
@@ -223,10 +229,48 @@ const ReportContent = ({ id }: { id: string }) => {
           </div>
         )}
 
-        <Section
-          title="Summary"
-          subtitle="Pillars combine measured geometry, and for features, human or model ratings."
-        >
+        {scores.partial && (
+          <div
+            className="rounded-xl border border-warn/40 bg-warn/[0.08] px-4 py-3 text-sm leading-relaxed text-muted"
+            data-testid="report-partial"
+          >
+            <strong className="text-ink">This report is incomplete.</strong> Some measurements are missing, so the score
+            above rests on part of the picture only.{" "}
+            {(scores.gaps ?? [])[0]?.action ?? "Add the missing photo or landmarks and the report updates itself."}
+          </div>
+        )}
+
+        <Section title="At a glance" subtitle="Strongest and weakest categories, and what to do next.">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="report-glance">
+            <div>
+              <div className="micro-label mb-1">Strongest</div>
+              {strongestPillars.map((pillar) => (
+                <div key={pillar.id} className="flex justify-between text-sm text-muted">
+                  <span>{pillar.label}</span>
+                  <span className="numeric text-ink">{pillar.score?.toFixed(0)}</span>
+                </div>
+              ))}
+            </div>
+            <div>
+              <div className="micro-label mb-1">Holding it back</div>
+              {weakestPillars.map((pillar) => (
+                <div key={pillar.id} className="flex justify-between text-sm text-muted">
+                  <span>{pillar.label}</span>
+                  <span className="numeric text-ink">{pillar.score?.toFixed(0)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          {(scores.gaps ?? []).length > 0 && (
+            <ul className="mt-3 space-y-0.5 text-sm text-muted" data-testid="report-next-steps">
+              {(scores.gaps ?? []).map((gap) => (
+                <li key={`${gap.state}:${(gap.views ?? []).join("+")}`}>· {gap.action}</li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="Categories" subtitle="Each category combines measured geometry and, for features, ratings.">
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {scores.pillars.map((pillar) => (
               <div
@@ -347,7 +391,7 @@ const ReportContent = ({ id }: { id: string }) => {
           </Section>
         )}
 
-        <Section title="Method" subtitle="How every number above was produced.">
+        <Section title="How this was calculated" subtitle="The short version of the method.">
           <ul className="space-y-1 text-xs leading-relaxed text-faint">
             <li>
               · Landmarks were placed manually, detected locally with MediaPipe Face Landmarker, or both. No image left
