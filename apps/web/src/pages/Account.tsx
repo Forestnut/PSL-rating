@@ -51,6 +51,8 @@ export default function AccountPage() {
   const [password, setPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
+  const [confirmEmail, setConfirmEmail] = React.useState("");
   const [message, setMessage] = React.useState<Message | null>(() => {
     const text = errorFromAddress();
     return text ? { tone: "bad", text } : null;
@@ -117,6 +119,37 @@ export default function AccountPage() {
     setMessage({ tone: "good", text: "If that address has an account, a link to set a new password is on its way." });
   };
 
+  /** Files first (Supabase does not remove them with the account), then the account, which takes photos and votes along. */
+  const deleteAccount = async () => {
+    if (!client || !session) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const folder = session.user.id;
+      for (;;) {
+        const listed = await client.storage.from("photos").list(folder, { limit: 100 });
+        if (listed.error) throw listed.error;
+        const names = (listed.data ?? []).map((f) => `${folder}/${f.name}`);
+        if (names.length === 0) break;
+        const gone = await client.storage.from("photos").remove(names);
+        if (gone.error) throw gone.error;
+      }
+      const { error } = await client.rpc("delete_my_account");
+      if (error) throw error;
+      await client.auth.signOut();
+      setDeleting(false);
+      setConfirmEmail("");
+      setMessage({ tone: "good", text: "Your account and everything stored in the cloud were deleted." });
+    } catch (e) {
+      setMessage({
+        tone: "bad",
+        text: `Could not delete the account: ${describeAuthError(e as { message?: string })}. Nothing else was changed.`,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveNewPassword = async () => {
     if (!client) return;
     setBusy(true);
@@ -181,6 +214,39 @@ export default function AccountPage() {
               <Button variant="secondary" onClick={() => void client?.auth.signOut()}>
                 Sign out
               </Button>
+            </div>
+            <div className="border-t border-line pt-3">
+              {deleting ? (
+                <div className="flex max-w-sm flex-col gap-2">
+                  <p className="text-sm text-muted">
+                    This deletes your account, every photograph you added and all your votes in the cloud. It cannot be
+                    undone. Analyses saved in this browser are not touched. Type your e-mail to confirm.
+                  </p>
+                  <Input
+                    value={confirmEmail}
+                    onChange={(e) => setConfirmEmail(e.target.value)}
+                    placeholder={session.user.email ?? ""}
+                    aria-label="Type your e-mail to confirm"
+                    autoComplete="off"
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      variant="danger"
+                      disabled={busy || confirmEmail.trim().toLowerCase() !== (session.user.email ?? "").toLowerCase()}
+                      onClick={() => void deleteAccount()}
+                    >
+                      Delete my account
+                    </Button>
+                    <Button variant="ghost" onClick={() => setDeleting(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button variant="ghost" onClick={() => setDeleting(true)}>
+                  Delete account…
+                </Button>
+              )}
             </div>
           </div>
         ) : (

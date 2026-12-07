@@ -16,6 +16,7 @@ import {
 import { useSettingsStore } from "@/store/settings";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { toast } from "@/store/ui";
+import { FreeUpSpace } from "@/components/settings/FreeUpSpace";
 import { readApiPassword, writeApiPassword } from "@/ai/apiPassword";
 import {
   AI_TASK_DESCRIPTION,
@@ -707,6 +708,13 @@ export default function SettingsPage() {
               </Field>
             </div>
           </Panel>
+
+          <FreeUpSpace
+            onChanged={() => {
+              void describeStorage().then(setStorage);
+              void navigator.storage?.estimate?.().then((e) => setUsage({ used: e.usage ?? 0, quota: e.quota ?? 0 }));
+            }}
+          />
 
           <Panel>
             <PanelHeader

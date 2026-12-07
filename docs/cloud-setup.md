@@ -9,6 +9,15 @@ Projekt FaceLab leży na koncie Supabase Jakuba (drugie konto). Adres i klucze s
 - Prywatny zasobnik plików `photos`; każdy ma dostęp tylko do folderu o nazwie swojego id.
 - Każda tabela ma zabezpieczenie wierszy (RLS): widzisz i zmieniasz tylko swoje. Sprawdzone na lokalnym Postgresie (cudze dane niewidoczne, brak zgody i cudzy folder odrzucane).
 
+### Oszczędzanie miejsca (migracja `20261207000000_limits_and_account_deletion.sql`)
+
+- Limity na konto w bazie: do 60 zdjęć i 5000 głosów (przekroczenie daje czytelny błąd), pliki do 1 MB.
+- Funkcja `delete_my_account()` pozwala użytkownikowi usunąć własne konto; aplikacja najpierw kasuje jego pliki,
+  a zdjęcia i głosy znikają razem z kontem. Bez klucza `service_role` i bez Edge Function.
+- Aplikacja wysyła zdjęcia zmniejszone do 1280 px (ok. 150 kB) i miniaturę 480 px (ok. 25 kB, `<id>.thumb.jpg`).
+  Starsze zdjęcia bez miniatury nadal działają.
+- Migrację uruchamiasz Ty, jedną z dwóch dróg poniżej. Testy: `supabase/tests/run.sh`.
+
 ## Jak uruchomić migrację – wybierz tylko jedną drogę
 
 Dwie drogi naraz się gryzą: ręczne uruchomienie nie zapisuje migracji w historii, więc integracja z GitHubem po merge'u próbowałaby ją wykonać drugi raz i wywaliłaby się na `create table`.
