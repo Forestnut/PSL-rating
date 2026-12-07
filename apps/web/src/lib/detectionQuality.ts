@@ -91,7 +91,9 @@ export const assessDetectionQuality = (input: QualityInput): string[] => {
   }
   if (input.pose) {
     if (Math.abs(input.pose.yaw) > POSE_WARN_YAW) {
-      warnings.push("The head is turned to the side, so the left and right sides will not compare fairly. Face the camera.");
+      warnings.push(
+        "The head is turned to the side, so the left and right sides will not compare fairly. Face the camera.",
+      );
     }
     if (Math.abs(input.pose.pitch) > POSE_WARN_PITCH) {
       warnings.push("The head is tilted up or down, which distorts vertical proportions. Keep the chin level.");

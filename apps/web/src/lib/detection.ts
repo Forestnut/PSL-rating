@@ -908,9 +908,7 @@ export const detectLandmarks = async (
           pose = { yaw: pose?.yaw ?? 0, pitch: pose?.pitch ?? 0, roll };
         }
 
-        warnings.push(
-          ...assessDetectionQuality({ mesh, faceCount, imageWidth: width, imageHeight: height, pose }),
-        );
+        warnings.push(...assessDetectionQuality({ mesh, faceCount, imageWidth: width, imageHeight: height, pose }));
 
         // Blendshapes and the transformation matrix belong to the face that was chosen, not necessarily the first.
         const blendshapes = result.faceBlendshapes?.[faceIndex]?.categories
