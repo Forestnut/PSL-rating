@@ -1,5 +1,6 @@
 /** Browser image pipeline: decode, downscale, analyse, encode. Never uploads anything. */
 import { analysePixels, type PixelStats } from "@facelab/domain/analysis/quality";
+import { fitEdge, normaliseTurns, orientedSize } from "@/lib/crop";
 
 export interface DecodedImage {
   bitmap: ImageBitmap;
@@ -150,4 +151,51 @@ export const landmarkBounds = (
     width: Math.min(1, maxX + padding) - Math.max(0, minX - padding),
     height: Math.min(1, maxY + padding) - Math.max(0, minY - padding),
   };
+};
+
+/** Turns an encoded blob (for example a crop) back into a staged photograph. */
+export const decodeBlobImage = async (blob: Blob, fileName?: string): Promise<DecodedImage> => {
+  const bitmap = await createImageBitmap(blob);
+  return {
+    bitmap,
+    width: bitmap.width,
+    height: bitmap.height,
+    objectUrl: URL.createObjectURL(blob),
+    fileName,
+    mimeType: blob.type || "image/jpeg",
+    sizeBytes: blob.size,
+  };
+};
+
+export interface PhotoEdit {
+  /** Clockwise 90° turns. */
+  quarterTurns: number;
+  /** Straightening in degrees, applied after the quarter turns. */
+  angleDeg: number;
+  /** Crop in pixels of the turned photograph; null keeps all of it. */
+  crop: { x: number; y: number; width: number; height: number } | null;
+}
+
+/**
+ * Draws the photograph with its turns, straightening and crop. The crop is expected to lie inside the
+ * rotated image (`inscribedBounds`), so no empty corner is visible. `maxEdge` bounds the output.
+ */
+export const renderEdited = (bitmap: ImageBitmap, edit: PhotoEdit, maxEdge = MAX_STORAGE_EDGE): HTMLCanvasElement => {
+  const turns = normaliseTurns(edit.quarterTurns);
+  const oriented = orientedSize(bitmap.width, bitmap.height, turns);
+  const crop = edit.crop ?? { x: 0, y: 0, width: oriented.width, height: oriented.height };
+  const { width, height, scale } = fitEdge(crop.width, crop.height, maxEdge);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D context is unavailable");
+  ctx.imageSmoothingQuality = "high";
+  ctx.scale(scale, scale);
+  ctx.translate(-crop.x, -crop.y);
+  ctx.translate(oriented.width / 2, oriented.height / 2);
+  ctx.rotate((edit.angleDeg * Math.PI) / 180);
+  ctx.rotate((turns * Math.PI) / 2);
+  ctx.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+  return canvas;
 };

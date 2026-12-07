@@ -6,10 +6,11 @@ import { nextPair } from "@facelab/domain/scoring/pairing";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
-import { Checkbox, Field, Select } from "@/components/ui/Controls";
+import { Checkbox } from "@/components/ui/Controls";
+import { PhotoPrep } from "@/components/analysis/PhotoPrep";
 import { CLOUD_PROBLEM } from "@/lib/cloud";
 import { cloudConfig, supabase } from "@/lib/supabase";
-import { decodeFile, prepareStorageBlob } from "@/lib/image";
+import { decodeBlobImage, decodeFile, prepareStorageBlob, type DecodedImage } from "@/lib/image";
 
 interface PhotoRow {
   id: string;
@@ -31,7 +32,10 @@ export default function RatePage() {
   const [urls, setUrls] = React.useState<Record<string, string>>({});
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [sex, setSex] = React.useState<"male" | "female">("female");
+  // Asked for every photograph: the answer is never carried over silently, only offered as a hint.
+  const [sex, setSex] = React.useState<"male" | "female" | null>(null);
+  const [lastSex, setLastSex] = React.useState<"male" | "female" | null>(null);
+  const [pending, setPending] = React.useState<DecodedImage | null>(null);
   const [consent, setConsent] = React.useState(false);
   const [pair, setPair] = React.useState<[string, string] | null>(null);
 
@@ -91,20 +95,35 @@ export default function RatePage() {
     }
   };
 
-  const addPhoto = (file: File) =>
+  const chooseFile = (file: File) =>
+    guard(async () => {
+      if (!consent) return;
+      setSex(null);
+      setPending(await decodeFile(file));
+    });
+
+  const closePrep = () => {
+    if (pending) URL.revokeObjectURL(pending.objectUrl);
+    setPending(null);
+  };
+
+  const addPhoto = (cropped: Blob, chosenSex: "male" | "female") =>
     guard(async () => {
       if (!client || !session || !consent) return;
-      const decoded = await decodeFile(file);
+      const decoded = await decodeBlobImage(cropped, pending?.fileName);
       const { blob } = await prepareStorageBlob(decoded);
+      URL.revokeObjectURL(decoded.objectUrl);
       const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
       const path = `${session.user.id}/${crypto.randomUUID()}.${ext}`;
       const up = await client.storage.from(BUCKET).upload(path, blob, { contentType: blob.type });
       if (up.error) throw up.error;
-      const ins = await client.from("photos").insert({ storage_path: path, sex, consent_given: true });
+      const ins = await client.from("photos").insert({ storage_path: path, sex: chosenSex, consent_given: true });
       if (ins.error) {
         await client.storage.from(BUCKET).remove([path]);
         throw ins.error;
       }
+      setLastSex(chosenSex);
+      closePrep();
     });
 
   const removePhoto = (photo: PhotoRow) =>
@@ -196,12 +215,6 @@ export default function RatePage() {
       <Panel className="p-4">
         <PanelHeader title="Add a photograph" subtitle="Only with the consent of the person shown." />
         <div className="flex max-w-sm flex-col gap-3">
-          <Field label="Sex" htmlFor="rate-sex">
-            <Select id="rate-sex" value={sex} onChange={(e) => setSex(e.target.value as "male" | "female")}>
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-            </Select>
-          </Field>
           <Checkbox
             checked={consent}
             onChange={setConsent}
@@ -215,10 +228,20 @@ export default function RatePage() {
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) void addPhoto(file);
+              if (file) void chooseFile(file);
             }}
           />
         </div>
+        <PhotoPrep
+          open={pending !== null}
+          image={pending}
+          title="Add a photograph"
+          confirmLabel="Add photo"
+          requireFace
+          sex={{ value: sex, onChange: setSex, required: true, suggested: lastSex }}
+          onCancel={closePrep}
+          onConfirm={({ blob }) => (sex ? addPhoto(blob, sex) : undefined)}
+        />
       </Panel>
 
       {rankings
