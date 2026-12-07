@@ -207,7 +207,21 @@ export interface FileInputProps {
 }
 
 export const FileInput = React.forwardRef<HTMLInputElement, FileInputProps>(function FileInput(
-  { accept, multiple, disabled, onFiles, label = "Choose file", variant = "button", icon, hint, fileName, error, ariaLabel, testId, className },
+  {
+    accept,
+    multiple,
+    disabled,
+    onFiles,
+    label = "Choose file",
+    variant = "button",
+    icon,
+    hint,
+    fileName,
+    error,
+    ariaLabel,
+    testId,
+    className,
+  },
   ref,
 ) {
   const inner = React.useRef<HTMLInputElement | null>(null);
