@@ -290,6 +290,8 @@ const EditorContent = () => {
     });
   };
 
+  // `nudge` is recreated each render on purpose; the keydown effect below re-binds with the latest closure.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const nudge = (dx: number, dy: number, step = 1) => {
     if (!selectedId) return;
     const point = set?.points[selectedId];
