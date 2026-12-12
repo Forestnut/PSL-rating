@@ -1,12 +1,13 @@
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { useNavigate } from "react-router";
-import { Check, Crop, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Camera, Check, Crop, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { decodeBlobImage, decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
 import { detectLandmarks } from "@/lib/detection";
 import { classifyFaceCheck, classifyFaceCheckError } from "@/lib/photoCheck";
+import { GuidedCamera } from "@/components/analysis/GuidedCamera";
 import { PhotoPrep, type FaceStatus } from "@/components/analysis/PhotoPrep";
 import { SexChoice } from "@/components/analysis/SexChoice";
 import { putImage } from "@/lib/persistence";
@@ -56,6 +57,7 @@ export default function NewAnalysisPage() {
   const [targetSex, setTargetSex] = React.useState<"male" | "female" | null>(null);
   const [sexSkipped, setSexSkipped] = React.useState(false);
   const [prepKey, setPrepKey] = React.useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const checkedRef = React.useRef(new Set<string>());
 
@@ -83,7 +85,7 @@ export default function NewAnalysisPage() {
       .catch((error: unknown) => setFace(classifyFaceCheckError(error)));
   }, [staged, settings.detection.modelUrls, settings.detection.delegate]);
 
-  const addFiles = async (files: FileList | File[]) => {
+  const addFiles = async (files: FileList | File[], preferredRole?: ImageRole) => {
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (list.length === 0) {
       toast.warn("No images found", "Supported formats: JPEG, PNG, WebP, HEIC (if your browser decodes it).");
@@ -104,20 +106,22 @@ export default function NewAnalysisPage() {
         const suggested = suggestView(quality);
         // The role is chosen inside the updater so each file of a multi-file selection sees the roles
         // already handed out to the files before it.
-        setStaged((current) => [
-          ...current,
-          {
-            key: uid("staged"),
-            decoded,
-            role: assignRole(
-              current.map((entry) => entry.role),
-              suggested,
-            ),
-            quality,
-            face: suggested === "side" ? "skipped" : "checking",
-            faceWarnings: [],
-          },
-        ]);
+        setStaged((current) => {
+          const usedRoles = current.map((entry) => entry.role);
+          const role =
+            preferredRole && !usedRoles.includes(preferredRole) ? preferredRole : assignRole(usedRoles, suggested);
+          return [
+            ...current,
+            {
+              key: uid("staged"),
+              decoded,
+              role,
+              quality,
+              face: role === "side" ? "skipped" : "checking",
+              faceWarnings: [],
+            },
+          ];
+        });
       } catch (error) {
         toast.error("Could not read image", error instanceof Error ? error.message : file.name);
       }
@@ -278,13 +282,22 @@ export default function NewAnalysisPage() {
             </div>
             <div className="text-[17px] font-semibold text-ink">Drop images here</div>
             <div className="text-[14px] text-muted">or choose files from your device. JPEG, PNG or WebP.</div>
-            <Button
-              variant="primary"
-              onClick={() => inputRef.current?.click()}
-              leadingIcon={<ImagePlus className="h-4 w-4" />}
-            >
-              Choose files
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                variant="primary"
+                onClick={() => inputRef.current?.click()}
+                leadingIcon={<ImagePlus className="h-4 w-4" />}
+              >
+                Choose files
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => setCameraOpen(true)}
+                leadingIcon={<Camera className="h-4 w-4" />}
+              >
+                Take a guided photo
+              </Button>
+            </div>
             <FileInput
               ref={inputRef}
               variant="hidden"
@@ -458,6 +471,11 @@ export default function NewAnalysisPage() {
         confirmLabel="Apply"
         onCancel={() => setPrepKey(null)}
         onConfirm={({ blob }) => (prepKey ? applyPrep(prepKey, blob) : undefined)}
+      />
+      <GuidedCamera
+        open={cameraOpen}
+        onCancel={() => setCameraOpen(false)}
+        onCapture={(file, mode) => addFiles([file], mode)}
       />
     </Page>
   );
