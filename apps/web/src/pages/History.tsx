@@ -14,6 +14,10 @@ import { TrendChart } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
 import { Glass } from "@/components/ui/Glass";
 import { hasModelCoverage, LEGACY_COVERAGE_NOTE } from "@facelab/domain/scoring/describe";
+import { METRIC_CATEGORY_LABEL } from "@facelab/domain/scoring/types";
+
+const categoryLabel = (id: string) =>
+  id === "features" ? "Features" : (METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id);
 
 interface Row {
   analysisId: string;
@@ -98,7 +102,7 @@ export default function HistoryPage() {
       },
       ...pillarIds.slice(0, 4).map((pillarId, index) => ({
         id: pillarId,
-        label: pillarId,
+        label: categoryLabel(pillarId),
         color: colors[index % colors.length],
         points: snapshots.map((snapshot) => ({
           t: snapshot.createdAt,

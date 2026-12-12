@@ -610,8 +610,8 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 - The role of an imported photograph (front / side / three-quarter) is not inferred from the picture; roles are
   handed out in selection order and confirmed by the user.
 - PDF export is the browser print pipeline (print stylesheet), not a server-rendered PDF generator.
-- Recommendations / "Your plan" and simulation previews from the reference product are not implemented; feature
-  ratings and the report are the current equivalents.
+- "Your plan" (deterministic lever ranking + progress tracking) and interactive "Simulate" what-if sliders are
+  implemented; a rule-based/LLM coach and scheduled photo reminders are not built yet.
 - No absolute scale calibration yet: displayed distances are image pixels, and the UI says so. Proportions are the
   cross-photograph-comparable quantities.
 - **A score from part of the model is labelled, not corrected.** Under `renormalize` an analysis with fewer inputs can
@@ -624,9 +624,8 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   score (D3-B), everything about estimated or out-of-range inputs (D4).
 - **Coverage figures of snapshots made before engine 0.5.2 are counted differently.** They are marked "older count"
   and left out of the dashboard mean; nothing recomputes them.
-- **The first automatic snapshot of a new analysis is empty.** The automatic snapshot is taken at the first save once
-  a landmark set exists — which is before detection has delivered a point — so it records no score and 0 % coverage,
-  and the next automatic one is ten minutes away. Found 2026-11-17; not changed (it decides what gets recorded).
+- **Automatic snapshots wait for a real score.** The first automatic snapshot is taken once detection delivers points
+  or a view has every core landmark (`auto-snapshot.ts`); older empty snapshots are ignored when picking a baseline.
 - **Phones: laid out and operated in emulation only, upright only.** Every view fits and works by touch at 320 to
   430 px in Chromium with emulated touch (`apps/web/e2e/synthetic/views.e2e.ts`). No real device has been used — the
   checklist for one is `docs/phone-test-checklist.md` — and a phone lying on its side has never been tested: one
@@ -645,14 +644,15 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   list is the complete one; the two entries above are its headlines.
 - Mirror-pair editing is not implemented. Zoom is the wheel, the buttons, or two fingers on a touch screen (pointer
   drag pans, `F` centres the selection, Alt disables snapping; a finger never snaps).
-- Persistence is single-owner: `ownerId`/`visibility` exist and are written, but nothing enforces access, there is no
-  share file, no multi-workspace merge, and no image lifecycle abstraction beyond the local blob store.
+- Cloud sync of analyses is not implemented: local analyses live in IndexedDB (`ownerId`/`visibility` exist on the
+  boundary, but there is no multi-device analysis sync yet). Cloud storage in Supabase is currently used for optional
+  accounts and "Rate faces" pair comparisons.
 - The in-app "Test pipeline" self-test runs the real detector on a generated image, so a real session can prove the
   pipeline in one click and copy a report.
 - The MediaPipe model asset is not vendored; detection needs `public/models/face_landmarker.task` or CDN access.
   The in-app "Detector diagnostics" panel reports which assets and capabilities are available in a real session.
-- No multi-user, sync or cloud storage: by design, local-first. What the browser stores can be evicted by the
-  browser — the app does not ask for persistent storage — so the only copy outside it is an export a person makes.
+- Browser storage can still be evicted unless the user explicitly enables persistent storage in Settings → Privacy &
+  data (`Free up space`); the only backup outside the browser is a portable JSON export.
 
 ## 16. Maintaining this document
 

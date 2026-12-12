@@ -6,6 +6,7 @@ import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { decodeBlobImage, decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
 import { detectLandmarks } from "@/lib/detection";
+import { classifyFaceCheck, classifyFaceCheckError } from "@/lib/photoCheck";
 import { PhotoPrep, type FaceStatus } from "@/components/analysis/PhotoPrep";
 import { SexChoice } from "@/components/analysis/SexChoice";
 import { putImage } from "@/lib/persistence";
@@ -27,6 +28,7 @@ interface Staged {
   quality: ImageQualityReport;
   /** Result of the face check; a profile photo is not checked (the detector looks at faces from the front). */
   face: FaceStatus | "skipped";
+  faceWarnings: string[];
 }
 
 const ROLE_OPTIONS = [
@@ -66,14 +68,19 @@ export default function NewAnalysisPage() {
     const next = staged.find((entry) => entry.face === "checking" && !checkedRef.current.has(entry.key));
     if (!next) return;
     checkedRef.current.add(next.key);
-    const setFace = (face: FaceStatus | "skipped") =>
-      setStaged((current) => current.map((entry) => (entry.key === next.key ? { ...entry, face } : entry)));
+    const setFace = (face: FaceStatus | "skipped", faceWarnings: string[] = []) =>
+      setStaged((current) =>
+        current.map((entry) => (entry.key === next.key ? { ...entry, face, faceWarnings } : entry)),
+      );
     detectLandmarks(next.decoded.bitmap, "front", {
       modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
       delegate: settings.detection.delegate,
     })
-      .then((result) => setFace(Object.keys(result.points).length ? "found" : "none"))
-      .catch((error: unknown) => setFace((error as { code?: string }).code === "no-face" ? "none" : "unavailable"));
+      .then((result) => {
+        const check = classifyFaceCheck(result);
+        setFace(check.status, check.warnings);
+      })
+      .catch((error: unknown) => setFace(classifyFaceCheckError(error)));
   }, [staged, settings.detection.modelUrls, settings.detection.delegate]);
 
   const addFiles = async (files: FileList | File[]) => {
@@ -108,6 +115,7 @@ export default function NewAnalysisPage() {
             ),
             quality,
             face: suggested === "side" ? "skipped" : "checking",
+            faceWarnings: [],
           },
         ]);
       } catch (error) {
@@ -133,7 +141,7 @@ export default function NewAnalysisPage() {
         // A role change from or to profile changes whether a front face check makes sense.
         const face: Staged["face"] = role === "side" ? "skipped" : s.face === "skipped" ? "checking" : s.face;
         if (face === "checking") checkedRef.current.delete(key);
-        return { ...s, role, face };
+        return { ...s, role, face, faceWarnings: role === "side" ? [] : s.faceWarnings };
       }),
     );
   };
@@ -153,7 +161,9 @@ export default function NewAnalysisPage() {
     checkedRef.current.delete(key);
     setStaged((current) =>
       current.map((s) =>
-        s.key === key ? { ...s, decoded, quality, face: s.role === "side" ? "skipped" : "checking" } : s,
+        s.key === key
+          ? { ...s, decoded, quality, face: s.role === "side" ? "skipped" : "checking", faceWarnings: [] }
+          : s,
       ),
     );
     setPrepKey(null);
@@ -349,13 +359,23 @@ export default function NewAnalysisPage() {
                           </Badge>
                         ))}
                         {entry.face === "found" && <Badge tone="good">face found</Badge>}
+                        {entry.face === "multiple" && <Badge tone="warn">more than one face</Badge>}
                         {entry.face === "none" && (
                           <Badge tone="warn" title="You can still place the points by hand in the editor.">
                             no face found
                           </Badge>
                         )}
-                        {entry.quality.issues.length === 0 && <Badge tone="good">no issues detected</Badge>}
+                        {entry.quality.issues.length === 0 && entry.faceWarnings.length === 0 && (
+                          <Badge tone="good">no issues detected</Badge>
+                        )}
                       </div>
+                      {entry.faceWarnings.length > 0 && (
+                        <ul className="mt-1.5 space-y-0.5 text-xs leading-relaxed text-muted">
+                          {entry.faceWarnings.slice(0, 2).map((warning, idx) => (
+                            <li key={idx}>{warning}</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   </div>
                 ))}

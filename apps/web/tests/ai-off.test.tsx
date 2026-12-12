@@ -20,6 +20,14 @@ describe("AI is off card", () => {
     expect(html).toContain("not reachable");
     expect(html).not.toMatch(/FACELAB_|bearer|base URL/i);
   });
+
+  it("links back to analyses when rendered without an analysis id", () => {
+    const html = render(<AIOffCard unreachable />);
+    expect(html).toContain("AI is off");
+    expect(html).toContain('href="/"');
+    expect(html).toContain('href="/settings#ai"');
+    expect(html).not.toMatch(/FACELAB_|bearer|base URL/i);
+  });
 });
 
 describe("AdvancedSection", () => {

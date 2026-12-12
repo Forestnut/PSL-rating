@@ -1,6 +1,6 @@
 # FaceLab — roadmapa
 
-Stan na 2026-12-06 (etap 0 zamknięty, etap 1 skończony w kodzie, etap 2 i 4 w toku). Ta roadmapa zastępuje poprzednią ([`archive/roadmap-2026-11.md`](./archive/roadmap-2026-11.md)),
+Stan na 2026-12-12 (etap 0 zamknięty, etap 1 skończony w kodzie, etap 2 i 4 w dużej części gotowe po paczkach P0–P6). Ta roadmapa zastępuje poprzednią ([`archive/roadmap-2026-11.md`](./archive/roadmap-2026-11.md)),
 która opisywała głównie szczegóły techniczne. Ta opisuje produkt: dla kogo, po co i w jakiej kolejności.
 
 Nazwa robocza produktu to **FaceLab** (decyzja z 2026-12-03); repozytorium nazywa się `PSL-rating`, a „PSL” to nazwa
@@ -104,20 +104,21 @@ głowa testowa ma 7.38 „High” — w kulturze PSL to okolice modela.
 
 ### Etap 2 — Nowy wygląd i główny flow
 
-Obecny interfejs jest nieczytelny i wygląda jak panel admina. Kierunek: nowoczesny, czysty, „w stylu Apple”, z
+Obecny interfejs był nieczytelny i wyglądał jak panel admina. Kierunek: nowoczesny, czysty, „w stylu Apple”, z
 inspiracją FaceIQ Labs, ale z własnym charakterem.
 
 - [x] Kierunki wizualne i wybór: **A, jasny „Apple-like” z liquid glass w stylu iOS** (2026-12-05).
-- [~] Design system: tokeny, typografia (tekst min. 15–16 px), animacje przez Motion, wspólne `Field`/`Page`/`Glass`.
-      *Jest: jasny motyw domyślny, szkło, jedna nawigacja (górny pasek + dolny na telefonie), etykiety i nagłówki
-      sprawdzane testem w przeglądarce. Brakuje: komponentów na Radix, pełnego dostrojenia ciemnego motywu.*
+- [x] Design system i uproszczenie ekranów: tokeny, typografia, animacje przez Motion, ostylowane `FileInput`/`Select`,
+      kadrowanie i obrót (`PhotoPrep`), potwierdzanie płci (`SexChoice`), czytelny Settings/Library/Scoring/AI/Report
+      z sekcjami *Advanced* oraz testy dostępności/szerokości (`views.e2e.ts`). *Do dostrojenia później: pełny motyw
+      ciemny oraz test na prawdziwym telefonie.*
 - [ ] **Prowadzone zdjęcie lub krótki film z kamery**: na żywo obrót głowy, światło, odległość i ostrość; zdjęcie
       robi się samo, gdy wszystko jest w normie. Film daje kilka ujęć i jest wstępem do 3D (etap 6).
-- [ ] **Ekran wyniku**: wynik z przedziałem, mocne i słabe strony, twarz z punktami, liniami i uzasadnieniem każdej
+- [x] **Ekran wyniku**: wynik z przedziałem, mocne i słabe strony, twarz z punktami, liniami i uzasadnieniem każdej
       liczby, animowane odsłanianie.
-- [ ] Szczegół metryki: konstrukcja na zdjęciu, co oznacza wartość, co ją zmienia.
-- [ ] Dwa tryby: **Wynik** (prosty, mobile-first) i **Pracownia** (obecny edytor i tabele dla zaawansowanych).
-- [ ] Prosta nawigacja: Harmony / Angularity / Dimorphism jako sekcje jednej strony wyniku.
+- [x] Szczegół metryki: konstrukcja na zdjęciu, co oznacza wartość, co ją zmienia.
+- [~] Dwa tryby: **Wynik** (prosty, mobile-first) i **Pracownia** (edytor i tabele dla zaawansowanych w sekcji *Details*/*Advanced*).
+- [x] Prosta nawigacja: Harmony / Angularity / Dimorphism jako sekcje jednej strony wyniku.
 - [ ] i18n (PL + EN); test na prawdziwym telefonie ([`phone-test-checklist.md`](./phone-test-checklist.md)).
 
 ### Etap 3 — Automatyzacja analizy
@@ -126,23 +127,24 @@ inspiracją FaceIQ Labs, ale z własnym charakterem.
       zdjęciach), mały model w Pythonie (PyTorch) → ONNX → w przeglądarce (`onnxruntime-web`). Bez AI w chmurze.
 - [ ] **Cechy (skóra, włosy, oczy…)**: domyślnie szybka ręczna ocena z przykładami; opcjonalnie model wizyjny, gdy
       jest dostępny (lokalny lub z API), z oznaczeniem „AI”.
-- [ ] **Mapa dźwigni („co da najwięcej”)**: deterministyczne „co jeśli” na silniku scoringu.
-- [ ] Ewaluacja na zbiorze z prawdziwymi zasłonięciami (COFW) i zdjęciach z telefonu.
+- [x] **Mapa dźwigni („co da najwięcej”)**: deterministyczne „co jeśli” na silniku scoringu (`Plan` + `Simulate`).
+- [~] **Kontrola wejścia z przodu**: wybór największej twarzy, ostrzeżenia wielu twarzy / małej / obróconej głowy;
+      pomiary na London/MUCT czekają na lokalne uruchomienie (`docs/research/landmark-improvement.md`).
 
 ### Etap 4 — Dla znajomych (chmura i wdrożenie)
 
-- [~] Konta, baza i pliki: **Supabase** (Auth + Postgres + Storage z zabezpieczeniem wierszy) zamiast własnego Postgresa w
-      NestJS — mniej do utrzymania za darmo. *Jest: logowanie e-mail/hasło, Google za przełącznikiem, „Rate faces”
-      ze zgodą osoby, wspólne zbiory z kodem zaproszenia (czeka na migrację u Jakuba). Brakuje: usuwania konta wraz z plikami.*
+- [x] Konta, baza i pliki: **Supabase** (Auth + Postgres + Storage z RLS) — rejestracja z walidacją i powtórzeniem hasła,
+      Google domyślnie widoczne, 4 szablony maili FaceLab, kompresja zdjęć (1280 px + miniatura 480 px), limity w bazie,
+      usuwanie głosów/zdjęć/konta (`delete_my_account`), wspólne zbiory ze znajomymi (*migracje i szablony czekają
+      na konfigurację po stronie Supabase*).
 - [ ] Nowy adapter persystencji zamiast IndexedDB (granica `persistence` jest na to gotowa); import kopii JSON.
-- [ ] Prywatne grupy znajomych, porównania, karta wyniku do udostępnienia.
+- [x] Porównania przed/po, karta wyniku do udostępnienia (`ShareCard`); prywatne grupy znajomych przez wspólne zbiory.
 - [x] Wdrożenie: frontend na Vercel Hobby (`https://facelab-alpha.vercel.app`), baza i konta na Supabase Free; API z AI
       nie jest wystawiane. Hobby = tylko użytek niekomercyjny, przy komercjalizacji zmiana planu lub hostingu.
 
 ### Etap 5 — Społeczność i coach
 
-- [ ] Plan poprawy: wersja podstawowa z reguł (bez AI), opcjonalnie rozwinięta przez LLM na podstawie policzonych
-      liczb. Softmaxxing; zabiegi tylko informacyjnie.
+- [~] Plan poprawy: deterministyczna mapa dźwigni i śledzenie postępu działają bez AI (`Plan`); brak przypomnień i coacha.
 - [ ] Postęp: protokół zdjęć, oś czasu, przed/po z suwakiem, przypomnienia.
 - [ ] **Profile referencyjne** (np. celebryci) tworzone przez nas, do porównania metryk. Prywatnie bez ograniczeń;
       przed publicznym udostępnieniem trzeba rozwiązać prawa do wizerunku i zdjęć (np. pokazywać tylko metryki).
