@@ -30,7 +30,7 @@ export const decodeFile = async (file: File): Promise<DecodedImage> => {
 
 export const decodeBlob = async (blob: Blob): Promise<ImageBitmap> => createImageBitmap(blob);
 
-const fitDimensions = (width: number, height: number, maxEdge: number) => {
+export const fitDimensions = (width: number, height: number, maxEdge: number) => {
   if (Math.max(width, height) <= maxEdge) return { width, height };
   const scale = maxEdge / Math.max(width, height);
   return { width: Math.round(width * scale), height: Math.round(height * scale) };
@@ -64,6 +64,40 @@ export const prepareStorageBlob = async (
   const canvas = drawToCanvas(decoded.bitmap, width, height);
   const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
   return { blob, width, height };
+};
+
+/** Longest edge and JPEG quality of what is sent to the cloud (docs/saving-limits.md). */
+export const UPLOAD_FULL_EDGE = 1280;
+export const UPLOAD_FULL_QUALITY = 0.8;
+export const UPLOAD_THUMB_EDGE = 480;
+export const UPLOAD_THUMB_QUALITY = 0.7;
+
+export interface UploadBlobs {
+  full: Blob;
+  thumb: Blob;
+  width: number;
+  height: number;
+}
+
+/**
+ * The two files a cloud photograph is stored as: the picture for voting (1280 px, about 120–200 kB)
+ * and a small preview for lists and rankings (480 px, about 25 kB). Always re-encoded as JPEG, so
+ * metadata such as GPS position is dropped as well.
+ */
+export const prepareUploadBlobs = async (decoded: DecodedImage): Promise<UploadBlobs> => {
+  const full = fitDimensions(decoded.width, decoded.height, UPLOAD_FULL_EDGE);
+  const small = fitDimensions(decoded.width, decoded.height, UPLOAD_THUMB_EDGE);
+  const fullBlob = await canvasToBlob(
+    drawToCanvas(decoded.bitmap, full.width, full.height),
+    "image/jpeg",
+    UPLOAD_FULL_QUALITY,
+  );
+  const thumbBlob = await canvasToBlob(
+    drawToCanvas(decoded.bitmap, small.width, small.height),
+    "image/jpeg",
+    UPLOAD_THUMB_QUALITY,
+  );
+  return { full: fullBlob, thumb: thumbBlob, width: full.width, height: full.height };
 };
 
 /** Pixel statistics on a small copy. */

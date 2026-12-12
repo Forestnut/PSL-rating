@@ -11,11 +11,13 @@ import { PhotoPrep } from "@/components/analysis/PhotoPrep";
 import { CLOUD_PROBLEM } from "@/lib/cloud";
 import { cloudConfig, supabase } from "@/lib/supabase";
 import { decodeBlobImage, decodeFile, prepareStorageBlob, type DecodedImage } from "@/lib/image";
+import { PHOTO_LIMIT, describeUsage, filesOfPhoto, olderThan, thumbPathOf, type PhotoUsage } from "@/lib/cloudPhotos";
 
 interface PhotoRow {
   id: string;
   sex: "male" | "female";
   storage_path: string;
+  created_at: string;
 }
 interface ChoiceRow {
   winner_id: string;
@@ -29,7 +31,13 @@ export default function RatePage() {
   const [session, setSession] = React.useState<Session | null | undefined>(undefined);
   const [photos, setPhotos] = React.useState<PhotoRow[]>([]);
   const [choices, setChoices] = React.useState<ChoiceRow[]>([]);
+  /** Small previews for lists; the full picture only for the pair being voted on. */
   const [urls, setUrls] = React.useState<Record<string, string>>({});
+  const [fullUrls, setFullUrls] = React.useState<Record<string, string>>({});
+  const [usage, setUsage] = React.useState<PhotoUsage | null>(null);
+  const [cleanupDays, setCleanupDays] = React.useState("90");
+  const [confirmVotes, setConfirmVotes] = React.useState(false);
+  const [confirmOld, setConfirmOld] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   // Asked for every photograph: the answer is never carried over silently, only offered as a hint.
@@ -42,7 +50,7 @@ export default function RatePage() {
   const refresh = React.useCallback(async () => {
     if (!client) return;
     const [p, c] = await Promise.all([
-      client.from("photos").select("id,sex,storage_path").order("created_at"),
+      client.from("photos").select("id,sex,storage_path,created_at").order("created_at"),
       client.from("comparisons").select("winner_id,loser_id"),
     ]);
     if (p.error || c.error) {
@@ -53,15 +61,36 @@ export default function RatePage() {
     setPhotos(rows);
     setChoices((c.data ?? []) as ChoiceRow[]);
     if (rows.length) {
-      const signed = await client.storage.from(BUCKET).createSignedUrls(
-        rows.map((r) => r.storage_path),
+      // Previews first. A photograph added before previews existed has none and shows its full file.
+      const thumbs = await client.storage.from(BUCKET).createSignedUrls(
+        rows.map((r) => thumbPathOf(r.storage_path)),
         3600,
       );
       const next: Record<string, string> = {};
-      signed.data?.forEach((s, i) => {
-        if (s.signedUrl) next[rows[i]!.id] = s.signedUrl;
+      const missing: PhotoRow[] = [];
+      rows.forEach((row, i) => {
+        const url = thumbs.data?.[i]?.signedUrl;
+        if (url && !thumbs.data?.[i]?.error) next[row.id] = url;
+        else missing.push(row);
       });
+      if (missing.length) {
+        const fulls = await client.storage.from(BUCKET).createSignedUrls(
+          missing.map((r) => r.storage_path),
+          3600,
+        );
+        fulls.data?.forEach((f, i) => {
+          if (f.signedUrl) next[missing[i]!.id] = f.signedUrl;
+        });
+      }
       setUrls(next);
+    } else {
+      setUrls({});
+    }
+    const uid = (await client.auth.getUser()).data.user?.id;
+    if (uid) {
+      const listed = await client.storage.from(BUCKET).list(uid, { limit: 1000 });
+      const bytes = (listed.data ?? []).reduce((sum, f) => sum + Number(f.metadata?.size ?? 0), 0);
+      setUsage({ count: rows.length, limit: PHOTO_LIMIT, bytes });
     }
   }, [client]);
 
@@ -81,6 +110,24 @@ export default function RatePage() {
     setPair(nextPair(photos, comparisons, Math.random));
     // A new pair only when the data changes, not on every render.
   }, [photos, comparisons]);
+
+  React.useEffect(() => {
+    if (!client || !pair) return;
+    const wanted = pair.map((id) => photos.find((p) => p.id === id)).filter((p): p is PhotoRow => !!p);
+    void client.storage
+      .from(BUCKET)
+      .createSignedUrls(
+        wanted.map((p) => p.storage_path),
+        3600,
+      )
+      .then(({ data }) => {
+        const next: Record<string, string> = {};
+        data?.forEach((f, i) => {
+          if (f.signedUrl) next[wanted[i]!.id] = f.signedUrl;
+        });
+        setFullUrls(next);
+      });
+  }, [client, pair, photos]);
 
   const guard = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -119,21 +166,43 @@ export default function RatePage() {
       if (up.error) throw up.error;
       const ins = await client.from("photos").insert({ storage_path: path, sex: chosenSex, consent_given: true });
       if (ins.error) {
-        await client.storage.from(BUCKET).remove([path]);
+        await client.storage.from(BUCKET).remove(filesOfPhoto(path));
         throw ins.error;
       }
       setLastSex(chosenSex);
       closePrep();
     });
 
-  const removePhoto = (photo: PhotoRow) =>
+  /** Deletes the files first (picture and preview), then the rows; votes on a photograph go with it. */
+  const removePhotos = (list: PhotoRow[]) =>
     guard(async () => {
-      if (!client) return;
-      const gone = await client.storage.from(BUCKET).remove([photo.storage_path]);
+      if (!client || list.length === 0) return;
+      const gone = await client.storage.from(BUCKET).remove(list.flatMap((p) => filesOfPhoto(p.storage_path)));
       if (gone.error) throw gone.error;
-      const del = await client.from("photos").delete().eq("id", photo.id);
+      const del = await client
+        .from("photos")
+        .delete()
+        .in(
+          "id",
+          list.map((p) => p.id),
+        );
       if (del.error) throw del.error;
     });
+  const removePhoto = (photo: PhotoRow) => removePhotos([photo]);
+
+  const deleteMyVotes = () =>
+    guard(async () => {
+      if (!client || !session) return;
+      const del = await client.from("comparisons").delete().eq("rater_id", session.user.id);
+      if (del.error) throw del.error;
+      setConfirmVotes(false);
+    });
+
+  const oldPhotos = React.useMemo(
+    () => olderThan(photos, Number(cleanupDays), Date.now()),
+    // `photos` changes whenever the list is reloaded, which is when the answer can change.
+    [photos, cleanupDays],
+  );
 
   const vote = (winner: string, loser: string) =>
     guard(async () => {
@@ -180,7 +249,11 @@ export default function RatePage() {
   }
 
   const img = (id: string) =>
-    urls[id] ? <img src={urls[id]} alt="" className="h-64 w-full rounded-md object-cover" /> : null;
+    urls[id] ? <img src={urls[id]} alt="" loading="lazy" className="h-40 w-full rounded-md object-cover" /> : null;
+  const pairImg = (id: string) => {
+    const url = fullUrls[id] ?? urls[id];
+    return url ? <img src={url} alt="" className="h-64 w-full rounded-md object-cover" /> : null;
+  };
 
   return (
     <Page width="form">
@@ -202,7 +275,7 @@ export default function RatePage() {
                 onClick={() => void vote(id, pair[1 - i]!)}
                 className="rounded-lg border border-line p-1.5 text-left transition-colors hover:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/40"
               >
-                {img(id)}
+                {pairImg(id)}
               </button>
             ))}
           </div>
@@ -214,6 +287,7 @@ export default function RatePage() {
 
       <Panel className="p-4">
         <PanelHeader title="Add a photograph" subtitle="Only with the consent of the person shown." />
+        {usage && <p className="mb-2 text-sm text-faint">{describeUsage(usage)}</p>}
         <div className="flex max-w-sm flex-col gap-3">
           <Checkbox
             checked={consent}
@@ -224,7 +298,7 @@ export default function RatePage() {
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            disabled={!consent || busy}
+            disabled={!consent || busy || photos.length >= PHOTO_LIMIT}
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
@@ -265,7 +339,7 @@ export default function RatePage() {
 
       {photos.length > 0 && (
         <Panel className="p-4">
-          <PanelHeader title="Your photographs" />
+          <PanelHeader title="Your photographs" subtitle="Photographs are stored resized, so they take little space." />
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {photos.map((photo) => (
               <li key={photo.id} className="space-y-1.5">
@@ -276,6 +350,70 @@ export default function RatePage() {
               </li>
             ))}
           </ul>
+        </Panel>
+      )}
+      {(photos.length > 0 || choices.length > 0) && (
+        <Panel className="p-4">
+          <PanelHeader title="Clean up" subtitle="Keeps your cloud space small. Deleting cannot be undone." />
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label="Photographs older than" htmlFor="rate-age">
+                <Select id="rate-age" value={cleanupDays} onChange={(e) => setCleanupDays(e.target.value)}>
+                  <option value="30">30 days</option>
+                  <option value="90">90 days</option>
+                  <option value="180">180 days</option>
+                </Select>
+              </Field>
+              {confirmOld ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted">Delete {oldPhotos.length} photographs and their votes?</span>
+                  <Button
+                    size="xs"
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() => {
+                      setConfirmOld(false);
+                      void removePhotos(oldPhotos);
+                    }}
+                  >
+                    Yes, delete
+                  </Button>
+                  <Button size="xs" variant="ghost" onClick={() => setConfirmOld(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  variant="secondary"
+                  disabled={busy || oldPhotos.length === 0}
+                  onClick={() => setConfirmOld(true)}
+                >
+                  Delete {oldPhotos.length} old
+                </Button>
+              )}
+            </div>
+            <div>
+              {confirmVotes ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted">Delete all {choices.length} of your votes?</span>
+                  <Button size="xs" variant="danger" disabled={busy} onClick={() => void deleteMyVotes()}>
+                    Yes, delete
+                  </Button>
+                  <Button size="xs" variant="ghost" onClick={() => setConfirmVotes(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  variant="secondary"
+                  disabled={busy || choices.length === 0}
+                  onClick={() => setConfirmVotes(true)}
+                >
+                  Delete my votes
+                </Button>
+              )}
+            </div>
+          </div>
         </Panel>
       )}
     </Page>

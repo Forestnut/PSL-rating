@@ -129,6 +129,8 @@ export interface AnalysisState {
    */
   syncWithStorage: () => Promise<void>;
   removeAnalysis: (id: string) => Promise<void>;
+  /** Keeps only the newest `keep` snapshots of every analysis; returns how many were removed. */
+  trimSnapshots: (keep: number) => Promise<number>;
   /**
    * Call before storage is changed behind the store's back (a backup import): pending changes are
    * written first, so they are part of what the change sees. Throws while a change is left that is
