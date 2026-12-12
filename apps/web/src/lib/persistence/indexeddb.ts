@@ -37,6 +37,20 @@ import {
   type StoredImage,
 } from "./types";
 
+const restoreMesh3d = (candidate: JournaledAnalysis, stored: Analysis): JournaledAnalysis => {
+  let changed = false;
+  const next: Analysis["landmarkSets"] = { ...candidate.landmarkSets };
+  for (const key of Object.keys(stored.landmarkSets) as (keyof Analysis["landmarkSets"])[]) {
+    const kept = stored.landmarkSets[key]?.mesh3d;
+    const target = next[key];
+    if (kept && target && !target.mesh3d) {
+      changed = true;
+      next[key] = { ...target, mesh3d: kept };
+    }
+  }
+  return changed ? { ...candidate, landmarkSets: next } : candidate;
+};
+
 interface MetaRecord {
   key: string;
   value: {
@@ -263,7 +277,11 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
         // An entry from before write ids: all there is to go by is which one was edited later.
         if (candidate.updatedAt > stored.updatedAt) {
           await tx.store.put({
-            ...migrateAnalysis({ ...candidate, snapshots: stored.snapshots, snapshot: stored.snapshot }),
+            ...migrateAnalysis({
+              ...restoreMesh3d(candidate, stored),
+              snapshots: stored.snapshots,
+              snapshot: stored.snapshot,
+            }),
             revision: revisionOf(stored) + 1,
             writeId: standaloneWriteId(),
           });
@@ -281,7 +299,11 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
         // Still the record the change was made from. Stored under the id the tab gave this state, so
         // that tab — should it still be alive — recognises the record as its own.
         await tx.store.put({
-          ...migrateAnalysis({ ...candidate, snapshots: stored.snapshots, snapshot: stored.snapshot }),
+          ...migrateAnalysis({
+            ...restoreMesh3d(candidate, stored),
+            snapshots: stored.snapshots,
+            snapshot: stored.snapshot,
+          }),
           revision: revisionOf(stored) + 1,
           writeId: guard.writeId,
         });

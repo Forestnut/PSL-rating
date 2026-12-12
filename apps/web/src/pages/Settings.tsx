@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useLocation } from "react-router";
 import { ChevronDown } from "lucide-react";
 import { Page } from "@/components/layout/Page";
 import { Glass } from "@/components/ui/Glass";
@@ -22,9 +23,28 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "about", label: "About" },
 ];
 
+const tabForHash = (hash: string): Tab | null => {
+  if (hash === "#ai" || hash === "#detection") return "advanced";
+  if (hash === "#data" || hash === "#privacy") return "privacy";
+  return null;
+};
+
 /** A closed-by-default section: the title is the only text of its button. */
-const Accordion = ({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) => {
-  const [open, setOpen] = React.useState(false);
+const Accordion = ({
+  title,
+  hint,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  hint: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) => {
+  const [open, setOpen] = React.useState(defaultOpen);
+  React.useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
   return (
     <section className="rounded-lg border border-line bg-surface/50">
       <div className="flex items-center justify-between gap-3 p-3">
@@ -49,11 +69,17 @@ const Accordion = ({ title, hint, children }: { title: string; hint: string; chi
 
 export default function SettingsPage() {
   const hydrate = useSettingsStore((s) => s.hydrate);
-  const [tab, setTab] = React.useState<Tab>("defaults");
+  const { hash } = useLocation();
+  const [tab, setTab] = React.useState<Tab>(() => tabForHash(hash) ?? "defaults");
 
   React.useEffect(() => {
     hydrate();
   }, [hydrate]);
+
+  React.useEffect(() => {
+    const next = tabForHash(hash);
+    if (next) setTab(next);
+  }, [hash]);
 
   return (
     <Page width="form">
@@ -90,10 +116,18 @@ export default function SettingsPage() {
             Technical options for people who run their own AI server or want to tune face detection. FaceLab works fully
             without changing anything here.
           </Callout>
-          <Accordion title="AI providers" hint="Optional. Connect an AI service for written explanations.">
+          <Accordion
+            title="AI providers"
+            hint="Optional. Connect an AI service for written explanations."
+            defaultOpen={hash === "#ai"}
+          >
             <AiSettings />
           </Accordion>
-          <Accordion title="Detection" hint="How the face points are found in your photos.">
+          <Accordion
+            title="Detection"
+            hint="How the face points are found in your photos."
+            defaultOpen={hash === "#detection"}
+          >
             <DetectionSettings />
           </Accordion>
         </div>

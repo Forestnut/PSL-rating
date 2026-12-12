@@ -112,6 +112,8 @@ const OverrideControl = ({
   onClear: () => void;
 }) => {
   const [draft, setDraft] = React.useState<string>(value ? String(Math.round(value.score)) : "");
+  // Re-sync only when the stored score changes, not on every parent render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useEffect(() => setDraft(value ? String(Math.round(value.score)) : ""), [value?.score]);
   return (
     <div className="flex items-center gap-1">

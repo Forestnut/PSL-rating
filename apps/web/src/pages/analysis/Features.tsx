@@ -83,13 +83,13 @@ const FeaturesContent = ({ id }: { id: string }) => {
     }
     const binding = ai.bindingFor("vision");
     if (!binding) {
-      toast.error("No vision model configured", "Choose a provider and model in Settings → AI.");
+      toast.error("No vision model configured", "Choose a provider and model in Settings → Advanced → AI providers.");
       return;
     }
     if (!binding.local && !settings.ai.consentExternalImages) {
       toast.warn(
         "External image processing is off",
-        "This provider is remote. Enable “Allow sending images to remote providers” in Settings → AI, or use a local provider.",
+        "This provider is remote. Enable “Allow sending images to remote providers” in Settings → Advanced → AI providers, or use a local provider.",
       );
       return;
     }
@@ -181,7 +181,7 @@ const FeaturesContent = ({ id }: { id: string }) => {
         <Callout tone="accent" title="No vision model configured" icon={<AlertTriangle className="h-4 w-4" />}>
           Manual rating works without any model. For AI assessment configure a provider in{" "}
           <Link to="/settings#ai" className="text-accent hover:underline">
-            Settings → AI
+            Settings → Advanced → AI providers
           </Link>{" "}
           and pick a vision-capable model.
         </Callout>

@@ -389,12 +389,12 @@ export default function ComparePage() {
 
           <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
             <Panel className="min-w-0">
-              <PanelHeader title="Pillars" subtitle="Left is the hollow marker, right is the filled marker." dense />
+              <PanelHeader title="Categories" subtitle="Left is the hollow marker, right is the filled marker." dense />
               <div className="p-3">
                 {pillarRows.length > 0 ? (
                   <Dumbbell rows={pillarRows} />
                 ) : (
-                  <p className="text-sm text-faint">No pillar scores.</p>
+                  <p className="text-sm text-faint">No category scores.</p>
                 )}
               </div>
             </Panel>

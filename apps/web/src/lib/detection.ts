@@ -45,8 +45,10 @@ import {
   type NativeLogEntry,
 } from "./detectionLog";
 import { isRemoved, removalsBeside } from "@facelab/domain/landmarks/removal";
+import { quantizeMesh3d } from "@facelab/domain/geometry/mesh3d";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "@facelab/domain/landmarks/types";
 import type { HeadPose } from "@facelab/domain/analysis/types";
+import { assessDetectionQuality, largestFaceIndex } from "./detectionQuality";
 
 export type DetectionDelegate = "CPU" | "GPU";
 
@@ -71,7 +73,9 @@ export interface DetectionResult {
   /** Delegate that was asked for; differs from `delegate` when the GPU failed and the CPU answered. */
   requestedDelegate: DetectionDelegate;
   warnings: string[];
+  faceCount?: number;
   blendshapes?: Record<string, number>;
+  mesh3d?: [number, number, number][];
   diagnostics: DetectionDiagnostics;
 }
 
@@ -539,7 +543,7 @@ const createLandmarker = async (config: DetectorConfig, delegate: DetectionDeleg
           mod.FaceLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: candidate.url, delegate },
             runningMode: "IMAGE",
-            numFaces: 1,
+            numFaces: 2,
             outputFaceBlendshapes: true,
             outputFacialTransformationMatrixes: true,
             minFaceDetectionConfidence: 0.4,
@@ -862,7 +866,9 @@ export const detectLandmarks = async (
         loaded = landmarker;
         diagnostics = inferred.diagnostics;
         const result = inferred.result;
-        const mesh = result.faceLandmarks?.[0];
+        const faceCount = result.faceLandmarks?.length ?? 0;
+        const faceIndex = Math.max(0, largestFaceIndex(result.faceLandmarks ?? []));
+        const mesh = result.faceLandmarks?.[faceIndex];
         if (!mesh || mesh.length < 400) {
           throw new DetectionError(
             "no-face",
@@ -896,7 +902,7 @@ export const detectLandmarks = async (
         // Rolling from the eye line is more stable than the matrix-derived roll.
         const pupilLeft = points["pupil.l"];
         const pupilRight = points["pupil.r"];
-        const matrix = result.facialTransformationMatrixes?.[0]?.data;
+        const matrix = result.facialTransformationMatrixes?.[faceIndex]?.data;
         let pose = matrix ? poseFromMatrix(matrix) : null;
         if (pupilLeft && pupilRight) {
           let roll = (Math.atan2(pupilRight.y - pupilLeft.y, pupilRight.x - pupilLeft.x) * 180) / Math.PI;
@@ -905,9 +911,13 @@ export const detectLandmarks = async (
           pose = { yaw: pose?.yaw ?? 0, pitch: pose?.pitch ?? 0, roll };
         }
 
-        const blendshapes = result.faceBlendshapes?.[0]?.categories
+        warnings.push(...assessDetectionQuality({ mesh, faceCount, imageWidth: width, imageHeight: height, pose }));
+
+        // Blendshapes and the transformation matrix belong to the face that was chosen, not necessarily the first.
+        const mesh3d = mesh.length >= 468 ? quantizeMesh3d(mesh) : undefined;
+        const blendshapes = result.faceBlendshapes?.[faceIndex]?.categories
           ? Object.fromEntries(
-              result.faceBlendshapes[0].categories.map((category) => [category.categoryName, category.score]),
+              result.faceBlendshapes[faceIndex].categories.map((category) => [category.categoryName, category.score]),
             )
           : undefined;
 
@@ -919,7 +929,9 @@ export const detectLandmarks = async (
           delegate: landmarker.delegate,
           requestedDelegate,
           warnings,
+          faceCount,
           blendshapes,
+          mesh3d,
           diagnostics,
         };
       } catch (error) {
@@ -1065,6 +1077,8 @@ export const mergeDetection = (
     },
     pose: detection.pose ?? undefined,
   };
+  const mesh3d = detection.mesh3d ?? existing?.mesh3d;
+  if (mesh3d) set.mesh3d = mesh3d;
   const removed = removalsBeside(points, existing?.removed);
   if (removed) set.removed = removed;
   return { set, kept, superseded, dropped, withheld };

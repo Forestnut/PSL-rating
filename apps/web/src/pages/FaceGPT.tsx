@@ -22,6 +22,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
 import { Callout, EmptyState, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Select } from "@/components/ui/Controls";
+import { AIOffCard } from "@/components/analysis/AIOffCard";
 
 const MessageBubble = ({ message }: { message: ChatMessageRecord }) => {
   const isUser = message.role === "user";
@@ -174,7 +175,7 @@ export default function FaceGPTPage() {
     const text = input.trim();
     if (!text || sending) return;
     if (!providerId || !model) {
-      setError("Choose a provider and model first. Configure one in Settings → AI.");
+      setError("Choose a provider and model first. Configure one in Settings → Advanced → AI providers.");
       return;
     }
     const userMessage: ChatMessageRecord = { id: uid("msg"), role: "user", content: text, at: Date.now() };
@@ -316,6 +317,37 @@ export default function FaceGPTPage() {
         </Link>
       </>
     ) : null;
+
+  const aiOff = !ai.loading && (Boolean(ai.error) || providerOptions.length === 0);
+
+  if (aiOff) {
+    return (
+      <div className="mx-auto flex max-w-[960px] flex-col gap-4 p-4 lg:p-6" data-testid="facegpt-ai-off">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">FaceGPT</h1>
+          <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-muted">
+            Ask about your own measurements. It only sees the numbers of one analysis and never measures anything.
+          </p>
+        </div>
+        <AIOffCard unreachable={Boolean(ai.error)} />
+        {chats.length > 0 && (
+          <Panel>
+            <PanelHeader title="Saved conversations" dense />
+            <div className="divide-y divide-line/60">
+              {chats.map((chat) => (
+                <div key={chat.id} className="px-3 py-2 text-sm text-muted">
+                  <div className="font-medium text-ink">{chat.title}</div>
+                  <div className="text-2xs text-faint">
+                    {formatRelative(chat.updatedAt)} · {chat.messages.length} msg
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        )}
+      </div>
+    );
+  }
 
   return (
     // From `lg` the page is as high as the window and only the conversation scrolls. Below that the
@@ -495,7 +527,7 @@ export default function FaceGPTPage() {
                 placeholder={
                   providerId
                     ? "Ask about your measurements… (Enter to send, Shift+Enter for a new line)"
-                    : "Configure a provider in Settings → AI to start a conversation"
+                    : "Configure a provider in Settings → Advanced → AI providers to start a conversation"
                 }
                 aria-label="Message"
                 className="min-h-[44px] w-full resize-none rounded border border-line bg-canvas px-2 py-1.5 text-base text-ink outline-none focus:border-accent/50 sm:w-auto sm:flex-1"

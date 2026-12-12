@@ -423,6 +423,14 @@ describe("after the analysis has been stored and loaded again", () => {
     const { set } = mergeDetection("front", detectionOf(DETECTOR_IDS), stored);
     expect(set.detection).toMatchObject({ delegate: "CPU", requestedDelegate: "CPU" });
   });
+  it("keeps mesh3d from the detector or existing set when merging detection runs", () => {
+    const sampleMesh: [number, number, number][] = Array.from({ length: 468 }, (_, i) => [0.5, 0.5, -0.01 + i * 0]);
+    const initial = mergeDetection("front", detectionOf(DETECTOR_IDS, { mesh3d: sampleMesh })).set;
+    expect(initial.mesh3d).toHaveLength(468);
+
+    const nextWithoutMesh = mergeDetection("front", detectionOf(DETECTOR_IDS), initial).set;
+    expect(nextWithoutMesh.mesh3d).toEqual(sampleMesh);
+  });
 });
 
 describe("a result that arrives after the photograph changed", () => {

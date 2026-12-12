@@ -22,9 +22,10 @@ import {
 } from "@/lib/crop";
 import { canvasToBlob, renderEdited, type DecodedImage } from "@/lib/image";
 import { DETECTION_MAX_EDGE, detectLandmarks } from "@/lib/detection";
+import { classifyFaceCheck, classifyFaceCheckError, faceCheckBlocksConfirm, type FaceStatus } from "@/lib/photoCheck";
 import { useSettingsStore } from "@/store/settings";
 
-export type FaceStatus = "checking" | "found" | "none" | "unavailable";
+export type { FaceStatus };
 
 const PREVIEW_EDGE = 900;
 const HANDLES: { handle: Handle; className: string; cursor: string }[] = [
@@ -47,6 +48,7 @@ const ASPECT_OPTIONS = [
 const STATUS_BADGE: Record<FaceStatus, { tone: "neutral" | "good" | "bad" | "warn"; text: string }> = {
   checking: { tone: "neutral", text: "Looking for a face…" },
   found: { tone: "good", text: "Face found" },
+  multiple: { tone: "warn", text: "More than one face" },
   none: { tone: "bad", text: "No face found" },
   unavailable: { tone: "warn", text: "Face check unavailable" },
 };
@@ -82,6 +84,7 @@ export function PhotoPrep({
   const [aspectChoice, setAspectChoice] = React.useState<AspectChoice>("4:5");
   const [crop, setCrop] = React.useState<Rect | null>(null);
   const [status, setStatus] = React.useState<FaceStatus>("checking");
+  const [warnings, setWarnings] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [resetKey, setResetKey] = React.useState(0);
   const [preview, setPreview] = React.useState<{ url: string; scale: number } | null>(null);
@@ -116,6 +119,7 @@ export function PhotoPrep({
     setAspectChoice("4:5");
     setCrop(null);
     setStatus("checking");
+    setWarnings([]);
     setEditVersion(0);
     setResetKey((k) => k + 1);
   }, [open, image]);
@@ -142,6 +146,7 @@ export function PhotoPrep({
     if (!open || !bitmap) return;
     const run = ++runRef.current;
     setStatus("checking");
+    setWarnings([]);
     const full = orientedSize(bitmap.width, bitmap.height, quarter);
     const fallback = fullRect({ x: 0, y: 0, ...full }, aspect);
     setCrop(fallback);
@@ -150,17 +155,20 @@ export function PhotoPrep({
     detectLandmarks(canvas, "front", detectConfig)
       .then((result) => {
         if (run !== runRef.current) return;
+        const check = classifyFaceCheck(result);
         const box = pointsBox(Object.values(result.points));
-        setStatus(box ? "found" : "none");
+        setStatus(check.status);
+        setWarnings(check.warnings);
         if (box) {
           const face = { x: box.x / scale, y: box.y / scale, width: box.width / scale, height: box.height / scale };
           setCrop(faceCrop(face, inscribedBounds(full.width, full.height, 0), aspect));
+          if (check.status === "multiple") setEditVersion((v) => v + 1);
         }
       })
       .catch((error: unknown) => {
         if (run !== runRef.current) return;
-        const noFace = error instanceof Error && (error as { code?: string }).code === "no-face";
-        setStatus(noFace ? "none" : "unavailable");
+        setStatus(classifyFaceCheckError(error));
+        setWarnings([]);
       });
     // The aspect only matters for the first framing; later changes re-shape the crop directly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -175,11 +183,15 @@ export function PhotoPrep({
       const canvas = renderEdited(bitmap, { quarterTurns: quarter, angleDeg: angle, crop }, DETECTION_MAX_EDGE);
       detectLandmarks(canvas, "front", detectConfig)
         .then((result) => {
-          if (run === runRef.current) setStatus(Object.keys(result.points).length ? "found" : "none");
+          if (run !== runRef.current) return;
+          const check = classifyFaceCheck(result);
+          setStatus(check.status);
+          setWarnings(check.warnings);
         })
         .catch((error: unknown) => {
           if (run !== runRef.current) return;
-          setStatus((error as { code?: string }).code === "no-face" ? "none" : "unavailable");
+          setStatus(classifyFaceCheckError(error));
+          setWarnings([]);
         });
     }, 700);
     return () => window.clearTimeout(timer);
@@ -254,7 +266,7 @@ export function PhotoPrep({
   };
 
   const sexMissing = Boolean(sex?.required && sex.value === null);
-  const faceBlocks = requireFace && status === "none";
+  const faceBlocks = faceCheckBlocksConfirm(status, requireFace);
   const canConfirm = Boolean(image && crop && !busy && status !== "checking" && !sexMissing && !faceBlocks);
 
   const confirm = async () => {
@@ -263,7 +275,12 @@ export function PhotoPrep({
     try {
       const canvas = renderEdited(bitmap, { quarterTurns: quarter, angleDeg: angle, crop });
       const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
-      await onConfirm({ blob, width: canvas.width, height: canvas.height, faceFound: status === "found" });
+      await onConfirm({
+        blob,
+        width: canvas.width,
+        height: canvas.height,
+        faceFound: status === "found" || status === "multiple",
+      });
     } finally {
       setBusy(false);
     }
@@ -381,6 +398,20 @@ export function PhotoPrep({
                   ? "A clear, front-facing face is needed here. Try another photo, or turn and crop it."
                   : "You can still place the points by hand in the editor."}
               </p>
+            )}
+            {status === "multiple" && (
+              <p className="text-[13px] leading-relaxed text-muted">
+                {requireFace
+                  ? "More than one face is visible. Crop so only one person is in the frame."
+                  : "More than one face is visible — crop to a single face for the best result."}
+              </p>
+            )}
+            {warnings.length > 0 && status !== "multiple" && (
+              <ul className="space-y-1 text-xs leading-relaxed text-muted">
+                {warnings.slice(0, 2).map((warning, index) => (
+                  <li key={index}>{warning}</li>
+                ))}
+              </ul>
             )}
 
             <div className="space-y-1.5">
