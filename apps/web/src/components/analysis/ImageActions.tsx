@@ -10,6 +10,7 @@
  * counts what will go before it goes, and the undo afterwards puts it back from storage rather than
  * rebuilding it from a record that no longer matches.
  */
+import { FileInput } from "@/components/ui/Controls";
 import React from "react";
 import { AlertTriangle, Camera, ImagePlus, Loader2, Trash2, Undo2 } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -152,18 +153,13 @@ export const ImageActions = ({ view }: { view: ViewType }) => {
 
   return (
     <>
-      <input
+      <FileInput
         ref={inputRef}
-        type="file"
+        variant="hidden"
         accept="image/*"
-        className="hidden"
-        aria-label={`Choose a ${label(view)} photograph`}
-        data-testid={`image-input-${view}`}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          // A file input that keeps its value cannot be used to pick the same file twice.
-          event.target.value = "";
-          if (!file) return;
+        ariaLabel={`Choose a ${label(view)} photograph`}
+        testId={`image-input-${view}`}
+        onFiles={([file]) => {
           if (!file.type.startsWith("image/")) {
             toast.warn("That is not an image", "JPEG, PNG, WebP, and anything else this browser decodes.");
             return;
