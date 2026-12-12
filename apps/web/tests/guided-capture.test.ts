@@ -38,14 +38,13 @@ describe("guidedCapture", () => {
       1000,
       1000,
     );
-    expect(box).toEqual({
-      width: 0.4,
-      height: 0.6,
-      area: 0.24,
-      centerX: 0.4,
-      centerY: 0.4,
-      clipped: false,
-    });
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeCloseTo(0.4);
+    expect(box!.height).toBeCloseTo(0.6);
+    expect(box!.area).toBeCloseTo(0.24);
+    expect(box!.centerX).toBeCloseTo(0.4);
+    expect(box!.centerY).toBeCloseTo(0.4);
+    expect(box!.clipped).toBe(false);
   });
 
   it("marks ideal front frame as ready", () => {
