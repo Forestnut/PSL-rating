@@ -72,6 +72,7 @@ export interface DetectionResult {
   /** Delegate that was asked for; differs from `delegate` when the GPU failed and the CPU answered. */
   requestedDelegate: DetectionDelegate;
   warnings: string[];
+  faceCount?: number;
   blendshapes?: Record<string, number>;
   diagnostics: DetectionDiagnostics;
 }
@@ -925,6 +926,7 @@ export const detectLandmarks = async (
           delegate: landmarker.delegate,
           requestedDelegate,
           warnings,
+          faceCount,
           blendshapes,
           diagnostics,
         };

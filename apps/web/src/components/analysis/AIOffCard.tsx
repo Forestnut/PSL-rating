@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Surfaces";
 
 /** Shown instead of the AI forms when no model can be used. AI is optional; nothing else depends on it. */
-export const AIOffCard = ({ id, unreachable }: { id: string; unreachable: boolean }) => (
+export const AIOffCard = ({ id, unreachable }: { id?: string; unreachable: boolean }) => (
   <Panel className="p-5" data-testid="ai-off-card">
     <div className="flex flex-wrap items-start gap-3">
       <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-faint" aria-hidden />
@@ -17,16 +17,26 @@ export const AIOffCard = ({ id, unreachable }: { id: string; unreachable: boolea
           Your score, your plan and your report are computed on this device and work exactly the same without it.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Link to={`/analysis/${id}/scoring`}>
-            <Button size="sm" variant="primary">
-              See your score
-            </Button>
-          </Link>
-          <Link to={`/analysis/${id}/report`}>
-            <Button size="sm" variant="secondary">
-              Open the report
-            </Button>
-          </Link>
+          {id ? (
+            <>
+              <Link to={`/analysis/${id}/scoring`}>
+                <Button size="sm" variant="primary">
+                  See your score
+                </Button>
+              </Link>
+              <Link to={`/analysis/${id}/report`}>
+                <Button size="sm" variant="secondary">
+                  Open the report
+                </Button>
+              </Link>
+            </>
+          ) : (
+            <Link to="/">
+              <Button size="sm" variant="primary">
+                Open analyses
+              </Button>
+            </Link>
+          )}
           <Link to="/settings#ai">
             <Button size="sm" variant="ghost">
               Connect a model (Advanced)
