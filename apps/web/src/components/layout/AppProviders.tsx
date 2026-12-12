@@ -62,8 +62,10 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
 
   React.useEffect(() => {
     if (recovered.length === 0) return;
+    // Announce once: clearing the list keeps a remount (navigation, hot reload) from showing it again.
+    useAnalysisStore.setState({ recovered: [] });
     toast.info(
-      "Unsaved change restored",
+      "Last edit recovered",
       recovered.length === 1
         ? "The last edit of one analysis had not reached storage. It has been restored from the recovery copy."
         : `The last edits of ${recovered.length} analyses had not reached storage. They have been restored from the recovery copy.`,

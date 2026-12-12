@@ -75,7 +75,8 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
       {expanded && missing.length > 0 && (
         <div className="mt-1 rounded border border-line/60 px-1.5 py-1">
           <div className="micro-label mb-1">
-            Missing inputs (weight {Math.round(missing.reduce((acc, c) => acc + c.weight, 0) * 100)}%)
+            Missing measurements (together {Math.round(missing.reduce((acc, c) => acc + c.weight, 0) * 100)}% of this
+            category)
           </div>
           {missing.map((contribution) => (
             <div
@@ -90,7 +91,9 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
                 {contribution.label}
                 {contribution.reason && <span className="text-faint"> — {contribution.reason}</span>}
               </span>
-              <span className="shrink-0">{(contribution.weight * 100).toFixed(0)}%</span>
+              <span className="shrink-0" title="Share of this category that the missing measurement would carry.">
+                {(contribution.weight * 100).toFixed(0)}%
+              </span>
             </div>
           ))}
         </div>
@@ -197,8 +200,10 @@ const ScoringContent = ({ id }: { id: string }) => {
   const ranked = (scores.pillars as PillarScore[])
     .filter((pillar) => pillar.score !== null)
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  const strongest = ranked.slice(0, 3);
-  const weakest = ranked.length > 3 ? ranked.slice(-3).reverse() : ranked.slice(-Math.min(ranked.length, 1));
+  // One category is never both a strength and the thing holding the score back.
+  const strongCount = Math.min(3, Math.ceil(ranked.length / 2));
+  const strongest = ranked.slice(0, strongCount);
+  const weakest = ranked.slice(strongCount).slice(-3).reverse();
   const nextStep =
     (scores.gaps ?? [])[0]?.action ??
     (weakest[0]
@@ -408,12 +413,17 @@ const ScoringContent = ({ id }: { id: string }) => {
                         <span className="min-w-0 text-muted sm:truncate" data-part="input-name">
                           {item.label}
                           {/* Different inputs can share a display name (the same measurement scored in two pillars); the id tells them apart. */}
-                          {ambiguousMissingLabels.has(item.label) && (
+                          {ambiguousMissingLabels.has(item.label) && !usedBy && (
                             <span className="numeric text-faint"> {item.id}</span>
                           )}
                           {usedBy && <span className="text-faint"> · {usedBy}</span>}
                         </span>
-                        <span className="numeric shrink-0 text-faint">w {(item.weight * 100).toFixed(0)}%</span>
+                        <span
+                          className="numeric shrink-0 text-faint"
+                          title="How much this measurement counts toward the score, compared with a standard one (×1.0)."
+                        >
+                          counts ×{item.weight.toFixed(1)}
+                        </span>
                       </div>
                       {/* The reason is never cut: which landmarks or which photograph is the point of the row. */}
                       <div className="text-faint" data-reason>

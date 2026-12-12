@@ -278,6 +278,7 @@ export default function ComparePage() {
         <EmptyState
           icon={<GitCompareArrows className="h-4 w-4" />}
           title="Nothing to compare yet"
+          titleAs="h1"
           description="Comparison works over stored analyses and snapshots. Create an analysis, take a snapshot, change something, then compare the two states."
           action={
             <Link to="/new">
@@ -374,7 +375,7 @@ export default function ComparePage() {
                       >
                         {side.scores.partial ? "partial · " : ""}
                         {side.scores.basis
-                          ? `${side.scores.basis.scored} of ${side.scores.basis.asked} inputs`
+                          ? `${side.scores.basis.scored} of ${side.scores.basis.asked} measurements`
                           : `coverage ${Math.round(side.scores.coverage * 100)}%`}{" "}
                         · engine {side.scores.engineVersion}
                       </Badge>

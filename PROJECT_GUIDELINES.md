@@ -628,7 +628,7 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
   a landmark set exists — which is before detection has delivered a point — so it records no score and 0 % coverage,
   and the next automatic one is ten minutes away. Found 2026-11-17; not changed (it decides what gets recorded).
 - **Phones: laid out and operated in emulation only, upright only.** Every view fits and works by touch at 320 to
-  430 px in Chromium with emulated touch (`apps/web/e2e/synthetic/responsive.e2e.ts`). No real device has been used — the
+  430 px in Chromium with emulated touch (`apps/web/e2e/synthetic/views.e2e.ts`). No real device has been used — the
   checklist for one is `docs/phone-test-checklist.md` — and a phone lying on its side has never been tested: one
   emulated look found the width fitting and the photograph in the editor smaller than on the same phone upright.
 - Guide layers are not persisted between editor visits (tool/layer preferences reset on navigation).

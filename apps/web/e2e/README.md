@@ -105,8 +105,7 @@ e2e/
                             the raw mesh; can alter the picture first (mirror, scale, blur, exposure, rotate, cover,
                             JPEG) and draw points over it. Used by visibility/ and datasets/
   synthetic/                import-detect, editor, redetect, removal, autosave, two-tabs, scoring, detection-failure,
-                            routes, third-party, responsive (every view at five phone widths, by finger, and at
-                            four wider ones — about half of the suite's tests and of its time)
+                            routes, third-party, views (every screen at five phone widths and on a desktop)
   real/                     photographs.e2e.ts, README.md, manifest.example.json
   bench/                    mediapipe.bench.ts, page.html, protobuf.ts
   visibility/               mesh-visibility.exp.ts; pose-calibration.exp.ts and its record,
@@ -139,37 +138,13 @@ title, a language, and a name or label on every button, link and field. Run it a
 `pnpm --filter @facelab/web build && pnpm test:e2e:run -- e2e/synthetic/views.e2e.ts`. (The e2e run serves `dist/`, so
 build first.)
 
-### Phones (older, long suite)
+### Phones
 
-> `responsive.e2e.ts` was written for the UI before the rebuild (old menus, pages that no longer exist) and its
-> set-up fails in a container. Treat it as a source of ideas until it is brought up to date; `views.e2e.ts` is the
-> current check.
-
-`responsive.e2e.ts` opens every view of the app — seventeen — at 320, 360, 375, 390 and 430 px, as a phone:
-`asPhone(page, width)` sets the viewport with `isMobile` and `hasTouch`, so the browser lays the page out the way a
-phone does (a page wider than the screen is **zoomed out** to fit, which `scrollWidth` alone would not show) and
-`(pointer: coarse)` matches. The height is that of a phone of that width (`PHONE_HEIGHTS`): the narrowest are also
-the shortest.
-
-What is asserted is not only the width:
-
-| Helper                  | Asks                                                                                                                                                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pageFit(page)`         | is the page as wide as the screen, at zoom 1; does anything reach past the edge without being clipped or scrolled; which controls are under 40 px high                                         |
-| `reach(page, selector)` | can each of these be hit: has a size, is on the screen, is drawn (`opacity`), its text is not cut, and the element at its centre is itself — nothing lies over it                              |
-| `cutPlaceholders(page)` | does the placeholder of every empty field fit the field                                                                                                                                        |
-| `fingers(page)`         | `tap`, `drag` (with `cancel`), `pinch` — touch events through the debugger, so the page gets `pointerdown` with `pointerType: "touch"`, `touchend`, and the click the browser adds after a tap |
-
-Each view also has a `purpose`: what it is for, checked by what is on the screen — the report's reference column, a
-block per metric with all six parts, the editor's canvas as wide as the screen with its controls under it. A view
-that fits because something was hidden fails there.
-
-Three things learnt the hard way, kept here so they are not learnt again: a toast lies over the lower edge for
-five seconds and covers what is under it (`dismissNotifications`); the canvas's position goes stale after any scroll
-(`canvasInView` before every gesture); and one analysis used at every width keeps what a failed test left behind
-(`keepStoredCopy` after set-up, `restoreStoredCopy` before each width).
-
-`pnpm test:e2e:run -- e2e/synthetic/responsive.e2e.ts -t "375 px wide"` runs one width (about two minutes).
+`views.e2e.ts` opens every screen at 320, 360, 375, 390 and 430 px as a phone (`asPhone` sets `isMobile` and
+`hasTouch`, so a page wider than the screen is zoomed out and `pageFit` notices) and on a desktop. It asserts that
+nothing is wider than the screen or pushed past its edge, that every touch control is at least 40 px high, that each
+screen has names, labels, one h1 and a visible focus. The older, much longer `responsive.e2e.ts` (old menus, removed
+pages) was deleted in P5; its editor-by-finger tests (tap, drag, pinch) are not replaced yet.
 
 ### Ending a page without telling it
 
