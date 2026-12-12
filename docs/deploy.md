@@ -61,10 +61,11 @@ Domena w stylu `facelab.pl` to koszt, ale **nie jest potrzebna**. Adres `*.verce
 
 Każdy push tworzy podgląd (preview) i Vercel trzyma je w nieskończoność. Ustaw krótszy czas:
 
-1. **Ręcznie (najprościej):** Vercel → projekt `facelab` → Settings → Build & Deployment → *Deployment Retention*:
+1. **Ręcznie w panelu Vercel (najprościej — ok. 10 sekund):** Vercel → projekt `facelab` → Settings → Build & Deployment → *Deployment Retention*:
    podglądy 1 miesiąc, nieudane 3 dni, anulowane 3 dni. Produkcji nie ruszaj.
-2. **Skryptem:** `scripts/vercel-retention.sh` wysyła to samo przez API. Domyślnie tylko pokazuje, co wyśle
+2. **Skryptem (`bash`):** `scripts/vercel-retention.sh` wysyła to samo przez API. Domyślnie tylko pokazuje, co wyśle
    (`VERCEL_TEAM_ID=… scripts/vercel-retention.sh`); z `--apply` i `VERCEL_TOKEN` naprawdę zmienia ustawienie.
+   To skrypt `bash`, więc na Windowsie trzeba go uruchomić w **Git Bash** lub **WSL** (nie bezpośrednio w PowerShellu, gdzie otworzy się okno edytora albo zawiesi bez powłoki `bash`). Jeśli ustawisz retencję ręcznie w panelu (krok 1), nie musisz go w ogóle odpalać.
 
 Usunięcie wdrożenia jest nieodwracalne, więc nic tu nie dzieje się samo. Wdrożenie produkcyjne i alias
 `facelab-alpha` zostają; poprzednie wdrożenie produkcyjne trzeba zostawić do ewentualnego cofnięcia (rollback).
