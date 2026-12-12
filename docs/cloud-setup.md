@@ -66,7 +66,7 @@ Migracja `supabase/migrations/20261206000000_shared_sets.sql` dodaje zbiory, do 
 
 ## Logowanie przez Google (kod gotowy, trzeba kilku kliknięć)
 
-Aplikacja ma już przycisk „Continue with Google” na ekranie Account, ale **jest ukryty**, dopóki nie włączysz go zmienną `FACELAB_AUTH_GOOGLE=on`. Dzięki temu nikt nie trafi na przycisk, który jeszcze nie działa. Hasło i e-mail działają niezależnie od tego.
+Przycisk „Continue with Google” jest **zawsze widoczny** na ekranie Account (gdy Supabase jest skonfigurowany). Dopóki Google nie jest włączony w Supabase (krok 4), kliknięcie pokazuje komunikat „Google sign-in is not set up yet”. Hasło i e-mail działają niezależnie od tego. Przycisk można ukryć zmienną `FACELAB_AUTH_GOOGLE=off`.
 
 Jednorazowo, około 10 minut (to Twoje konta, więc robisz to Ty):
 
@@ -78,10 +78,20 @@ Jednorazowo, około 10 minut (to Twoje konta, więc robisz to Ty):
    - Zapisz i skopiuj **Client ID** oraz **Client secret**.
 4. **Supabase.** Panel projektu → *Authentication → Sign In / Providers → Google* → włącz, wklej Client ID i Client secret → *Save*. Sekret trafia **tylko tutaj**: nie do repo, nie do Vercela, nie do czatu.
 5. **Adresy zwrotne.** *Authentication → URL Configuration*: *Site URL* = `https://facelab-alpha.vercel.app`; w *Redirect URLs* dodaj `https://facelab-alpha.vercel.app/account` i `http://localhost:3000/account`.
-6. **Vercel.** *Settings → Environment Variables*: `FACELAB_AUTH_GOOGLE` = `on` (Production, Preview, Development) → *Redeploy*. Lokalnie to samo w `.env.local`.
+6. **Vercel.** Nic nie trzeba ustawiać (przycisk jest domyślnie włączony). Zmienna `FACELAB_AUTH_GOOGLE=off` ukryje go.
 7. **Test.** Otwórz `/account`, powinien być przycisk Google. Po zalogowaniu zobaczysz swój adres i dopisek „(Google)”.
 
 Jeśli po kliknięciu pojawi się komunikat o „provider is not enabled”, pominięty został krok 4 (albo zapisz nie przeszedł). Jeśli Google zgłasza `redirect_uri_mismatch`, adres z kroku 3 różni się od adresu w Twoim projekcie Supabase (porównaj literka po literce).
+
+### Maile z FaceLab (szablony)
+
+Domyślne maile Supabase mają angielski, bezosobowy wygląd. W repo są gotowe szablony w `supabase/email-templates/`. Wklejenie (ok. 3 minuty):
+
+1. Panel Supabase → *Authentication → Emails* (w nowszych panelach *Email Templates*).
+2. Dla każdego szablonu z tabeli w `supabase/email-templates/README.md`: otwórz go, w polu *Subject* wpisz temat z tabeli, w polu treści wklej całą zawartość pliku `.html` (tryb *Source*), *Save*.
+3. Test: *Create account* z nowym adresem na `/account`, sprawdź, czy mail ma nagłówek „FaceLab” i niebieski przycisk.
+
+Ograniczenia, uczciwie: nadawca nadal będzie „Supabase Auth” (`noreply@mail.app.supabase.io`). Zmienia się go tylko przez własny SMTP (*Authentication → SMTP Settings*, np. Resend), a to wymaga własnej domeny. Na razie tego nie robimy. Domyślny serwer ma też niski limit (kilka maili na godzinę), więc przy testach wyłącz „Confirm email” (*Authentication → Sign In / Providers → Email*) albo użyj Google.
 
 ### Reset hasła i potwierdzenie e-maila
 
