@@ -45,6 +45,7 @@ import {
   type NativeLogEntry,
 } from "./detectionLog";
 import { isRemoved, removalsBeside } from "@facelab/domain/landmarks/removal";
+import { quantizeMesh3d } from "@facelab/domain/geometry/mesh3d";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "@facelab/domain/landmarks/types";
 import type { HeadPose } from "@facelab/domain/analysis/types";
 import { assessDetectionQuality, largestFaceIndex } from "./detectionQuality";
@@ -74,6 +75,7 @@ export interface DetectionResult {
   warnings: string[];
   faceCount?: number;
   blendshapes?: Record<string, number>;
+  mesh3d?: [number, number, number][];
   diagnostics: DetectionDiagnostics;
 }
 
@@ -912,6 +914,7 @@ export const detectLandmarks = async (
         warnings.push(...assessDetectionQuality({ mesh, faceCount, imageWidth: width, imageHeight: height, pose }));
 
         // Blendshapes and the transformation matrix belong to the face that was chosen, not necessarily the first.
+        const mesh3d = mesh.length >= 468 ? quantizeMesh3d(mesh) : undefined;
         const blendshapes = result.faceBlendshapes?.[faceIndex]?.categories
           ? Object.fromEntries(
               result.faceBlendshapes[faceIndex].categories.map((category) => [category.categoryName, category.score]),
@@ -928,6 +931,7 @@ export const detectLandmarks = async (
           warnings,
           faceCount,
           blendshapes,
+          mesh3d,
           diagnostics,
         };
       } catch (error) {
@@ -1073,6 +1077,8 @@ export const mergeDetection = (
     },
     pose: detection.pose ?? undefined,
   };
+  const mesh3d = detection.mesh3d ?? existing?.mesh3d;
+  if (mesh3d) set.mesh3d = mesh3d;
   const removed = removalsBeside(points, existing?.removed);
   if (removed) set.removed = removed;
   return { set, kept, superseded, dropped, withheld };

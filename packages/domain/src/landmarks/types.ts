@@ -99,6 +99,11 @@ export interface LandmarkSet {
   pose?: { yaw: number; pitch: number; roll: number };
   /** Optional detector blendshapes (expression coefficients) for occlusion/expression hints. */
   blendshapes?: Record<string, number>;
+  /**
+   * Optional quantized MediaPipe FaceMesh vertices (`[x, y, z]` normalized coordinates) captured at
+   * detection time for visual-only 3D preview. Never used in 2D metric or score calculations.
+   */
+  mesh3d?: readonly (readonly [number, number, number])[];
   /** Detector provenance for reproducibility. */
   detection?: {
     provider: "mediapipe" | "manual" | "template" | "imported";
