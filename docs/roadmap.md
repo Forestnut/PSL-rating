@@ -154,9 +154,9 @@ inspiracją FaceIQ Labs, ale z własnym charakterem.
 
 Cel: model 3D twarzy z adnotacjami — punkty, linie i uzasadnienia na obracanym modelu na stronie.
 
-- [ ] Szybka wygrana już po etapie 2: podgląd 3D siatki MediaPipe (468 punktów ma głębokość) z naszymi punktami
-      i liniami, w React Three Fiber. To wizualizacja, nie pomiar.
-- [ ] Rekonstrukcja ze zdjęć lub filmu: dopasowanie modelu morfometrycznego twarzy (3DMM) albo fotogrametria z
+- [x] Research i ocena podejść 3D (3D-0): porównanie siatki MediaPipe 468 pkt, 3DMM (FLAME/DECA) oraz czujników głębi w [docs/research/3d-face.md](research/3d-face.md).
+- [x] Szybka wygrana już po etapie 2 (3D-1): podgląd 3D siatki MediaPipe (468 punktów ma głębokość) z naszymi punktami i liniami we własnym rzutniku Canvas 2D (`FaceMesh3D`), bez ciężkich lub płatnych zależności. To wizualizacja, nie pomiar.
+- [ ] Rekonstrukcja ze zdjęć lub filmu (3D-2): dopasowanie modelu morfometrycznego twarzy (3DMM) albo fotogrametria z
       filmu dookoła głowy; ewentualnie czujnik głębi telefonu (np. TrueDepth).
 - [ ] Zmierzyć dokładność względem pomiarów 2D, zanim liczby z 3D trafią do wyniku. Uwaga: popularne modele 3DMM
       (np. FLAME) mają licencje niekomercyjne — sprawdzić przed wyborem.

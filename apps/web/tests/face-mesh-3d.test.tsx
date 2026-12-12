@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { renderToString } from "react-dom/server";
+import type { LandmarkSet } from "@facelab/domain/landmarks/types";
+import { FaceMesh3D } from "../src/components/results/FaceMesh3D";
+import { FaceStage } from "../src/components/results/FaceStage";
+
+const meshOf = (count = 468): [number, number, number][] =>
+  Array.from({ length: count }, (_, i) => [0.3 + ((i % 20) / 20) * 0.4, 0.2 + Math.floor(i / 20) * 0.02, -0.02]);
+
+const setWithMesh = (overrides: Partial<LandmarkSet> = {}): LandmarkSet => ({
+  view: "front",
+  points: {
+    nasion: { x: 500, y: 360, z: -0.03, confidence: 0.9, source: "detected" },
+    pronasale: { x: 500, y: 480, z: -0.07, confidence: 0.9, source: "detected" },
+    subnasale: { x: 500, y: 540, z: -0.03, confidence: 0.9, source: "detected" },
+    menton: { x: 500, y: 740, z: -0.01, confidence: 0.9, source: "detected" },
+    "zygion.r": { x: 300, y: 470, z: 0.02, confidence: 0.9, source: "detected" },
+    "zygion.l": { x: 700, y: 470, z: 0.02, confidence: 0.9, source: "detected" },
+  },
+  customDefs: [],
+  mesh3d: meshOf(468),
+  ...overrides,
+});
+
+describe("FaceMesh3D SSR and controls", () => {
+  it("renders visual-only disclaimer, angle presets, and layer toggles for dense 468-pt meshes", () => {
+    const html = renderToString(
+      <FaceMesh3D
+        landmarkSet={setWithMesh()}
+        imageWidth={1000}
+        imageHeight={1200}
+        selectedLandmarkIds={["pronasale"]}
+        onBack={() => {}}
+      />,
+    );
+
+    expect(html).toContain('data-testid="face-mesh-3d"');
+    expect(html).toContain("468-pt mesh");
+    expect(html).toContain("3D preview · visual only, not used for measurements");
+    expect(html).toContain("Front");
+    expect(html).toContain("3/4 L");
+    expect(html).toContain("3/4 R");
+    expect(html).toContain("Profile");
+    expect(html).toContain("Contours");
+    expect(html).toContain("Landmarks");
+    expect(html).toContain("Proportions");
+    expect(html).toContain("2D photo");
+  });
+
+  it("renders landmark depth fallback badge when dense mesh3d is absent", () => {
+    const fallbackSet = setWithMesh({ mesh3d: undefined });
+    const html = renderToString(<FaceMesh3D landmarkSet={fallbackSet} imageWidth={1000} imageHeight={1200} />);
+
+    expect(html).toContain("Landmark depth");
+    expect(html).toContain("3D preview · visual only, not used for measurements");
+  });
+});
+
+describe("FaceStage 3D toggle integration", () => {
+  const image = { width: 1000, height: 1200, rotation: 0 };
+
+  it("shows the 3D toggle button on front view when 3D geometry is available", () => {
+    const html = renderToString(
+      <FaceStage
+        view="front"
+        image={image}
+        imageUrl="blob:front"
+        landmarkSet={setWithMesh()}
+        overlay={null}
+        selected={null}
+        title="Test"
+      />,
+    );
+    expect(html).toContain('data-testid="stage-3d-toggle"');
+  });
+
+  it("hides the 3D toggle button on side view or when landmarks lack 3D data", () => {
+    const sideHtml = renderToString(
+      <FaceStage
+        view="side"
+        image={image}
+        imageUrl="blob:side"
+        landmarkSet={setWithMesh({ view: "side" })}
+        overlay={null}
+        selected={null}
+        title="Test"
+      />,
+    );
+    expect(sideHtml).not.toContain('data-testid="stage-3d-toggle"');
+
+    const flatHtml = renderToString(
+      <FaceStage
+        view="front"
+        image={image}
+        imageUrl="blob:front"
+        landmarkSet={{
+          view: "front",
+          points: { nasion: { x: 500, y: 360, confidence: 1, source: "manual" } },
+          customDefs: [],
+        }}
+        overlay={null}
+        selected={null}
+        title="Test"
+      />,
+    );
+    expect(flatHtml).not.toContain('data-testid="stage-3d-toggle"');
+  });
+});

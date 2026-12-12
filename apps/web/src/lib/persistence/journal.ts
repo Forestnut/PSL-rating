@@ -37,6 +37,23 @@
 import type { Analysis } from "@facelab/domain/analysis/types";
 import type { JournaledAnalysis, RecoveryGuard, RecoveryOutcome } from "./types";
 
+const stripMeshForJournal = (landmarkSets: Analysis["landmarkSets"]): Analysis["landmarkSets"] => {
+  let changed = false;
+  const out: Analysis["landmarkSets"] = {};
+  for (const key of Object.keys(landmarkSets) as (keyof Analysis["landmarkSets"])[]) {
+    const set = landmarkSets[key];
+    if (!set) continue;
+    if (set.mesh3d !== undefined) {
+      changed = true;
+      const { mesh3d: _mesh, ...clean } = set;
+      out[key] = clean;
+    } else {
+      out[key] = set;
+    }
+  }
+  return changed ? out : landmarkSets;
+};
+
 /** Slots of this build: `<prefix><analysis id><separator><page session>`. */
 export const UNSAVED_JOURNAL_PREFIX = "facelab.unsaved.v2:";
 /**
@@ -175,13 +192,14 @@ export const createUnsavedJournal = (
       if (!storage) return false;
       try {
         const { snapshots: _history, snapshot: _latest, ...rest } = analysis;
+        const landmarkSets = stripMeshForJournal(rest.landmarkSets);
         const entry: UnsavedEntry = {
           version: 2,
           id: analysis.id,
           session,
           updatedAt: analysis.updatedAt,
           writtenAt: Date.now(),
-          analysis: rest,
+          analysis: landmarkSets === rest.landmarkSets ? rest : { ...rest, landmarkSets },
           ...(guard ? { expect: [...guard.expect], writeId: guard.writeId } : {}),
         };
         storage.setItem(ownKey(analysis.id), JSON.stringify(entry));

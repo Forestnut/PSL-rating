@@ -1074,6 +1074,26 @@ describe("recovery at start-up", () => {
     expect(journal.entries()).toEqual([]);
   });
 
+  it("strips mesh3d in the localStorage journal while keeping stored mesh3d on crash recovery", async () => {
+    const sampleMesh: [number, number, number][] = Array.from({ length: 468 }, () => [0.5, 0.5, -0.02]);
+    const storedRecord = analysis("mesh-rec", 10, "stored");
+    storedRecord.landmarkSets.front = { view: "front", points: {}, customDefs: [], mesh3d: sampleMesh };
+    await repositories.analyses.save(storedRecord);
+
+    const storage = memoryStorage();
+    const journal = journalOn(storage);
+    const edited = analysis("mesh-rec", 20, "edited");
+    edited.landmarkSets.front = { view: "front", points: {}, customDefs: [], mesh3d: sampleMesh };
+    expect(journal.write(edited)).toBe(true);
+    expect(journal.entry("mesh-rec")?.analysis.landmarkSets.front?.mesh3d).toBeUndefined();
+
+    const replay = await replayUnsavedJournal(journal, repositories.analyses.recover);
+    expect(replay.recovered).toEqual(["mesh-rec"]);
+    const loaded = await repositories.analyses.load("mesh-rec");
+    expect(loaded?.name).toBe("edited");
+    expect(loaded?.landmarkSets.front?.mesh3d).toEqual(sampleMesh);
+  });
+
   it("never overwrites a record that is as new or newer", async () => {
     await repositories.analyses.save(analysis("a", 30, "saved by another tab"));
     const journal = journalOn(memoryStorage());
