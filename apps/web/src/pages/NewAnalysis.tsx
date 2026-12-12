@@ -1,10 +1,13 @@
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { useNavigate } from "react-router";
-import { Check, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Check, Crop, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
-import { decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
+import { decodeBlobImage, decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
+import { detectLandmarks } from "@/lib/detection";
+import { PhotoPrep, type FaceStatus } from "@/components/analysis/PhotoPrep";
+import { SexChoice } from "@/components/analysis/SexChoice";
 import { putImage } from "@/lib/persistence";
 import { primeImageUrl } from "@/lib/imageCache";
 import { assignRole, composeQuality, suggestView } from "@facelab/domain/analysis/quality";
@@ -22,6 +25,8 @@ interface Staged {
   decoded: DecodedImage;
   role: ImageRole;
   quality: ImageQualityReport;
+  /** Result of the face check; a profile photo is not checked (the detector looks at faces from the front). */
+  face: FaceStatus | "skipped";
 }
 
 const ROLE_OPTIONS = [
@@ -45,13 +50,31 @@ export default function NewAnalysisPage() {
   const [progress, setProgress] = React.useState<string>("");
   const [name, setName] = React.useState("");
   const [profileId, setProfileId] = React.useState(settings.analysis.defaultProfileId);
-  const [targetSex, setTargetSex] = React.useState<"male" | "female" | null>(settings.analysis.targetSex);
+  // Never taken from an earlier choice without the person pressing it: the last choice is only a hint.
+  const [targetSex, setTargetSex] = React.useState<"male" | "female" | null>(null);
+  const [sexSkipped, setSexSkipped] = React.useState(false);
+  const [prepKey, setPrepKey] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const checkedRef = React.useRef(new Set<string>());
 
   React.useEffect(() => {
     setProfileId(settings.analysis.defaultProfileId);
-    setTargetSex(settings.analysis.targetSex);
-  }, [settings.analysis.defaultProfileId, settings.analysis.targetSex]);
+  }, [settings.analysis.defaultProfileId]);
+
+  // Face check for each staged photograph, one at a time (the detector is serialised anyway).
+  React.useEffect(() => {
+    const next = staged.find((entry) => entry.face === "checking" && !checkedRef.current.has(entry.key));
+    if (!next) return;
+    checkedRef.current.add(next.key);
+    const setFace = (face: FaceStatus | "skipped") =>
+      setStaged((current) => current.map((entry) => (entry.key === next.key ? { ...entry, face } : entry)));
+    detectLandmarks(next.decoded.bitmap, "front", {
+      modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
+      delegate: settings.detection.delegate,
+    })
+      .then((result) => setFace(Object.keys(result.points).length ? "found" : "none"))
+      .catch((error: unknown) => setFace((error as { code?: string }).code === "no-face" ? "none" : "unavailable"));
+  }, [staged, settings.detection.modelUrls, settings.detection.delegate]);
 
   const addFiles = async (files: FileList | File[]) => {
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
@@ -84,6 +107,7 @@ export default function NewAnalysisPage() {
               suggested,
             ),
             quality,
+            face: suggested === "side" ? "skipped" : "checking",
           },
         ]);
       } catch (error) {
@@ -103,13 +127,43 @@ export default function NewAnalysisPage() {
   };
 
   const updateRole = (key: string, role: ImageRole) => {
-    setStaged((current) => current.map((s) => (s.key === key ? { ...s, role } : s)));
+    setStaged((current) =>
+      current.map((s) => {
+        if (s.key !== key) return s;
+        // A role change from or to profile changes whether a front face check makes sense.
+        const face: Staged["face"] = role === "side" ? "skipped" : s.face === "skipped" ? "checking" : s.face;
+        if (face === "checking") checkedRef.current.delete(key);
+        return { ...s, role, face };
+      }),
+    );
+  };
+
+  /** The cropped photograph replaces the staged one; its quality and face check are redone. */
+  const applyPrep = async (key: string, blob: Blob) => {
+    const entry = staged.find((s) => s.key === key);
+    if (!entry) return;
+    const decoded = await decodeBlobImage(blob, entry.decoded.fileName);
+    const quality = composeQuality({
+      stats: pixelStats(decoded.bitmap),
+      set: null,
+      imageWidth: decoded.width,
+      imageHeight: decoded.height,
+    });
+    URL.revokeObjectURL(entry.decoded.objectUrl);
+    checkedRef.current.delete(key);
+    setStaged((current) =>
+      current.map((s) =>
+        s.key === key ? { ...s, decoded, quality, face: s.role === "side" ? "skipped" : "checking" } : s,
+      ),
+    );
+    setPrepKey(null);
   };
 
   const roles = staged.map((s) => s.role);
   const duplicateRole = roles.length !== new Set(roles).size;
   const hasFront = roles.includes("front");
-  const canCreate = staged.length > 0 && !duplicateRole && !busy;
+  const sexAnswered = targetSex !== null || sexSkipped;
+  const canCreate = staged.length > 0 && !duplicateRole && !busy && sexAnswered;
 
   const handleCreate = async () => {
     if (!canCreate) return;
@@ -262,9 +316,14 @@ export default function NewAnalysisPage() {
                             {entry.decoded.mimeType.replace("image/", "").toUpperCase()}
                           </div>
                         </div>
-                        <IconButton label="Remove image" size="xs" onClick={() => removeStaged(entry.key)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </IconButton>
+                        <div className="flex shrink-0 gap-1">
+                          <IconButton label="Crop and rotate" size="xs" onClick={() => setPrepKey(entry.key)}>
+                            <Crop className="h-3.5 w-3.5" />
+                          </IconButton>
+                          <IconButton label="Remove image" size="xs" onClick={() => removeStaged(entry.key)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </IconButton>
+                        </div>
                       </div>
 
                       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -289,6 +348,12 @@ export default function NewAnalysisPage() {
                             {issue.message}
                           </Badge>
                         ))}
+                        {entry.face === "found" && <Badge tone="good">face found</Badge>}
+                        {entry.face === "none" && (
+                          <Badge tone="warn" title="You can still place the points by hand in the editor.">
+                            no face found
+                          </Badge>
+                        )}
                         {entry.quality.issues.length === 0 && <Badge tone="good">no issues detected</Badge>}
                       </div>
                     </div>
@@ -322,21 +387,19 @@ export default function NewAnalysisPage() {
                   ))}
                 </Select>
               </Field>
-              <Field
-                label="Target sex-typical reference"
-                hint="Used only for dimorphism ranges. Choose “Not specified” to score dimorphism neutrally."
-              >
-                <Select
-                  value={targetSex ?? "none"}
-                  onChange={(event) =>
-                    setTargetSex(event.target.value === "none" ? null : (event.target.value as "male" | "female"))
-                  }
-                >
-                  <option value="none">Not specified</option>
-                  <option value="male">Male-typical</option>
-                  <option value="female">Female-typical</option>
-                </Select>
-              </Field>
+              <SexChoice
+                value={targetSex}
+                suggested={settings.analysis.targetSex}
+                skipped={sexSkipped}
+                onChange={(value) => {
+                  setTargetSex(value);
+                  setSexSkipped(false);
+                }}
+                onSkip={() => {
+                  setTargetSex(null);
+                  setSexSkipped(true);
+                }}
+              />
               <Button
                 variant="primary"
                 className="w-full"
@@ -347,6 +410,9 @@ export default function NewAnalysisPage() {
               >
                 Create analysis
               </Button>
+              {!sexAnswered && staged.length > 0 && (
+                <p className="text-sm text-faint">Choose one above (or “Prefer not to say”) to continue.</p>
+              )}
               {duplicateRole && (
                 <p className="text-sm text-warn">Each role can only be used once — remove or re-assign a duplicate.</p>
               )}
@@ -365,6 +431,14 @@ export default function NewAnalysisPage() {
           </p>
         </div>
       </div>
+      <PhotoPrep
+        open={prepKey !== null}
+        image={staged.find((entry) => entry.key === prepKey)?.decoded ?? null}
+        title="Crop and rotate"
+        confirmLabel="Apply"
+        onCancel={() => setPrepKey(null)}
+        onConfirm={({ blob }) => (prepKey ? applyPrep(prepKey, blob) : undefined)}
+      />
     </Page>
   );
 }

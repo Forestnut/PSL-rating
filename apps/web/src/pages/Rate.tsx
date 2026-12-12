@@ -7,9 +7,10 @@ import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Checkbox, Field, FileInput, Select } from "@/components/ui/Controls";
+import { PhotoPrep } from "@/components/analysis/PhotoPrep";
 import { CLOUD_PROBLEM } from "@/lib/cloud";
 import { cloudConfig, supabase } from "@/lib/supabase";
-import { decodeFile, prepareUploadBlobs } from "@/lib/image";
+import { decodeBlobImage, decodeFile, prepareUploadBlobs, type DecodedImage } from "@/lib/image";
 import { PHOTO_LIMIT, describeUsage, filesOfPhoto, olderThan, thumbPathOf, type PhotoUsage } from "@/lib/cloudPhotos";
 
 interface PhotoRow {
@@ -39,7 +40,10 @@ export default function RatePage() {
   const [confirmOld, setConfirmOld] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [sex, setSex] = React.useState<"male" | "female">("female");
+  // Asked for every photograph: the answer is never carried over silently, only offered as a hint.
+  const [sex, setSex] = React.useState<"male" | "female" | null>(null);
+  const [lastSex, setLastSex] = React.useState<"male" | "female" | null>(null);
+  const [pending, setPending] = React.useState<DecodedImage | null>(null);
   const [consent, setConsent] = React.useState(false);
   const [pair, setPair] = React.useState<[string, string] | null>(null);
 
@@ -138,14 +142,36 @@ export default function RatePage() {
     }
   };
 
-  const addPhoto = (file: File) =>
+  const chooseFile = (file: File) =>
+    guard(async () => {
+      if (!consent) return;
+      setSex(null);
+      setPending(await decodeFile(file));
+    });
+
+  const closePrep = () => {
+    if (pending) {
+      pending.bitmap.close?.();
+      URL.revokeObjectURL(pending.objectUrl);
+    }
+    setPending(null);
+  };
+
+  const addPhoto = (cropped: Blob, chosenSex: "male" | "female") =>
     guard(async () => {
       if (!client || !session || !consent) return;
-      const decoded = await decodeFile(file);
       if (photos.length >= PHOTO_LIMIT)
         throw new Error(`You can keep up to ${PHOTO_LIMIT} photographs. Delete some to add more.`);
-      // Resized and re-encoded in the browser first: about 150 kB instead of several MB.
-      const { full, thumb } = await prepareUploadBlobs(decoded);
+      const decoded = await decodeBlobImage(cropped, pending?.fileName);
+      let full: Blob;
+      let thumb: Blob;
+      try {
+        // Resized and re-encoded in the browser first: about 150 kB instead of several MB, plus a 480 px preview.
+        ({ full, thumb } = await prepareUploadBlobs(decoded));
+      } finally {
+        decoded.bitmap.close?.();
+        URL.revokeObjectURL(decoded.objectUrl);
+      }
       const path = `${session.user.id}/${crypto.randomUUID()}.jpg`;
       const up = await client.storage.from(BUCKET).upload(path, full, { contentType: "image/jpeg" });
       if (up.error) throw up.error;
@@ -154,11 +180,13 @@ export default function RatePage() {
         await client.storage.from(BUCKET).remove(filesOfPhoto(path));
         throw upThumb.error;
       }
-      const ins = await client.from("photos").insert({ storage_path: path, sex, consent_given: true });
+      const ins = await client.from("photos").insert({ storage_path: path, sex: chosenSex, consent_given: true });
       if (ins.error) {
         await client.storage.from(BUCKET).remove(filesOfPhoto(path));
         throw ins.error;
       }
+      setLastSex(chosenSex);
+      closePrep();
     });
 
   /** Deletes the files first (picture and preview), then the rows; votes on a photograph go with it. */
@@ -277,12 +305,6 @@ export default function RatePage() {
         <PanelHeader title="Add a photograph" subtitle="Only with the consent of the person shown." />
         {usage && <p className="mb-2 text-sm text-faint">{describeUsage(usage)}</p>}
         <div className="flex max-w-sm flex-col gap-3">
-          <Field label="Sex" htmlFor="rate-sex">
-            <Select id="rate-sex" value={sex} onChange={(e) => setSex(e.target.value as "male" | "female")}>
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-            </Select>
-          </Field>
           <Checkbox
             checked={consent}
             onChange={setConsent}
@@ -295,9 +317,19 @@ export default function RatePage() {
             disabled={!consent || busy || photos.length >= PHOTO_LIMIT}
             label="Choose photo"
             hint={consent ? "or drop it here" : "Confirm the consent above first"}
-            onFiles={([file]) => void addPhoto(file)}
+            onFiles={([file]) => void chooseFile(file)}
           />
         </div>
+        <PhotoPrep
+          open={pending !== null}
+          image={pending}
+          title="Add a photograph"
+          confirmLabel="Add photo"
+          requireFace
+          sex={{ value: sex, onChange: setSex, required: true, suggested: lastSex }}
+          onCancel={closePrep}
+          onConfirm={({ blob }) => (sex ? addPhoto(blob, sex) : undefined)}
+        />
       </Panel>
 
       {rankings

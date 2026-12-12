@@ -96,6 +96,8 @@ export const stageImages = async (page: Page, baseUrl: string, files: string[]):
 
 /** Creates the analysis from the staged images and returns its id; the editor is open afterwards. */
 export const createAnalysis = async (page: Page): Promise<string> => {
+  // The person's sex is asked, never assumed: these specs do not care, so they decline.
+  await clickButton(page, "Prefer not to say");
   await clickButton(page, "Create analysis");
   await page.waitForFunction(() => /\/analysis\/[^/]+\/editor/.test(location.pathname), { timeout: 120_000 });
   await page.waitForSelector(EDITOR, { timeout: 60_000 });
