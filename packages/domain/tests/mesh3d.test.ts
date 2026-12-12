@@ -8,8 +8,8 @@ import {
   normalizeMesh3d,
   quantizeMesh3d,
   rotateAndProject,
-} from "@facelab/domain/geometry/mesh3d";
-import type { LandmarkSet } from "@facelab/domain/landmarks/types";
+} from "../src/geometry/mesh3d";
+import type { LandmarkSet } from "../src/landmarks/types";
 
 const syntheticMesh = (count = 468): [number, number, number][] => {
   const out: [number, number, number][] = [];
@@ -68,7 +68,7 @@ describe("mesh3d quantization and availability", () => {
       points: Object.fromEntries(
         ["nasion", "pronasale", "subnasale", "menton", "stomion"].map((id, i) => [
           id,
-          { x: 400, y: 200 + i * 40, z: -0.02, source: "detected" as const },
+          { x: 400, y: 200 + i * 40, z: -0.02, confidence: 0.9, source: "detected" as const },
         ]),
       ),
     });
@@ -77,7 +77,7 @@ describe("mesh3d quantization and availability", () => {
     const sixWithZ = baseSet({
       points: {
         ...fiveWithZ.points,
-        glabella: { x: 400, y: 160, z: -0.03, source: "detected" as const },
+        glabella: { x: 400, y: 160, z: -0.03, confidence: 0.9, source: "detected" as const },
       },
     });
     expect(has3dPreview(sixWithZ)).toBe(true);
@@ -107,10 +107,10 @@ describe("mesh3d normalization and landmark mapping", () => {
     const set = baseSet({
       mesh3d,
       points: {
-        "zygion.r": { x: 250, y: 500, z: 0.02, source: "detected" },
-        "zygion.l": { x: 750, y: 500, z: 0.02, source: "detected" },
-        pronasale: { x: 500, y: 500, z: -0.06, source: "detected" },
-        "custom.brow": { x: 500, y: 400, source: "manual" },
+        "zygion.r": { x: 250, y: 500, z: 0.02, confidence: 0.9, source: "detected" },
+        "zygion.l": { x: 750, y: 500, z: 0.02, confidence: 0.9, source: "detected" },
+        pronasale: { x: 500, y: 500, z: -0.06, confidence: 0.9, source: "detected" },
+        "custom.brow": { x: 500, y: 400, confidence: 1, source: "manual" },
       },
     });
 
@@ -127,12 +127,12 @@ describe("mesh3d normalization and landmark mapping", () => {
   it("extracts fallback 3D vertices when dense mesh3d is missing", () => {
     const set = baseSet({
       points: {
-        "zygion.r": { x: 300, y: 500, z: 0.02, source: "detected" },
-        "zygion.l": { x: 700, y: 500, z: 0.02, source: "detected" },
-        nasion: { x: 500, y: 380, z: -0.03, source: "detected" },
-        pronasale: { x: 500, y: 500, z: -0.07, source: "detected" },
-        subnasale: { x: 500, y: 560, z: -0.03, source: "detected" },
-        menton: { x: 500, y: 760, z: -0.01, source: "detected" },
+        "zygion.r": { x: 300, y: 500, z: 0.02, confidence: 0.9, source: "detected" },
+        "zygion.l": { x: 700, y: 500, z: 0.02, confidence: 0.9, source: "detected" },
+        nasion: { x: 500, y: 380, z: -0.03, confidence: 0.9, source: "detected" },
+        pronasale: { x: 500, y: 500, z: -0.07, confidence: 0.9, source: "detected" },
+        subnasale: { x: 500, y: 560, z: -0.03, confidence: 0.9, source: "detected" },
+        menton: { x: 500, y: 760, z: -0.01, confidence: 0.9, source: "detected" },
       },
     });
     const fallback = fallbackMeshFromLandmarks(set, { width: 1000, height: 1000 });

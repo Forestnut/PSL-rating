@@ -27,6 +27,8 @@ export interface FaceMesh3DProps {
   className?: string;
 }
 
+const EMPTY_IDS: readonly string[] = [];
+
 const DEFAULT_CAMERA: Camera3D = { yawDeg: 0, pitchDeg: 0, zoom: 1 };
 
 const CAMERA_PRESETS: readonly { id: string; label: string; camera: Camera3D }[] = [
@@ -44,7 +46,7 @@ export const FaceMesh3D = ({
   landmarkSet,
   imageWidth,
   imageHeight,
-  selectedLandmarkIds = [],
+  selectedLandmarkIds = EMPTY_IDS,
   onBack,
   className,
 }: FaceMesh3DProps) => {

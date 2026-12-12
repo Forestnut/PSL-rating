@@ -10,12 +10,12 @@ const meshOf = (count = 468): [number, number, number][] =>
 const setWithMesh = (overrides: Partial<LandmarkSet> = {}): LandmarkSet => ({
   view: "front",
   points: {
-    nasion: { x: 500, y: 360, z: -0.03, source: "detected" },
-    pronasale: { x: 500, y: 480, z: -0.07, source: "detected" },
-    subnasale: { x: 500, y: 540, z: -0.03, source: "detected" },
-    menton: { x: 500, y: 740, z: -0.01, source: "detected" },
-    "zygion.r": { x: 300, y: 470, z: 0.02, source: "detected" },
-    "zygion.l": { x: 700, y: 470, z: 0.02, source: "detected" },
+    nasion: { x: 500, y: 360, z: -0.03, confidence: 0.9, source: "detected" },
+    pronasale: { x: 500, y: 480, z: -0.07, confidence: 0.9, source: "detected" },
+    subnasale: { x: 500, y: 540, z: -0.03, confidence: 0.9, source: "detected" },
+    menton: { x: 500, y: 740, z: -0.01, confidence: 0.9, source: "detected" },
+    "zygion.r": { x: 300, y: 470, z: 0.02, confidence: 0.9, source: "detected" },
+    "zygion.l": { x: 700, y: 470, z: 0.02, confidence: 0.9, source: "detected" },
   },
   customDefs: [],
   mesh3d: meshOf(468),
@@ -67,6 +67,7 @@ describe("FaceStage 3D toggle integration", () => {
         imageUrl="blob:front"
         landmarkSet={setWithMesh()}
         overlay={null}
+        selected={null}
         title="Test"
       />,
     );
@@ -81,6 +82,7 @@ describe("FaceStage 3D toggle integration", () => {
         imageUrl="blob:side"
         landmarkSet={setWithMesh({ view: "side" })}
         overlay={null}
+        selected={null}
         title="Test"
       />,
     );
@@ -93,10 +95,11 @@ describe("FaceStage 3D toggle integration", () => {
         imageUrl="blob:front"
         landmarkSet={{
           view: "front",
-          points: { nasion: { x: 500, y: 360, source: "manual" } },
+          points: { nasion: { x: 500, y: 360, confidence: 1, source: "manual" } },
           customDefs: [],
         }}
         overlay={null}
+        selected={null}
         title="Test"
       />,
     );
