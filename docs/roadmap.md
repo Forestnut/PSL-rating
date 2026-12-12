@@ -112,8 +112,8 @@ inspiracją FaceIQ Labs, ale z własnym charakterem.
       kadrowanie i obrót (`PhotoPrep`), potwierdzanie płci (`SexChoice`), czytelny Settings/Library/Scoring/AI/Report
       z sekcjami *Advanced* oraz testy dostępności/szerokości (`views.e2e.ts`). *Do dostrojenia później: pełny motyw
       ciemny oraz test na prawdziwym telefonie.*
-- [ ] **Prowadzone zdjęcie lub krótki film z kamery**: na żywo obrót głowy, światło, odległość i ostrość; zdjęcie
-      robi się samo, gdy wszystko jest w normie. Film daje kilka ujęć i jest wstępem do 3D (etap 6).
+- [~] **Prowadzone zdjęcie z kamery**: w `NewAnalysis` tryb prowadzenia na żywo (pozycja w owalu, obrót/pochylenie
+      głowy, światło i ostrość, automatyczne zdjęcie po ustabilizowaniu). Film z kamery pod 3D zostaje na później.
 - [x] **Ekran wyniku**: wynik z przedziałem, mocne i słabe strony, twarz z punktami, liniami i uzasadnieniem każdej
       liczby, animowane odsłanianie.
 - [x] Szczegół metryki: konstrukcja na zdjęciu, co oznacza wartość, co ją zmienia.
