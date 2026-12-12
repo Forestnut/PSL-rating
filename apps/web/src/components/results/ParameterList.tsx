@@ -8,6 +8,7 @@ import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";
 import { EVIDENCE_HINT, EVIDENCE_LABEL, formatReference } from "@facelab/domain/metrics/reference";
 import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction";
 import { scoreColor } from "@/components/ui/DataViz";
+import { Select } from "@/components/ui/Controls";
 import { Glass } from "@/components/ui/Glass";
 import { cn } from "@/lib/utils";
 import { RangeMeter } from "./RangeMeter";
@@ -120,18 +121,19 @@ export const ParameterList = ({
               className="focusring h-10 w-full rounded-full border border-line/70 bg-panel/50 pl-9 pr-3 text-[14px] text-ink placeholder:text-faint"
             />
           </label>
-          <select
+          <Select
+            compact
             value={sort}
             onChange={(e) => setSort(e.target.value as Sort)}
             aria-label="Sort measurements"
-            className="focusring h-10 rounded-full border border-line/70 bg-panel/50 px-3 text-[14px] text-ink"
+            className="w-auto"
           >
             {SORTS.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         {(regions.length > 1 || flagged > 0) && (
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="group" aria-label="Filter by region">

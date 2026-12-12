@@ -217,9 +217,9 @@ describe("the first automatic snapshot (decision D with B, engine 0.6.0)", () =>
   it("the Settings label says what the rule does — at most one every ten minutes — and no longer 'each time you save'", () => {
     // The tests above hold the rule with a clock: nothing at minute 9, one after minute 10. The
     // label is text in a page; this ties the two together, so that neither moves alone.
-    const settingsPage = readFileSync(path.join(ROOT, "src/pages/Settings.tsx"), "utf8");
+    const settingsPage = readFileSync(path.join(ROOT, "src/pages/settings/DefaultsSettings.tsx"), "utf8");
     const label = /autoSnapshotOnSave = checked\)\)\}\s+label="([^"]+)"/.exec(settingsPage)?.[1];
-    expect(label).toBe("Freeze a snapshot when changes are saved — at most one every 10 minutes");
+    expect(label).toBe("Keep a restorable version when you save (at most one every 10 minutes)");
     expect(settingsPage).not.toContain("each time you save");
     const store = readFileSync(path.join(ROOT, "src/store/auto-snapshot.ts"), "utf8");
     expect(/const AUTO_SNAPSHOT_INTERVAL_MS = ([^;]+);/.exec(store)?.[1]).toBe("10 * 60 * 1000");

@@ -433,6 +433,13 @@ tabs are *detected* (rule above) and a person picks a version; nothing is merged
 - Every interactive element needs a keyboard path and an `aria-label`. Contrast must hold at the darkest surfaces.
 - English UI, standard anthropometric terminology (`bizygomatic`, `exocanthion`, `pogonion`, …); explain jargon in
   the metric detail panel.
+- Plain words for a non-technical reader: short sentences, no jargon on the main screens. Jargon moves into a
+  collapsed "Advanced" section; it is not deleted. Use: "pillar" → "category", "engine" → "scoring method",
+  "aggregation" → "how the number is combined", "landmark id" → "point name", "base URL" / "bearer token" →
+  "server address" / "access key", environment variable names never in the UI, "inference" → "analysis".
+  The full word list comes with the screen rewrites (plan-final P4).
+- Pickers are components, not browser defaults: `FileInput` for files, `Select` for lists. A raw
+  `<input type="file">` or `<select>` outside `components/ui/Controls.tsx` fails `tests/controls.test.tsx`.
 
 ---
 
