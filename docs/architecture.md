@@ -65,7 +65,7 @@ Zdjęcia osób nigdy nie trafiają do repozytorium.
 
 ## Chmura i konta
 
-- Logowanie: Supabase Auth (e-mail i hasło; Google po włączeniu `FACELAB_AUTH_GOOGLE=on`).
+- Logowanie: Supabase Auth (e-mail i hasło; Google domyślnie widoczny, ukrywa go `FACELAB_AUTH_GOOGLE=off`).
 - „Rate faces”: zdjęcia za zgodą, pary, ranking Bradleya–Terry’ego; prywatnie albo we wspólnych zbiorach ze
   znajomymi (kod zaproszenia, zgoda per zbiór).
 - Konfiguracja i migracje: [`cloud-setup.md`](./cloud-setup.md). Hosting: [`deploy.md`](./deploy.md).
