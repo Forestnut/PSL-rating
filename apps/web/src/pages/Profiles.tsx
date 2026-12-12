@@ -18,7 +18,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
 import { Callout, EmptyState, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Modal } from "@/components/ui/Overlay";
-import { Field, Input, SearchInput, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
+import { Field, FileInput, Input, SearchInput, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
 
 const ProfileEditor = ({ profile, onDone }: { profile: ScoringProfile; onDone: () => void }) => {
   const saveProfile = useAnalysisStore((s) => s.saveProfile);
@@ -532,20 +532,13 @@ export default function ProfilesPage() {
             A profile decides how measurements become a score. Profiles are data, not scientific standards.
           </p>
         </div>
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-line bg-panel/70 px-3.5 py-1.5 text-sm text-muted transition-colors hover:text-ink">
-          <Upload className="h-3.5 w-3.5" />
-          Import JSON
-          <input
-            type="file"
-            accept="application/json"
-            className="hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void importProfile(file);
-              event.target.value = "";
-            }}
-          />
-        </label>
+        <FileInput
+          variant="button"
+          accept="application/json"
+          label="Import JSON"
+          icon={<Upload className="h-3.5 w-3.5" />}
+          onFiles={([file]) => void importProfile(file)}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[250px_1fr]">

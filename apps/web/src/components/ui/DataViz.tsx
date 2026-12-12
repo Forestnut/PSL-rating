@@ -179,7 +179,7 @@ export const ScoreDial = ({
         role="img"
         aria-label={`${label ?? "Score"}: ${display ?? "no score"}${
           partial && basis
-            ? ` — partial, from ${basis.scored} of ${basis.asked} inputs`
+            ? ` — partial, from ${basis.scored} of ${basis.asked} measurements`
             : partial && coverage !== undefined
               ? ` — partial, from ${Math.round(coverage * 100)}% of the model`
               : ""
@@ -240,19 +240,17 @@ export const ScoreDial = ({
           {tier && <span className="text-sm font-medium text-muted">{tier}</span>}
           {(basis || coverage !== undefined) && (
             <span
-              className={
-                partial ? "numeric text-center text-xs font-medium text-warn" : "numeric text-center text-xs text-faint"
-              }
+              className={partial ? "text-center text-xs font-medium text-warn" : "text-center text-xs text-faint"}
               data-testid="score-coverage"
               data-partial={partial ? "true" : "false"}
             >
               {/* The figure stays in one piece: a narrow dial breaks the line after "partial ·", not inside it. */}
-              {partial ? "partial · " : ""}
+              {partial ? "Partial score · " : ""}
               <span className="whitespace-nowrap">
                 {basis
                   ? basis.scored >= basis.asked
-                    ? `all ${basis.asked} inputs`
-                    : `${basis.scored} of ${basis.asked} inputs`
+                    ? `all ${basis.asked} measurements`
+                    : `${basis.scored} of ${basis.asked} measurements`
                   : `${Math.round((coverage ?? 0) * 100)}% of the model`}
               </span>
             </span>

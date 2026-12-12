@@ -5,7 +5,7 @@ export type CloudConfig =
 interface CloudEnv {
   FACELAB_SUPABASE_URL?: string;
   FACELAB_SUPABASE_ANON_KEY?: string;
-  /** "on" shows the Google button on the Account screen. Set it only after Google is switched on in Supabase. */
+  /** "off" hides the Google button on the Account screen. Anything else (or nothing) shows it. */
   FACELAB_AUTH_GOOGLE?: string;
 }
 
@@ -30,9 +30,9 @@ export function pickCloudEnv(env: Record<string, string | undefined>): CloudEnv 
   };
 }
 
-/** True when the Google button should be shown. */
+/** True when the Google button should be shown: always, unless it is switched off with `FACELAB_AUTH_GOOGLE=off`. */
 export function googleSignInEnabled(env: CloudEnv): boolean {
-  return ["on", "true", "1", "yes"].includes((env.FACELAB_AUTH_GOOGLE ?? "").trim().toLowerCase());
+  return !["off", "false", "0", "no"].includes((env.FACELAB_AUTH_GOOGLE ?? "").trim().toLowerCase());
 }
 
 /**
@@ -55,7 +55,7 @@ export function describeAuthError(
   if (code === "user_already_exists" || code === "email_exists" || has("already registered", "already been registered"))
     return "An account with this e-mail already exists. Sign in instead, or use “Forgot password”.";
   if (code === "weak_password" || has("password should be", "weak password"))
-    return "That password is too weak. Use at least 6 characters; a longer phrase is better.";
+    return "That password is too weak. Use at least 8 characters; a longer phrase is better.";
   if (code === "same_password" || has("different from the old password"))
     return "The new password must be different from the old one.";
   if (
@@ -68,7 +68,7 @@ export function describeAuthError(
   if (code === "signup_disabled" || has("signups not allowed"))
     return "Creating accounts is switched off for this project.";
   if (code === "provider_disabled" || has("provider is not enabled", "unsupported provider"))
-    return "Google sign-in is not switched on yet for this project.";
+    return "Google sign-in is not set up yet. Use e-mail and password for now.";
   if (code === "validation_failed" && has("email")) return "That does not look like an e-mail address.";
   if (code === "otp_expired" || has("expired", "invalid or has expired"))
     return "That link has expired. Ask for a new one.";

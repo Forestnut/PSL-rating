@@ -108,7 +108,7 @@ describe("partial model", () => {
       />,
     );
     expect(html).toContain('data-partial="true"');
-    expect(text(html)).toContain("partial · 55% of the model");
+    expect(text(html)).toContain("Partial score · 55% of the model");
     expect(html).toContain('aria-label="PSL: 9.35 — partial, from 55% of the model"');
     expect(text(html)).toContain("9.35"); // the score is shown as it is
 
@@ -121,12 +121,12 @@ describe("partial model", () => {
     const counted = renderToString(
       <ScoreDial score={frontOnly.raw} display="9.35" label="PSL" partial basis={frontOnly.basis} />,
     );
-    expect(text(counted)).toContain("partial · 61 of 125 inputs");
-    expect(counted).toContain('aria-label="PSL: 9.35 — partial, from 61 of 125 inputs"');
+    expect(text(counted)).toContain("Partial score · 61 of 125 measurements");
+    expect(counted).toContain('aria-label="PSL: 9.35 — partial, from 61 of 125 measurements"');
     const complete = renderToString(
       <ScoreDial score={80} display="8.2" label="PSL" partial={false} basis={{ scored: 125, asked: 125 }} />,
     );
-    expect(text(complete)).toContain("all 125 inputs");
+    expect(text(complete)).toContain("all 125 measurements");
   });
 
   it("gives the one-line headline (P1): counted inputs and what is missing; complete only when nothing is", () => {

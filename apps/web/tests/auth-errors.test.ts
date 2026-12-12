@@ -19,7 +19,7 @@ describe("describeAuthError", () => {
   });
 
   it("says plainly when Google is not switched on and when the network is down", () => {
-    expect(describeAuthError({ code: "provider_disabled" })).toMatch(/Google sign-in is not switched on/);
+    expect(describeAuthError({ code: "provider_disabled" })).toMatch(/Google sign-in is not set up yet/);
     expect(describeAuthError({ message: "Unsupported provider: provider is not enabled" })).toMatch(/Google sign-in/);
     expect(describeAuthError({ message: "Failed to fetch" })).toMatch(/Cannot reach the server/);
   });
@@ -32,10 +32,11 @@ describe("describeAuthError", () => {
 });
 
 describe("the Google switch", () => {
-  it("is off unless asked for, and only the named variables are picked", () => {
-    expect(googleSignInEnabled({})).toBe(false);
-    expect(googleSignInEnabled({ FACELAB_AUTH_GOOGLE: "off" })).toBe(false);
+  it("is on unless switched off, and only the named variables are picked", () => {
+    expect(googleSignInEnabled({})).toBe(true);
     expect(googleSignInEnabled({ FACELAB_AUTH_GOOGLE: " On " })).toBe(true);
+    expect(googleSignInEnabled({ FACELAB_AUTH_GOOGLE: "off" })).toBe(false);
+    expect(googleSignInEnabled({ FACELAB_AUTH_GOOGLE: " OFF " })).toBe(false);
     const picked = pickCloudEnv({ FACELAB_AUTH_GOOGLE: "on", FACELAB_SUPABASE_URL: "u", SECRET_THING: "no" });
     expect(Object.keys(picked).sort()).toEqual([
       "FACELAB_AUTH_GOOGLE",
