@@ -57,7 +57,7 @@ import { cn, formatRelative } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, StatusDot, ConfidenceBar } from "@/components/ui/Indicators";
 import { Callout, Divider, Panel, PanelHeader } from "@/components/ui/Surfaces";
-import { Field, Input, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
+import { Field, FileInput, Input, Select, Slider, Switch, Textarea } from "@/components/ui/Controls";
 import { Modal } from "@/components/ui/Overlay";
 import { Glass } from "@/components/ui/Glass";
 import { applyTheme, readTheme, saveTheme, THEMES, THEME_LABELS, isTheme, type Theme } from "@/lib/theme";
@@ -758,33 +758,28 @@ export default function SettingsPage() {
               >
                 Export everything
               </Button>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 text-sm text-muted hover:text-ink">
-                <Upload className="h-3.5 w-3.5" />
-                {importing ? "Importing…" : "Import backup"}
-                <input
-                  type="file"
-                  accept="application/json"
-                  className="hidden"
-                  onChange={async (event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (!file) return;
-                    setImporting(true);
-                    try {
-                      const text = await file.text();
-                      // Validate and migrate before touching the database, so the dialog can show
-                      // exactly what is in the file and a bad file never opens a transaction.
-                      const payload = migratePortableExport(JSON.parse(text));
-                      setImportPolicy("skip");
-                      setPendingImport({ fileName: file.name, payload });
-                    } catch (error) {
-                      toast.error("Import failed", error instanceof Error ? error.message : "Invalid file");
-                    } finally {
-                      setImporting(false);
-                    }
-                  }}
-                />
-              </label>
+              <FileInput
+                variant="button"
+                accept="application/json"
+                label={importing ? "Importing…" : "Import backup"}
+                icon={<Upload className="h-3.5 w-3.5" />}
+                disabled={importing}
+                onFiles={async ([file]) => {
+                  setImporting(true);
+                  try {
+                    const text = await file.text();
+                    // Validate and migrate before touching the database, so the dialog can show
+                    // exactly what is in the file and a bad file never opens a transaction.
+                    const payload = migratePortableExport(JSON.parse(text));
+                    setImportPolicy("skip");
+                    setPendingImport({ fileName: file.name, payload });
+                  } catch (error) {
+                    toast.error("Import failed", error instanceof Error ? error.message : "Invalid file");
+                  } finally {
+                    setImporting(false);
+                  }
+                }}
+              />
               <Button
                 size="sm"
                 variant="danger"
