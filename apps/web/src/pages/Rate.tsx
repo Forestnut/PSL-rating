@@ -6,7 +6,7 @@ import { nextPair } from "@facelab/domain/scoring/pairing";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
-import { Checkbox, Field, Select } from "@/components/ui/Controls";
+import { Checkbox, Field, FileInput, Select } from "@/components/ui/Controls";
 import { CLOUD_PROBLEM } from "@/lib/cloud";
 import { cloudConfig, supabase } from "@/lib/supabase";
 import { decodeFile, prepareUploadBlobs } from "@/lib/image";
@@ -289,15 +289,13 @@ export default function RatePage() {
             label="This person agreed to have their photograph used for this."
             description="You can delete it any time; the photograph is private to your account."
           />
-          <input
-            type="file"
+          <FileInput
+            variant="drop"
             accept="image/jpeg,image/png,image/webp"
             disabled={!consent || busy || photos.length >= PHOTO_LIMIT}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) void addPhoto(file);
-            }}
+            label="Choose photo"
+            hint={consent ? "or drop it here" : "Confirm the consent above first"}
+            onFiles={([file]) => void addPhoto(file)}
           />
         </div>
       </Panel>
