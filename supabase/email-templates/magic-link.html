@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FaceLab</title>
+  </head>
+  <body style="margin: 0; padding: 0; background: #f5f5f7">
+    <table
+      role="presentation"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      style="background: #f5f5f7; padding: 32px 16px"
+    >
+      <tr>
+        <td align="center">
+          <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            style="
+              max-width: 480px;
+              background: #ffffff;
+              border-radius: 16px;
+              border: 1px solid #e5e5ea;
+              font-family:
+                -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif;
+              color: #1d1d1f;
+            "
+          >
+            <tr>
+              <td style="padding: 28px 32px 8px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em">
+                FaceLab
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 8px 32px 0; font-size: 18px; font-weight: 600">Your sign-in link</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px 32px 0; font-size: 15px; line-height: 1.55; color: #515154">
+                Use this link to sign in to FaceLab. It works once and expires soon.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 24px 32px 8px">
+                <a
+                  href="{{ .ConfirmationURL }}"
+                  style="
+                    display: inline-block;
+                    background: #0071e3;
+                    color: #ffffff;
+                    text-decoration: none;
+                    font-size: 15px;
+                    font-weight: 600;
+                    padding: 12px 22px;
+                    border-radius: 10px;
+                  "
+                  >Sign in</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 8px 32px 0; font-size: 13px; line-height: 1.5; color: #86868b">
+                Button not working? Copy this address into your browser:<br />
+                <span style="word-break: break-all">{{ .ConfirmationURL }}</span>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 20px 32px 28px; font-size: 13px; line-height: 1.5; color: #86868b">
+                Ignore this e-mail if it wasn’t you. Nothing changes until the link is opened.<br />
+                <a href="{{ .SiteURL }}" style="color: #86868b">{{ .SiteURL }}</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

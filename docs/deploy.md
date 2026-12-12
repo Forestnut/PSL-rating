@@ -57,6 +57,18 @@ Adresy podglądowe Vercela (`...-git-nazwa-gałęzi.vercel.app`) nie będą wpus
 
 Domena w stylu `facelab.pl` to koszt, ale **nie jest potrzebna**. Adres `*.vercel.app` jest darmowy. Jeśli chcesz ładniejszą nazwę za darmo: Vercel → projekt → **Settings → Domains** i zmień nazwę projektu (**Settings → General → Project Name**), adres zmieni się razem z nią (potem zaktualizuj adres w Supabase).
 
+## Retencja wdrożeń (żeby stare podglądy nie zajmowały miejsca)
+
+Każdy push tworzy podgląd (preview) i Vercel trzyma je w nieskończoność. Ustaw krótszy czas:
+
+1. **Ręcznie (najprościej):** Vercel → projekt `facelab` → Settings → Build & Deployment → *Deployment Retention*:
+   podglądy 1 miesiąc, nieudane 3 dni, anulowane 3 dni. Produkcji nie ruszaj.
+2. **Skryptem:** `scripts/vercel-retention.sh` wysyła to samo przez API. Domyślnie tylko pokazuje, co wyśle
+   (`VERCEL_TEAM_ID=… scripts/vercel-retention.sh`); z `--apply` i `VERCEL_TOKEN` naprawdę zmienia ustawienie.
+
+Usunięcie wdrożenia jest nieodwracalne, więc nic tu nie dzieje się samo. Wdrożenie produkcyjne i alias
+`facelab-alpha` zostają; poprzednie wdrożenie produkcyjne trzeba zostawić do ewentualnego cofnięcia (rollback).
+
 ## Jak to działa technicznie (krótko)
 
 - `vercel.json`: budowanie `pnpm --filter @facelab/web build`, wynik w `apps/web/dist`, przekierowanie wszystkich ścieżek na `index.html` (aplikacja ma własny routing), długie cache'owanie plików z `/assets`.

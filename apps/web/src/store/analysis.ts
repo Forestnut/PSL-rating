@@ -813,6 +813,27 @@ export const useAnalysisStore = create<AnalysisState>()(
       await Promise.all([...ids].map((id) => followStored(id)));
     },
 
+    trimSnapshots: async (keep) => {
+      const previous = get().active?.id ?? null;
+      let removed = 0;
+      for (const entry of [...get().library]) {
+        if (entry.snapshots.length <= keep) continue;
+        await get().openAnalysis(entry.id);
+        const open = get().active;
+        if (!open || open.id !== entry.id) continue;
+        removed += Math.max(0, open.snapshots.length - keep);
+        // Through `patch` and the queue like every other change, so a second tab is told about it.
+        get().patch((draft) => {
+          draft.snapshots = draft.snapshots.slice(0, keep);
+          draft.snapshot = draft.snapshots[0];
+        });
+        await get().save();
+      }
+      if (previous) await get().openAnalysis(previous);
+      else get().closeAnalysis();
+      return removed;
+    },
+
     removeAnalysis: async (id) => {
       // Drop the pending save first and wait for one in flight: a write issued after the delete would
       // bring the record back, without its photographs.
