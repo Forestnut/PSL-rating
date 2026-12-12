@@ -17,7 +17,7 @@ import { uid, cn, formatBytes } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar } from "@/components/ui/Indicators";
 import { Panel, PanelHeader } from "@/components/ui/Surfaces";
-import { Field, Input, SegmentedControl, Select } from "@/components/ui/Controls";
+import { Field, FileInput, Input, SegmentedControl, Select } from "@/components/ui/Controls";
 import { toast } from "@/store/ui";
 
 interface Staged {
@@ -275,16 +275,13 @@ export default function NewAnalysisPage() {
             >
               Choose files
             </Button>
-            <input
+            <FileInput
               ref={inputRef}
-              type="file"
+              variant="hidden"
               accept="image/*"
               multiple
-              className="hidden"
-              onChange={(event) => {
-                if (event.target.files) void addFiles(event.target.files);
-                event.target.value = "";
-              }}
+              ariaLabel="Choose photographs"
+              onFiles={(files) => void addFiles(files)}
             />
             {progress && <div className="text-xs text-accent">{progress}</div>}
           </div>

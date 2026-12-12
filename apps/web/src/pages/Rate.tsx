@@ -6,11 +6,11 @@ import { nextPair } from "@facelab/domain/scoring/pairing";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
-import { Checkbox } from "@/components/ui/Controls";
+import { Checkbox, Field, FileInput, Select } from "@/components/ui/Controls";
 import { PhotoPrep } from "@/components/analysis/PhotoPrep";
 import { CLOUD_PROBLEM } from "@/lib/cloud";
 import { cloudConfig, supabase } from "@/lib/supabase";
-import { decodeBlobImage, decodeFile, prepareStorageBlob, type DecodedImage } from "@/lib/image";
+import { decodeBlobImage, decodeFile, prepareUploadBlobs, type DecodedImage } from "@/lib/image";
 import { PHOTO_LIMIT, describeUsage, filesOfPhoto, olderThan, thumbPathOf, type PhotoUsage } from "@/lib/cloudPhotos";
 
 interface PhotoRow {
@@ -150,20 +150,36 @@ export default function RatePage() {
     });
 
   const closePrep = () => {
-    if (pending) URL.revokeObjectURL(pending.objectUrl);
+    if (pending) {
+      pending.bitmap.close?.();
+      URL.revokeObjectURL(pending.objectUrl);
+    }
     setPending(null);
   };
 
   const addPhoto = (cropped: Blob, chosenSex: "male" | "female") =>
     guard(async () => {
       if (!client || !session || !consent) return;
+      if (photos.length >= PHOTO_LIMIT)
+        throw new Error(`You can keep up to ${PHOTO_LIMIT} photographs. Delete some to add more.`);
       const decoded = await decodeBlobImage(cropped, pending?.fileName);
-      const { blob } = await prepareStorageBlob(decoded);
-      URL.revokeObjectURL(decoded.objectUrl);
-      const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
-      const path = `${session.user.id}/${crypto.randomUUID()}.${ext}`;
-      const up = await client.storage.from(BUCKET).upload(path, blob, { contentType: blob.type });
+      let full: Blob;
+      let thumb: Blob;
+      try {
+        // Resized and re-encoded in the browser first: about 150 kB instead of several MB, plus a 480 px preview.
+        ({ full, thumb } = await prepareUploadBlobs(decoded));
+      } finally {
+        decoded.bitmap.close?.();
+        URL.revokeObjectURL(decoded.objectUrl);
+      }
+      const path = `${session.user.id}/${crypto.randomUUID()}.jpg`;
+      const up = await client.storage.from(BUCKET).upload(path, full, { contentType: "image/jpeg" });
       if (up.error) throw up.error;
+      const upThumb = await client.storage.from(BUCKET).upload(thumbPathOf(path), thumb, { contentType: "image/jpeg" });
+      if (upThumb.error) {
+        await client.storage.from(BUCKET).remove(filesOfPhoto(path));
+        throw upThumb.error;
+      }
       const ins = await client.from("photos").insert({ storage_path: path, sex: chosenSex, consent_given: true });
       if (ins.error) {
         await client.storage.from(BUCKET).remove(filesOfPhoto(path));
@@ -295,15 +311,13 @@ export default function RatePage() {
             label="This person agreed to have their photograph used for this."
             description="You can delete it any time; the photograph is private to your account."
           />
-          <input
-            type="file"
+          <FileInput
+            variant="drop"
             accept="image/jpeg,image/png,image/webp"
             disabled={!consent || busy || photos.length >= PHOTO_LIMIT}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) void chooseFile(file);
-            }}
+            label="Choose photo"
+            hint={consent ? "or drop it here" : "Confirm the consent above first"}
+            onFiles={([file]) => void chooseFile(file)}
           />
         </div>
         <PhotoPrep

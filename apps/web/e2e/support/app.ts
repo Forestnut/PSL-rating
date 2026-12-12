@@ -503,11 +503,13 @@ export const delegateSetting = async (page: Page, baseUrl: string): Promise<stri
   await page.goto(`${baseUrl}/settings`, { waitUntil: "domcontentloaded" });
   // The tab buttons exist in the server-rendered markup before React listens to them.
   await page.waitForFunction(
-    () => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Detection"),
+    () => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Advanced"),
     { timeout: 60_000 },
   );
   let select = await page.$('[data-testid="detection-delegate"]');
   for (let attempt = 0; attempt < 40 && !select; attempt += 1) {
+    await clickButton(page, "Advanced");
+    await sleep(150);
     await clickButton(page, "Detection");
     await sleep(250);
     select = await page.$('[data-testid="detection-delegate"]');
