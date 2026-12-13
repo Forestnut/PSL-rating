@@ -1,26 +1,37 @@
-import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
+import { isEmptySnapshot, newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
+import type { Analysis, AnalysisSnapshot } from "@facelab/domain/analysis/types";
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { Link } from "react-router";
 import { motion } from "motion/react";
-import { ArrowUpRight, Camera } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Camera, Eye, Trash2 } from "lucide-react";
 import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
 import { AnalysisCard } from "@/components/analysis/AnalysisCard";
 import { Onboarding } from "@/components/analysis/Onboarding";
+import { SnapshotViewerModal } from "@/components/analysis/SnapshotViewerModal";
 import { Button } from "@/components/ui/Button";
 import { Glass } from "@/components/ui/Glass";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
+import { Modal } from "@/components/ui/Overlay";
 import { Skeleton } from "@/components/ui/Surfaces";
 import { TrendChart, scoreColor } from "@/components/ui/DataViz";
 import { METRIC_CATEGORY_LABEL } from "@facelab/domain/scoring/types";
 import { useImageUrl } from "@/hooks/useAnalysisData";
+import { formatRelative } from "@/lib/utils";
 import { useSettingsStore } from "@/store/settings";
+import { toast } from "@/store/ui";
 
 const pillarLabel = (id: string) =>
   id === "features" ? "Features" : (METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id);
 
+interface RecentSnapshotItem {
+  analysisId: string;
+  analysisName: string;
+  snapshot: AnalysisSnapshot;
+}
+
 /** The newest analysis, large: the face, the one number, the pillars, and where to go next. */
-const LatestHero = () => {
+const LatestHero = ({ onDelete }: { onDelete: (analysis: Analysis) => void }) => {
   const library = useAnalysisLibrary();
   const latest = library[0];
   const image = latest?.images.find((i) => i.role === "front") ?? latest?.images[0];
@@ -98,6 +109,15 @@ const LatestHero = () => {
           <Link to={`/analysis/${latest.id}/editor`}>
             <Button variant="ghost">Edit landmarks</Button>
           </Link>
+          <Button
+            type="button"
+            variant="ghost"
+            leadingIcon={<Trash2 className="h-4 w-4" aria-hidden />}
+            onClick={() => onDelete(latest)}
+            className="text-muted hover:text-bad"
+          >
+            Delete
+          </Button>
         </div>
       </div>
     </Glass>
@@ -108,9 +128,13 @@ export default function DashboardPage() {
   const library = useAnalysisLibrary();
   const hydrated = useAnalysisStore((s) => s.hydrated);
   const loading = useAnalysisStore((s) => s.loading);
+  const removeAnalysis = useAnalysisStore((s) => s.removeAnalysis);
   const onboardingDismissed = useSettingsStore((s) => s.settings.onboardingDismissed);
 
   const updateSettings = useSettingsStore((s) => s.update);
+  const [confirmDelete, setConfirmDelete] = React.useState<Analysis | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
+  const [viewedSnapshot, setViewedSnapshot] = React.useState<RecentSnapshotItem | null>(null);
 
   const stats = React.useMemo(
     () => ({
@@ -135,6 +159,38 @@ export default function DashboardPage() {
       },
     ];
   }, [library]);
+
+  const recentSnapshots = React.useMemo<RecentSnapshotItem[]>(
+    () =>
+      library
+        .flatMap((analysis) =>
+          analysis.snapshots
+            .filter((snapshot) => !isEmptySnapshot(snapshot))
+            .map((snapshot) => ({
+              analysisId: analysis.id,
+              analysisName: analysis.name,
+              snapshot,
+            })),
+        )
+        .sort((a, b) => b.snapshot.createdAt - a.snapshot.createdAt)
+        .slice(0, 6),
+    [library],
+  );
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete || deleting) return;
+    const target = confirmDelete;
+    setDeleting(true);
+    try {
+      await removeAnalysis(target.id);
+      setConfirmDelete(null);
+      toast.success("Analysis deleted", target.name);
+    } catch (error) {
+      toast.error("Could not delete analysis", error instanceof Error ? error.message : "Unknown error");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   if (!hydrated || loading) {
     return (
@@ -173,7 +229,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <LatestHero />
+      <LatestHero onDelete={setConfirmDelete} />
 
       {trend[0].points.length >= 3 && (
         <Glass className="p-4 sm:p-5">
@@ -181,6 +237,63 @@ export default function DashboardPage() {
           <p className="mb-3 text-[13px] text-muted">Overall score across stored snapshots.</p>
           <TrendChart series={trend} height={150} yMin={0} yMax={10} formatY={(v) => v.toFixed(1)} />
         </Glass>
+      )}
+
+      {recentSnapshots.length > 0 && (
+        <section aria-labelledby="recent-snapshots-heading">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="recent-snapshots-heading" className="text-[17px] font-semibold text-ink">
+              Recent snapshots
+            </h2>
+            <Link to="/history" className="tap-link text-[14px] text-accent hover:underline">
+              History
+            </Link>
+          </div>
+          <Glass className="divide-y divide-line/60 overflow-hidden" data-testid="recent-snapshots">
+            {recentSnapshots.map((item) => {
+              const scale = item.snapshot.scores.scale ?? item.snapshot.profile.scale;
+              const display = item.snapshot.scores.display;
+              const percent = display === null ? null : ((display - scale.min) / (scale.max - scale.min || 1)) * 100;
+              return (
+                <div
+                  key={`${item.analysisId}-${item.snapshot.id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5"
+                >
+                  <div className="min-w-[min(100%,12rem)] flex-1">
+                    <div className="truncate text-[15px] font-medium text-ink" title={item.analysisName}>
+                      {item.analysisName}
+                    </div>
+                    <div className="text-[13px] text-muted">
+                      {formatRelative(item.snapshot.createdAt)} · {item.snapshot.profile.name} v
+                      {item.snapshot.profile.version}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      {display === null ? (
+                        <span className="text-sm text-faint">—</span>
+                      ) : (
+                        <span className="numeric text-md font-semibold" style={{ color: scoreColor(percent) }}>
+                          {display.toFixed(scale.decimals)}{" "}
+                          <span className="text-xs font-normal text-muted">{scale.label}</span>
+                        </span>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      leadingIcon={<Eye className="h-3.5 w-3.5" aria-hidden />}
+                      onClick={() => setViewedSnapshot(item)}
+                    >
+                      View
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </Glass>
+        </section>
       )}
 
       {library.length > 1 && (
@@ -200,11 +313,55 @@ export default function DashboardPage() {
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {library.slice(1).map((analysis) => (
-              <AnalysisCard key={analysis.id} analysis={analysis} />
+              <AnalysisCard key={analysis.id} analysis={analysis} onDelete={setConfirmDelete} />
             ))}
           </div>
         </section>
       )}
+
+      <Modal
+        open={confirmDelete !== null}
+        onClose={() => {
+          if (!deleting) setConfirmDelete(null);
+        }}
+        title="Delete analysis"
+        description={
+          confirmDelete
+            ? `“${confirmDelete.name}” will be removed from this browser along with its photos and snapshots.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button type="button" size="sm" variant="ghost" disabled={deleting} onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="danger"
+              loading={deleting}
+              onClick={() => void handleConfirmDelete()}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <div className="flex items-center gap-2 text-base text-muted">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-warn" aria-hidden />
+          {confirmDelete
+            ? `${confirmDelete.images.length} photo${confirmDelete.images.length === 1 ? "" : "s"} and ${confirmDelete.snapshots.length} snapshot${confirmDelete.snapshots.length === 1 ? "" : "s"} will be permanently deleted.`
+            : "This cannot be undone."}
+        </div>
+      </Modal>
+
+      <SnapshotViewerModal
+        open={viewedSnapshot !== null}
+        snapshot={viewedSnapshot?.snapshot ?? null}
+        analysisName={viewedSnapshot?.analysisName}
+        analysisId={viewedSnapshot?.analysisId}
+        onClose={() => setViewedSnapshot(null)}
+      />
     </Page>
   );
 }

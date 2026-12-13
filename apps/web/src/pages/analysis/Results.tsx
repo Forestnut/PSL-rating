@@ -203,6 +203,8 @@ const ResultsContent = ({ id }: { id: string }) => {
     },
   ];
 
+  const hasSidePhoto = analysis.images.some((i) => i.role === "side");
+
   return (
     <Page>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -257,12 +259,25 @@ const ResultsContent = ({ id }: { id: string }) => {
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/40 bg-warn/[0.08] px-4 py-2.5 text-sm text-muted"
             data-testid="partial-banner"
           >
-            <span>Add the side photo to improve accuracy: part of the score is missing without it.</span>
-            <Link to={`/analysis/${id}/editor?view=side`}>
-              <Button size="sm" variant="secondary">
-                Add side photo
-              </Button>
-            </Link>
+            {hasSidePhoto ? (
+              <>
+                <span>Mark landmarks on your side photo to unlock full profile scores.</span>
+                <Link to={`/analysis/${id}/editor?view=side&guide=1`}>
+                  <Button size="sm" variant="secondary">
+                    Mark side photo
+                  </Button>
+                </Link>
+              </>
+            ) : (
+              <>
+                <span>Add the side photo to improve accuracy: part of the score is missing without it.</span>
+                <Link to={`/analysis/${id}/editor?view=side`}>
+                  <Button size="sm" variant="secondary">
+                    Add side photo
+                  </Button>
+                </Link>
+              </>
+            )}
           </div>
         )}
       </div>

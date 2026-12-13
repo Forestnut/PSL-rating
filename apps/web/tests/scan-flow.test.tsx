@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { renderToString } from "react-dom/server";
+import * as React from "react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { ScanOverlay } from "../src/components/analysis/ScanOverlay";
+import ResultsPage from "../src/pages/analysis/Results";
+import { useAnalysisStore } from "../src/store/analysis";
+import { emptyAnalysis, type Analysis } from "@facelab/domain/analysis/types";
+import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
+import { frontSet } from "@facelab/domain/testing/fixtures";
+
+const decodeHtml = (html: string): string => html.replace(/&amp;/g, "&");
+
+const makeAnalysis = (id: string, images: Analysis["images"]): Analysis => {
+  const analysis = emptyAnalysis(id, cloneProfile(BUILT_IN_PROFILES[0]));
+  analysis.name = "Scan flow test";
+  analysis.images = images;
+  analysis.landmarkSets = { front: frontSet() };
+  return analysis;
+};
+
+const frontImage: Analysis["images"][number] = {
+  id: "img-front",
+  blobId: "blob-front",
+  role: "front",
+  width: 1000,
+  height: 1200,
+  mimeType: "image/jpeg",
+  sizeBytes: 1024,
+  addedAt: 1,
+  transform: { rotation: 0 },
+};
+
+const sideImage: Analysis["images"][number] = {
+  id: "img-side",
+  blobId: "blob-side",
+  role: "side",
+  width: 1000,
+  height: 1200,
+  mimeType: "image/jpeg",
+  sizeBytes: 1024,
+  addedAt: 2,
+  transform: { rotation: 0 },
+};
+
+const renderResults = (analysis: Analysis): string => {
+  useAnalysisStore.setState({ hydrated: true, active: analysis, error: null });
+  return renderToString(
+    <MemoryRouter initialEntries={[`/analysis/${analysis.id}`]}>
+      <Routes>
+        <Route path="/analysis/:id" element={<ResultsPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+};
+
+describe("ScanOverlay SSR", () => {
+  it("renders nothing when closed", () => {
+    expect(renderToString(<ScanOverlay open={false} step="Scanning…" progress={50} />)).toBe("");
+  });
+
+  it("renders dark glass card, scanning elements, step label, view label, and progress percentage when open", () => {
+    const html = renderToString(
+      <ScanOverlay
+        open
+        step="Detecting landmarks on front photo…"
+        viewLabel="Front · 1 of 2"
+        progress={64}
+        detail="Running locally in your browser"
+        previewUrl="blob:preview-front"
+      />,
+    );
+    expect(html).toContain('data-testid="scan-overlay"');
+    expect(html).toContain('data-testid="scan-laser"');
+    expect(html).toContain('data-testid="scan-ring"');
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('aria-valuenow="64"');
+    expect(html).toContain("64%");
+    expect(html).toContain("Front · 1 of 2");
+    expect(html).toContain("Detecting landmarks on front photo…");
+    expect(html).toContain("Running locally in your browser");
+    expect(html).toContain('src="blob:preview-front"');
+  });
+
+  it("clamps progress values to 0..100", () => {
+    const low = renderToString(<ScanOverlay open progress={-15} />);
+    const high = renderToString(<ScanOverlay open progress={140} />);
+    expect(low).toContain('aria-valuenow="0"');
+    expect(low).toContain("0%");
+    expect(high).toContain('aria-valuenow="100"');
+    expect(high).toContain("100%");
+  });
+});
+
+describe("Results partial score banner SSR", () => {
+  afterEach(() => {
+    useAnalysisStore.setState({ hydrated: false, active: null, error: null });
+  });
+
+  it("prompts to mark the side photo with guided editor link when side image is present", () => {
+    const analysis = makeAnalysis("res-has-side", [frontImage, sideImage]);
+    const html = decodeHtml(renderResults(analysis));
+
+    expect(html).toContain('data-testid="partial-banner"');
+    expect(html).toContain("Mark landmarks on your side photo to unlock full profile scores.");
+    expect(html).toContain("Mark side photo");
+    expect(html).toContain('href="/analysis/res-has-side/editor?view=side&guide=1"');
+    expect(html).not.toContain("Add side photo");
+  });
+
+  it("prompts to add a side photo when no side image is staged", () => {
+    const analysis = makeAnalysis("res-no-side", [frontImage]);
+    const html = decodeHtml(renderResults(analysis));
+
+    expect(html).toContain('data-testid="partial-banner"');
+    expect(html).toContain("Add the side photo to improve accuracy: part of the score is missing without it.");
+    expect(html).toContain("Add side photo");
+    expect(html).toContain('href="/analysis/res-no-side/editor?view=side"');
+    expect(html).not.toContain("Mark side photo");
+  });
+});

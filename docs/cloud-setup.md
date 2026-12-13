@@ -85,13 +85,13 @@ Jeśli po kliknięciu pojawi się komunikat o „provider is not enabled”, pom
 
 ### Maile z FaceLab (szablony)
 
-Domyślne maile Supabase mają angielski, bezosobowy wygląd. W repo są gotowe szablony w `supabase/email-templates/`. Wklejenie (ok. 3 minuty):
+Uczciwie na darmowym planie Supabase Free: w panelu *Authentication → Emails* Supabase wyświetla komunikat **„Set up custom SMTP to edit templates”** — bez własnego serwera SMTP edycja treści szablonów oraz zmiana nadawcy są zablokowane.
 
-1. Panel Supabase → *Authentication → Emails* (w nowszych panelach *Email Templates*).
-2. Dla każdego szablonu z tabeli w `supabase/email-templates/README.md`: otwórz go, w polu *Subject* wpisz temat z tabeli, w polu treści wklej całą zawartość pliku `.html` (tryb *Source*), *Save*.
-3. Test: *Create account* z nowym adresem na `/account`, sprawdź, czy mail ma nagłówek „FaceLab” i niebieski przycisk.
-
-Ograniczenia, uczciwie: nadawca nadal będzie „Supabase Auth” (`noreply@mail.app.supabase.io`). Zmienia się go tylko przez własny SMTP (*Authentication → SMTP Settings*, np. Resend), a to wymaga własnej domeny. Na razie tego nie robimy. Domyślny serwer ma też niski limit (kilka maili na godzinę), więc przy testach wyłącz „Confirm email” (*Authentication → Sign In / Providers → Email*) albo użyj Google.
+- **Bez własnego SMTP (domyślnie):** wbudowane maile **Supabase Auth** (`noreply@mail.app.supabase.io`) działają poprawnie od razu bez żadnej konfiguracji SMTP. Domyślny serwer ma jedynie niski limit (kilka maili na godzinę), więc przy intensywniejszych testach wyłącz „Confirm email” (*Authentication → Sign In / Providers → Email*) albo użyj logowania Google.
+- **Z własną domeną i SMTP (np. Resend):** gotowe szablony HTML FaceLab w `supabase/email-templates/` (z tematami w `supabase/email-templates/README.md`) czekają w repo i po podpięciu SMTP (*Authentication → SMTP Settings*) wystarczy je wkleić:
+  1. Panel Supabase → *Authentication → Emails* (w nowszych panelach *Email Templates*).
+  2. Dla każdego szablonu z tabeli w `supabase/email-templates/README.md`: otwórz go, w polu *Subject* wpisz temat z tabeli, w polu treści wklej całą zawartość pliku `.html` (tryb *Source*), *Save*.
+  3. Test: *Create account* z nowym adresem na `/account` i sprawdź, czy mail ma nagłówek „FaceLab” i niebieski przycisk.
 
 ### Reset hasła i potwierdzenie e-maila
 

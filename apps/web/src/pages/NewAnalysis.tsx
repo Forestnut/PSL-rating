@@ -5,16 +5,18 @@ import { Camera, Check, Crop, ImagePlus, Loader2, Trash2, Upload } from "lucide-
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { decodeBlobImage, decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
-import { detectLandmarks } from "@/lib/detection";
+import { detectLandmarks, mergeDetection, type DetectionResult } from "@/lib/detection";
 import { classifyFaceCheck, classifyFaceCheckError } from "@/lib/photoCheck";
+import { classifyViewFromPose } from "@/lib/viewClassify";
 import { GuidedCamera } from "@/components/analysis/GuidedCamera";
 import { PhotoPrep, type FaceStatus } from "@/components/analysis/PhotoPrep";
+import { ScanOverlay } from "@/components/analysis/ScanOverlay";
 import { SexChoice } from "@/components/analysis/SexChoice";
 import { putImage } from "@/lib/persistence";
 import { primeImageUrl } from "@/lib/imageCache";
 import { assignRole, composeQuality, suggestView } from "@facelab/domain/analysis/quality";
-import type { ImageRole, ImageQualityReport } from "@facelab/domain/analysis/types";
-import type { ViewType } from "@facelab/domain/landmarks/types";
+import type { AnalysisImage, ImageQualityReport, ImageRole } from "@facelab/domain/analysis/types";
+import { VIEW_LABEL, type LandmarkSet, type ViewType } from "@facelab/domain/landmarks/types";
 import { uid, cn, formatBytes } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar } from "@/components/ui/Indicators";
@@ -26,11 +28,46 @@ interface Staged {
   key: string;
   decoded: DecodedImage;
   role: ImageRole;
+  roleLocked?: boolean;
   quality: ImageQualityReport;
-  /** Result of the face check; a profile photo is not checked (the detector looks at faces from the front). */
+  /** Result of the face check; a profile without a detected frontal face is marked skipped. */
   face: FaceStatus | "skipped";
   faceWarnings: string[];
+  cachedDetection?: DetectionResult;
 }
+
+const SIDE_YAW_WARNING_RE = /turned to the side/i;
+
+const faceCheckForRole = (
+  result: DetectionResult,
+  role: ImageRole,
+): { face: FaceStatus | "skipped"; faceWarnings: string[] } => {
+  const check = classifyFaceCheck(result);
+  if (role === "side") {
+    return {
+      face: check.status === "none" ? "skipped" : check.status,
+      faceWarnings: check.warnings.filter((warning) => !SIDE_YAW_WARNING_RE.test(warning)),
+    };
+  }
+  return { face: check.status, faceWarnings: check.warnings };
+};
+
+const scaleDetectionToDimensions = (
+  detection: DetectionResult,
+  fromWidth: number,
+  fromHeight: number,
+  toWidth: number,
+  toHeight: number,
+): DetectionResult => {
+  if (fromWidth === toWidth && fromHeight === toHeight) return detection;
+  const sx = fromWidth > 0 ? toWidth / fromWidth : 1;
+  const sy = fromHeight > 0 ? toHeight / fromHeight : 1;
+  const points: DetectionResult["points"] = {};
+  for (const [id, point] of Object.entries(detection.points)) {
+    points[id] = { ...point, x: point.x * sx, y: point.y * sy };
+  }
+  return { ...detection, points };
+};
 
 const ROLE_OPTIONS = [
   { value: "front" as const, label: "Front" },
@@ -42,6 +79,7 @@ export default function NewAnalysisPage() {
   const navigate = useNavigate();
   const createAnalysis = useAnalysisStore((s) => s.createAnalysis);
   const patch = useAnalysisStore((s) => s.patch);
+  const fetchSnapshot = useAnalysisStore((s) => s.fetchSnapshot);
   const save = useAnalysisStore((s) => s.save);
   const profiles = useProfiles();
   const settings = useSettingsStore((s) => s.settings);
@@ -51,6 +89,14 @@ export default function NewAnalysisPage() {
   const [dragging, setDragging] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [progress, setProgress] = React.useState<string>("");
+  const [scanState, setScanState] = React.useState<{
+    open: boolean;
+    step: string;
+    viewLabel?: string;
+    progress: number;
+    detail?: string;
+    previewUrl?: string | null;
+  }>({ open: false, step: "", progress: 0 });
   const [name, setName] = React.useState("");
   const [profileId, setProfileId] = React.useState(settings.analysis.defaultProfileId);
   // Never taken from an earlier choice without the person pressing it: the last choice is only a hint.
@@ -59,31 +105,121 @@ export default function NewAnalysisPage() {
   const [prepKey, setPrepKey] = React.useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
-  const checkedRef = React.useRef(new Set<string>());
+  const checkedRef = React.useRef(new Map<string, DecodedImage>());
+  const creatingRef = React.useRef(false);
+
+  const detectConfig = React.useMemo(
+    () => ({
+      modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
+      delegate: settings.detection.delegate,
+    }),
+    [settings.detection.modelUrls, settings.detection.delegate],
+  );
 
   React.useEffect(() => {
     setProfileId(settings.analysis.defaultProfileId);
   }, [settings.analysis.defaultProfileId]);
 
-  // Face check for each staged photograph, one at a time (the detector is serialised anyway).
+  // Face check and pose-based view classification for each staged photograph, strictly one at a time.
   React.useEffect(() => {
-    const next = staged.find((entry) => entry.face === "checking" && !checkedRef.current.has(entry.key));
+    if (creatingRef.current) return;
+    const inFlight = staged.some(
+      (entry) => entry.face === "checking" && checkedRef.current.get(entry.key) === entry.decoded,
+    );
+    if (inFlight) return;
+    const next = staged.find(
+      (entry) => entry.face === "checking" && checkedRef.current.get(entry.key) !== entry.decoded,
+    );
     if (!next) return;
-    checkedRef.current.add(next.key);
-    const setFace = (face: FaceStatus | "skipped", faceWarnings: string[] = []) =>
-      setStaged((current) =>
-        current.map((entry) => (entry.key === next.key ? { ...entry, face, faceWarnings } : entry)),
-      );
-    detectLandmarks(next.decoded.bitmap, "front", {
-      modelUrls: settings.detection.modelUrls.length ? settings.detection.modelUrls : undefined,
-      delegate: settings.detection.delegate,
-    })
-      .then((result) => {
-        const check = classifyFaceCheck(result);
-        setFace(check.status, check.warnings);
-      })
-      .catch((error: unknown) => setFace(classifyFaceCheckError(error)));
-  }, [staged, settings.detection.modelUrls, settings.detection.delegate]);
+
+    checkedRef.current.set(next.key, next.decoded);
+
+    const applyDetection = (result: DetectionResult | null, error: unknown = null) => {
+      setStaged((current) => {
+        const target = current.find((entry) => entry.key === next.key);
+        if (!target || target.decoded !== next.decoded) return current;
+
+        const committedRoles = current
+          .filter(
+            (entry) =>
+              entry.key !== next.key &&
+              (entry.roleLocked || Boolean(entry.cachedDetection) || (!result && entry.face !== "checking")),
+          )
+          .map((entry) => entry.role);
+
+        const detected = Boolean(result && Object.keys(result.points).length > 0);
+        const nextRole = target.roleLocked
+          ? target.role
+          : classifyViewFromPose({
+              pose: result?.pose ?? null,
+              detected,
+              usedRoles: committedRoles,
+              fallback: target.role,
+            });
+
+        let nextFace: FaceStatus | "skipped";
+        let nextWarnings: string[] = [];
+        if (result) {
+          const check = faceCheckForRole(result, nextRole);
+          nextFace = check.face;
+          nextWarnings = check.faceWarnings;
+        } else {
+          const errStatus = classifyFaceCheckError(error);
+          nextFace = nextRole === "side" && errStatus === "none" ? "skipped" : errStatus;
+        }
+
+        const updated = current.map((entry) =>
+          entry.key === next.key
+            ? {
+                ...entry,
+                role: nextRole,
+                face: nextFace,
+                faceWarnings: nextWarnings,
+                cachedDetection: result ?? undefined,
+              }
+            : entry,
+        );
+
+        const takenByStrong = new Set<ImageRole>(
+          updated
+            .filter((entry) => entry.roleLocked || Boolean(entry.cachedDetection) || entry.key === next.key)
+            .map((entry) => entry.role),
+        );
+
+        return updated.map((entry) => {
+          if (entry.key === next.key || entry.roleLocked || entry.cachedDetection) return entry;
+          const collision = takenByStrong.has(entry.role);
+          const unconfirmedFront = entry.role === "front" && entry.face === "none" && takenByStrong.has("front");
+          if (!collision && !unconfirmedFront) {
+            takenByStrong.add(entry.role);
+            return entry;
+          }
+          const reassigned =
+            entry.face === "checking"
+              ? assignRole([...takenByStrong], null)
+              : classifyViewFromPose({
+                  pose: null,
+                  detected: false,
+                  usedRoles: [...takenByStrong],
+                  fallback: entry.role,
+                });
+          takenByStrong.add(reassigned);
+          const reconciledFace: FaceStatus | "skipped" =
+            entry.face === "none" && reassigned === "side" ? "skipped" : entry.face;
+          return {
+            ...entry,
+            role: reassigned,
+            face: reconciledFace,
+            faceWarnings: reassigned === "side" ? [] : entry.faceWarnings,
+          };
+        });
+      });
+    };
+
+    detectLandmarks(next.decoded.bitmap, next.role, detectConfig)
+      .then((result) => applyDetection(result))
+      .catch((error: unknown) => applyDetection(null, error));
+  }, [staged, detectConfig]);
 
   const addFiles = async (files: FileList | File[], preferredRole?: ImageRole) => {
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
@@ -105,19 +241,20 @@ export default function NewAnalysisPage() {
         });
         const suggested = suggestView(quality);
         // The role is chosen inside the updater so each file of a multi-file selection sees the roles
-        // already handed out to the files before it.
+        // already handed out to the files before it. Detection always runs before skipping side.
         setStaged((current) => {
           const usedRoles = current.map((entry) => entry.role);
-          const role =
-            preferredRole && !usedRoles.includes(preferredRole) ? preferredRole : assignRole(usedRoles, suggested);
+          const usePreferred = Boolean(preferredRole && !usedRoles.includes(preferredRole));
+          const role = usePreferred ? preferredRole! : assignRole(usedRoles, suggested);
           return [
             ...current,
             {
               key: uid("staged"),
               decoded,
               role,
+              roleLocked: usePreferred,
               quality,
-              face: role === "side" ? "skipped" : "checking",
+              face: "checking",
               faceWarnings: [],
             },
           ];
@@ -131,6 +268,7 @@ export default function NewAnalysisPage() {
   };
 
   const removeStaged = (key: string) => {
+    checkedRef.current.delete(key);
     setStaged((current) => {
       const target = current.find((s) => s.key === key);
       if (target) URL.revokeObjectURL(target.decoded.objectUrl);
@@ -142,10 +280,23 @@ export default function NewAnalysisPage() {
     setStaged((current) =>
       current.map((s) => {
         if (s.key !== key) return s;
-        // A role change from or to profile changes whether a front face check makes sense.
-        const face: Staged["face"] = role === "side" ? "skipped" : s.face === "skipped" ? "checking" : s.face;
+        if (s.cachedDetection) {
+          const check = faceCheckForRole(s.cachedDetection, role);
+          return { ...s, role, roleLocked: true, face: check.face, faceWarnings: check.faceWarnings };
+        }
+        const alreadyChecked = checkedRef.current.get(key) === s.decoded;
+        if (role === "side") {
+          return {
+            ...s,
+            role,
+            roleLocked: true,
+            face: s.face === "none" ? "skipped" : s.face,
+            faceWarnings: [],
+          };
+        }
+        const face: Staged["face"] = s.face === "skipped" ? (alreadyChecked ? "none" : "checking") : s.face;
         if (face === "checking") checkedRef.current.delete(key);
-        return { ...s, role, face, faceWarnings: role === "side" ? [] : s.faceWarnings };
+        return { ...s, role, roleLocked: true, face };
       }),
     );
   };
@@ -165,9 +316,7 @@ export default function NewAnalysisPage() {
     checkedRef.current.delete(key);
     setStaged((current) =>
       current.map((s) =>
-        s.key === key
-          ? { ...s, decoded, quality, face: s.role === "side" ? "skipped" : "checking", faceWarnings: [] }
-          : s,
+        s.key === key ? { ...s, decoded, quality, face: "checking", faceWarnings: [], cachedDetection: undefined } : s,
       ),
     );
     setPrepKey(null);
@@ -181,16 +330,77 @@ export default function NewAnalysisPage() {
 
   const handleCreate = async () => {
     if (!canCreate) return;
+    creatingRef.current = true;
     setBusy(true);
+    const entries = [...staged];
+    const totalSteps = entries.length * 2 + 2;
+    let completedSteps = 0;
+
+    const advance = (step: string, opts?: { viewLabel?: string; detail?: string; previewUrl?: string | null }) => {
+      completedSteps += 1;
+      const pct = Math.min(99, Math.round((completedSteps / totalSteps) * 100));
+      setProgress(step);
+      setScanState({
+        open: true,
+        step,
+        viewLabel: opts?.viewLabel,
+        progress: pct,
+        detail: opts?.detail,
+        previewUrl: opts?.previewUrl ?? null,
+      });
+    };
+
     try {
-      setProgress("Creating analysis…");
-      const analysisId = await createAnalysis({
-        name: name.trim() || `Analysis ${new Date().toLocaleDateString()}`,
-        profileId,
+      setScanState({
+        open: true,
+        step: "Starting local scan…",
+        viewLabel: `${entries.length} photo${entries.length === 1 ? "" : "s"}`,
+        progress: 4,
+        detail: "Everything runs locally in your browser. Nothing is uploaded.",
+        previewUrl: entries[0]?.decoded.objectUrl ?? null,
       });
 
-      for (const entry of staged) {
-        setProgress(`Storing ${entry.decoded.fileName ?? "image"}…`);
+      const prepared: {
+        entry: Staged;
+        image: AnalysisImage;
+        landmarkSet: LandmarkSet;
+      }[] = [];
+
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i]!;
+        const roleLabel = VIEW_LABEL[entry.role];
+        const viewStepLabel = `${roleLabel} · ${i + 1} of ${entries.length}`;
+
+        advance(
+          entry.cachedDetection
+            ? `Mapping ${roleLabel.toLowerCase()} landmarks…`
+            : `Scanning ${roleLabel.toLowerCase()} photo…`,
+          {
+            viewLabel: viewStepLabel,
+            detail:
+              entry.role === "side"
+                ? "Checking profile geometry locally (skips cleanly if no frontal face is found)"
+                : "Detecting facial landmarks and 3D mesh locally",
+            previewUrl: entry.decoded.objectUrl,
+          },
+        );
+
+        let detection: DetectionResult | null = entry.cachedDetection ?? null;
+        if (!detection) {
+          try {
+            detection = await detectLandmarks(entry.decoded.bitmap, entry.role, detectConfig);
+          } catch {
+            // Side profiles and unrecognised views must never abort analysis creation.
+            detection = null;
+          }
+        }
+
+        advance(`Preparing ${roleLabel.toLowerCase()} photo…`, {
+          viewLabel: viewStepLabel,
+          detail: "Optimizing and storing photograph in local browser storage",
+          previewUrl: entry.decoded.objectUrl,
+        });
+
         const stored = await prepareStorageBlob(entry.decoded);
         const blobId = uid("img");
         await putImage({
@@ -204,8 +414,41 @@ export default function NewAnalysisPage() {
           originalBytes: entry.decoded.sizeBytes,
         });
         primeImageUrl(blobId, entry.decoded.objectUrl);
-        patch((draft) => {
-          draft.images.push({
+
+        let landmarkSet: LandmarkSet = {
+          view: entry.role as ViewType,
+          points: {},
+          customDefs: [],
+        };
+        let quality = entry.quality;
+
+        if (detection) {
+          const scaled = scaleDetectionToDimensions(
+            detection,
+            entry.decoded.width,
+            entry.decoded.height,
+            stored.width,
+            stored.height,
+          );
+          landmarkSet = mergeDetection(entry.role as ViewType, scaled).set;
+          try {
+            quality = composeQuality({
+              stats: pixelStats(entry.decoded.bitmap),
+              set: landmarkSet,
+              imageWidth: stored.width,
+              imageHeight: stored.height,
+              pose: scaled.pose,
+              poseSource: "mediapipe",
+            });
+          } catch {
+            // Fall back to staging quality report if bitmap stats fail.
+          }
+        }
+
+        prepared.push({
+          entry,
+          landmarkSet,
+          image: {
             id: uid("im"),
             blobId,
             role: entry.role,
@@ -216,37 +459,60 @@ export default function NewAnalysisPage() {
             sizeBytes: stored.blob.size,
             addedAt: Date.now(),
             transform: { rotation: 0 },
-            quality: entry.quality,
+            quality,
             note: undefined,
-          });
-          draft.settings.targetSex = targetSex;
-          draft.settings.referenceSex = targetSex;
-          draft.landmarkSets[entry.role] = draft.landmarkSets[entry.role] ?? {
-            view: entry.role as ViewType,
-            points: {},
-            customDefs: [],
-          };
+          },
         });
       }
-      setProgress("Saving…");
+
+      advance("Computing scores & saving…", {
+        viewLabel: "Finalizing",
+        detail: "Evaluating geometric ratios and storing baseline snapshot",
+        previewUrl: null,
+      });
+
+      const analysisId = await createAnalysis({
+        name: name.trim() || `Analysis ${new Date().toLocaleDateString()}`,
+        profileId,
+      });
+
+      patch((draft) => {
+        for (const item of prepared) {
+          draft.images.push(item.image);
+          draft.landmarkSets[item.entry.role] = item.landmarkSet;
+        }
+        draft.settings.targetSex = targetSex;
+        draft.settings.referenceSex = targetSex;
+      });
+
+      const hasLandmarks = prepared.some((item) => Object.keys(item.landmarkSet.points).length > 0);
+      if (hasLandmarks) {
+        fetchSnapshot("detection");
+      }
+
+      setScanState((prev) => ({ ...prev, step: "Saving analysis…", progress: 98 }));
       await save();
+
       updateSettings((draft) => {
         draft.analysis.defaultProfileId = profileId;
         draft.analysis.targetSex = targetSex;
         draft.analysis.referenceSex = targetSex;
       });
-      toast.success("Analysis created", "Run landmark detection in the editor, or place points manually.");
-      // A profile photograph alone has nothing to detect: the editor opens on it and starts placing points.
-      const profileOnly = staged.length > 0 && staged.every((entry) => entry.role === "side");
-      navigate(
-        profileOnly
-          ? `/analysis/${analysisId}/editor?view=side&guide=1`
-          : `/analysis/${analysisId}/editor${settings.analysis.autoDetectOnUpload ? "?autodetect=1" : ""}`,
+
+      setScanState((prev) => ({ ...prev, step: "Complete", progress: 100 }));
+      toast.success(
+        "Analysis created",
+        hasLandmarks
+          ? "Landmarks detected — review your results or refine points in the editor."
+          : "Open the editor to place landmarks on your photos.",
       );
+      navigate(`/analysis/${analysisId}`);
     } catch (error) {
       toast.error("Could not create the analysis", error instanceof Error ? error.message : undefined);
+      creatingRef.current = false;
       setBusy(false);
       setProgress("");
+      setScanState({ open: false, step: "", progress: 0 });
     }
   };
 
@@ -371,11 +637,28 @@ export default function NewAnalysisPage() {
                             {issue.message}
                           </Badge>
                         ))}
+                        {entry.face === "checking" && <Badge tone="neutral">checking face…</Badge>}
                         {entry.face === "found" && <Badge tone="good">face found</Badge>}
                         {entry.face === "multiple" && <Badge tone="warn">more than one face</Badge>}
                         {entry.face === "none" && (
                           <Badge tone="warn" title="You can still place the points by hand in the editor.">
                             no face found
+                          </Badge>
+                        )}
+                        {entry.face === "skipped" && (
+                          <Badge
+                            tone="accent"
+                            title="Frontal detection could not lock onto this profile. You can place profile landmarks manually in the editor."
+                          >
+                            side profile · manual points available
+                          </Badge>
+                        )}
+                        {entry.face === "unavailable" && (
+                          <Badge
+                            tone="neutral"
+                            title="Automatic detection could not run in this environment; manual placement still works."
+                          >
+                            detector unavailable
                           </Badge>
                         )}
                         {entry.quality.issues.length === 0 && entry.faceWarnings.length === 0 && (
@@ -476,6 +759,14 @@ export default function NewAnalysisPage() {
         open={cameraOpen}
         onCancel={() => setCameraOpen(false)}
         onCapture={(file, mode) => addFiles([file], mode)}
+      />
+      <ScanOverlay
+        open={scanState.open}
+        step={scanState.step}
+        viewLabel={scanState.viewLabel}
+        progress={scanState.progress}
+        detail={scanState.detail}
+        previewUrl={scanState.previewUrl}
       />
     </Page>
   );

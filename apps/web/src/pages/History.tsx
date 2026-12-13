@@ -1,12 +1,13 @@
 import { isEmptySnapshot } from "@facelab/domain/analysis/snapshots";
+import type { AnalysisSnapshot } from "@facelab/domain/analysis/types";
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { Link } from "react-router";
-import { ArrowUpRight, CalendarClock, Download, GitCompareArrows } from "lucide-react";
-import { useAnalysisLibrary } from "@/store/analysis";
-import { useAnalysisStore } from "@/store/analysis";
+import { ArrowUpRight, CalendarClock, Download, Eye, GitCompareArrows } from "lucide-react";
+import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
 import { formatRelative } from "@/lib/utils";
 import { slugify, snapshotToJson } from "@/lib/export";
+import { SnapshotViewerModal } from "@/components/analysis/SnapshotViewerModal";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, Delta, ScorePill } from "@/components/ui/Indicators";
 import { EmptyState, Skeleton, Stat } from "@/components/ui/Surfaces";
@@ -23,6 +24,7 @@ interface Row {
   analysisId: string;
   analysisName: string;
   snapshotId: string;
+  snapshot: AnalysisSnapshot;
   /** Taken before there was a landmark or a score (stored by builds before 0.6.0). */
   empty: boolean;
   createdAt: number;
@@ -40,6 +42,11 @@ export default function HistoryPage() {
   const library = useAnalysisLibrary();
   const hydrated = useAnalysisStore((s) => s.hydrated);
   const [analysisFilter, setAnalysisFilter] = React.useState<string>("all");
+  const [viewedSnapshot, setViewedSnapshot] = React.useState<{
+    analysisId: string;
+    analysisName: string;
+    snapshot: AnalysisSnapshot;
+  } | null>(null);
 
   const rows = React.useMemo<Row[]>(() => {
     const all: Row[] = [];
@@ -55,6 +62,7 @@ export default function HistoryPage() {
           analysisId: analysis.id,
           analysisName: analysis.name,
           snapshotId: snapshot.id,
+          snapshot,
           empty: isEmptySnapshot(snapshot),
           createdAt: snapshot.createdAt,
           overall: snapshot.scores.raw,
@@ -267,6 +275,21 @@ export default function HistoryPage() {
                   </div>
                   {row.delta !== null && <Delta value={row.delta} suffix="" />}
                   {!row.empty && <ScorePill score={row.overall} />}
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    leadingIcon={<Eye className="h-3 w-3" aria-hidden />}
+                    onClick={() =>
+                      setViewedSnapshot({
+                        analysisId: row.analysisId,
+                        analysisName: row.analysisName,
+                        snapshot: row.snapshot,
+                      })
+                    }
+                  >
+                    View snapshot
+                  </Button>
                   <Link to={`/compare?base=${row.analysisId}&snapshot=${row.snapshotId}`}>
                     <Button size="xs" variant="ghost" leadingIcon={<ArrowUpRight className="h-3 w-3" />}>
                       Compare
@@ -275,11 +298,7 @@ export default function HistoryPage() {
                   <IconButton
                     label="Export snapshot"
                     size="xs"
-                    onClick={() => {
-                      const analysis = library.find((item) => item.id === row.analysisId);
-                      const snapshot = analysis?.snapshots.find((item) => item.id === row.snapshotId);
-                      if (snapshot) snapshotToJson(snapshot, slugify(row.analysisName));
-                    }}
+                    onClick={() => snapshotToJson(row.snapshot, slugify(row.analysisName))}
                   >
                     <Download className="h-3.5 w-3.5" />
                   </IconButton>
@@ -289,6 +308,14 @@ export default function HistoryPage() {
           </Glass>
         </>
       )}
+
+      <SnapshotViewerModal
+        open={viewedSnapshot !== null}
+        snapshot={viewedSnapshot?.snapshot ?? null}
+        analysisName={viewedSnapshot?.analysisName}
+        analysisId={viewedSnapshot?.analysisId}
+        onClose={() => setViewedSnapshot(null)}
+      />
     </Page>
   );
 }
