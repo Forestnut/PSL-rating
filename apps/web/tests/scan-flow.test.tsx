@@ -1,13 +1,27 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import * as React from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { ScanOverlay } from "@/components/analysis/ScanOverlay";
 import ResultsPage, { PartialScoreBanner } from "@/pages/analysis/Results";
-import { useAnalysisStore } from "@/store/analysis";
 import { emptyAnalysis, type Analysis } from "@facelab/domain/analysis/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
 import { frontSet } from "@facelab/domain/testing/fixtures";
+
+let currentAnalysis: Analysis | null = null;
+
+vi.mock("@/components/analysis/AnalysisGuard", () => ({
+  AnalysisGuard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+vi.mock("@/hooks/useAnalysisData", async () => {
+  const { computeAnalysis } = await import("@facelab/domain/analysis/compute");
+  return {
+    useActiveAnalysis: () => currentAnalysis,
+    useAnalysisComputation: () => (currentAnalysis ? computeAnalysis(currentAnalysis) : null),
+    useImageUrl: () => null,
+  };
+});
 
 const normalizeHtml = (html: string): string =>
   html
@@ -49,7 +63,7 @@ const sideImage: Analysis["images"][number] = {
 };
 
 const renderResults = (analysis: Analysis): string => {
-  useAnalysisStore.setState({ hydrated: true, active: analysis, error: null });
+  currentAnalysis = analysis;
   return normalizeHtml(
     renderToString(
       <MemoryRouter initialEntries={[`/analysis/${analysis.id}`]}>
@@ -103,7 +117,7 @@ describe("ScanOverlay SSR", () => {
 
 describe("Results partial score banner SSR", () => {
   afterEach(() => {
-    useAnalysisStore.setState({ hydrated: false, active: null, error: null });
+    currentAnalysis = null;
   });
 
   it("renders PartialScoreBanner directly for both side-photo states", () => {
