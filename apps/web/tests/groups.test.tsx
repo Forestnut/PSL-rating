@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import * as React from "react";
 import { MemoryRouter } from "react-router";
@@ -13,9 +13,12 @@ import {
   isSharedSetsSchemaMissing,
   joinGroupByCode,
   leaveGroup,
+  loadFullPhotoUrls,
   normalizeInviteCode,
   rankSetPhotos,
+  revokeObjectUrls,
   sharePhotoToGroup,
+  signThumbUrls,
 } from "@/lib/sharedSets";
 import GroupsPage from "@/pages/Groups";
 
@@ -207,6 +210,71 @@ describe("sharedSets pure helpers", () => {
     });
 
     await expect(leaveGroup(mockClient, "set-1", "u1")).rejects.toThrow("owner_cannot_leave");
+  });
+
+  it("downloads group photos via RLS-checked storage.download (thumb -> full fallback), never createSignedUrls, and revokes blob URLs", async () => {
+    const downloadedPaths: string[] = [];
+    const createSignedUrlsSpy = vi.fn();
+    const createSignedUrlSpy = vi.fn();
+
+    const storageClient = {
+      storage: {
+        from: (bucket: string) => {
+          expect(bucket).toBe("photos");
+          return {
+            createSignedUrls: createSignedUrlsSpy,
+            createSignedUrl: createSignedUrlSpy,
+            download: async (path: string) => {
+              downloadedPaths.push(path);
+              if (path === "u1/no-thumb.thumb.jpg") {
+                return { data: null, error: { message: "Object not found" } };
+              }
+              return { data: new Blob([`bytes:${path}`], { type: "image/jpeg" }), error: null };
+            },
+          };
+        },
+      },
+    } as unknown as SupabaseClient;
+
+    const createSpy = vi.spyOn(URL, "createObjectURL");
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL");
+    try {
+      const thumbUrls = await signThumbUrls(storageClient, [
+        { id: "p1", storage_path: "u1/has-thumb.jpg" },
+        { id: "p2", storage_path: "u1/no-thumb.jpg" },
+      ]);
+
+      expect(createSignedUrlsSpy).not.toHaveBeenCalled();
+      expect(createSignedUrlSpy).not.toHaveBeenCalled();
+      expect(downloadedPaths).toEqual(["u1/has-thumb.thumb.jpg", "u1/no-thumb.thumb.jpg", "u1/no-thumb.jpg"]);
+      expect(thumbUrls.p1).toMatch(/^blob:/);
+      expect(thumbUrls.p2).toMatch(/^blob:/);
+
+      const fullUrls = await loadFullPhotoUrls(storageClient, [{ id: "p1", storage_path: "u1/has-thumb.jpg" }]);
+      expect(createSignedUrlsSpy).not.toHaveBeenCalled();
+      expect(createSignedUrlSpy).not.toHaveBeenCalled();
+      expect(downloadedPaths).toContain("u1/has-thumb.jpg");
+      expect(fullUrls.p1).toMatch(/^blob:/);
+      expect(createSpy).toHaveBeenCalledTimes(3);
+
+      revokeObjectUrls({
+        a: thumbUrls.p1!,
+        b: thumbUrls.p2!,
+        c: fullUrls.p1!,
+        external: "https://example.com/not-a-blob.jpg",
+      });
+      revokeObjectUrls(null);
+      revokeObjectUrls(undefined);
+
+      expect(revokeSpy).toHaveBeenCalledTimes(3);
+      expect(revokeSpy).toHaveBeenCalledWith(thumbUrls.p1);
+      expect(revokeSpy).toHaveBeenCalledWith(thumbUrls.p2);
+      expect(revokeSpy).toHaveBeenCalledWith(fullUrls.p1);
+      expect(revokeSpy).not.toHaveBeenCalledWith("https://example.com/not-a-blob.jpg");
+    } finally {
+      createSpy.mockRestore();
+      revokeSpy.mockRestore();
+    }
   });
 });
 

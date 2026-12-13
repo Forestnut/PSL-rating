@@ -351,35 +351,47 @@ async function resolveUserId(client: SupabaseClient, userId?: string): Promise<s
   return res.data.user?.id ?? null;
 }
 
+function canUseObjectUrls(): boolean {
+  return (
+    typeof URL !== "undefined" && typeof URL.createObjectURL === "function" && typeof URL.revokeObjectURL === "function"
+  );
+}
+
+async function downloadObjectUrl(client: SupabaseClient, path: string): Promise<string | null> {
+  if (!canUseObjectUrls()) return null;
+  const res = await client.storage.from(PHOTOS_BUCKET).download(path);
+  if (res.error || !res.data) return null;
+  return URL.createObjectURL(res.data);
+}
+
+export function revokeObjectUrls(urls: Record<string, string> | null | undefined): void {
+  if (!urls || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return;
+  for (const url of Object.values(urls)) {
+    if (typeof url === "string" && url.startsWith("blob:")) {
+      URL.revokeObjectURL(url);
+    }
+  }
+}
+
 export async function signThumbUrls(
   client: SupabaseClient,
   rows: readonly Pick<SharedPhotoRow, "id" | "storage_path">[],
 ): Promise<Record<string, string>> {
-  if (rows.length === 0) return {};
+  if (rows.length === 0 || !canUseObjectUrls()) return {};
   const uniqueRows = [...new Map(rows.map((row) => [row.id, row] as const)).values()];
-  const thumbs = await client.storage.from(PHOTOS_BUCKET).createSignedUrls(
-    uniqueRows.map((row) => thumbPathOf(row.storage_path)),
-    3600,
+  const entries = await Promise.all(
+    uniqueRows.map(async (row) => {
+      const thumbUrl = await downloadObjectUrl(client, thumbPathOf(row.storage_path));
+      if (thumbUrl) return [row.id, thumbUrl] as const;
+      const fullUrl = await downloadObjectUrl(client, row.storage_path);
+      return fullUrl ? ([row.id, fullUrl] as const) : null;
+    }),
   );
+
   const next: Record<string, string> = {};
-  const missing: Pick<SharedPhotoRow, "id" | "storage_path">[] = [];
-
-  uniqueRows.forEach((row, index) => {
-    const item = thumbs.data?.[index];
-    if (item?.signedUrl && !item.error) next[row.id] = item.signedUrl;
-    else missing.push(row);
-  });
-
-  if (missing.length > 0) {
-    const fulls = await client.storage.from(PHOTOS_BUCKET).createSignedUrls(
-      missing.map((row) => row.storage_path),
-      3600,
-    );
-    fulls.data?.forEach((item, index) => {
-      if (item?.signedUrl && !item.error) next[missing[index]!.id] = item.signedUrl;
-    });
+  for (const entry of entries) {
+    if (entry) next[entry[0]] = entry[1];
   }
-
   return next;
 }
 
@@ -387,15 +399,19 @@ export async function loadFullPhotoUrls(
   client: SupabaseClient,
   rows: readonly Pick<SharedPhotoRow, "id" | "storage_path">[],
 ): Promise<Record<string, string>> {
-  if (rows.length === 0) return {};
-  const res = await client.storage.from(PHOTOS_BUCKET).createSignedUrls(
-    rows.map((row) => row.storage_path),
-    3600,
+  if (rows.length === 0 || !canUseObjectUrls()) return {};
+  const uniqueRows = [...new Map(rows.map((row) => [row.id, row] as const)).values()];
+  const entries = await Promise.all(
+    uniqueRows.map(async (row) => {
+      const fullUrl = await downloadObjectUrl(client, row.storage_path);
+      return fullUrl ? ([row.id, fullUrl] as const) : null;
+    }),
   );
+
   const next: Record<string, string> = {};
-  res.data?.forEach((item, index) => {
-    if (item?.signedUrl && !item.error) next[rows[index]!.id] = item.signedUrl;
-  });
+  for (const entry of entries) {
+    if (entry) next[entry[0]] = entry[1];
+  }
   return next;
 }
 

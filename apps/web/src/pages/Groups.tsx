@@ -39,6 +39,7 @@ import {
   loadGroupDetails,
   rankSetPhotos,
   revokeGroupInvite,
+  revokeObjectUrls,
   sharePhotoToGroup,
   toSharedError,
   unsharePhotoFromGroup,
@@ -91,6 +92,10 @@ export default function GroupsPage({
   const [fullUrls, setFullUrls] = React.useState<Record<string, string>>({});
   const [pair, setPair] = React.useState<[string, string] | null>(null);
 
+  const mountedRef = React.useRef(true);
+  const detailsReqRef = React.useRef(0);
+  const detailsUrlsRef = React.useRef<Record<string, string> | null>(initialDetails?.urls ?? null);
+
   const [newGroupName, setNewGroupName] = React.useState("");
   const [inviteInput, setInviteInput] = React.useState("");
   const [sharePhotoId, setSharePhotoId] = React.useState("");
@@ -102,6 +107,25 @@ export default function GroupsPage({
   const [busy, setBusy] = React.useState(false);
   const [loadingGroups, setLoadingGroups] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      detailsReqRef.current += 1;
+      revokeObjectUrls(detailsUrlsRef.current);
+      detailsUrlsRef.current = null;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    const prev = detailsUrlsRef.current;
+    const next = details?.urls ?? null;
+    if (prev && prev !== next) {
+      revokeObjectUrls(prev);
+    }
+    detailsUrlsRef.current = next;
+  }, [details?.urls]);
 
   React.useEffect(() => {
     if (!client) return;
@@ -134,7 +158,12 @@ export default function GroupsPage({
   const loadDetailsFor = React.useCallback(
     async (setId: string, uid: string) => {
       if (!client) return;
+      const reqId = ++detailsReqRef.current;
       const loaded = await loadGroupDetails(client, setId, uid);
+      if (!mountedRef.current || reqId !== detailsReqRef.current) {
+        revokeObjectUrls(loaded.urls);
+        return;
+      }
       setDetails(loaded);
       setSchemaMissing(false);
     },
@@ -148,6 +177,7 @@ export default function GroupsPage({
       setError(null);
       try {
         const list = await listMyGroups(client, session.user.id);
+        if (!mountedRef.current) return;
         setSchemaMissing(false);
         setGroups(list);
         const targetId =
@@ -165,7 +195,7 @@ export default function GroupsPage({
       } catch (err) {
         handleFailure(err);
       } finally {
-        setLoadingGroups(false);
+        if (mountedRef.current) setLoadingGroups(false);
       }
     },
     [client, session?.user.id, selectedSetId, loadDetailsFor, handleFailure],
@@ -229,23 +259,31 @@ export default function GroupsPage({
   }, [votablePhotos, myGroupComparisons]);
 
   React.useEffect(() => {
-    if (!client || !pair || !details) {
-      setFullUrls({});
-      return;
-    }
+    setFullUrls((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    if (!client || !pair || !details) return;
     const wanted = pair
       .map((id) => details.photos.find((p) => p.id === id))
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
     let active = true;
+    let created: Record<string, string> | null = null;
     void loadFullPhotoUrls(client, wanted)
       .then((next) => {
-        if (active) setFullUrls(next);
+        if (!active || !mountedRef.current) {
+          revokeObjectUrls(next);
+          return;
+        }
+        created = next;
+        setFullUrls(next);
       })
       .catch(() => {
-        if (active) setFullUrls({});
+        if (active && mountedRef.current) setFullUrls({});
       });
     return () => {
       active = false;
+      if (created) {
+        revokeObjectUrls(created);
+        created = null;
+      }
     };
   }, [client, pair, details]);
 
