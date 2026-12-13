@@ -1,9 +1,10 @@
 import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
 import { Link } from "react-router";
-import { ImageOff, Layers } from "lucide-react";
+import { ImageOff, Layers, Trash2 } from "lucide-react";
 import { useImageUrl } from "@/hooks/useAnalysisData";
 import type { Analysis } from "@facelab/domain/analysis/types";
 import { cn, formatRelative } from "@/lib/utils";
+import { IconButton } from "@/components/ui/Button";
 import { Glass } from "@/components/ui/Glass";
 import { scoreColor } from "@/components/ui/DataViz";
 
@@ -24,7 +25,13 @@ export const AnalysisThumb = ({ analysis, className }: { analysis: Analysis; cla
 };
 
 /** A library entry: the face, the name, one score. Everything else is one click away in Results. */
-export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
+export const AnalysisCard = ({
+  analysis,
+  onDelete,
+}: {
+  analysis: Analysis;
+  onDelete?: (analysis: Analysis) => void;
+}) => {
   const snapshot = newestScoredSnapshot(analysis);
   const display = snapshot?.scores.display ?? null;
   const scale = snapshot?.scores.scale ?? analysis.profile.scale;
@@ -60,6 +67,22 @@ export const AnalysisCard = ({ analysis }: { analysis: Analysis }) => {
             </>
           )}
         </div>
+        {onDelete && (
+          <IconButton
+            type="button"
+            label="Delete analysis"
+            variant="ghost"
+            size="xs"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onDelete(analysis);
+            }}
+            className="shrink-0 text-faint hover:text-bad"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden />
+          </IconButton>
+        )}
       </Glass>
     </Link>
   );
