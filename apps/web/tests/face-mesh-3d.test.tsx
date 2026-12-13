@@ -35,6 +35,8 @@ describe("FaceMesh3D SSR and controls", () => {
     );
 
     expect(html).toContain('data-testid="face-mesh-3d"');
+    expect(html).toContain('data-testid="mesh-3d-disclaimer"');
+    expect(html).toContain('aria-label="Interactive 3D face mesh preview. Drag or use arrow keys to rotate."');
     expect(html).toContain("468-pt mesh");
     expect(html).toContain("3D preview · visual only, not used for measurements");
     expect(html).toContain("Front");
@@ -47,12 +49,31 @@ describe("FaceMesh3D SSR and controls", () => {
     expect(html).toContain("2D photo");
   });
 
-  it("renders landmark depth fallback badge when dense mesh3d is absent", () => {
+  it("places the badge overlay and 2D photo button outside the pointer-capturing canvas container", () => {
+    const html = renderToString(
+      <FaceMesh3D landmarkSet={setWithMesh()} imageWidth={1000} imageHeight={1200} onBack={() => {}} />,
+    );
+
+    const appStart = html.indexOf('role="application"');
+    const appEnd = html.indexOf("</div>", appStart);
+    expect(appStart).toBeGreaterThan(-1);
+    expect(appEnd).toBeGreaterThan(appStart);
+
+    const pointerContainer = html.slice(appStart, appEnd);
+    expect(pointerContainer).toContain("<canvas");
+    expect(pointerContainer).not.toContain("2D photo");
+    expect(pointerContainer).not.toContain("468-pt mesh");
+    expect(html.indexOf("2D photo")).toBeGreaterThan(appEnd);
+  });
+
+  it("renders landmark depth fallback badge when dense mesh3d is absent and omits 2D photo without onBack", () => {
     const fallbackSet = setWithMesh({ mesh3d: undefined });
     const html = renderToString(<FaceMesh3D landmarkSet={fallbackSet} imageWidth={1000} imageHeight={1200} />);
 
     expect(html).toContain("Landmark depth");
+    expect(html).toContain('data-testid="mesh-3d-disclaimer"');
     expect(html).toContain("3D preview · visual only, not used for measurements");
+    expect(html).not.toContain("2D photo");
   });
 });
 

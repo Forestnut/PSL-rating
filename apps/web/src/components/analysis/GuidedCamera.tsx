@@ -3,7 +3,7 @@ import { Camera, RefreshCw } from "lucide-react";
 import { Modal } from "@/components/ui/Overlay";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
-import { SegmentedControl, Switch } from "@/components/ui/Controls";
+import { FileInput, SegmentedControl, Switch } from "@/components/ui/Controls";
 import { detectLandmarks } from "@/lib/detection";
 import {
   AUTO_CAPTURE_STABLE_FRAMES,
@@ -24,6 +24,45 @@ const MODE_OPTIONS = [
 
 const CHECK_ORDER = ["face", "framing", "angle", "lighting", "sharpness"] as const;
 
+function getErrorName(error: unknown): string {
+  if (error && typeof error === "object" && "name" in error && typeof error.name === "string") {
+    return error.name;
+  }
+  return "";
+}
+
+/** Translates browser camera startup errors and insecure origins into plain-language recovery guidance. */
+export function describeCameraError(
+  error: unknown,
+  isSecureContext: boolean = typeof window !== "undefined" ? (window.isSecureContext ?? true) : true,
+): string {
+  if (!isSecureContext) {
+    return "Live camera requires HTTPS (a secure connection). Open this page over https:// or localhost, or use Take photo with phone camera below.";
+  }
+
+  const name = getErrorName(error);
+  switch (name) {
+    case "NotAllowedError":
+    case "PermissionDeniedError":
+      return "Camera permission was denied or blocked. Tap Enable camera or Try camera again to allow access, check browser site permissions, or use Take photo with phone camera below.";
+    case "NotFoundError":
+    case "DevicesNotFoundError":
+      return "No camera was found on this device. Connect a camera or use Take photo with phone camera below.";
+    case "NotReadableError":
+    case "TrackStartError":
+      return "Your camera is already in use by another app or tab. Close the other app, then tap Try camera again.";
+    case "OverconstrainedError":
+    case "ConstraintNotSatisfiedError":
+      return "This camera could not match the requested resolution or lens. Tap Try camera again or switch front/rear camera.";
+    case "SecurityError":
+      return "Camera access was blocked by browser security settings. Check site permissions or use Take photo with phone camera below.";
+    case "AbortError":
+      return "Camera startup was interrupted. Tap Try camera again or use Take photo with phone camera below.";
+    default:
+      return "Could not start the camera. Tap Try camera again, check camera permissions, or use Take photo with phone camera below.";
+  }
+}
+
 export function GuidedCamera({
   open,
   initialMode = "front",
@@ -39,25 +78,111 @@ export function GuidedCamera({
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
   const busyCheckRef = React.useRef(false);
+  const requestIdRef = React.useRef(0);
+  const openRef = React.useRef(open);
+  openRef.current = open;
 
   const [mode, setMode] = React.useState<CaptureMode>(initialMode);
   const [facing, setFacing] = React.useState<"user" | "environment">("user");
   const [autoCapture, setAutoCapture] = React.useState(initialMode === "front");
   const [cameraError, setCameraError] = React.useState<string | null>(null);
   const [cameraReady, setCameraReady] = React.useState(false);
+  const [startingCamera, setStartingCamera] = React.useState(false);
   const [evaluation, setEvaluation] = React.useState<GuidedEvaluation | null>(null);
   const [stableCount, setStableCount] = React.useState(0);
   const [capturing, setCapturing] = React.useState(false);
 
   const stopStream = React.useCallback(() => {
+    requestIdRef.current += 1;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
     setCameraReady(false);
   }, []);
+
+  const startCamera = React.useCallback(async () => {
+    stopStream();
+    const requestId = ++requestIdRef.current;
+
+    setCameraError(null);
+    setCameraReady(false);
+    setStartingCamera(true);
+
+    const isSecure = typeof window !== "undefined" ? (window.isSecureContext ?? true) : true;
+    if (!isSecure) {
+      if (requestIdRef.current === requestId) {
+        setStartingCamera(false);
+        setCameraError(describeCameraError(null, false));
+      }
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      if (requestIdRef.current === requestId) {
+        setStartingCamera(false);
+        setCameraError(
+          "Camera access is not available in this browser. Use Take photo with phone camera or choose an image file instead.",
+        );
+      }
+      return;
+    }
+
+    const constraintsList: MediaStreamConstraints[] = [
+      { video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+      { video: { facingMode: facing }, audio: false },
+      { video: true, audio: false },
+    ];
+
+    let stream: MediaStream | null = null;
+    let lastError: unknown = null;
+
+    try {
+      for (const constraints of constraintsList) {
+        if (requestIdRef.current !== requestId || !openRef.current) return;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (error: unknown) {
+          lastError = error;
+          const name = getErrorName(error);
+          if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+            break;
+          }
+          streamRef.current?.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
+        }
+      }
+
+      if (requestIdRef.current !== requestId || !openRef.current) {
+        stream?.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      if (!stream) {
+        setCameraError(describeCameraError(lastError, isSecure));
+        return;
+      }
+
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        void videoRef.current.play().catch(() => undefined);
+      }
+      setCameraReady(true);
+    } finally {
+      if (requestIdRef.current === requestId) {
+        setStartingCamera(false);
+      }
+    }
+  }, [facing, stopStream]);
 
   React.useEffect(() => {
     if (!open) {
       stopStream();
+      setCameraError(null);
+      setStartingCamera(false);
       return;
     }
     setMode(initialMode);
@@ -68,42 +193,38 @@ export function GuidedCamera({
 
   React.useEffect(() => {
     if (!open) return;
-    let cancelled = false;
-    setCameraError(null);
-    setCameraReady(false);
-
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError("Camera access is not available in this browser. Choose an image file instead.");
-      return;
-    }
-
-    navigator.mediaDevices
-      .getUserMedia({
-        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 1280 } },
-        audio: false,
-      })
-      .then((stream) => {
-        if (cancelled) {
-          stream.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => undefined);
-        }
-        setCameraReady(true);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setCameraError("Could not start the camera. Check camera permissions or upload a photo from your device.");
-      });
-
+    void startCamera();
     return () => {
-      cancelled = true;
       stopStream();
     };
-  }, [open, facing, stopStream]);
+  }, [open, startCamera, stopStream]);
+
+  React.useEffect(() => {
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (video && stream && video.srcObject !== stream) {
+      video.srcObject = stream;
+      void video.play().catch(() => undefined);
+    }
+  }, [cameraReady, cameraError]);
+
+  const handleFallbackFiles = React.useCallback(
+    async (files: File[]) => {
+      const file = files[0];
+      if (!file || capturing) return;
+      setCapturing(true);
+      try {
+        stopStream();
+        await onCapture(file, mode);
+        onCancel();
+      } catch (error) {
+        setCameraError(error instanceof Error ? error.message : "Could not read photograph.");
+      } finally {
+        setCapturing(false);
+      }
+    },
+    [capturing, mode, onCancel, onCapture, stopStream],
+  );
 
   const captureFrame = React.useCallback(async () => {
     const video = videoRef.current;
@@ -255,39 +376,96 @@ export function GuidedCamera({
         </div>
 
         {cameraError ? (
-          <div className="rounded-xl border border-warn/40 bg-warn/[0.08] p-4 text-sm text-muted">{cameraError}</div>
-        ) : (
-          <div className="relative mx-auto aspect-[3/4] max-h-[55vh] w-full max-w-sm overflow-hidden rounded-2xl bg-black">
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              autoPlay
-              className={cn("h-full w-full object-cover", facing === "user" && "-scale-x-100")}
-            />
-            <svg viewBox="0 0 300 400" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-              <ellipse
-                cx="150"
-                cy="195"
-                rx={mode === "front" ? 84 : 74}
-                ry="114"
-                fill="none"
-                stroke={evaluation?.ready ? "#34d399" : "rgba(255,255,255,0.7)"}
-                strokeWidth="2.5"
-                strokeDasharray={evaluation?.ready ? undefined : "6 6"}
+          <div role="alert" className="space-y-3 rounded-xl border border-warn/40 bg-warn/[0.08] p-4 text-sm text-ink">
+            <p className="leading-relaxed text-muted">{cameraError}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={() => void startCamera()}
+                disabled={capturing}
+                leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              >
+                Try camera again
+              </Button>
+              <FileInput
+                variant="button"
+                accept="image/*"
+                capture={facing}
+                label="Take photo with phone camera"
+                icon={<Camera className="h-4 w-4" />}
+                disabled={capturing}
+                onFiles={(files) => void handleFallbackFiles(files)}
               />
-              {mode === "front" && (
-                <line x1="150" y1="81" x2="150" y2="309" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-              )}
-            </svg>
-            {evaluation && (
-              <div className="absolute inset-x-3 bottom-3 rounded-xl bg-black/70 px-3 py-2 text-center text-sm font-medium text-white">
-                {evaluation.prompt}
-                {mode === "front" && autoCapture && stableCount > 0 && stableCount < AUTO_CAPTURE_STABLE_FRAMES && (
-                  <span className="ml-2 text-xs text-emerald-300">
-                    ({stableCount}/{AUTO_CAPTURE_STABLE_FRAMES})
-                  </span>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="relative mx-auto aspect-[3/4] max-h-[55vh] w-full max-w-sm overflow-hidden rounded-2xl bg-black">
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                autoPlay
+                className={cn("h-full w-full object-cover", facing === "user" && "-scale-x-100")}
+              />
+              <svg viewBox="0 0 300 400" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+                <ellipse
+                  cx="150"
+                  cy="195"
+                  rx={mode === "front" ? 84 : 74}
+                  ry="114"
+                  fill="none"
+                  stroke={evaluation?.ready ? "#34d399" : "rgba(255,255,255,0.7)"}
+                  strokeWidth="2.5"
+                  strokeDasharray={evaluation?.ready ? undefined : "6 6"}
+                />
+                {mode === "front" && (
+                  <line x1="150" y1="81" x2="150" y2="309" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
                 )}
+              </svg>
+              {!cameraReady && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/75 p-4 text-center">
+                  <p className="max-w-xs text-sm leading-relaxed text-white">
+                    {startingCamera
+                      ? "Starting camera… Allow permission if prompted, or tap Enable camera."
+                      : "Tap Enable camera to allow live preview, or use your phone camera below."}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void startCamera()}
+                    disabled={capturing}
+                    leadingIcon={<Camera className="h-3.5 w-3.5" />}
+                  >
+                    Enable camera
+                  </Button>
+                </div>
+              )}
+              {cameraReady && evaluation && (
+                <div className="absolute inset-x-3 bottom-3 rounded-xl bg-black/70 px-3 py-2 text-center text-sm font-medium text-white">
+                  {evaluation.prompt}
+                  {mode === "front" && autoCapture && stableCount > 0 && stableCount < AUTO_CAPTURE_STABLE_FRAMES && (
+                    <span className="ml-2 text-xs text-emerald-300">
+                      ({stableCount}/{AUTO_CAPTURE_STABLE_FRAMES})
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+            {!cameraReady && (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <FileInput
+                  variant="button"
+                  accept="image/*"
+                  capture={facing}
+                  label="Take photo with phone camera"
+                  icon={<Camera className="h-4 w-4" />}
+                  disabled={capturing}
+                  onFiles={(files) => void handleFallbackFiles(files)}
+                />
               </div>
             )}
           </div>

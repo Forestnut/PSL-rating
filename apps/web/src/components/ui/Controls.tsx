@@ -190,6 +190,8 @@ export const Select = React.forwardRef<
  */
 export interface FileInputProps {
   accept?: string;
+  /** Hints mobile browsers to open a specific camera directly (`"user"` or `"environment"`). */
+  capture?: "user" | "environment";
   multiple?: boolean;
   disabled?: boolean;
   /** Called with the chosen or dropped files (never empty). */
@@ -209,6 +211,7 @@ export interface FileInputProps {
 export const FileInput = React.forwardRef<HTMLInputElement, FileInputProps>(function FileInput(
   {
     accept,
+    capture,
     multiple,
     disabled,
     onFiles,
@@ -240,6 +243,7 @@ export const FileInput = React.forwardRef<HTMLInputElement, FileInputProps>(func
       ref={setRef}
       type="file"
       accept={accept}
+      capture={capture}
       multiple={multiple}
       disabled={disabled}
       tabIndex={-1}

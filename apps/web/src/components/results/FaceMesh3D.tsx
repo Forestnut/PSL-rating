@@ -295,41 +295,43 @@ export const FaceMesh3D = ({
 
   return (
     <div className={cn("flex flex-col gap-2", className)} data-testid="face-mesh-3d">
-      <div
-        ref={containerRef}
-        tabIndex={0}
-        role="application"
-        aria-label="Interactive 3D face mesh preview. Drag or use arrow keys to rotate."
-        onKeyDown={handleKeyDown}
-        onPointerDown={(e) => {
-          dragRef.current = {
-            pointerId: e.pointerId,
-            x: e.clientX,
-            y: e.clientY,
-            yaw: camera.yawDeg,
-            pitch: camera.pitchDeg,
-          };
-          e.currentTarget.setPointerCapture?.(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          const drag = dragRef.current;
-          if (!drag || drag.pointerId !== e.pointerId) return;
-          setCamera((c) => ({
-            ...c,
-            yawDeg: clamp(drag.yaw + (e.clientX - drag.x) * 0.45, -75, 75),
-            pitchDeg: clamp(drag.pitch - (e.clientY - drag.y) * 0.35, -40, 40),
-          }));
-        }}
-        onPointerUp={(e) => {
-          if (dragRef.current?.pointerId === e.pointerId) dragRef.current = null;
-        }}
-        onPointerCancel={() => {
-          dragRef.current = null;
-        }}
-        style={{ touchAction: "none" }}
-        className="relative aspect-square w-full cursor-grab overflow-hidden rounded-xl bg-canvas focusring active:cursor-grabbing"
-      >
-        <canvas ref={canvasRef} className="block h-full w-full" />
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-canvas">
+        <div
+          ref={containerRef}
+          tabIndex={0}
+          role="application"
+          aria-label="Interactive 3D face mesh preview. Drag or use arrow keys to rotate."
+          onKeyDown={handleKeyDown}
+          onPointerDown={(e) => {
+            dragRef.current = {
+              pointerId: e.pointerId,
+              x: e.clientX,
+              y: e.clientY,
+              yaw: camera.yawDeg,
+              pitch: camera.pitchDeg,
+            };
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== e.pointerId) return;
+            setCamera((c) => ({
+              ...c,
+              yawDeg: clamp(drag.yaw + (e.clientX - drag.x) * 0.45, -75, 75),
+              pitchDeg: clamp(drag.pitch - (e.clientY - drag.y) * 0.35, -40, 40),
+            }));
+          }}
+          onPointerUp={(e) => {
+            if (dragRef.current?.pointerId === e.pointerId) dragRef.current = null;
+          }}
+          onPointerCancel={() => {
+            dragRef.current = null;
+          }}
+          style={{ touchAction: "none" }}
+          className="h-full w-full cursor-grab rounded-xl focusring active:cursor-grabbing"
+        >
+          <canvas ref={canvasRef} className="block h-full w-full" />
+        </div>
         <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5">
           <Badge tone={hasDense ? "measured" : "neutral"}>{hasDense ? "468-pt mesh" : "Landmark depth"}</Badge>
           <span className="rounded bg-canvas/80 px-1.5 py-0.5 text-xs text-muted">
@@ -337,8 +339,20 @@ export const FaceMesh3D = ({
           </span>
         </div>
         {onBack && (
-          <div className="absolute right-2.5 top-2.5">
-            <Button size="xs" variant="secondary" onClick={onBack}>
+          <div
+            className="absolute right-2.5 top-2.5 z-10"
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+          >
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              onClick={(e) => {
+                e.stopPropagation();
+                onBack();
+              }}
+            >
               2D photo
             </Button>
           </div>
