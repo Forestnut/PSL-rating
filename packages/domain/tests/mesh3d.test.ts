@@ -9,6 +9,13 @@ import {
   quantizeMesh3d,
   rotateAndProject,
 } from "../src/geometry/mesh3d";
+import {
+  computeAffineTransform,
+  projectTexturedMesh,
+  rotateVec3,
+  triangulateMesh2d,
+  type UVPoint,
+} from "../src/geometry/mesh3dTriangles";
 import type { LandmarkSet } from "../src/landmarks/types";
 
 const syntheticMesh = (count = 468): [number, number, number][] => {
@@ -192,5 +199,154 @@ describe("rotateAndProject", () => {
     expect(zoomed.x).toBeCloseTo(base.x * 1.6, 6);
     expect(zoomed.y).toBeCloseTo(base.y * 1.6, 6);
     expect(zoomed.z).toBeCloseTo(base.z, 6);
+  });
+});
+
+describe("mesh3dTriangles triangulation, affine UV solve, and painter projection", () => {
+  it("triangulates deterministically, skips non-finite points, and prunes stretched perimeter bridges", () => {
+    expect(triangulateMesh2d([])).toEqual([]);
+    expect(
+      triangulateMesh2d([
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+      ]),
+    ).toEqual([]);
+    expect(
+      triangulateMesh2d([
+        { x: 0, y: 0 },
+        { x: 0.5, y: 0.5 },
+        { x: 1, y: 1 },
+      ]),
+    ).toEqual([]);
+
+    const uvs: UVPoint[] = [
+      ...syntheticMesh(468).map(([x, y]) => ({ x, y })),
+      { x: Number.NaN, y: 0.5 },
+      { x: 0.5, y: Number.POSITIVE_INFINITY },
+    ];
+    const trisA = triangulateMesh2d(uvs);
+    const trisB = triangulateMesh2d(uvs);
+    expect(trisA).toEqual(trisB);
+    expect(trisA.length).toBeGreaterThan(800);
+
+    const seenKeys = new Set<string>();
+    for (const t of trisA) {
+      expect(t.a).toBeLessThan(468);
+      expect(t.b).toBeLessThan(468);
+      expect(t.c).toBeLessThan(468);
+      expect(t.a).toBeLessThan(t.b);
+      expect(t.a).toBeLessThan(t.c);
+      const key = `${t.a},${t.b},${t.c}`;
+      expect(seenKeys.has(key)).toBe(false);
+      seenKeys.add(key);
+
+      const p0 = uvs[t.a]!;
+      const p1 = uvs[t.b]!;
+      const p2 = uvs[t.c]!;
+      const det = (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x);
+      expect(det).toBeGreaterThan(0);
+    }
+
+    // Concave silhouette with empty jaw-to-ear notch: stretched bridging edges get pruned.
+    const concave: UVPoint[] = [];
+    for (let r = 0; r < 10; r++) {
+      for (let c = 0; c < 10; c++) {
+        if (r >= 6 && (c <= 2 || c >= 7)) continue;
+        concave.push({ x: 0.2 + c * 0.06, y: 0.2 + r * 0.06 });
+      }
+    }
+    const unpruned = triangulateMesh2d(concave, { maxEdgeRatio: Infinity });
+    const pruned = triangulateMesh2d(concave);
+    expect(pruned.length).toBeLessThan(unpruned.length);
+    for (const t of pruned) {
+      const e0 = Math.hypot(concave[t.b]!.x - concave[t.a]!.x, concave[t.b]!.y - concave[t.a]!.y);
+      const e1 = Math.hypot(concave[t.c]!.x - concave[t.b]!.x, concave[t.c]!.y - concave[t.b]!.y);
+      const e2 = Math.hypot(concave[t.a]!.x - concave[t.c]!.x, concave[t.a]!.y - concave[t.c]!.y);
+      expect(Math.max(e0, e1, e2)).toBeLessThanOrEqual(0.2);
+    }
+  });
+
+  it("recovers exact affine corners and rejects degenerate source triangles", () => {
+    const src: [UVPoint, UVPoint, UVPoint] = [
+      { x: 120, y: 80 },
+      { x: 260, y: 110 },
+      { x: 160, y: 240 },
+    ];
+    const dst: [UVPoint, UVPoint, UVPoint] = [
+      { x: 45, y: 90 },
+      { x: 210, y: 150 },
+      { x: 95, y: 310 },
+    ];
+    const m = computeAffineTransform(src, dst);
+    expect(m).not.toBeNull();
+    const [a, b, c, d, e, f] = m!;
+    for (let i = 0; i < 3; i++) {
+      const x = a * src[i]!.x + c * src[i]!.y + e;
+      const y = b * src[i]!.x + d * src[i]!.y + f;
+      expect(x).toBeCloseTo(dst[i]!.x, 6);
+      expect(y).toBeCloseTo(dst[i]!.y, 6);
+    }
+
+    const collinear: [UVPoint, UVPoint, UVPoint] = [
+      { x: 10, y: 10 },
+      { x: 20, y: 20 },
+      { x: 30, y: 30 },
+    ];
+    expect(computeAffineTransform(collinear, dst)).toBeNull();
+    expect(computeAffineTransform([{ x: Number.NaN, y: 0 }, src[1], src[2]], dst)).toBeNull();
+  });
+
+  it("projects triangles back-to-front, preserves front faces, and culls steep back-facing facets", () => {
+    const raw = syntheticMesh(468);
+    const tris = triangulateMesh2d(raw.map(([x, y]) => ({ x, y })));
+    const verts = normalizeMesh3d(raw, 1);
+    const viewport = { width: 420, height: 420, padding: 0.36 };
+
+    const frontProjected = projectTexturedMesh(verts, tris, { yawDeg: 0, pitchDeg: 0, zoom: 1 }, viewport);
+    expect(frontProjected.length).toBe(tris.length);
+
+    for (let i = 0; i < frontProjected.length; i++) {
+      const item = frontProjected[i]!;
+      expect(item.shade).toBeGreaterThanOrEqual(0.62);
+      expect(item.shade).toBeLessThanOrEqual(1);
+      if (i > 0) {
+        expect(item.depth).toBeGreaterThanOrEqual(frontProjected[i - 1]!.depth);
+      }
+    }
+
+    // Separate front vs deep-side triangles to verify back-to-front painter sorting and culling.
+    const pairVerts = [
+      // Back triangle at z = -0.5
+      { x: -0.3, y: -0.3, z: -0.5 },
+      { x: 0.3, y: -0.3, z: -0.5 },
+      { x: 0, y: 0.3, z: -0.5 },
+      // Front triangle at z = +0.5
+      { x: -0.2, y: -0.2, z: 0.5 },
+      { x: 0.2, y: -0.2, z: 0.5 },
+      { x: 0, y: 0.2, z: 0.5 },
+    ];
+    const pairTris = [
+      { a: 3, b: 4, c: 5 },
+      { a: 0, b: 1, c: 2 },
+    ];
+    const sorted = projectTexturedMesh(pairVerts, pairTris, { yawDeg: 0, pitchDeg: 0, zoom: 1 }, viewport);
+    expect(sorted).toHaveLength(2);
+    expect(sorted[0]!.tri).toEqual({ a: 0, b: 1, c: 2 });
+    expect(sorted[1]!.tri).toEqual({ a: 3, b: 4, c: 5 });
+    expect(sorted[0]!.depth).toBeLessThan(sorted[1]!.depth);
+
+    // Steep left-cheek triangle slopes back in -Z as x grows; turning yaw=+80deg faces it away from +Z.
+    const cheekVerts = [
+      { x: 0.2, y: -0.2, z: 0.4 },
+      { x: 0.6, y: -0.2, z: -0.4 },
+      { x: 0.2, y: 0.2, z: 0.4 },
+    ];
+    const cheekTri = [{ a: 0, b: 1, c: 2 }];
+    expect(projectTexturedMesh(cheekVerts, cheekTri, { yawDeg: 0, pitchDeg: 0, zoom: 1 }, viewport)).toHaveLength(1);
+    expect(projectTexturedMesh(cheekVerts, cheekTri, { yawDeg: 80, pitchDeg: 0, zoom: 1 }, viewport)).toHaveLength(0);
+
+    const rot = rotateVec3({ x: 0, y: 0, z: 0.6 }, { yawDeg: 30, pitchDeg: 10, zoom: 1 });
+    const proj = rotateAndProject({ x: 0, y: 0, z: 0.6 }, { yawDeg: 30, pitchDeg: 10, zoom: 1 });
+    expect(rot.z).toBeCloseTo(proj.z, 6);
   });
 });

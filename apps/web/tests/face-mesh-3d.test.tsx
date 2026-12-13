@@ -63,17 +63,65 @@ describe("FaceMesh3D SSR and controls", () => {
     expect(pointerContainer).toContain("<canvas");
     expect(pointerContainer).not.toContain("2D photo");
     expect(pointerContainer).not.toContain("468-pt mesh");
+    expect(pointerContainer).not.toContain('data-testid="stage-2d-toggle"');
+    expect(html).toContain('data-testid="mesh-3d-stage"');
+    expect(html).toContain('data-testid="stage-2d-toggle"');
     expect(html.indexOf("2D photo")).toBeGreaterThan(appEnd);
+    expect(html.indexOf('data-testid="stage-2d-toggle"')).toBeGreaterThan(appEnd);
+  });
+
+  it("defaults to Face 3D mode when imageUrl and dense mesh3d are present", () => {
+    const html = renderToString(
+      <FaceMesh3D
+        landmarkSet={setWithMesh()}
+        imageWidth={1000}
+        imageHeight={1200}
+        imageUrl="blob:front"
+        imageRotation={90}
+        onBack={() => {}}
+      />,
+    );
+
+    expect(html).toContain('data-testid="mesh-3d-mode-textured"');
+    expect(html).toContain('data-testid="mesh-3d-mode-wireframe"');
+    expect(html).toContain("Face 3D");
+    expect(html).toContain("Wireframe");
+    expect(html).not.toContain('data-testid="mesh-3d-mode-hint"');
+
+    const texturedMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-textured"[^>]*>/);
+    const wireframeMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-wireframe"[^>]*>/);
+    expect(texturedMatch?.[0]).toContain('aria-pressed="true"');
+    expect(texturedMatch?.[0]).not.toMatch(/\sdisabled(?:=""|\s|>)/);
+    expect(wireframeMatch?.[0]).toContain('aria-pressed="false"');
+  });
+
+  it("falls back to Wireframe and disables Face 3D when imageUrl is absent", () => {
+    const html = renderToString(<FaceMesh3D landmarkSet={setWithMesh()} imageWidth={1000} imageHeight={1200} />);
+
+    const texturedMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-textured"[^>]*>/);
+    const wireframeMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-wireframe"[^>]*>/);
+    expect(texturedMatch?.[0]).toMatch(/\sdisabled(?:=""|\s|>)/);
+    expect(texturedMatch?.[0]).toContain('aria-pressed="false"');
+    expect(wireframeMatch?.[0]).toContain('aria-pressed="true"');
+    expect(html).toContain('data-testid="mesh-3d-mode-hint"');
+    expect(html).toContain("front photograph");
   });
 
   it("renders landmark depth fallback badge when dense mesh3d is absent and omits 2D photo without onBack", () => {
     const fallbackSet = setWithMesh({ mesh3d: undefined });
-    const html = renderToString(<FaceMesh3D landmarkSet={fallbackSet} imageWidth={1000} imageHeight={1200} />);
+    const html = renderToString(
+      <FaceMesh3D landmarkSet={fallbackSet} imageWidth={1000} imageHeight={1200} imageUrl="blob:front" />,
+    );
 
     expect(html).toContain("Landmark depth");
     expect(html).toContain('data-testid="mesh-3d-disclaimer"');
     expect(html).toContain("3D preview · visual only, not used for measurements");
+    expect(html).toContain('data-testid="mesh-3d-mode-hint"');
+    expect(html).toContain("468-point mesh");
+    const texturedMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-textured"[^>]*>/);
+    expect(texturedMatch?.[0]).toMatch(/\sdisabled(?:=""|\s|>)/);
     expect(html).not.toContain("2D photo");
+    expect(html).not.toContain('data-testid="stage-2d-toggle"');
   });
 });
 
