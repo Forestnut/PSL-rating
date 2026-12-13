@@ -231,6 +231,8 @@ export const FaceStage = ({
           landmarkSet={landmarkSet}
           imageWidth={image.width}
           imageHeight={image.height}
+          imageUrl={imageUrl}
+          imageRotation={image.rotation}
           selectedLandmarkIds={selectedLandmarkIds}
           onBack={() => setShow3d(false)}
         />

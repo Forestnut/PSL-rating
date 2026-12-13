@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/Indicators";
 import { cn } from "@/lib/utils";
 import { LANDMARK_BY_ID } from "@facelab/domain/landmarks/catalog";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
-import { clamp } from "@facelab/domain/geometry/point";
+import { clamp, toRad } from "@facelab/domain/geometry/point";
 import {
   FALLBACK_CONTOUR_IDS,
   MESH_CONTOURS,
@@ -16,16 +16,27 @@ import {
   rotateAndProject,
   type Camera3D,
   type ProjectedPoint,
+  type Vec3,
 } from "@facelab/domain/geometry/mesh3d";
+import {
+  computeAffineTransform,
+  projectTexturedMesh,
+  triangulateMesh2d,
+  type UVPoint,
+} from "@facelab/domain/geometry/mesh3dTriangles";
 
 export interface FaceMesh3DProps {
   landmarkSet: LandmarkSet;
   imageWidth?: number;
   imageHeight?: number;
+  imageUrl?: string | null;
+  imageRotation?: number;
   selectedLandmarkIds?: readonly string[];
   onBack?: () => void;
   className?: string;
 }
+
+export type Mesh3DRenderMode = "textured" | "wireframe";
 
 const EMPTY_IDS: readonly string[] = [];
 
@@ -42,10 +53,34 @@ const KEY_LABELS = new Set(["pronasale", "menton", "nasion", "zygion.l", "zygion
 
 const depthAlpha = (z: number, min: number, max: number): number => clamp(min + ((z + 1) / 2) * (max - min), min, max);
 
+const rotateModelZ = (point: Vec3, deg: number): Vec3 => {
+  const norm = ((deg % 360) + 360) % 360;
+  if (norm === 0) return point;
+  const rad = toRad(norm);
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return {
+    x: point.x * cos - point.y * sin,
+    y: point.x * sin + point.y * cos,
+    z: point.z,
+  };
+};
+
+const expandTriangleVertex = (p: ProjectedPoint, cx: number, cy: number, px = 0.45): UVPoint => {
+  const dx = p.x - cx;
+  const dy = p.y - cy;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-4) return { x: p.x, y: p.y };
+  const scale = px / len;
+  return { x: p.x + dx * scale, y: p.y + dy * scale };
+};
+
 export const FaceMesh3D = ({
   landmarkSet,
   imageWidth,
   imageHeight,
+  imageUrl,
+  imageRotation = 0,
   selectedLandmarkIds = EMPTY_IDS,
   onBack,
   className,
@@ -54,32 +89,82 @@ export const FaceMesh3D = ({
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const dragRef = React.useRef<{ pointerId: number; x: number; y: number; yaw: number; pitch: number } | null>(null);
 
+  const hasDense = (landmarkSet.mesh3d?.length ?? 0) >= 468;
+  const canTextured = Boolean(imageUrl && hasDense);
+  const rotationDeg = typeof imageRotation === "number" && Number.isFinite(imageRotation) ? imageRotation : 0;
+
   const [camera, setCamera] = React.useState<Camera3D>(DEFAULT_CAMERA);
   const [size, setSize] = React.useState({ width: 420, height: 420 });
+  const [renderMode, setRenderMode] = React.useState<Mesh3DRenderMode>(() => (canTextured ? "textured" : "wireframe"));
+  const [loadedImage, setLoadedImage] = React.useState<{ url: string; img: HTMLImageElement } | null>(null);
   const [showContours, setShowContours] = React.useState(true);
   const [showLandmarks, setShowLandmarks] = React.useState(true);
   const [showProportions, setShowProportions] = React.useState(true);
 
-  const hasDense = (landmarkSet.mesh3d?.length ?? 0) >= 468;
+  const prevCanTexturedRef = React.useRef(canTextured);
+  React.useEffect(() => {
+    const prev = prevCanTexturedRef.current;
+    prevCanTexturedRef.current = canTextured;
+    if (!canTextured) {
+      setRenderMode("wireframe");
+    } else if (!prev && canTextured) {
+      setRenderMode("textured");
+    }
+  }, [canTextured]);
+
+  React.useEffect(() => {
+    if (typeof Image === "undefined" || !imageUrl) {
+      setLoadedImage(null);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    const handleLoad = () => {
+      if (cancelled) return;
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setLoadedImage({ url: imageUrl, img });
+      }
+    };
+    const handleError = () => {
+      if (!cancelled) setLoadedImage(null);
+    };
+    img.addEventListener("load", handleLoad);
+    img.addEventListener("error", handleError);
+    img.src = imageUrl;
+    if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      handleLoad();
+    }
+    return () => {
+      cancelled = true;
+      img.removeEventListener("load", handleLoad);
+      img.removeEventListener("error", handleError);
+    };
+  }, [imageUrl]);
+
+  const activePhoto = loadedImage && imageUrl && loadedImage.url === imageUrl ? loadedImage.img : null;
+
   const aspect = imageWidth && imageHeight && imageWidth > 0 && imageHeight > 0 ? imageWidth / imageHeight : 1;
 
-  const vertices = React.useMemo(
-    () =>
-      hasDense
-        ? normalizeMesh3d(landmarkSet.mesh3d!, aspect)
-        : fallbackMeshFromLandmarks(landmarkSet, { width: imageWidth, height: imageHeight }),
-    [hasDense, landmarkSet, aspect, imageWidth, imageHeight],
+  const vertices = React.useMemo(() => {
+    const base = hasDense
+      ? normalizeMesh3d(landmarkSet.mesh3d!, aspect)
+      : fallbackMeshFromLandmarks(landmarkSet, { width: imageWidth, height: imageHeight });
+    return rotationDeg % 360 === 0 ? base : base.map((v) => rotateModelZ(v, rotationDeg));
+  }, [hasDense, landmarkSet, aspect, imageWidth, imageHeight, rotationDeg]);
+
+  const triangles = React.useMemo(
+    () => (hasDense && landmarkSet.mesh3d ? triangulateMesh2d(landmarkSet.mesh3d.map(([x, y]) => ({ x, y }))) : []),
+    [hasDense, landmarkSet.mesh3d],
   );
 
-  const landmarks = React.useMemo(
-    () =>
-      landmarksTo3d(landmarkSet, {
-        width: imageWidth,
-        height: imageHeight,
-        labelFor: (id) => LANDMARK_BY_ID[id]?.abbr ?? id,
-      }),
-    [landmarkSet, imageWidth, imageHeight],
-  );
+  const landmarks = React.useMemo(() => {
+    const mapped = landmarksTo3d(landmarkSet, {
+      width: imageWidth,
+      height: imageHeight,
+      labelFor: (id) => LANDMARK_BY_ID[id]?.abbr ?? id,
+    });
+    return rotationDeg % 360 === 0 ? mapped : mapped.map((l) => ({ ...l, point: rotateModelZ(l.point, rotationDeg) }));
+  }, [landmarkSet, imageWidth, imageHeight, rotationDeg]);
 
   const landmarkById = React.useMemo(() => new Map(landmarks.map((l) => [l.id, l])), [landmarks]);
   const selectedSet = React.useMemo(() => new Set(selectedLandmarkIds), [selectedLandmarkIds]);
@@ -112,7 +197,7 @@ export const FaceMesh3D = ({
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Subtle radial backdrop so bright mesh contours pop clearly.
+    // Subtle radial backdrop so bright mesh contours and textured silhouette pop clearly.
     const bg = ctx.createRadialGradient(
       width / 2,
       height * 0.45,
@@ -136,8 +221,93 @@ export const FaceMesh3D = ({
     ctx.ellipse(width / 2, height * 0.86, width * 0.24 * camera.zoom, height * 0.04 * camera.zoom, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Dense point cloud when MediaPipe 468 mesh is present.
-    if (hasDense) {
+    const meshRaw = landmarkSet.mesh3d;
+    const drawTextured =
+      renderMode === "textured" && hasDense && activePhoto !== null && triangles.length > 0 && meshRaw !== undefined;
+
+    if (drawTextured) {
+      const imgW = activePhoto.naturalWidth;
+      const imgH = activePhoto.naturalHeight;
+      const projectedTris = projectTexturedMesh(vertices, triangles, camera, viewport);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+
+      for (const { tri, p0, p1, p2, shade } of projectedTris) {
+        const uv0 = meshRaw[tri.a];
+        const uv1 = meshRaw[tri.b];
+        const uv2 = meshRaw[tri.c];
+        if (!uv0 || !uv1 || !uv2) continue;
+
+        const src: [UVPoint, UVPoint, UVPoint] = [
+          { x: uv0[0] * imgW, y: uv0[1] * imgH },
+          { x: uv1[0] * imgW, y: uv1[1] * imgH },
+          { x: uv2[0] * imgW, y: uv2[1] * imgH },
+        ];
+        const xform = computeAffineTransform(src, [p0, p1, p2]);
+        if (!xform) continue;
+
+        const cx = (p0.x + p1.x + p2.x) / 3;
+        const cy = (p0.y + p1.y + p2.y) / 3;
+        const e0 = expandTriangleVertex(p0, cx, cy, 0.45);
+        const e1 = expandTriangleVertex(p1, cx, cy, 0.45);
+        const e2 = expandTriangleVertex(p2, cx, cy, 0.45);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(e0.x, e0.y);
+        ctx.lineTo(e1.x, e1.y);
+        ctx.lineTo(e2.x, e2.y);
+        ctx.closePath();
+        ctx.clip();
+
+        ctx.save();
+        ctx.transform(xform[0], xform[1], xform[2], xform[3], xform[4], xform[5]);
+        const minU = Math.max(0, Math.floor(Math.min(src[0].x, src[1].x, src[2].x) - 4));
+        const minV = Math.max(0, Math.floor(Math.min(src[0].y, src[1].y, src[2].y) - 4));
+        const maxU = Math.min(imgW, Math.ceil(Math.max(src[0].x, src[1].x, src[2].x) + 4));
+        const maxV = Math.min(imgH, Math.ceil(Math.max(src[0].y, src[1].y, src[2].y) + 4));
+        const sw = maxU - minU;
+        const sh = maxV - minV;
+        if (sw >= 1 && sh >= 1) {
+          ctx.drawImage(activePhoto, minU, minV, sw, sh, minU, minV, sw, sh);
+        } else {
+          ctx.drawImage(activePhoto, 0, 0);
+        }
+        ctx.restore();
+
+        const shadeAlpha = (1 - shade) * 0.55;
+        if (shadeAlpha > 0.004) {
+          ctx.fillStyle = `rgba(8, 12, 20, ${shadeAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, width, height);
+        }
+        ctx.restore();
+      }
+
+      // Soft radial vignette along the outer silhouette so the textured mesh blends into the studio backdrop.
+      if (projectedTris.length > 0) {
+        const centerProj = rotateAndProject({ x: 0, y: 0, z: 0 }, camera, viewport);
+        let maxRadius = 0;
+        for (const pt of projectedMesh) {
+          const r = Math.hypot(pt.x - centerProj.x, pt.y - centerProj.y);
+          if (r > maxRadius) maxRadius = r;
+        }
+        if (maxRadius > 16) {
+          const vignette = ctx.createRadialGradient(
+            centerProj.x,
+            centerProj.y,
+            maxRadius * 0.75,
+            centerProj.x,
+            centerProj.y,
+            maxRadius * 1.05,
+          );
+          vignette.addColorStop(0, "rgba(11, 15, 23, 0)");
+          vignette.addColorStop(1, "rgba(11, 15, 23, 0.28)");
+          ctx.fillStyle = vignette;
+          ctx.fillRect(0, 0, width, height);
+        }
+      }
+    } else if (hasDense) {
+      // Dense point cloud when MediaPipe 468 mesh is present in wireframe mode (or while image loads).
       for (const p of projectedMesh) {
         ctx.fillStyle = `rgba(148, 163, 184, ${depthAlpha(p.z, 0.14, 0.46).toFixed(2)})`;
         ctx.beginPath();
@@ -151,12 +321,13 @@ export const FaceMesh3D = ({
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       const total = closed ? points.length : points.length - 1;
+      const alphaScale = drawTextured ? 0.58 : 1;
       for (let i = 0; i < total; i++) {
         const a = points[i]!;
         const b = points[(i + 1) % points.length]!;
-        const alpha = depthAlpha((a.z + b.z) / 2, 0.22, 0.86);
+        const alpha = depthAlpha((a.z + b.z) / 2, 0.22, 0.86) * alphaScale;
         ctx.strokeStyle = baseColor.replace("__A__", alpha.toFixed(2));
-        ctx.lineWidth = lineWidth;
+        ctx.lineWidth = drawTextured ? lineWidth * 0.85 : lineWidth;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -248,7 +419,11 @@ export const FaceMesh3D = ({
     camera,
     size,
     vertices,
+    triangles,
     hasDense,
+    renderMode,
+    activePhoto,
+    landmarkSet.mesh3d,
     landmarks,
     landmarkById,
     selectedSet,
@@ -295,7 +470,7 @@ export const FaceMesh3D = ({
 
   return (
     <div className={cn("flex flex-col gap-2", className)} data-testid="face-mesh-3d">
-      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-canvas">
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-canvas" data-testid="mesh-3d-stage">
         <div
           ref={containerRef}
           tabIndex={0}
@@ -348,6 +523,7 @@ export const FaceMesh3D = ({
               type="button"
               size="xs"
               variant="secondary"
+              data-testid="stage-2d-toggle"
               onClick={(e) => {
                 e.stopPropagation();
                 onBack();
@@ -360,6 +536,70 @@ export const FaceMesh3D = ({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-1">
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="3D render mode">
+          <Button
+            type="button"
+            size="xs"
+            variant={renderMode === "textured" ? "primary" : "outline"}
+            aria-pressed={renderMode === "textured"}
+            disabled={!canTextured}
+            title={
+              canTextured
+                ? "Render your photograph onto the 3D face mesh"
+                : !hasDense
+                  ? "Face 3D texture requires a 468-point mesh"
+                  : "Face 3D texture requires the front photograph"
+            }
+            data-testid="mesh-3d-mode-textured"
+            onClick={() => {
+              if (canTextured) setRenderMode("textured");
+            }}
+          >
+            Face 3D
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant={renderMode === "wireframe" ? "primary" : "outline"}
+            aria-pressed={renderMode === "wireframe"}
+            data-testid="mesh-3d-mode-wireframe"
+            onClick={() => setRenderMode("wireframe")}
+          >
+            Wireframe
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="3D overlays">
+          <Button
+            type="button"
+            size="xs"
+            variant={showContours ? "primary" : "outline"}
+            aria-pressed={showContours}
+            onClick={() => setShowContours((v) => !v)}
+          >
+            Contours
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant={showLandmarks ? "primary" : "outline"}
+            aria-pressed={showLandmarks}
+            onClick={() => setShowLandmarks((v) => !v)}
+          >
+            Landmarks
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant={showProportions ? "primary" : "outline"}
+            aria-pressed={showProportions}
+            onClick={() => setShowProportions((v) => !v)}
+          >
+            Proportions
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-1">
         <div className="flex flex-wrap items-center gap-1">
           {CAMERA_PRESETS.map((preset) => {
             const active =
@@ -367,6 +607,7 @@ export const FaceMesh3D = ({
               Math.abs(camera.pitchDeg - preset.camera.pitchDeg) < 2;
             return (
               <Button
+                type="button"
                 key={preset.id}
                 size="xs"
                 variant={active ? "primary" : "secondary"}
@@ -377,6 +618,7 @@ export const FaceMesh3D = ({
             );
           })}
           <Button
+            type="button"
             size="xs"
             variant="ghost"
             aria-label="Zoom out 3D preview"
@@ -386,6 +628,7 @@ export const FaceMesh3D = ({
             }
           />
           <Button
+            type="button"
             size="xs"
             variant="ghost"
             aria-label="Zoom in 3D preview"
@@ -395,6 +638,7 @@ export const FaceMesh3D = ({
             }
           />
           <Button
+            type="button"
             size="xs"
             variant="ghost"
             aria-label="Reset 3D angle"
@@ -402,33 +646,15 @@ export const FaceMesh3D = ({
             onClick={() => setCamera(DEFAULT_CAMERA)}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-1">
-          <Button
-            size="xs"
-            variant={showContours ? "primary" : "outline"}
-            aria-pressed={showContours}
-            onClick={() => setShowContours((v) => !v)}
-          >
-            Contours
-          </Button>
-          <Button
-            size="xs"
-            variant={showLandmarks ? "primary" : "outline"}
-            aria-pressed={showLandmarks}
-            onClick={() => setShowLandmarks((v) => !v)}
-          >
-            Landmarks
-          </Button>
-          <Button
-            size="xs"
-            variant={showProportions ? "primary" : "outline"}
-            aria-pressed={showProportions}
-            onClick={() => setShowProportions((v) => !v)}
-          >
-            Proportions
-          </Button>
-        </div>
       </div>
+
+      {!canTextured && (
+        <p className="px-1 text-xs leading-snug text-muted" data-testid="mesh-3d-mode-hint">
+          {!hasDense
+            ? "Wireframe active — Face 3D texture requires a dense 468-point mesh."
+            : "Wireframe active — Face 3D texture requires a front photograph."}
+        </p>
+      )}
 
       <p className="px-1 text-xs leading-snug text-muted" data-testid="mesh-3d-disclaimer">
         3D preview · visual only, not used for measurements. Drag or use arrow keys to orbit.

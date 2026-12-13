@@ -35,6 +35,7 @@ export const routes: RouteObject[] = [
     element: <RootLayout />,
     children: [
       { path: "welcome", ...page(() => import("@/pages/Welcome")), errorElement: <RouteError /> },
+      { path: "share", ...page(() => import("@/pages/PublicShare")), errorElement: <RouteError /> },
       {
         element: <WorkspaceLayout />,
         children: [
