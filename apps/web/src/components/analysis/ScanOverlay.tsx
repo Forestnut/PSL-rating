@@ -68,7 +68,7 @@ export function ScanOverlay({
             {viewLabel ?? "Local scan"}
           </span>
           <span className="numeric text-xs text-slate-400" data-testid="scan-percent">
-            {pct}%
+            {`${pct}%`}
           </span>
         </div>
 

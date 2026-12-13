@@ -2,14 +2,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import * as React from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { ScanOverlay } from "../src/components/analysis/ScanOverlay";
-import ResultsPage from "../src/pages/analysis/Results";
-import { useAnalysisStore } from "../src/store/analysis";
+import { ScanOverlay } from "@/components/analysis/ScanOverlay";
+import ResultsPage, { PartialScoreBanner } from "@/pages/analysis/Results";
+import { useAnalysisStore } from "@/store/analysis";
 import { emptyAnalysis, type Analysis } from "@facelab/domain/analysis/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
 import { frontSet } from "@facelab/domain/testing/fixtures";
 
-const decodeHtml = (html: string): string => html.replace(/&amp;/g, "&");
+const normalizeHtml = (html: string): string =>
+  html
+    .replace(/<!--.*?-->/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'");
 
 const makeAnalysis = (id: string, images: Analysis["images"]): Analysis => {
   const analysis = emptyAnalysis(id, cloneProfile(BUILT_IN_PROFILES[0]));
@@ -45,12 +50,14 @@ const sideImage: Analysis["images"][number] = {
 
 const renderResults = (analysis: Analysis): string => {
   useAnalysisStore.setState({ hydrated: true, active: analysis, error: null });
-  return renderToString(
-    <MemoryRouter initialEntries={[`/analysis/${analysis.id}`]}>
-      <Routes>
-        <Route path="/analysis/:id" element={<ResultsPage />} />
-      </Routes>
-    </MemoryRouter>,
+  return normalizeHtml(
+    renderToString(
+      <MemoryRouter initialEntries={[`/analysis/${analysis.id}`]}>
+        <Routes>
+          <Route path="/analysis/:id" element={<ResultsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    ),
   );
 };
 
@@ -60,15 +67,17 @@ describe("ScanOverlay SSR", () => {
   });
 
   it("renders dark glass card, scanning elements, step label, view label, and progress percentage when open", () => {
-    const html = renderToString(
-      <ScanOverlay
-        open
-        step="Detecting landmarks on front photo…"
-        viewLabel="Front · 1 of 2"
-        progress={64}
-        detail="Running locally in your browser"
-        previewUrl="blob:preview-front"
-      />,
+    const html = normalizeHtml(
+      renderToString(
+        <ScanOverlay
+          open
+          step="Detecting landmarks on front photo…"
+          viewLabel="Front · 1 of 2"
+          progress={64}
+          detail="Running locally in your browser"
+          previewUrl="blob:preview-front"
+        />,
+      ),
     );
     expect(html).toContain('data-testid="scan-overlay"');
     expect(html).toContain('data-testid="scan-laser"');
@@ -83,8 +92,8 @@ describe("ScanOverlay SSR", () => {
   });
 
   it("clamps progress values to 0..100", () => {
-    const low = renderToString(<ScanOverlay open progress={-15} />);
-    const high = renderToString(<ScanOverlay open progress={140} />);
+    const low = normalizeHtml(renderToString(<ScanOverlay open progress={-15} />));
+    const high = normalizeHtml(renderToString(<ScanOverlay open progress={140} />));
     expect(low).toContain('aria-valuenow="0"');
     expect(low).toContain("0%");
     expect(high).toContain('aria-valuenow="100"');
@@ -97,9 +106,35 @@ describe("Results partial score banner SSR", () => {
     useAnalysisStore.setState({ hydrated: false, active: null, error: null });
   });
 
-  it("prompts to mark the side photo with guided editor link when side image is present", () => {
+  it("renders PartialScoreBanner directly for both side-photo states", () => {
+    const withSide = normalizeHtml(
+      renderToString(
+        <MemoryRouter>
+          <PartialScoreBanner id="a1" hasSidePhoto />
+        </MemoryRouter>,
+      ),
+    );
+    expect(withSide).toContain('data-testid="partial-banner"');
+    expect(withSide).toContain("Mark landmarks on your side photo to unlock full profile scores.");
+    expect(withSide).toContain("Mark side photo");
+    expect(withSide).toContain('href="/analysis/a1/editor?view=side&guide=1"');
+
+    const withoutSide = normalizeHtml(
+      renderToString(
+        <MemoryRouter>
+          <PartialScoreBanner id="a2" hasSidePhoto={false} />
+        </MemoryRouter>,
+      ),
+    );
+    expect(withoutSide).toContain('data-testid="partial-banner"');
+    expect(withoutSide).toContain("Add the side photo to improve accuracy: part of the score is missing without it.");
+    expect(withoutSide).toContain("Add side photo");
+    expect(withoutSide).toContain('href="/analysis/a2/editor?view=side"');
+  });
+
+  it("prompts to mark the side photo with guided editor link when side image is present in ResultsPage", () => {
     const analysis = makeAnalysis("res-has-side", [frontImage, sideImage]);
-    const html = decodeHtml(renderResults(analysis));
+    const html = renderResults(analysis);
 
     expect(html).toContain('data-testid="partial-banner"');
     expect(html).toContain("Mark landmarks on your side photo to unlock full profile scores.");
@@ -108,9 +143,9 @@ describe("Results partial score banner SSR", () => {
     expect(html).not.toContain("Add side photo");
   });
 
-  it("prompts to add a side photo when no side image is staged", () => {
+  it("prompts to add a side photo when no side image is staged in ResultsPage", () => {
     const analysis = makeAnalysis("res-no-side", [frontImage]);
-    const html = decodeHtml(renderResults(analysis));
+    const html = renderResults(analysis);
 
     expect(html).toContain('data-testid="partial-banner"');
     expect(html).toContain("Add the side photo to improve accuracy: part of the score is missing without it.");

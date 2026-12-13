@@ -64,45 +64,61 @@ const snapshot = createSnapshot(analysis, computation);
 analysis.snapshots = [snapshot];
 analysis.snapshot = snapshot;
 
+const stripComments = (html: string): string => html.replace(/<!--.*?-->/g, "");
+
+const text = (html: string): string =>
+  stripComments(html)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+
 const renderWithRouter = (node: React.ReactElement) => renderToString(<MemoryRouter>{node}</MemoryRouter>);
 
 describe("SnapshotViewerModal", () => {
   it("renders frozen scores, metadata, coverage, pillar breakdown and action links", () => {
-    const html = renderWithRouter(
-      <SnapshotViewerModal
-        open
-        snapshot={snapshot}
-        analysisName={analysis.name}
-        analysisId={analysis.id}
-        onClose={() => undefined}
-      />,
+    const html = stripComments(
+      renderWithRouter(
+        <SnapshotViewerModal
+          open
+          snapshot={snapshot}
+          analysisName={analysis.name}
+          analysisId={analysis.id}
+          onClose={() => undefined}
+        />,
+      ),
     );
+    const shown = text(html);
 
     const scale = snapshot.scores.scale;
-    expect(html).toContain("Portrait study · Snapshot");
-    expect(html).toContain(`${snapshot.profile.name} v${snapshot.profile.version}`);
-    expect(html).toContain(`engine ${snapshot.engineVersion}`);
-    expect(html).toContain(snapshot.scores.display!.toFixed(scale.decimals));
-    expect(html).toContain(snapshot.scores.tier);
-    expect(html).toContain(`${Math.round(snapshot.summary.coverage * 100)}%`);
-    expect(html).toContain("Front harmony");
-    expect(html).toContain("Side harmony");
-    expect(html).toContain("Angularity");
-    expect(html).toContain("Dimorphism");
-    expect(html).toContain("Symmetry");
-    expect(html).toContain("Features");
+    expect(shown).toContain("Portrait study · Snapshot");
+    expect(shown).toContain(`${snapshot.profile.name} v${snapshot.profile.version}`);
+    expect(shown).toContain(`engine ${snapshot.engineVersion}`);
+    expect(shown).toContain(snapshot.scores.display!.toFixed(scale.decimals));
+    expect(shown).toContain(snapshot.scores.tier);
+    expect(shown).toContain(`${Math.round(snapshot.summary.coverage * 100)}%`);
+    expect(shown).toContain("Front harmony");
+    expect(shown).toContain("Side harmony");
+    expect(shown).toContain("Angularity");
+    expect(shown).toContain("Dimorphism");
+    expect(shown).toContain("Symmetry");
+    expect(shown).toContain("Features");
     expect(html).toContain(`href="/compare?base=${analysis.id}&amp;snapshot=${snapshot.id}"`);
     expect(html).toContain(`href="/analysis/${analysis.id}"`);
-    expect(html).toContain("Compare");
-    expect(html).toContain("Open analysis");
+    expect(shown).toContain("Compare");
+    expect(shown).toContain("Open analysis");
   });
 
   it("omits Open analysis link when analysisId is absent and renders nothing when closed or null", () => {
-    const withoutId = renderWithRouter(
-      <SnapshotViewerModal open snapshot={snapshot} analysisName="Standalone" onClose={() => undefined} />,
+    const withoutId = stripComments(
+      renderWithRouter(
+        <SnapshotViewerModal open snapshot={snapshot} analysisName="Standalone" onClose={() => undefined} />,
+      ),
     );
     expect(withoutId).toContain('href="/compare"');
-    expect(withoutId).not.toContain("Open analysis");
+    expect(text(withoutId)).not.toContain("Open analysis");
 
     expect(renderWithRouter(<SnapshotViewerModal open={false} snapshot={snapshot} onClose={() => undefined} />)).toBe(
       "",
@@ -113,24 +129,26 @@ describe("SnapshotViewerModal", () => {
   it("renders SnapshotViewerContent directly for empty snapshots without throwing", () => {
     const empty = emptyAnalysis("empty-1", cloneProfile(BUILT_IN_PROFILES[0]));
     const emptySnap = createSnapshot(empty, computeAnalysis(empty));
-    const html = renderWithRouter(<SnapshotViewerContent snapshot={emptySnap} />);
-    expect(html).toContain("No landmarks scored when taken");
-    expect(html).toContain(`engine ${emptySnap.engineVersion}`);
+    const shown = text(renderWithRouter(<SnapshotViewerContent snapshot={emptySnap} />));
+    expect(shown).toContain("No landmarks scored when taken");
+    expect(shown).toContain(`engine ${emptySnap.engineVersion}`);
   });
 });
 
 describe("AnalysisCard", () => {
   it("renders without a delete button when onDelete is omitted", () => {
-    const html = renderWithRouter(<AnalysisCard analysis={analysis} />);
-    expect(html).toContain(analysis.name);
+    const html = stripComments(renderWithRouter(<AnalysisCard analysis={analysis} />));
+    const shown = text(html);
+    expect(shown).toContain(analysis.name);
     expect(html).toContain(`href="/analysis/${analysis.id}"`);
-    expect(html).toContain(snapshot.scores.display!.toFixed(snapshot.scores.scale.decimals));
+    expect(shown).toContain(snapshot.scores.display!.toFixed(snapshot.scores.scale.decimals));
     expect(html).not.toContain("Delete analysis");
   });
 
   it("renders Delete analysis button when onDelete is passed while preserving the outer link", () => {
-    const html = renderWithRouter(<AnalysisCard analysis={analysis} onDelete={() => undefined} />);
-    expect(html).toContain(analysis.name);
+    const html = stripComments(renderWithRouter(<AnalysisCard analysis={analysis} onDelete={() => undefined} />));
+    const shown = text(html);
+    expect(shown).toContain(analysis.name);
     expect(html).toContain(`href="/analysis/${analysis.id}"`);
     expect(html).toContain('aria-label="Delete analysis"');
   });
