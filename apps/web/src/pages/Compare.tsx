@@ -1,15 +1,25 @@
 import * as React from "react";
-import { Link } from "react-router";
-import { GitCompareArrows, Info } from "lucide-react";
+import { Link, useLocation } from "react-router";
+import { AlertTriangle, CheckCircle2, Download, GitCompareArrows, Info, ShieldCheck, XCircle } from "lucide-react";
 import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
 import { computeAnalysis } from "@facelab/domain/analysis/compute";
+import {
+  comparePhotoConsistency,
+  type ConsistencyCheck,
+  type ConsistencyGrade,
+  type ConsistencyStatus,
+  type PhotoConsistencyReport,
+} from "@facelab/domain/analysis/consistency";
 import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";
 import type { MetricResult } from "@facelab/domain/metrics/types";
 import { ENGINE_VERSION, type Analysis, type AnalysisSnapshot } from "@facelab/domain/analysis/types";
 import { describeCoverage } from "@facelab/domain/scoring/describe";
 import { formatRelative, cn } from "@/lib/utils";
+import { pickLocale, useLocale, useLocaleStore, type Locale } from "@/lib/i18n";
+import { downloadBlob, downloadText, slugify } from "@/lib/export";
+import { escapeXml } from "@/lib/shareCard";
 import { Button } from "@/components/ui/Button";
-import { Badge, Delta, EvidenceBadge, ScorePill } from "@/components/ui/Indicators";
+import { Badge, Delta, EvidenceBadge, ScorePill, type Tone } from "@/components/ui/Indicators";
 import { EmptyState, Panel, PanelHeader, Skeleton } from "@/components/ui/Surfaces";
 import { Dumbbell, MiniBars, ScoreDial } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
@@ -30,6 +40,8 @@ interface Loaded {
     display: number | null;
     tier: string;
     scaleLabel: string;
+    scaleDecimals: number;
+    scaleSuffix?: string;
     coverage: number;
     /** The score rests on only part of the model. */
     partial: boolean;
@@ -70,6 +82,8 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
         display: computation.scores.display,
         tier: computation.scores.tier,
         scaleLabel: computation.scores.scale.label,
+        scaleDecimals: computation.scores.scale.decimals,
+        scaleSuffix: computation.scores.scale.suffix,
         coverage: computation.scores.coverage,
         partial: describeCoverage(computation.scores).partial,
         basis: computation.scores.basis,
@@ -104,6 +118,8 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
       display: snapshot.scores.display,
       tier: snapshot.scores.tier,
       scaleLabel: snapshot.scores.scale.label,
+      scaleDecimals: snapshot.scores.scale.decimals,
+      scaleSuffix: snapshot.scores.scale.suffix,
       coverage: snapshot.scores.coverage,
       partial: describeCoverage(snapshot.scores).partial,
       basis: snapshot.scores.basis,
@@ -122,6 +138,255 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
     snapshot,
     measurementCount: 0,
   };
+};
+
+const defaultSelections = (
+  library: Analysis[],
+  search = typeof window !== "undefined" ? window.location.search : "",
+): { left: Selection | null; right: Selection | null } => {
+  if (library.length === 0) return { left: null, right: null };
+  const params = new URLSearchParams(search);
+  const base = params.get("base");
+  const snapshot = params.get("snapshot");
+  const leftAnalysis = library.find((item) => item.id === base) ?? library[0];
+  const rightAnalysis = library.find((item) => item.id !== leftAnalysis.id) ?? library[0];
+  return {
+    left: {
+      analysisId: leftAnalysis.id,
+      snapshotId: snapshot && leftAnalysis.snapshots.some((s) => s.id === snapshot) ? snapshot : null,
+    },
+    right: {
+      analysisId: rightAnalysis.id,
+      snapshotId: null,
+    },
+  };
+};
+
+const consistencyGradeTone = (grade: ConsistencyGrade): Tone =>
+  grade === "high" ? "good" : grade === "moderate" ? "warn" : "bad";
+
+const consistencyGradeLabel = (grade: ConsistencyGrade, locale: Locale): string =>
+  grade === "high"
+    ? pickLocale(locale, { en: "High", pl: "Wysoka" })
+    : grade === "moderate"
+      ? pickLocale(locale, { en: "Moderate", pl: "Umiarkowana" })
+      : pickLocale(locale, { en: "Low", pl: "Niska" });
+
+const statusTone = (status: ConsistencyStatus): Tone =>
+  status === "pass" ? "good" : status === "warn" ? "warn" : status === "fail" ? "bad" : "neutral";
+
+const statusLabel = (status: ConsistencyStatus, locale: Locale): string => {
+  if (status === "pass") return pickLocale(locale, { en: "Pass", pl: "OK" });
+  if (status === "warn") return pickLocale(locale, { en: "Warn", pl: "Uwaga" });
+  if (status === "fail") return pickLocale(locale, { en: "Fail", pl: "Niezgodne" });
+  return pickLocale(locale, { en: "Missing", pl: "Brak" });
+};
+
+const statusIcon = (status: ConsistencyStatus) => {
+  if (status === "pass") return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-good" aria-hidden />;
+  if (status === "warn") return <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warn" aria-hidden />;
+  if (status === "fail") return <XCircle className="h-3.5 w-3.5 shrink-0 text-bad" aria-hidden />;
+  return <Info className="h-3.5 w-3.5 shrink-0 text-faint" aria-hidden />;
+};
+
+const clipText = (text: string, max = 24): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+const clamp01 = (value: number): number => Math.max(0, Math.min(100, value));
+
+const checkShortLabel = (id: ConsistencyCheck["id"], locale: Locale): string => {
+  if (id === "scale") return pickLocale(locale, { en: "Scale", pl: "Skala" });
+  if (id === "roll") return pickLocale(locale, { en: "Roll", pl: "Przechył" });
+  if (id === "aspect") return pickLocale(locale, { en: "Aspect", pl: "Kadr" });
+  return pickLocale(locale, { en: "Views", pl: "Widoki" });
+};
+
+export interface ComparisonCardInput {
+  leftName: string;
+  rightName: string;
+  leftDisplay: string;
+  rightDisplay: string;
+  leftScale: string;
+  rightScale: string;
+  leftTier: string;
+  rightTier: string;
+  leftProfile: string;
+  rightProfile: string;
+  overallDelta: number | null;
+  consistency: PhotoConsistencyReport | null;
+  pillars: { id: string; label: string; a: number | null; b: number | null }[];
+  locale?: Locale;
+}
+
+export const COMPARISON_CARD_SIZE = 1080;
+
+/** Builds a crisp 1080x1080 photo-free SVG summary card comparing two analyses. */
+export const buildComparisonCardSvg = (input: ComparisonCardInput): string => {
+  const locale = input.locale ?? "en";
+  const consistencyReport = input.consistency;
+  const gradeColor = consistencyReport
+    ? consistencyReport.grade === "high"
+      ? "#1f9d6a"
+      : consistencyReport.grade === "moderate"
+        ? "#d98a1e"
+        : "#cc4b4b"
+    : "#5b6479";
+  const gradeText = consistencyReport
+    ? `${consistencyGradeLabel(consistencyReport.grade, locale)} · ${consistencyReport.score}/100`
+    : pickLocale(locale, { en: "Snapshots", pl: "Snapshoty" });
+  const deltaStr =
+    input.overallDelta === null ? "—" : `${input.overallDelta > 0 ? "+" : ""}${input.overallDelta.toFixed(1)}`;
+  const deltaColor =
+    input.overallDelta === null
+      ? "#5b6479"
+      : input.overallDelta > 0
+        ? "#1f9d6a"
+        : input.overallDelta < 0
+          ? "#cc4b4b"
+          : "#5b6479";
+
+  const topPillars = input.pillars
+    .filter((row) => row.a !== null || row.b !== null)
+    .sort((rowA, rowB) => {
+      const bothA = rowA.a !== null && rowA.b !== null ? 1 : 0;
+      const bothB = rowB.a !== null && rowB.b !== null ? 1 : 0;
+      if (bothA !== bothB) return bothB - bothA;
+      const diffA = rowA.a !== null && rowA.b !== null ? Math.abs(rowA.b - rowA.a) : 0;
+      const diffB = rowB.a !== null && rowB.b !== null ? Math.abs(rowB.b - rowB.a) : 0;
+      return diffB - diffA;
+    })
+    .slice(0, 4);
+
+  const consistencyBodySvg = consistencyReport
+    ? consistencyReport.checks
+        .slice(0, 4)
+        .map((check, idx) => {
+          const x = 114 + idx * 214;
+          const dotColor =
+            check.status === "pass"
+              ? "#1f9d6a"
+              : check.status === "warn"
+                ? "#d98a1e"
+                : check.status === "fail"
+                  ? "#cc4b4b"
+                  : "#6b7280";
+          return `<rect x="${x}" y="468" width="200" height="46" rx="12" fill="#ffffff" fill-opacity="0.86" stroke="#1c22331a"/>
+<circle cx="${x + 18}" cy="491" r="5" fill="${dotColor}"/>
+<text x="${x + 32}" y="497" font-size="18" font-weight="500" fill="#475069">${escapeXml(checkShortLabel(check.id, locale))}</text>
+<text x="${x + 186}" y="497" font-size="19" font-weight="700" text-anchor="end" fill="#1c2233">${escapeXml(check.deltaText)}</text>`;
+        })
+        .join("\n")
+    : `<text x="114" y="492" font-size="20" fill="#5b6479">${escapeXml(
+        pickLocale(locale, {
+          en: "Snapshots store frozen scores without separate landmark geometry.",
+          pl: "Migawki zapisują wyniki bez osobnej zamrożonej geometrii punktów.",
+        }),
+      )}</text>`;
+
+  const pillarRowsSvg =
+    topPillars.length > 0
+      ? topPillars
+          .map((row, idx) => {
+            const y = 636 + idx * 80;
+            const leftVal = row.a;
+            const rightVal = row.b;
+            const diff = leftVal !== null && rightVal !== null ? rightVal - leftVal : null;
+            const diffLabel = diff === null ? "—" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)}`;
+            const diffColor = diff === null ? "#5b6479" : diff > 0 ? "#1f9d6a" : diff < 0 ? "#cc4b4b" : "#5b6479";
+            const rightPct = rightVal === null ? 0 : clamp01(rightVal);
+            const barFill = diff !== null && diff < 0 ? "#d98a1e" : "#3b6fe0";
+            const scoresLabel = `${leftVal === null ? "—" : Math.round(leftVal)} → ${rightVal === null ? "—" : Math.round(rightVal)}`;
+            const leftDot =
+              leftVal === null
+                ? ""
+                : `<circle cx="${(114 + (852 * clamp01(leftVal)) / 100).toFixed(1)}" cy="${y + 24}" r="7" fill="#ffffff" stroke="#5b6479" stroke-width="3"/>`;
+            return `<text x="114" y="${y}" font-size="25" font-weight="600" fill="#1c2233">${escapeXml(clipText(row.label, 30))}</text>
+<text x="860" y="${y}" font-size="23" font-weight="500" text-anchor="end" fill="#5b6479">${escapeXml(scoresLabel)}</text>
+<text x="966" y="${y}" font-size="24" font-weight="700" text-anchor="end" fill="${diffColor}">${escapeXml(diffLabel)}</text>
+<rect x="114" y="${y + 18}" width="852" height="12" rx="6" fill="#1c223314"/>
+<rect x="114" y="${y + 18}" width="${((852 * rightPct) / 100).toFixed(1)}" height="12" rx="6" fill="${barFill}"/>
+${leftDot}`;
+          })
+          .join("\n")
+      : `<text x="540" y="720" font-size="26" text-anchor="middle" fill="#5b6479">${escapeXml(
+          pickLocale(locale, {
+            en: "No scored pillars available for comparison yet.",
+            pl: "Brak ocenionych filarów do porównania.",
+          }),
+        )}</text>`;
+
+  const heading = pickLocale(locale, { en: "BEFORE / AFTER COMPARISON", pl: "PORÓWNANIE PRZED / PO" });
+  const leftEyebrow = pickLocale(locale, { en: "LEFT", pl: "LEWA" });
+  const rightEyebrow = pickLocale(locale, { en: "RIGHT", pl: "PRAWA" });
+  const deltaEyebrow = pickLocale(locale, { en: "DELTA", pl: "ZMIANA" });
+  const deltaUnit = pickLocale(locale, { en: "pts", pl: "pkt" });
+  const consistencyTitle = pickLocale(locale, { en: "Photo consistency", pl: "Spójność zdjęć" });
+  const pillarsHeading = pickLocale(locale, { en: "TOP CHANGED PILLARS", pl: "NAJWIĘKSZE ZMIANY FILARÓW" });
+  const footerNote = pickLocale(locale, {
+    en: "Geometry & scores only — zero photos exported · FaceLab",
+    pl: "Wyłącznie geometria i wyniki — bez zdjęć · FaceLab",
+  });
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${COMPARISON_CARD_SIZE}" height="${COMPARISON_CARD_SIZE}" viewBox="0 0 ${COMPARISON_CARD_SIZE} ${COMPARISON_CARD_SIZE}" font-family="Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<defs>
+<linearGradient id="cmp-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9dcff"/><stop offset="0.55" stop-color="#f5f3fc"/><stop offset="1" stop-color="#e5d7ff"/></linearGradient>
+<linearGradient id="cmp-glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.92"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.72"/></linearGradient>
+</defs>
+<rect width="${COMPARISON_CARD_SIZE}" height="${COMPARISON_CARD_SIZE}" fill="url(#cmp-bg)"/>
+<rect x="48" y="48" width="984" height="984" rx="44" fill="url(#cmp-glass)" stroke="#ffffff" stroke-opacity="0.9" stroke-width="2"/>
+<text x="114" y="114" font-size="30" font-weight="700" letter-spacing="6" fill="#1c2233">FACELAB</text>
+<text x="966" y="114" font-size="20" font-weight="600" letter-spacing="2" text-anchor="end" fill="#5b6479">${escapeXml(heading)}</text>
+<rect x="92" y="148" width="380" height="236" rx="28" fill="#ffffff" fill-opacity="0.82" stroke="#1c223314"/>
+<text x="122" y="188" font-size="17" font-weight="700" letter-spacing="2" fill="#5b6479">${escapeXml(leftEyebrow)}</text>
+<text x="122" y="224" font-size="24" font-weight="600" fill="#1c2233">${escapeXml(clipText(input.leftName, 26))}</text>
+<text x="122" y="308" font-size="68" font-weight="700" fill="#1c2233">${escapeXml(input.leftDisplay)}</text>
+<text x="122" y="346" font-size="20" fill="#5b6479">${escapeXml(`${input.leftScale} · ${input.leftTier}`)}</text>
+<text x="122" y="370" font-size="16" fill="#6b7280">${escapeXml(clipText(input.leftProfile, 30))}</text>
+<rect x="488" y="210" width="104" height="114" rx="22" fill="#ffffff" fill-opacity="0.9" stroke="#1c22331a"/>
+<text x="540" y="242" font-size="15" font-weight="700" letter-spacing="2" text-anchor="middle" fill="#5b6479">${escapeXml(deltaEyebrow)}</text>
+<text x="540" y="286" font-size="30" font-weight="700" text-anchor="middle" fill="${deltaColor}">${escapeXml(deltaStr)}</text>
+<text x="540" y="310" font-size="16" text-anchor="middle" fill="#6b7280">${escapeXml(deltaUnit)}</text>
+<rect x="608" y="148" width="380" height="236" rx="28" fill="#ffffff" fill-opacity="0.82" stroke="#1c223314"/>
+<text x="638" y="188" font-size="17" font-weight="700" letter-spacing="2" fill="#3b6fe0">${escapeXml(rightEyebrow)}</text>
+<text x="638" y="224" font-size="24" font-weight="600" fill="#1c2233">${escapeXml(clipText(input.rightName, 26))}</text>
+<text x="638" y="308" font-size="68" font-weight="700" fill="#1c2233">${escapeXml(input.rightDisplay)}</text>
+<text x="638" y="346" font-size="20" fill="#5b6479">${escapeXml(`${input.rightScale} · ${input.rightTier}`)}</text>
+<text x="638" y="370" font-size="16" fill="#6b7280">${escapeXml(clipText(input.rightProfile, 30))}</text>
+<rect x="92" y="408" width="896" height="122" rx="24" fill="#ffffff" fill-opacity="0.72" stroke="#1c223314"/>
+<text x="114" y="446" font-size="24" font-weight="700" fill="#1c2233">${escapeXml(consistencyTitle)}</text>
+<text x="966" y="446" font-size="24" font-weight="700" text-anchor="end" fill="${gradeColor}">${escapeXml(gradeText)}</text>
+${consistencyBodySvg}
+<text x="114" y="584" font-size="18" font-weight="700" letter-spacing="2" fill="#5b6479">${escapeXml(pillarsHeading)}</text>
+${pillarRowsSvg}
+<line x1="114" y1="952" x2="966" y2="952" stroke="#1c22331a"/>
+<text x="114" y="990" font-size="19" fill="#5b6479">${escapeXml(footerNote)}</text>
+</svg>`;
+};
+
+const comparisonCardPng = async (svg: string, size = COMPARISON_CARD_SIZE, scale = 2): Promise<Blob> => {
+  if (typeof document === "undefined" || typeof Image === "undefined") {
+    throw new Error("PNG export is only available in the browser.");
+  }
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+  try {
+    const image = new Image();
+    image.decoding = "async";
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("The comparison card could not be drawn."));
+      image.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = size * scale;
+    canvas.height = size * scale;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas is not available.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The PNG could not be created."))), "image/png"),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 };
 
 const SidePicker = ({
@@ -179,41 +444,45 @@ export default function ComparePage() {
   const library = useAnalysisLibrary();
   const hydrated = useAnalysisStore((s) => s.hydrated);
   const store = useAnalysisStore();
+  const locale = useLocale();
+  const { search } = useLocation();
   const [left, setLeft] = React.useState<Selection | null>(null);
   const [right, setRight] = React.useState<Selection | null>(null);
   const [query, setQuery] = React.useState("");
   const [onlyChanges, setOnlyChanges] = React.useState(true);
   const [duplicating, setDuplicating] = React.useState(false);
+  const [exportingPng, setExportingPng] = React.useState(false);
+
+  React.useEffect(() => {
+    useLocaleStore.getState().hydrate();
+  }, []);
+
+  const defaults = React.useMemo(() => defaultSelections(library, search), [library, search]);
 
   React.useEffect(() => {
     if (library.length === 0) return;
-    const params = new URLSearchParams(window.location.search);
-    const base = params.get("base");
-    const snapshot = params.get("snapshot");
-    if (!left) {
-      const analysis = library.find((item) => item.id === base) ?? library[0];
-      setLeft({
-        analysisId: analysis.id,
-        snapshotId: snapshot && analysis.snapshots.some((s) => s.id === snapshot) ? snapshot : null,
-      });
+    if (!left || !library.some((item) => item.id === left.analysisId)) {
+      setLeft(defaults.left);
     }
-    if (!right) {
-      const other = library.find((item) => item.id !== (base ?? library[0].id)) ?? library[0];
-      setRight({ analysisId: other.id, snapshotId: null });
+    if (!right || !library.some((item) => item.id === right.analysisId)) {
+      setRight(defaults.right);
     }
-  }, [library, left, right]);
+  }, [library, left, right, defaults]);
+
+  const activeLeft = left && library.some((item) => item.id === left.analysisId) ? left : defaults.left;
+  const activeRight = right && library.some((item) => item.id === right.analysisId) ? right : defaults.right;
 
   const leftLoaded = React.useMemo(() => {
-    if (!left) return null;
-    const analysis = library.find((item) => item.id === left.analysisId);
-    return analysis ? load(analysis, left.snapshotId) : null;
-  }, [left, library]);
+    if (!activeLeft) return null;
+    const analysis = library.find((item) => item.id === activeLeft.analysisId);
+    return analysis ? load(analysis, activeLeft.snapshotId) : null;
+  }, [activeLeft, library]);
 
   const rightLoaded = React.useMemo(() => {
-    if (!right) return null;
-    const analysis = library.find((item) => item.id === right.analysisId);
-    return analysis ? load(analysis, right.snapshotId) : null;
-  }, [right, library]);
+    if (!activeRight) return null;
+    const analysis = library.find((item) => item.id === activeRight.analysisId);
+    return analysis ? load(analysis, activeRight.snapshotId) : null;
+  }, [activeRight, library]);
 
   const diffs = React.useMemo(() => {
     if (!leftLoaded || !rightLoaded) return [];
@@ -263,6 +532,59 @@ export default function ComparePage() {
     return diffs.filter((row) => row.label.toLowerCase().includes(q) || row.metricId.toLowerCase().includes(q));
   }, [diffs, query]);
 
+  const overallDelta =
+    leftLoaded?.scores.raw !== null &&
+    leftLoaded?.scores.raw !== undefined &&
+    rightLoaded?.scores.raw !== null &&
+    rightLoaded?.scores.raw !== undefined
+      ? rightLoaded.scores.raw - leftLoaded.scores.raw
+      : null;
+
+  const pillarRows = React.useMemo(
+    () =>
+      leftLoaded && rightLoaded
+        ? leftLoaded.scores.pillars.map((pillar) => {
+            const other = rightLoaded.scores.pillars.find((item) => item.id === pillar.id);
+            return { id: pillar.id, label: pillar.label, a: pillar.score, b: other?.score ?? null };
+          })
+        : [],
+    [leftLoaded, rightLoaded],
+  );
+
+  const consistency = React.useMemo(
+    () =>
+      leftLoaded && rightLoaded && !leftLoaded.snapshot && !rightLoaded.snapshot
+        ? comparePhotoConsistency(leftLoaded.analysis, rightLoaded.analysis)
+        : null,
+    [leftLoaded, rightLoaded],
+  );
+
+  const comparisonSvg = React.useMemo(() => {
+    if (!leftLoaded || !rightLoaded) return "";
+    return buildComparisonCardSvg({
+      leftName: leftLoaded.name,
+      rightName: rightLoaded.name,
+      leftDisplay:
+        leftLoaded.scores.display === null
+          ? "—"
+          : `${leftLoaded.scores.display.toFixed(leftLoaded.scores.scaleDecimals)}${leftLoaded.scores.scaleSuffix ?? ""}`,
+      rightDisplay:
+        rightLoaded.scores.display === null
+          ? "—"
+          : `${rightLoaded.scores.display.toFixed(rightLoaded.scores.scaleDecimals)}${rightLoaded.scores.scaleSuffix ?? ""}`,
+      leftScale: leftLoaded.scores.scaleLabel,
+      rightScale: rightLoaded.scores.scaleLabel,
+      leftTier: leftLoaded.scores.tier,
+      rightTier: rightLoaded.scores.tier,
+      leftProfile: `${leftLoaded.scores.profileName} v${leftLoaded.scores.profileVersion}`,
+      rightProfile: `${rightLoaded.scores.profileName} v${rightLoaded.scores.profileVersion}`,
+      overallDelta,
+      consistency,
+      pillars: pillarRows,
+      locale,
+    });
+  }, [leftLoaded, rightLoaded, consistency, overallDelta, pillarRows, locale]);
+
   if (!hydrated) {
     return (
       <div className="mx-auto max-w-[1240px] space-y-3 p-6">
@@ -292,40 +614,77 @@ export default function ComparePage() {
     );
   }
 
-  const overallDelta =
-    leftLoaded?.scores.raw !== null &&
-    leftLoaded?.scores.raw !== undefined &&
-    rightLoaded?.scores.raw !== null &&
-    rightLoaded?.scores.raw !== undefined
-      ? rightLoaded.scores.raw - leftLoaded.scores.raw
-      : null;
-
   const profileMismatch =
     leftLoaded && rightLoaded
       ? leftLoaded.scores.profileName !== rightLoaded.scores.profileName ||
         leftLoaded.scores.profileVersion !== rightLoaded.scores.profileVersion
       : false;
 
-  const pillarRows =
-    leftLoaded && rightLoaded
-      ? leftLoaded.scores.pillars.map((pillar) => {
-          const other = rightLoaded.scores.pillars.find((item) => item.id === pillar.id);
-          return { id: pillar.id, label: pillar.label, a: pillar.score, b: other?.score ?? null };
-        })
-      : [];
+  const exportBaseName =
+    leftLoaded && rightLoaded ? `${slugify(leftLoaded.name)}-vs-${slugify(rightLoaded.name)}-card` : "comparison-card";
+
+  const handleExportSvg = () => {
+    if (!comparisonSvg) return;
+    downloadText(comparisonSvg, `${exportBaseName}.svg`, "image/svg+xml;charset=utf-8");
+    toast.success(
+      pickLocale(locale, { en: "Comparison SVG downloaded", pl: "Pobrano kartę SVG" }),
+      pickLocale(locale, {
+        en: "1080×1080 photo-free summary card saved.",
+        pl: "Zapisano kartę porównania 1080×1080 bez zdjęć.",
+      }),
+    );
+  };
+
+  const handleExportPng = async () => {
+    if (!comparisonSvg) return;
+    setExportingPng(true);
+    try {
+      const blob = await comparisonCardPng(comparisonSvg, COMPARISON_CARD_SIZE, 2);
+      downloadBlob(blob, `${exportBaseName}.png`);
+      toast.success(
+        pickLocale(locale, { en: "Comparison PNG downloaded", pl: "Pobrano kartę PNG" }),
+        pickLocale(locale, {
+          en: "High-resolution photo-free Before/After card saved.",
+          pl: "Zapisano kartę Przed/Po bez zdjęć w wysokiej rozdzielczości.",
+        }),
+      );
+    } catch (error) {
+      toast.error(
+        pickLocale(locale, { en: "Could not export PNG", pl: "Nie udało się zapisać PNG" }),
+        error instanceof Error ? error.message : undefined,
+      );
+    } finally {
+      setExportingPng(false);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-[1240px] space-y-5 p-4 pt-8 lg:p-6 lg:pt-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Compare</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+            {pickLocale(locale, { en: "Compare", pl: "Porównaj" })}
+          </h1>
           <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-muted">
-            Two states side by side. Snapshots show real change, free of later edits.
+            {pickLocale(locale, {
+              en: "Two states side by side. Snapshots show real change, free of later edits.",
+              pl: "Dwa stany obok siebie. Zapisane migawki pokazują realne zmiany bez późniejszych edycji.",
+            })}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <SidePicker label="Left" value={left} onChange={setLeft} analyses={library} />
-          <SidePicker label="Right" value={right} onChange={setRight} analyses={library} />
+          <SidePicker
+            label={pickLocale(locale, { en: "Left", pl: "Lewa" })}
+            value={activeLeft}
+            onChange={setLeft}
+            analyses={library}
+          />
+          <SidePicker
+            label={pickLocale(locale, { en: "Right", pl: "Prawa" })}
+            value={activeRight}
+            onChange={setRight}
+            analyses={library}
+          />
         </div>
       </div>
 
@@ -354,7 +713,9 @@ export default function ComparePage() {
                 <Glass className="flex min-w-0 items-center gap-4 p-4 sm:p-5">
                   <ScoreDial
                     score={side.scores.raw}
-                    display={side.scores.display === null ? "—" : side.scores.display.toFixed(0)}
+                    display={
+                      side.scores.display === null ? "—" : side.scores.display.toFixed(side.scores.scaleDecimals)
+                    }
                     label={side.scores.scaleLabel}
                     tier={side.scores.tier}
                     coverage={side.scores.coverage}
@@ -386,6 +747,103 @@ export default function ComparePage() {
               </React.Fragment>
             ))}
           </div>
+
+          <section data-testid="compare-consistency">
+            <Panel as="div" className="min-w-0">
+              <PanelHeader
+                title={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>{pickLocale(locale, { en: "Photo consistency", pl: "Spójność zdjęć" })}</span>
+                    {consistency ? (
+                      <>
+                        <span
+                          className="numeric text-sm font-semibold text-ink"
+                          data-testid="compare-consistency-score"
+                        >
+                          {consistency.score}/100
+                        </span>
+                        <Badge tone={consistencyGradeTone(consistency.grade)}>
+                          {consistencyGradeLabel(consistency.grade, locale)}
+                        </Badge>
+                      </>
+                    ) : (
+                      <Badge tone="neutral">{pickLocale(locale, { en: "Snapshots", pl: "Snapshoty" })}</Badge>
+                    )}
+                  </div>
+                }
+                subtitle={
+                  consistency
+                    ? pickLocale(locale, consistency.summary)
+                    : pickLocale(locale, {
+                        en: "Comparison includes a frozen snapshot.",
+                        pl: "Porównanie obejmuje zapisaną migawkę.",
+                      })
+                }
+                action={
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      data-testid="compare-export-png"
+                      loading={exportingPng}
+                      leadingIcon={<Download className="h-3.5 w-3.5" />}
+                      onClick={() => void handleExportPng()}
+                    >
+                      {pickLocale(locale, { en: "Download Before/After PNG", pl: "Pobierz kartę PNG" })}
+                    </Button>
+                    <Button size="xs" variant="secondary" data-testid="compare-export-svg" onClick={handleExportSvg}>
+                      SVG
+                    </Button>
+                  </div>
+                }
+                dense
+              />
+              {consistency ? (
+                <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {consistency.checks.map((check) => (
+                    <div
+                      key={check.id}
+                      data-consistency-check={check.id}
+                      data-consistency-status={check.status}
+                      className="flex flex-col justify-between gap-1.5 rounded-lg border border-line bg-raised/50 p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-ink">
+                          {statusIcon(check.status)}
+                          <span className="truncate">{pickLocale(locale, check.label)}</span>
+                        </div>
+                        <Badge tone={statusTone(check.status)}>{statusLabel(check.status, locale)}</Badge>
+                      </div>
+                      <div className="numeric text-lg font-semibold text-ink">{check.deltaText}</div>
+                      <p className="text-xs leading-relaxed text-muted">{pickLocale(locale, check.detail)}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div
+                  data-testid="compare-consistency-snapshots-notice"
+                  className="flex items-start gap-2.5 p-3 text-xs leading-relaxed text-muted"
+                >
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-faint" aria-hidden />
+                  <span>
+                    {pickLocale(locale, {
+                      en: "Snapshots store scores without separate frozen landmark geometry — switch both sides to current analyses to run photo consistency.",
+                      pl: "Migawki zapisują wyniki bez osobnej zamrożonej geometrii punktów — przełącz obie strony na bieżące analizy, aby ocenić spójność zdjęć.",
+                    })}
+                  </span>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-2xs text-faint">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-good" aria-hidden />
+                <span>
+                  {pickLocale(locale, {
+                    en: "Before / After comparison cards export geometry and scores only — zero photos.",
+                    pl: "Karty porównania Przed / Po eksportują wyłącznie geometrię i wyniki — bez zdjęć.",
+                  })}
+                </span>
+              </div>
+            </Panel>
+          </section>
 
           <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
             <Panel className="min-w-0">
@@ -618,7 +1076,7 @@ export default function ComparePage() {
           variant="ghost"
           loading={duplicating}
           onClick={async () => {
-            const sourceId = left?.analysisId ?? library[0]?.id;
+            const sourceId = activeLeft?.analysisId ?? library[0]?.id;
             if (!sourceId) return;
             // The copy is made from the stored record, so it can take a moment; say so, and say how
             // it ended. Before this the button did nothing visible, success or failure.
