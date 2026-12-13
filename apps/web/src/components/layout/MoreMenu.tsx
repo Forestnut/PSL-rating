@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { ShieldCheck, X } from "lucide-react";
+import { pickLocale, t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
   CONFIG_NAV,
@@ -10,11 +11,14 @@ import {
   analysisNav,
   analysisSecondaryNav,
   isNavItemActive,
+  localizedNavDescription,
+  localizedNavLabel,
   type NavItem,
 } from "./navigation";
 import { NAV_ICONS } from "./navIcons";
 
 const Row = ({ item, onNavigate, active }: { item: NavItem; onNavigate: () => void; active: boolean }) => {
+  const locale = useLocale();
   const Icon = NAV_ICONS[item.icon] ?? NAV_ICONS.LayoutDashboard;
   return (
     <Link
@@ -28,8 +32,10 @@ const Row = ({ item, onNavigate, active }: { item: NavItem; onNavigate: () => vo
     >
       <Icon className={cn("h-4 w-4 shrink-0", active ? "text-accent" : "text-faint")} strokeWidth={1.8} />
       <span className="min-w-0">
-        <span className="block truncate">{item.label}</span>
-        <span className="block truncate text-xs text-faint">{item.description}</span>
+        <span className="block truncate">{localizedNavLabel(item.href, item.label, locale)}</span>
+        <span className="block truncate text-xs text-faint">
+          {localizedNavDescription(item.href, item.description, locale)}
+        </span>
       </span>
     </Link>
   );
@@ -37,15 +43,31 @@ const Row = ({ item, onNavigate, active }: { item: NavItem; onNavigate: () => vo
 
 const Sections = ({ onNavigate, everything }: { onNavigate: () => void; everything: boolean }) => {
   const pathname = useLocation().pathname;
+  const locale = useLocale();
   const analysisId = pathname.match(/^\/analysis\/([^/]+)/)?.[1] ?? null;
   const primaryAnalysis = analysisId ? analysisNav(analysisId) : [];
   const secondaryAnalysis = analysisId ? analysisSecondaryNav(analysisId) : [];
   const allSiblings = [...primaryAnalysis, ...secondaryAnalysis, ...WORKSPACE_NAV, ...CONFIG_NAV];
   const sections: { title: string; items: NavItem[] }[] = [];
-  if (everything && analysisId) sections.push({ title: "This analysis", items: primaryAnalysis });
-  if (analysisId) sections.push({ title: "Tools", items: secondaryAnalysis });
-  if (everything) sections.push({ title: "Places", items: WORKSPACE_NAV });
-  sections.push({ title: "Configure", items: CONFIG_NAV });
+  if (everything && analysisId)
+    sections.push({
+      title: locale === "en" ? "This analysis" : t("nav.thisAnalysis", locale),
+      items: primaryAnalysis,
+    });
+  if (analysisId)
+    sections.push({
+      title: locale === "en" ? "Tools" : t("nav.tools", locale),
+      items: secondaryAnalysis,
+    });
+  if (everything)
+    sections.push({
+      title: locale === "en" ? "Places" : t("nav.places", locale),
+      items: WORKSPACE_NAV,
+    });
+  sections.push({
+    title: locale === "en" ? "Configure" : t("nav.configure", locale),
+    items: CONFIG_NAV,
+  });
   return (
     <div className="space-y-3">
       {sections.map((section) => (
@@ -61,9 +83,39 @@ const Sections = ({ onNavigate, everything }: { onNavigate: () => void; everythi
           ))}
         </div>
       ))}
-      <div className="flex items-start gap-2 px-3 pt-1 text-xs leading-relaxed text-faint">
-        <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-good" strokeWidth={1.8} />
-        <span>Local-first: photos stay in this browser. External AI is opt-in per request and clearly labelled.</span>
+      <div className="border-t border-line/60 px-2 pt-2">
+        <div className="flex flex-wrap items-center gap-1 text-xs" data-testid="more-menu-legal-links">
+          <Link
+            to="/welcome"
+            onClick={onNavigate}
+            className="focusring tap-link rounded-lg px-2 py-1.5 font-medium text-muted transition-colors hover:bg-raised/70 hover:text-ink"
+          >
+            {pickLocale(locale, { en: "Landing", pl: "Strona główna" })}
+          </Link>
+          <Link
+            to="/privacy"
+            onClick={onNavigate}
+            className="focusring tap-link rounded-lg px-2 py-1.5 font-medium text-muted transition-colors hover:bg-raised/70 hover:text-ink"
+          >
+            {pickLocale(locale, { en: "Privacy", pl: "Prywatność" })}
+          </Link>
+          <Link
+            to="/terms"
+            onClick={onNavigate}
+            className="focusring tap-link rounded-lg px-2 py-1.5 font-medium text-muted transition-colors hover:bg-raised/70 hover:text-ink"
+          >
+            {pickLocale(locale, { en: "Terms", pl: "Regulamin" })}
+          </Link>
+        </div>
+        <div className="flex items-start gap-2 px-1 pt-1.5 text-xs leading-relaxed text-faint">
+          <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-good" strokeWidth={1.8} />
+          <span>
+            {pickLocale(locale, {
+              en: "Local-first: photos stay in this browser. External AI is opt-in per request and clearly labelled.",
+              pl: "Lokalnie najpierw: zdjęcia zostają w tej przeglądarce. Zewnętrzne AI wymaga zgody i jest oznaczone.",
+            })}
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -83,6 +135,7 @@ export const MoreMenu = ({
   onClose: () => void;
 }) => {
   const reduced = useReducedMotion();
+  const locale = useLocale();
   const ref = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -137,7 +190,7 @@ export const MoreMenu = ({
           <motion.div
             ref={ref}
             role="menu"
-            aria-label="More"
+            aria-label={locale === "en" ? "More" : t("nav.more", locale)}
             initial={reduced ? false : { opacity: 0, y: -6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.97 }}
@@ -183,7 +236,7 @@ export const MoreMenu = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="Close navigation"
+                  aria-label={pickLocale(locale, { en: "Close navigation", pl: "Zamknij nawigację" })}
                   className="focusring flex h-9 w-9 items-center justify-center rounded-full bg-panel/70 text-muted"
                 >
                   <X className="h-4 w-4" />
