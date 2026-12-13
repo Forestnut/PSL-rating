@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest";
+import { renderToString } from "react-dom/server";
+import * as React from "react";
+import { MemoryRouter, type RouteObject } from "react-router";
+import { NAV_ICONS } from "@/components/layout/navIcons";
+import { CONFIG_NAV, WORKSPACE_NAV, localizedNavDescription, localizedNavLabel } from "@/components/layout/navigation";
+import CommunityPage, {
+  BOOKMARKS_KEY,
+  COMMUNITY_GUIDES,
+  CREATOR_PROTOCOLS,
+  ROADMAP_LIVE,
+  ROADMAP_PLANNED,
+  filterCommunityGuides,
+  isBookmarked,
+  readBookmarks,
+  saveBookmarks,
+  toggleBookmark,
+} from "@/pages/Community";
+import { routes } from "@/router";
+
+const normalizeHtml = (html: string): string =>
+  html
+    .replace(/<!--.*?-->/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'");
+
+const visibleText = (html: string): string =>
+  normalizeHtml(html)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const memoryStorage = () => {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+  };
+};
+
+const collectPaths = (list: readonly RouteObject[], prefix = ""): string[] => {
+  const out: string[] = [];
+  for (const route of list) {
+    const next = route.path ? `${prefix}/${route.path}`.replace(/\/+/g, "/") : prefix;
+    if (route.path) out.push(next);
+    if (route.children) out.push(...collectPaths(route.children, next));
+  }
+  return out;
+};
+
+describe("Community bookmark helpers and catalog", () => {
+  it("toggles and persists bookmarks immutably with safe storage fallbacks", () => {
+    const initial: readonly string[] = ["skin-barrier-retinoid-spf"];
+    const added = toggleBookmark(initial, "posture-neck-alignment");
+    expect(added).toEqual(["skin-barrier-retinoid-spf", "posture-neck-alignment"]);
+    expect(initial).toEqual(["skin-barrier-retinoid-spf"]);
+    expect(isBookmarked(added, "posture-neck-alignment")).toBe(true);
+    expect(isBookmarked(initial, "posture-neck-alignment")).toBe(false);
+
+    const removed = toggleBookmark(added, "skin-barrier-retinoid-spf");
+    expect(removed).toEqual(["posture-neck-alignment"]);
+    expect(added).toEqual(["skin-barrier-retinoid-spf", "posture-neck-alignment"]);
+    expect(isBookmarked(removed, "skin-barrier-retinoid-spf")).toBe(false);
+
+    expect(toggleBookmark(removed, "   ")).toEqual(["posture-neck-alignment"]);
+
+    const store = memoryStorage();
+    expect(readBookmarks(store)).toEqual([]);
+    saveBookmarks(added, store);
+    expect(readBookmarks(store)).toEqual(added);
+
+    store.setItem(BOOKMARKS_KEY, '["a", 123, "a", "", "b"]');
+    expect(readBookmarks(store)).toEqual(["a", "b"]);
+
+    store.setItem(BOOKMARKS_KEY, "{not-json");
+    expect(readBookmarks(store)).toEqual([]);
+    expect(readBookmarks(null)).toEqual([]);
+
+    const throwingStore = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("quota");
+      },
+    };
+    expect(readBookmarks(throwingStore)).toEqual([]);
+    expect(() => saveBookmarks(["a"], throwingStore)).not.toThrow();
+    expect(() => saveBookmarks(["a"], null)).not.toThrow();
+  });
+
+  it("includes 8+ bilingual guides across soft-maxing, photo-craft, and structural tags", () => {
+    expect(COMMUNITY_GUIDES.length).toBeGreaterThanOrEqual(8);
+    const ids = new Set<string>();
+    const tags = new Set<string>();
+
+    for (const guide of COMMUNITY_GUIDES) {
+      expect(ids.has(guide.id)).toBe(false);
+      ids.add(guide.id);
+      tags.add(guide.tag);
+      expect(guide.title.en.trim().length).toBeGreaterThan(5);
+      expect(guide.title.pl.trim().length).toBeGreaterThan(5);
+      expect(guide.summary.en.trim().length).toBeGreaterThan(10);
+      expect(guide.summary.pl.trim().length).toBeGreaterThan(10);
+      expect(guide.honestNote.en.trim().length).toBeGreaterThan(10);
+      expect(guide.honestNote.pl.trim().length).toBeGreaterThan(10);
+      expect(guide.steps.length).toBeGreaterThanOrEqual(3);
+      expect(guide.links.length).toBeGreaterThanOrEqual(1);
+    }
+
+    expect(tags.has("soft-maxing")).toBe(true);
+    expect(tags.has("photo-craft")).toBe(true);
+    expect(tags.has("structural")).toBe(true);
+
+    expect(filterCommunityGuides(COMMUNITY_GUIDES, { filter: "structural" }).every((g) => !g.actionable)).toBe(true);
+    expect(
+      filterCommunityGuides(COMMUNITY_GUIDES, {
+        filter: "saved",
+        bookmarkedIds: ["skin-barrier-retinoid-spf"],
+      }).map((g) => g.id),
+    ).toEqual(["skin-barrier-retinoid-spf"]);
+    expect(filterCommunityGuides(COMMUNITY_GUIDES, { query: "retinoid" }).map((g) => g.id)).toContain(
+      "skin-barrier-retinoid-spf",
+    );
+
+    expect(CREATOR_PROTOCOLS.length).toBe(4);
+    expect(ROADMAP_LIVE.length).toBeGreaterThanOrEqual(5);
+    expect(ROADMAP_PLANNED.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("Wave 6 navigation and router parity", () => {
+  it("keeps WORKSPACE_NAV at 4 items and wires Progress and Community into CONFIG_NAV, NAV_ICONS, and router.tsx", () => {
+    expect(WORKSPACE_NAV).toHaveLength(4);
+    expect(WORKSPACE_NAV.map((item) => item.label)).toEqual(["Dashboard", "History", "Compare", "FaceGPT"]);
+
+    const progressItem = CONFIG_NAV.find((item) => item.href === "/progress");
+    const communityItem = CONFIG_NAV.find((item) => item.href === "/community");
+
+    expect(progressItem).toEqual({
+      href: "/progress",
+      label: "Progress",
+      icon: "TrendingUp",
+      description: "Glow-up habits, streaks and score trends",
+    });
+    expect(communityItem).toEqual({
+      href: "/community",
+      label: "Community",
+      icon: "Flame",
+      description: "Soft-maxing guides, creator protocols and forum roadmap",
+    });
+
+    expect(Object.prototype.hasOwnProperty.call(NAV_ICONS, "TrendingUp")).toBe(true);
+    expect(Object.prototype.hasOwnProperty.call(NAV_ICONS, "Flame")).toBe(true);
+    for (const item of [...WORKSPACE_NAV, ...CONFIG_NAV]) {
+      expect(Object.prototype.hasOwnProperty.call(NAV_ICONS, item.icon), `Missing NAV_ICONS.${item.icon}`).toBe(true);
+    }
+
+    const paths = new Set(collectPaths(routes));
+    expect(paths.has("/progress")).toBe(true);
+    expect(paths.has("/community")).toBe(true);
+
+    expect(localizedNavLabel("/progress", "Progress", "en")).toBe("Progress");
+    expect(localizedNavLabel("/community", "Community", "en")).toBe("Community");
+    expect(localizedNavLabel("/progress", "Progress", "pl")).toBe("Postępy");
+    expect(localizedNavLabel("/community", "Community", "pl")).toBe("Społeczność");
+    expect(localizedNavDescription("/progress", "Glow-up habits, streaks and score trends", "pl")).not.toBe(
+      "Glow-up habits, streaks and score trends",
+    );
+    expect(
+      localizedNavDescription("/community", "Soft-maxing guides, creator protocols and forum roadmap", "pl"),
+    ).not.toBe("Soft-maxing guides, creator protocols and forum roadmap");
+  });
+});
+
+describe("CommunityPage SSR", () => {
+  it("renders community-tabs, Soft-Maxing guides, Creator Protocols, and Forum & Reels Roadmap without throwing", () => {
+    const html = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={["/community"]}>
+          <CommunityPage />
+        </MemoryRouter>,
+      ),
+    );
+    const text = visibleText(html);
+
+    expect(html).toContain('data-testid="community-tabs"');
+    expect(html).toContain('data-testid="community-search"');
+    expect(html).toContain('data-testid="bookmark-skin-barrier-retinoid-spf"');
+    expect(text).toContain("Soft-Maxing Guides");
+    expect(text).toContain("Soft-Maxing (Actionable)");
+    expect(text).toContain("Structural (Fixed / Awareness)");
+    expect(text).toContain("6–16 weeks");
+    expect(html).toContain('href="/guides"');
+    expect(html).toContain('href="/progress"');
+    expect(html).toContain('href="/new"');
+
+    expect(text).toContain("Creator Protocols");
+    expect(text).toContain("9:16 Share Card");
+    expect(html).toContain('href="/share');
+    expect(text).toContain("Live Landmark Demo");
+    expect(html).toContain('href="/welcome#interactive-demo"');
+    expect(text).toContain("Before/After Consistency");
+    expect(html).toContain('href="/compare"');
+    expect(text).toContain("Invite-Only Friend Groups");
+    expect(html).toContain('href="/groups"');
+
+    expect(text).toContain("Forum & Reels Roadmap");
+    expect(text).toContain("Live today (100% free)");
+    expect(text).toContain("Coming in Stage 5+ (after moderation & 18+ safety rollout)");
+    expect(html).toContain('href="/rate"');
+  });
+
+  it("renders cleanly when opened directly on Creator Protocols or Roadmap tabs", () => {
+    const creatorsHtml = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={["/community"]}>
+          <CommunityPage initialTab="creators" />
+        </MemoryRouter>,
+      ),
+    );
+    expect(creatorsHtml).toContain('data-testid="creator-protocols-grid"');
+
+    const roadmapHtml = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={["/community"]}>
+          <CommunityPage initialTab="roadmap" />
+        </MemoryRouter>,
+      ),
+    );
+    expect(roadmapHtml).toContain('data-testid="roadmap-columns"');
+  });
+});

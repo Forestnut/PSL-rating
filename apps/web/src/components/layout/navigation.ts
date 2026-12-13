@@ -83,6 +83,18 @@ export const isNavItemActive = (item: NavItem, pathname: string, siblings: reado
 
 export const CONFIG_NAV: NavItem[] = [
   { href: "/guides", label: "Guides", icon: "BookOpen", description: "Beginner & Pro glossary and photo protocol" },
+  {
+    href: "/progress",
+    label: "Progress",
+    icon: "TrendingUp",
+    description: "Glow-up habits, streaks and score trends",
+  },
+  {
+    href: "/community",
+    label: "Community",
+    icon: "Flame",
+    description: "Soft-maxing guides, creator protocols and forum roadmap",
+  },
   { href: "/groups", label: "Friend groups", icon: "Users", description: "Private invite-only comparisons" },
   { href: "/profiles", label: "Scoring Profiles", icon: "SlidersVertical", description: "Weights, curves and scales" },
   {
@@ -112,6 +124,11 @@ const STATIC_NAV_KEYS: Record<string, I18nKey> = {
   "/settings": "nav.settings",
 };
 
+const STATIC_NAV_LABELS: Record<string, { en: string; pl: string }> = {
+  "/progress": { en: "Progress", pl: "Postępy" },
+  "/community": { en: "Community", pl: "Społeczność" },
+};
+
 const ANALYSIS_SUFFIX_LABELS: Record<string, { en: string; pl: string }> = {
   "": { en: "Results", pl: "Wyniki" },
   "/editor": { en: "Landmarks", pl: "Punkty" },
@@ -132,6 +149,14 @@ const STATIC_NAV_DESCRIPTIONS: Record<string, { en: string; pl: string }> = {
   "/guides": {
     en: "Beginner & Pro glossary and photo protocol",
     pl: "Słownik Beginner i Pro oraz protokół zdjęć",
+  },
+  "/progress": {
+    en: "Glow-up habits, streaks and score trends",
+    pl: "Nawyki glow-up, serie i trendy wyników",
+  },
+  "/community": {
+    en: "Soft-maxing guides, creator protocols and forum roadmap",
+    pl: "Poradniki soft-maxingu, protokoły twórców i plan forum",
   },
   "/groups": { en: "Private invite-only comparisons", pl: "Prywatne porównania na zaproszenie" },
   "/profiles": { en: "Weights, curves and scales", pl: "Wagi, krzywe i skale oceny" },
@@ -157,6 +182,8 @@ export const localizedNavLabel = (href: string, fallbackLabel: string, locale: L
   if (locale === "en") return fallbackLabel;
   const staticKey = STATIC_NAV_KEYS[href];
   if (staticKey) return t(staticKey, locale);
+  const staticLabel = STATIC_NAV_LABELS[href];
+  if (staticLabel) return pickLocale(locale, staticLabel);
   const analysisMatch = href.match(/^\/analysis\/[^/]+(\/.*)?$/);
   if (analysisMatch) {
     const suffix = analysisMatch[1] ?? "";
