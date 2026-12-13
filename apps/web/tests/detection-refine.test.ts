@@ -17,7 +17,15 @@ import {
   shouldCropRefine,
   unprojectCropMesh,
 } from "../src/lib/detectionRefine";
-import { DEFAULT_DELEGATE, clearDetectionCaches, detectLandmarks, resetLandmarker } from "../src/lib/detection";
+import {
+  DEFAULT_DELEGATE,
+  clearDetectionCaches,
+  detectLandmarks,
+  mapMeshToLandmarks,
+  resetLandmarker,
+  retargetDetectionRole,
+  type DetectionResult,
+} from "../src/lib/detection";
 
 const boxMesh = (minX: number, minY: number, maxX: number, maxY: number) => [
   { x: minX, y: minY },
@@ -213,6 +221,120 @@ describe("detectionRefine pure helpers", () => {
       expect(primary["pupil.l"].x).toBe(610);
     });
   });
+
+  describe("retargetDetectionRole", () => {
+    const makeDetection = (
+      points: DetectionResult["points"],
+      warnings: string[] = ["Initial warning"],
+      hasIris?: boolean,
+    ): DetectionResult => ({
+      points,
+      pose: { yaw: 2, pitch: 0, roll: 0 },
+      runtimeMs: 42,
+      modelUrl: "/models/face_landmarker.task",
+      delegate: "CPU",
+      requestedDelegate: "CPU",
+      warnings,
+      ...(hasIris !== undefined ? { hasIris } : {}),
+      diagnostics: {
+        stage: "infer",
+        modelUrl: "/models/face_landmarker.task",
+        delegate: "CPU",
+        wasmBase: "/mediapipe/wasm",
+        input: { width: 1000, height: 1000 },
+        environment: {
+          userAgent: "test",
+          secureContext: true,
+          crossOriginIsolated: false,
+          webAssembly: true,
+          simd: true,
+          webgl2: false,
+          hardwareConcurrency: 4,
+          deviceMemory: 8,
+        },
+      },
+    });
+
+    it("adjusts confidences for side, threeQuarter, and front views without mutating inputs", () => {
+      const original = makeDetection({
+        trichion: pt(500, 120, -0.01, 0.7),
+        nasion: pt(500, 350, -0.02, 0.92),
+        "pupil.l": pt(610, 400, -0.02, 0.92),
+        "endocanthion.l": pt(560, 400, -0.02, 0.92),
+        "brow.medial.l": pt(555, 340, -0.02, 0.92),
+        "tragion.l": pt(820, 460, 0.08, 0.92),
+        "gonion.l": pt(740, 720, 0.04, 0.92),
+        cervicale: { x: 690, y: 840, confidence: 1, source: "manual" },
+      });
+      const snapshot = structuredClone(original);
+
+      const side = retargetDetectionRole(original, "side");
+      expect(side.points["pupil.l"].confidence).toBe(0.45);
+      expect(side.points["endocanthion.l"].confidence).toBe(0.45);
+      expect(side.points["brow.medial.l"].confidence).toBe(0.45);
+      expect(side.points["tragion.l"].confidence).toBe(0.6);
+      expect(side.points.trichion.confidence).toBe(0.7);
+      expect(side.points.nasion.confidence).toBe(0.92);
+      expect(side.points["gonion.l"].confidence).toBe(0.92);
+      expect(side.points.cervicale.confidence).toBe(1);
+
+      const threeQuarter = retargetDetectionRole(side, "threeQuarter");
+      expect(threeQuarter.points["pupil.l"].confidence).toBeCloseTo(0.92 * 0.95, 12);
+      expect(threeQuarter.points["brow.medial.l"].confidence).toBeCloseTo(0.92 * 0.95, 12);
+      expect(threeQuarter.points["tragion.l"].confidence).toBeCloseTo(0.92 * 0.95, 12);
+      expect(threeQuarter.points.nasion.confidence).toBeCloseTo(0.92 * 0.95, 12);
+      expect(threeQuarter.points.trichion.confidence).toBe(0.7);
+
+      const frontFromSide = retargetDetectionRole(side, "front");
+      expect(frontFromSide.points["pupil.l"].confidence).toBe(0.92);
+      expect(frontFromSide.points["brow.medial.l"].confidence).toBe(0.92);
+      expect(frontFromSide.points["tragion.l"].confidence).toBe(0.92);
+      expect(frontFromSide.points.trichion.confidence).toBe(0.7);
+
+      // Must not mutate input points or warnings arrays.
+      expect(original).toEqual(snapshot);
+      expect(side.points).not.toBe(original.points);
+      expect(side.warnings).not.toBe(original.warnings);
+      expect(threeQuarter.points).not.toBe(side.points);
+    });
+
+    it("preserves estimated iris-less pupils (0.55) across non-side role retargets and matches mapMeshToLandmarks", () => {
+      const noIrisSynthetic = makeDetection(
+        {
+          "pupil.l": { x: 610, y: 400, confidence: 0.55, source: "detected" },
+          nasion: pt(500, 350, -0.02, 0.92),
+        },
+        [],
+      );
+      const tq = retargetDetectionRole(noIrisSynthetic, "threeQuarter");
+      expect(tq.points["pupil.l"].confidence).toBe(0.55);
+      expect(tq.points.nasion.confidence).toBeCloseTo(0.92 * 0.95, 12);
+
+      // Iris-less detection cycled front -> side -> front restores 0.55 rather than inflating to 0.92.
+      const noIrisTracked = makeDetection(
+        {
+          "pupil.l": { x: 610, y: 400, confidence: 0.55, source: "detected" },
+        },
+        ["Iris landmarks unavailable — pupil centres were estimated from the canthal midpoint."],
+        false,
+      );
+      const side = retargetDetectionRole(noIrisTracked, "side");
+      expect(side.points["pupil.l"].confidence).toBe(0.45);
+      const backToFront = retargetDetectionRole(side, "front");
+      expect(backToFront.points["pupil.l"].confidence).toBe(0.55);
+
+      // Full parity with mapMeshToLandmarks across all three views on a 478-vertex mesh.
+      const mesh = buildSymmetricMesh(0.2, 0.2, 0.8, 0.8);
+      const baseFront = makeDetection(mapMeshToLandmarks(mesh, 1000, 1000, "front").points, [], true);
+      for (const view of ["front", "threeQuarter", "side"] as const) {
+        const expected = mapMeshToLandmarks(mesh, 1000, 1000, view).points;
+        const retargeted = retargetDetectionRole(baseFront, view).points;
+        for (const [id, point] of Object.entries(expected)) {
+          expect(retargeted[id].confidence).toBeCloseTo(point.confidence, 12);
+        }
+      }
+    });
+  });
 });
 
 describe("detectLandmarks Pass 2 crop-refine and Pass 3 mirror TTA", () => {
@@ -316,7 +438,11 @@ describe("detectLandmarks Pass 2 crop-refine and Pass 3 mirror TTA", () => {
     runtime.create.mockImplementation(async () => ({
       detect: () => {
         call += 1;
-        if (call === 1) return { faceLandmarks: [pass1Mesh] };
+        if (call === 1)
+          return {
+            faceLandmarks: [pass1Mesh],
+            facialTransformationMatrixes: [{ data: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }],
+          };
         throw new Error("simulated refine failure");
       },
       close: vi.fn(),
@@ -367,5 +493,47 @@ describe("detectLandmarks Pass 2 crop-refine and Pass 3 mirror TTA", () => {
     const turned = await detectLandmarks({ width: 1000, height: 1000 } as ImageBitmap, "front");
     expect(call).toBe(1);
     expect(turned.pose?.yaw).toBeCloseTo(25, 4);
+  });
+
+  it("skips mirror TTA when facialTransformationMatrixes is absent even when pupil landmarks exist", async () => {
+    const { transformCalls } = createCanvasMock({ supportTransform: true });
+
+    // Close-up frontal mesh without transformation matrix: pupil landmarks produce pose.yaw === 0 via roll fallback,
+    // which must NOT trigger Pass 3 TTA without a real measured matrix yaw.
+    let call = 0;
+    runtime.create.mockImplementation(async () => ({
+      detect: () => {
+        call += 1;
+        return { faceLandmarks: [buildSymmetricMesh(0.15, 0.15, 0.85, 0.85)] };
+      },
+      close: vi.fn(),
+    }));
+
+    const closeUp = await detectLandmarks({ width: 1000, height: 1000 } as ImageBitmap, "front");
+    expect(call).toBe(1);
+    expect(transformCalls).toEqual([]);
+    expect(closeUp.points["pupil.l"]).toBeDefined();
+    expect(closeUp.points["pupil.r"]).toBeDefined();
+    expect(closeUp.pose?.yaw).toBe(0);
+
+    // Small face (Pass 2 crop-refine runs) with no transformation matrix in either Pass 1 or Pass 2 also skips Pass 3.
+    const pass1Small = buildSymmetricMesh(0.4, 0.4, 0.6, 0.6);
+    const cropMin = (0.4 - 0.33) / 0.34;
+    const cropMax = (0.6 - 0.33) / 0.34;
+    const pass2Crop = buildSymmetricMesh(cropMin, cropMin, cropMax, cropMax);
+    call = 0;
+    runtime.create.mockImplementation(async () => ({
+      detect: () => {
+        call += 1;
+        return { faceLandmarks: [call === 1 ? pass1Small : pass2Crop] };
+      },
+      close: vi.fn(),
+    }));
+    await resetLandmarker();
+    const cropped = await detectLandmarks({ width: 1000, height: 1000 } as ImageBitmap, "front");
+    expect(call).toBe(2);
+    expect(transformCalls).not.toContain("scale(-1,1)");
+    expect(cropped.points["pupil.l"]).toBeDefined();
+    expect(cropped.pose?.yaw).toBe(0);
   });
 });

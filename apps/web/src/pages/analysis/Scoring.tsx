@@ -1,30 +1,29 @@
 import * as React from "react";
-import { useParams } from "react-router";
-import { Link } from "react-router";
-import { ChevronDown, History, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { Link, useParams } from "react-router";
+import { ChevronDown, Download, FileJson, History, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { SectionHeader } from "@/components/analysis/SectionHeader";
 import { useActiveAnalysis, useAnalysisComputation } from "@/hooks/useAnalysisData";
-import { useAnalysisStore } from "@/store/analysis";
-import { useProfiles } from "@/store/analysis";
+import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { toast } from "@/store/ui";
 import { AGGREGATION_LABEL, sharedLabels, type PillarScore, type RegionScore } from "@facelab/domain/scoring/types";
 import { cloneProfile } from "@facelab/domain/scoring/profiles";
 import type { Contribution } from "@facelab/domain/scoring/types";
 import { ENGINE_VERSION } from "@facelab/domain/analysis/types";
 import { cn, formatRelative } from "@/lib/utils";
-import { downloadJson, metricsToCsv, downloadText, slugify } from "@/lib/export";
-import { Button, IconButton as _IconButton } from "@/components/ui/Button";
+import { downloadJson, downloadText, metricsToCsv, slugify } from "@/lib/export";
+import { Button } from "@/components/ui/Button";
 import { Badge, ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
-import { Panel, PanelHeader, Stat, Divider } from "@/components/ui/Surfaces";
-import { CompositionBar, ScoreDial, TrendChart } from "@/components/ui/DataViz";
+import { Glass } from "@/components/ui/Glass";
+import { Divider, Panel, PanelHeader, Stat } from "@/components/ui/Surfaces";
+import { CompositionBar, ScoreDial, TrendChart, scoreColor } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
 import {
+  CoverageNote,
   CoverageStats,
   InputStateBadge,
   NotScoredPanel,
   PartialModelNotice,
-  CoverageNote,
   stateOfMissing,
 } from "@/components/scoring/CoverageSummary";
 import { hasModelCoverage, LEGACY_COVERAGE_NOTE } from "@facelab/domain/scoring/describe";
@@ -50,7 +49,7 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
             <span className="numeric text-faint">{(contribution.weight * 100).toFixed(0)}%</span>
           </span>
           <span
-            className="order-first min-w-0 basis-full text-muted sm:order-none sm:flex-1 sm:basis-0 sm:truncate"
+            className="order-first min-w-0 basis-full break-words text-muted sm:order-none sm:flex-1 sm:basis-0 sm:truncate"
             data-part="name"
           >
             {contribution.label}
@@ -67,7 +66,11 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
         </div>
       ))}
       {(present.length > limit || missing.length > 0) && (
-        <button onClick={() => setExpanded((v) => !v)} className="mt-1 text-xs text-accent hover:underline">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-1 text-xs text-accent hover:underline"
+        >
           {expanded ? "Show less" : `Show all ${present.length} contributions`}
           {missing.length > 0 ? ` · ${missing.length} missing` : ""}
         </button>
@@ -87,7 +90,7 @@ const ContributionList = ({ contributions, limit = 8 }: { contributions: readonl
               title={contribution.reason}
             >
               {/* The reason is the point of this line; on a phone it wraps instead of being cut. */}
-              <span className="min-w-0 sm:truncate">
+              <span className="min-w-0 break-words sm:truncate">
                 {contribution.label}
                 {contribution.reason && <span className="text-faint"> — {contribution.reason}</span>}
               </span>
@@ -213,20 +216,23 @@ const ScoringContent = ({ id }: { id: string }) => {
       : "Add measurements to get a score.");
 
   const snapshots = [...analysis.snapshots].sort((a, b) => a.createdAt - b.createdAt);
+  const coveragePillLabel = scores.basis
+    ? `${scores.basis.scored}/${scores.basis.asked} inputs`
+    : `${Math.round(scores.coverage * 100)}% model`;
 
   return (
     <Page>
       <SectionHeader
         id={id}
         title="Scoring"
-        description="Your score, what drives it and what to do next. The full workings are under Details."
+        description="Your overall score, category breakdown, and what moves it next. Engine rules and raw exports live under details."
         actions={
           <>
             <Select
               aria-label="Scoring profile"
               value={analysis.profile.id}
               onChange={(event) => switchProfile(event.target.value)}
-              className="h-7 w-[190px] text-sm"
+              className="h-8 w-full text-sm sm:w-[190px]"
             >
               {profiles.map((profile) => (
                 <option key={profile.id} value={profile.id}>
@@ -266,9 +272,9 @@ const ScoringContent = ({ id }: { id: string }) => {
 
       <PartialModelNotice report={scores} scale={scores.scale} />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_1fr]">
-        <div className="min-w-0 space-y-3">
-          <Panel className="flex flex-col items-center p-4">
+      <Glass refract className="min-w-0 overflow-hidden p-5 sm:p-6" data-testid="scoring-executive">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[290px_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col items-center rounded-xl border border-line/60 bg-canvas/50 p-4">
             <ScoreDial
               score={scores.raw}
               display={scores.display === null ? "—" : scores.display.toFixed(scores.scale.decimals)}
@@ -282,29 +288,32 @@ const ScoringContent = ({ id }: { id: string }) => {
               size={160}
             />
             <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-xs" />
-            <div className="mt-2 text-center">
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+              <Badge tone={scores.partial ? "warn" : "good"}>{coveragePillLabel}</Badge>
               <Link to="/profiles" className="tap-link text-sm text-accent hover:underline">
                 {scores.profileName} v{scores.profileVersion}
               </Link>
             </div>
             <Divider className="my-3" />
-            <div className="grid w-full grid-cols-2 gap-2">
+            <div className="grid w-full grid-cols-2 gap-3">
               <CoverageStats report={scores} />
-              <Stat
-                label="Missing"
-                value={scores.missing.length === 0 ? "none" : `${scores.missing.length}`}
-                hint={
-                  analysis.profile.missingData === "penalize"
-                    ? `penalised at ${analysis.profile.missingPenalty}`
-                    : "left out, never guessed"
-                }
-              />
+              <div className="col-span-2 border-t border-line/60 pt-2">
+                <Stat
+                  label="Missing inputs"
+                  value={scores.missing.length === 0 ? "none" : `${scores.missing.length}`}
+                  hint={
+                    analysis.profile.missingData === "penalize"
+                      ? `penalised at ${analysis.profile.missingPenalty}`
+                      : "left out, never guessed"
+                  }
+                />
+              </div>
             </div>
             {provenanceParts.length > 0 && (
-              <div className="mt-3 w-full">
-                <div className="micro-label mb-1">Where the numbers come from</div>
+              <div className="mt-3 w-full border-t border-line/60 pt-3">
+                <div className="micro-label mb-1.5">Where the numbers come from</div>
                 <CompositionBar parts={provenanceParts} height={6} />
-                <div className="mt-1 flex flex-wrap gap-2 text-2xs text-faint">
+                <div className="mt-1.5 flex flex-wrap gap-2 text-2xs text-faint">
                   {provenanceParts.map((part) => (
                     <span key={part.id} className="inline-flex items-center gap-1">
                       <span className="h-1 w-2.5 rounded-full" style={{ background: part.color }} />
@@ -314,19 +323,90 @@ const ScoringContent = ({ id }: { id: string }) => {
                 </div>
               </div>
             )}
-          </Panel>
+          </div>
+
+          <div className="flex min-w-0 flex-col justify-between gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold tracking-tight text-ink">
+                  Executive score &amp; pillar breakdown
+                </h2>
+                <p className="mt-0.5 text-sm leading-relaxed text-muted">
+                  Each category scores 0–100 from your measured geometry and optional feature ratings.
+                </p>
+              </div>
+              <Badge tone={scores.partial ? "warn" : "good"}>
+                {scores.partial ? "Partial coverage" : "Complete"} · {Math.round(scores.coverage * 100)}%
+              </Badge>
+            </div>
+
+            <div className="space-y-3" data-testid="scoring-pillar-bars">
+              {(scores.pillars as PillarScore[]).map((pillar) => {
+                const widthPct = pillar.score === null ? 0 : Math.max(0, Math.min(100, pillar.score));
+                const covPct = Math.round(pillar.coverage * 100);
+                return (
+                  <div key={pillar.id} className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span className="break-words text-sm font-medium text-ink">{pillar.label}</span>
+                        {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="numeric text-xs text-faint">{Math.round(pillar.weight * 100)}% weight</span>
+                        <span className="numeric rounded border border-line/70 bg-canvas/50 px-1.5 py-0.5 text-2xs text-muted">
+                          {covPct}% cov
+                        </span>
+                        <ScorePill score={pillar.score} />
+                      </div>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-line/70">
+                      <div
+                        className="h-full rounded-full transition-[width] duration-300"
+                        style={{
+                          width: `${widthPct}%`,
+                          background: scoreColor(pillar.score),
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="min-w-0 rounded-xl border border-line/70 bg-panel/70 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="micro-label">Key gap summary</span>
+                {scores.missing.length > 0 && (
+                  <span className="numeric text-xs text-warn">{scores.missing.length} inputs missing</span>
+                )}
+              </div>
+              <p className="mt-1 break-words text-sm leading-relaxed text-ink">{nextStep}</p>
+              {(scores.gaps ?? []).length > 1 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(scores.gaps ?? []).slice(1, 3).map((gap) => (
+                    <Badge key={`${gap.state}:${(gap.views ?? []).join("+")}`} tone="neutral">
+                      {gap.action}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-        <div className="min-w-0 space-y-4">
-          <Panel data-testid="scoring-summary">
+      </Glass>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className={cn("min-w-0", scores.missing.length === 0 && "lg:col-span-2")} data-testid="scoring-summary">
+          <Panel className="min-w-0">
             <PanelHeader
               title="At a glance"
               subtitle="What lifts your score, what holds it back, and what to do next."
               dense
             />
             <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <div className="micro-label mb-1.5">Strongest</div>
-                <ul className="space-y-1" data-testid="scoring-strongest">
+                <ul className="space-y-1.5" data-testid="scoring-strongest">
                   {strongest.map((pillar) => (
                     <li key={pillar.id} className="flex items-center justify-between gap-2 text-sm text-muted">
                       <span className="min-w-0 break-words">{pillar.label}</span>
@@ -336,9 +416,9 @@ const ScoringContent = ({ id }: { id: string }) => {
                   {strongest.length === 0 && <li className="text-sm text-faint">Not enough measurements yet.</li>}
                 </ul>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="micro-label mb-1.5">Holding it back</div>
-                <ul className="space-y-1" data-testid="scoring-weakest">
+                <ul className="space-y-1.5" data-testid="scoring-weakest">
                   {weakest.map((pillar) => (
                     <li key={pillar.id} className="flex items-center justify-between gap-2 text-sm text-muted">
                       <span className="min-w-0 break-words">{pillar.label}</span>
@@ -350,300 +430,108 @@ const ScoringContent = ({ id }: { id: string }) => {
               </div>
             </div>
             <div
-              className="border-t border-line/60 px-4 py-3 text-sm leading-relaxed text-muted"
+              className="border-t border-line/60 px-4 py-3 text-sm leading-relaxed text-muted break-words"
               data-testid="scoring-next"
             >
               <span className="font-medium text-ink">Next step: </span>
               {nextStep}
             </div>
             <p className="border-t border-line/60 px-4 py-2.5 text-xs leading-relaxed text-faint">
-              This is an experimental aesthetic estimate, not a medical or personal verdict. Open “Details” below to see
-              exactly how it was built.
+              This is an experimental aesthetic estimate, not a medical or personal verdict. Open “Scoring details &amp;
+              exports” below to inspect the math or export raw files.
             </p>
           </Panel>
-
-          {scores.missing.length > 0 && (
-            <Panel>
-              <PanelHeader
-                title={`Missing measurements · ${scores.missing.length}`}
-                subtitle="Each input is listed once, with what is missing and the pillars and regions that wait for it. What the score does without them depends on the profile's missing-data policy."
-                dense
-              />
-              {(scores.gaps ?? []).length > 0 && (
-                <ul
-                  className="space-y-0.5 border-b border-line/60 px-3 py-2 text-sm text-muted"
-                  data-testid="missing-actions"
-                >
-                  {(scores.gaps ?? []).map((gap) => (
-                    <li
-                      key={`${gap.state}:${(gap.views ?? []).join("+")}`}
-                      className="flex items-center gap-2"
-                      data-gap={gap.state}
-                      data-count={gap.count}
-                      data-action={gap.action}
-                    >
-                      <InputStateBadge state={gap.state} />
-                      <span>{gap.action}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {/* Explicit columns are `minmax(0, 1fr)`; an implicit one is as wide as its longest row,
-                  which made the page wider than a phone. One column wherever the panel is narrow. */}
-              <div
-                className="grid max-h-80 grid-cols-1 gap-x-5 gap-y-1.5 overflow-y-auto p-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"
-                data-testid="missing-inputs"
-                data-count={scores.missing.length}
-              >
-                {scores.missing.map((item) => {
-                  // Regions are named as such: a pillar and a region can share a label ("Symmetry").
-                  const usedBy = (item.usedBy ?? [])
-                    .map((usage) => (usage.layer === "region" ? `${usage.label} region` : usage.label))
-                    .join(", ");
-                  // A reason is a sentence since engine 0.5.2 and a phrase in older stored reports.
-                  const reason = item.reason.replace(/\.$/, "");
-                  return (
-                    <div
-                      key={`${item.kind ?? "input"}:${item.id}`}
-                      data-input={`${item.kind ?? "input"}:${item.id}`}
-                      data-state={stateOfMissing(item)}
-                      className="min-w-0 text-xs leading-snug"
-                      title={`${item.label} (${item.id}) — ${reason}.${usedBy ? ` Used by: ${usedBy}.` : ""}`}
-                    >
-                      <div className="flex items-baseline justify-between gap-2">
-                        {/* Below `sm` the line wraps: cut short, it lost the pillars and regions the input belongs to. */}
-                        <span className="min-w-0 text-muted sm:truncate" data-part="input-name">
-                          {item.label}
-                          {/* Different inputs can share a display name (the same measurement scored in two pillars); the id tells them apart. */}
-                          {ambiguousMissingLabels.has(item.label) && !usedBy && (
-                            <span className="numeric text-faint"> {item.id}</span>
-                          )}
-                          {usedBy && <span className="text-faint"> · {usedBy}</span>}
-                        </span>
-                        <span
-                          className="numeric shrink-0 text-faint"
-                          title="How much this measurement counts toward the score, compared with a standard one (×1.0)."
-                        >
-                          counts ×{item.weight.toFixed(1)}
-                        </span>
-                      </div>
-                      {/* The reason is never cut: which landmarks or which photograph is the point of the row. */}
-                      <div className="text-faint" data-reason>
-                        {reason}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Panel>
-          )}
-
-          <NotScoredPanel items={scores.notScored ?? []} />
         </div>
-      </div>
 
-      <AdvancedSection
-        title="Details: categories, face areas and how the number was built"
-        hint="for the curious"
-        testId="scoring-details"
-      >
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_1fr]">
-          <div className="min-w-0 space-y-3">
-            <Panel>
-              <PanelHeader
-                title="How categories and face areas combine"
-                dense
-                subtitle="The score blends two views of the same measurements."
-              />
-              <div className="space-y-2 p-3">
-                {[
-                  { label: "Categories", value: scores.layerScores.pillars, weight: analysis.profile.layers.pillars },
-                  { label: "Face areas", value: scores.layerScores.regions, weight: analysis.profile.layers.regions },
-                ].map((layer) => (
-                  <div key={layer.label}>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted">{layer.label}</span>
-                      <span className="flex items-center gap-2">
-                        <span className="numeric text-faint">{(layer.weight * 100).toFixed(0)}%</span>
-                        <span className="numeric text-ink">{layer.value === null ? "—" : layer.value.toFixed(1)}</span>
-                      </span>
-                    </div>
-                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-line">
-                      <div className="h-full bg-measured" style={{ width: `${layer.value ?? 0}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-
-            <Panel>
-              <PanelHeader title="Scoring method" dense />
-              <div className="space-y-1 p-3 text-xs">
-                {[
-                  [
-                    "Missing data",
-                    analysis.profile.missingData === "penalize"
-                      ? `penalise at ${analysis.profile.missingPenalty}`
-                      : "renormalise weights",
-                  ],
-                  ["Reliability weighting", analysis.profile.reliabilityWeighting ? "on" : "off"],
-                  ["Trust: measured", `${Math.round(analysis.profile.trustWeights.measured * 100)}%`],
-                  ["Trust: manual", `${Math.round(analysis.profile.trustWeights.manual * 100)}%`],
-                  ["Trust: AI", `${Math.round(analysis.profile.trustWeights.ai * 100)}%`],
-                  ["AI feature ratings", `${Math.round(analysis.profile.trustWeights.featureAi * 100)}%`],
-                  ["Engine version", ENGINE_VERSION],
-                  ["Curve", `${analysis.profile.curve.kind} · σ×${analysis.profile.curve.sigmaScale}`],
-                  ["Combining method", AGGREGATION_LABEL[analysis.profile.aggregation]],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between gap-2">
-                    <span className="text-faint">{label}</span>
-                    <span className="numeric text-muted">{value}</span>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-          </div>
-          <div className="min-w-0 space-y-4">
-            <Panel>
-              <PanelHeader
-                title="Step by step"
-                subtitle="Each step the score went through, recorded as it was calculated."
-                dense
-              />
-              <ol className="space-y-1 p-3">
-                {scores.explanation.map((line, index) => (
-                  <li key={index} className="flex gap-2 text-sm leading-relaxed text-muted">
-                    <span className="numeric w-4 shrink-0 text-faint">{index + 1}.</span>
-                    <span>{line}</span>
+        {scores.missing.length > 0 && (
+          <Panel className="min-w-0 overflow-hidden">
+            <PanelHeader
+              title={`Missing measurements · ${scores.missing.length}`}
+              subtitle="Each input is listed once, with what is missing and the pillars and regions that wait for it."
+              dense
+            />
+            {(scores.gaps ?? []).length > 0 && (
+              <ul
+                className="space-y-1 border-b border-line/60 px-3 py-2 text-sm text-muted"
+                data-testid="missing-actions"
+              >
+                {(scores.gaps ?? []).map((gap) => (
+                  <li
+                    key={`${gap.state}:${(gap.views ?? []).join("+")}`}
+                    className="flex flex-wrap items-center gap-2"
+                    data-gap={gap.state}
+                    data-count={gap.count}
+                    data-action={gap.action}
+                  >
+                    <InputStateBadge state={gap.state} />
+                    <span className="min-w-0 break-words">{gap.action}</span>
                   </li>
                 ))}
-              </ol>
-            </Panel>
-
-            <Panel>
-              <PanelHeader
-                title="Categories"
-                subtitle="Each category combines its measurements. Overriding a category replaces the calculated value and is labelled manual."
-              />
-              <div className="divide-y divide-line/60">
-                {(scores.pillars as PillarScore[]).map((pillar) => {
-                  const expanded = expandedPillar === pillar.id;
-                  return (
-                    <div
-                      key={pillar.id}
-                      className="px-3 py-2"
-                      data-pillar={pillar.id}
-                      data-present={pillar.contributions.filter((c) => c.present).length}
-                      data-asked={pillar.contributions.length}
-                      data-coverage={pillar.coverage.toFixed(4)}
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        {/* `min-w-[9rem]`: on a narrow screen the controls wrap under the name instead of
-                          squeezing it to "Fr…". */}
-                        <button
-                          onClick={() => setExpandedPillar(expanded ? null : pillar.id)}
-                          className="flex min-w-[9rem] flex-1 items-center gap-2 text-left"
-                        >
-                          <ChevronDown
-                            className={cn(
-                              "h-3.5 w-3.5 shrink-0 text-faint transition-transform",
-                              expanded && "rotate-180",
-                            )}
-                          />
-                          <span className="min-w-0 break-words text-base text-ink">{pillar.label}</span>
-                          {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
-                        </button>
-                        <span className="numeric text-xs text-faint">w {(pillar.weight * 100).toFixed(0)}%</span>
-                        <span className="w-20">
-                          <ConfidenceBar value={pillar.coverage} showLabel />
-                        </span>
-                        <ScorePill score={pillar.score} />
-                        <OverrideControl
-                          value={pillar.manualOverride}
-                          onApply={(score) => {
-                            setPillarOverride(pillar.id, { score, at: Date.now(), note: "manual pillar override" });
-                            toast.info("Pillar overridden", `${pillar.label} is now a manual value.`);
-                          }}
-                          onClear={() => setPillarOverride(pillar.id, null)}
-                        />
-                      </div>
-                      <div className="mt-0.5 pl-6 text-2xs text-faint">
-                        {AGGREGATION_LABEL[pillar.aggregation]} · {pillar.contributions.filter((c) => c.present).length}
-                        /{pillar.contributions.length} inputs present
-                      </div>
-                      {expanded && (
-                        <div className="pl-6">
-                          <ContributionList contributions={pillar.contributions} />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </Panel>
-
-            <Panel>
-              <PanelHeader title="Face areas" subtitle="The same measurements grouped by part of the face." dense />
-              <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
-                {(scores.regions as RegionScore[]).map((region) => (
-                  <div key={region.id} className="rounded border border-line/70 bg-canvas/30 p-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm text-ink">{region.label}</span>
-                      <ScorePill score={region.score} />
-                    </div>
-                    <div className="mt-1 flex items-center gap-2">
-                      <span className="numeric text-2xs text-faint">w {(region.weight * 100).toFixed(0)}%</span>
-                      <span className="flex-1">
-                        <ConfidenceBar value={region.coverage} />
+              </ul>
+            )}
+            {/* Explicit columns are `minmax(0, 1fr)`; an implicit one is as wide as its longest row,
+                which made the page wider than a phone. One column wherever the panel is narrow. */}
+            <div
+              className="grid max-h-80 grid-cols-1 gap-x-5 gap-y-2 overflow-y-auto p-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"
+              data-testid="missing-inputs"
+              data-count={scores.missing.length}
+            >
+              {scores.missing.map((item) => {
+                // Regions are named as such: a pillar and a region can share a label ("Symmetry").
+                const usedBy = (item.usedBy ?? [])
+                  .map((usage) => (usage.layer === "region" ? `${usage.label} region` : usage.label))
+                  .join(", ");
+                // A reason is a sentence since engine 0.5.2 and a phrase in older stored reports.
+                const reason = item.reason.replace(/\.$/, "");
+                return (
+                  <div
+                    key={`${item.kind ?? "input"}:${item.id}`}
+                    data-input={`${item.kind ?? "input"}:${item.id}`}
+                    data-state={stateOfMissing(item)}
+                    className="min-w-0 text-xs leading-snug"
+                    title={`${item.label} (${item.id}) — ${reason}.${usedBy ? ` Used by: ${usedBy}.` : ""}`}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      {/* Below `sm` the line wraps: cut short, it lost the pillars and regions the input belongs to. */}
+                      <span className="min-w-0 break-words text-muted sm:truncate" data-part="input-name">
+                        {item.label}
+                        {/* Different inputs can share a display name (the same measurement scored in two pillars); the id tells them apart. */}
+                        {ambiguousMissingLabels.has(item.label) && !usedBy && (
+                          <span className="numeric text-faint"> {item.id}</span>
+                        )}
+                        {usedBy && <span className="text-faint"> · {usedBy}</span>}
                       </span>
-                      {region.manualOverride && <Badge tone="manual">manual</Badge>}
+                      <span
+                        className="numeric shrink-0 text-faint"
+                        title="How much this measurement counts toward the score, compared with a standard one (×1.0)."
+                      >
+                        counts ×{item.weight.toFixed(1)}
+                      </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-2xs leading-snug text-faint">{region.description}</p>
-                    <div className="mt-1">
-                      <OverrideControl
-                        value={region.manualOverride}
-                        onApply={(score) =>
-                          setRegionOverride(region.id, { score, at: Date.now(), note: "manual region override" })
-                        }
-                        onClear={() => setRegionOverride(region.id, null)}
-                      />
+                    {/* The reason is never cut: which landmarks or which photograph is the point of the row. */}
+                    <div className="min-w-0 break-words text-faint" data-reason>
+                      {reason}
                     </div>
                   </div>
-                ))}
-              </div>
-            </Panel>
-          </div>
-        </div>
-      </AdvancedSection>
+                );
+              })}
+            </div>
+          </Panel>
+        )}
+      </div>
 
-      <Panel>
+      <NotScoredPanel items={scores.notScored ?? []} />
+
+      <Panel className="min-w-0 overflow-hidden">
         <PanelHeader
           title="Snapshots"
           subtitle="A snapshot freezes values, scores and the profile together. Later edits never rewrite it."
           action={
-            <div className="flex gap-1">
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() =>
-                  downloadText(metricsToCsv(analysis, computation), `${slugify(analysis.name)}-metrics.csv`, "text/csv")
-                }
-              >
-                CSV
+            <Link to={`/compare?base=${id}`}>
+              <Button size="xs" variant="outline">
+                Compare
               </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => downloadJson({ engine: ENGINE_VERSION, analysis }, `${slugify(analysis.name)}.json`)}
-              >
-                JSON
-              </Button>
-              <Link to={`/compare?base=${id}`}>
-                <Button size="xs" variant="outline">
-                  Compare
-                </Button>
-              </Link>
-            </div>
+            </Link>
           }
         />
         <div className="p-3">
@@ -705,6 +593,216 @@ const ScoringContent = ({ id }: { id: string }) => {
           )}
         </div>
       </Panel>
+
+      <AdvancedSection
+        title="Scoring details & exports"
+        hint="engine version, formula config, trust weights & raw CSV/JSON"
+        testId="scoring-details"
+      >
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-3">
+            <Panel>
+              <PanelHeader
+                title="How categories and face areas combine"
+                dense
+                subtitle="The score blends two views of the same measurements."
+              />
+              <div className="space-y-2 p-3">
+                {[
+                  { label: "Categories", value: scores.layerScores.pillars, weight: analysis.profile.layers.pillars },
+                  { label: "Face areas", value: scores.layerScores.regions, weight: analysis.profile.layers.regions },
+                ].map((layer) => (
+                  <div key={layer.label}>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted">{layer.label}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="numeric text-faint">{(layer.weight * 100).toFixed(0)}%</span>
+                        <span className="numeric text-ink">{layer.value === null ? "—" : layer.value.toFixed(1)}</span>
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-line">
+                      <div className="h-full bg-measured" style={{ width: `${layer.value ?? 0}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+
+            <Panel>
+              <PanelHeader title="Engine & formula configuration" dense />
+              <div className="space-y-1.5 p-3 text-xs">
+                {[
+                  ["Engine version", ENGINE_VERSION],
+                  ["Curve", `${analysis.profile.curve.kind} · σ×${analysis.profile.curve.sigmaScale}`],
+                  ["Combining method", AGGREGATION_LABEL[analysis.profile.aggregation]],
+                  [
+                    "Missing data",
+                    analysis.profile.missingData === "penalize"
+                      ? `penalise at ${analysis.profile.missingPenalty}`
+                      : "renormalise weights",
+                  ],
+                  ["Reliability weighting", analysis.profile.reliabilityWeighting ? "on" : "off"],
+                  ["Trust: measured", `${Math.round(analysis.profile.trustWeights.measured * 100)}%`],
+                  ["Trust: manual", `${Math.round(analysis.profile.trustWeights.manual * 100)}%`],
+                  ["Trust: AI", `${Math.round(analysis.profile.trustWeights.ai * 100)}%`],
+                  ["AI feature ratings", `${Math.round(analysis.profile.trustWeights.featureAi * 100)}%`],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex justify-between gap-2">
+                    <span className="text-faint">{label}</span>
+                    <span className="numeric text-right text-muted">{value}</span>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+
+            <div className="min-w-0" data-testid="scoring-exports">
+              <Panel>
+                <PanelHeader
+                  title="Raw CSV & JSON exports"
+                  subtitle="Download full metric tables or the raw analysis record."
+                  dense
+                />
+                <div className="flex flex-wrap gap-2 p-3">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leadingIcon={<Download className="h-3.5 w-3.5" />}
+                    onClick={() =>
+                      downloadText(
+                        metricsToCsv(analysis, computation),
+                        `${slugify(analysis.name)}-metrics.csv`,
+                        "text/csv",
+                      )
+                    }
+                  >
+                    Export CSV
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leadingIcon={<FileJson className="h-3.5 w-3.5" />}
+                    onClick={() => downloadJson({ engine: ENGINE_VERSION, analysis }, `${slugify(analysis.name)}.json`)}
+                  >
+                    Export JSON
+                  </Button>
+                </div>
+              </Panel>
+            </div>
+          </div>
+
+          <div className="min-w-0 space-y-4">
+            <Panel>
+              <PanelHeader
+                title="Step by step"
+                subtitle="Each step the score went through, recorded as it was calculated."
+                dense
+              />
+              <ol className="space-y-1 p-3">
+                {scores.explanation.map((line, index) => (
+                  <li key={index} className="flex gap-2 text-sm leading-relaxed text-muted">
+                    <span className="numeric w-4 shrink-0 text-faint">{index + 1}.</span>
+                    <span className="min-w-0 break-words">{line}</span>
+                  </li>
+                ))}
+              </ol>
+            </Panel>
+
+            <Panel>
+              <PanelHeader
+                title="Categories"
+                subtitle="Each category combines its measurements. Overriding a category replaces the calculated value and is labelled manual."
+              />
+              <div className="divide-y divide-line/60">
+                {(scores.pillars as PillarScore[]).map((pillar) => {
+                  const expanded = expandedPillar === pillar.id;
+                  return (
+                    <div
+                      key={pillar.id}
+                      className="px-3 py-2"
+                      data-pillar={pillar.id}
+                      data-present={pillar.contributions.filter((c) => c.present).length}
+                      data-asked={pillar.contributions.length}
+                      data-coverage={pillar.coverage.toFixed(4)}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        {/* `min-w-[9rem]`: on a narrow screen the controls wrap under the name instead of
+                          squeezing it to "Fr…". */}
+                        <button
+                          type="button"
+                          onClick={() => setExpandedPillar(expanded ? null : pillar.id)}
+                          className="flex min-w-[9rem] flex-1 items-center gap-2 text-left"
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "h-3.5 w-3.5 shrink-0 text-faint transition-transform",
+                              expanded && "rotate-180",
+                            )}
+                          />
+                          <span className="min-w-0 break-words text-base text-ink">{pillar.label}</span>
+                          {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
+                        </button>
+                        <span className="numeric text-xs text-faint">w {(pillar.weight * 100).toFixed(0)}%</span>
+                        <span className="w-20">
+                          <ConfidenceBar value={pillar.coverage} showLabel />
+                        </span>
+                        <ScorePill score={pillar.score} />
+                        <OverrideControl
+                          value={pillar.manualOverride}
+                          onApply={(score) => {
+                            setPillarOverride(pillar.id, { score, at: Date.now(), note: "manual pillar override" });
+                            toast.info("Pillar overridden", `${pillar.label} is now a manual value.`);
+                          }}
+                          onClear={() => setPillarOverride(pillar.id, null)}
+                        />
+                      </div>
+                      <div className="mt-0.5 pl-6 text-2xs text-faint">
+                        {AGGREGATION_LABEL[pillar.aggregation]} · {pillar.contributions.filter((c) => c.present).length}
+                        /{pillar.contributions.length} inputs present
+                      </div>
+                      {expanded && (
+                        <div className="pl-6">
+                          <ContributionList contributions={pillar.contributions} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Panel>
+
+            <Panel>
+              <PanelHeader title="Face areas" subtitle="The same measurements grouped by part of the face." dense />
+              <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
+                {(scores.regions as RegionScore[]).map((region) => (
+                  <div key={region.id} className="min-w-0 rounded border border-line/70 bg-canvas/30 p-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm text-ink">{region.label}</span>
+                      <ScorePill score={region.score} />
+                    </div>
+                    <div className="mt-1 flex items-center gap-2">
+                      <span className="numeric text-2xs text-faint">w {(region.weight * 100).toFixed(0)}%</span>
+                      <span className="flex-1">
+                        <ConfidenceBar value={region.coverage} />
+                      </span>
+                      {region.manualOverride && <Badge tone="manual">manual</Badge>}
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-2xs leading-snug text-faint">{region.description}</p>
+                    <div className="mt-1">
+                      <OverrideControl
+                        value={region.manualOverride}
+                        onApply={(score) =>
+                          setRegionOverride(region.id, { score, at: Date.now(), note: "manual region override" })
+                        }
+                        onClear={() => setRegionOverride(region.id, null)}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          </div>
+        </div>
+      </AdvancedSection>
 
       <div className="flex items-center justify-end gap-2 text-xs text-faint">
         <RefreshCw className="h-3 w-3" />

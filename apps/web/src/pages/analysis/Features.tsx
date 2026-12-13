@@ -1,8 +1,8 @@
 import * as React from "react";
-import { useParams } from "react-router";
-import { Link } from "react-router";
-import { AlertTriangle, Sparkles } from "lucide-react";
+import { Link, useParams } from "react-router";
+import { ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
+import { AdvancedSection } from "@/components/analysis/AdvancedSection";
 import { SectionHeader } from "@/components/analysis/SectionHeader";
 import { FeatureCard } from "@/components/features/FeatureCard";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
@@ -15,15 +15,38 @@ import {
   FEATURE_CATEGORIES,
   FEATURE_CATEGORY_LABEL,
   featuresByCategory,
+  type FeatureCategory,
+  type FeatureDef,
 } from "@facelab/domain/features/catalog";
 import { getImage } from "@/lib/persistence";
 import { decodeBlob, encodeForVision } from "@/lib/image";
 import { assessFeatures, AIError } from "@/ai/client";
 import { Button } from "@/components/ui/Button";
 import { Badge, ProvenanceBadge } from "@/components/ui/Indicators";
+import { Glass } from "@/components/ui/Glass";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { cn, formatRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/Page";
+
+const SCORE_BANDS = [
+  { id: "attention", label: "Needs attention", range: "0–44", preset: 30, dotClass: "bg-warn" },
+  { id: "solid", label: "Solid", range: "45–74", preset: 60, dotClass: "bg-accent" },
+  { id: "standout", label: "Standout", range: "75–100", preset: 85, dotClass: "bg-good" },
+] as const;
+
+const bandForValue = (value: number | undefined): (typeof SCORE_BANDS)[number] | null => {
+  if (value === undefined) return null;
+  if (value < 45) return SCORE_BANDS[0];
+  if (value < 75) return SCORE_BANDS[1];
+  return SCORE_BANDS[2];
+};
+
+const bandTone = (bandId: (typeof SCORE_BANDS)[number]["id"] | undefined): "warn" | "accent" | "good" | "neutral" => {
+  if (bandId === "attention") return "warn";
+  if (bandId === "solid") return "accent";
+  if (bandId === "standout") return "good";
+  return "neutral";
+};
 
 const FeaturesContent = ({ id }: { id: string }) => {
   const analysis = useActiveAnalysis();
@@ -33,14 +56,21 @@ const FeaturesContent = ({ id }: { id: string }) => {
   const settings = useSettingsStore((s) => s.settings);
   const ai = useAI();
 
-  const [category, setCategory] = React.useState<string>("skin");
+  const [category, setCategory] = React.useState<FeatureCategory>("skin");
+  const [focusedId, setFocusedId] = React.useState<string | null>(null);
   const [assessing, setAssessing] = React.useState(false);
   const [assessingId, setAssessingId] = React.useState<string | null>(null);
   const [aiNote, setAiNote] = React.useState<string | null>(null);
+  const cardRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
 
   const compositeImage =
     analysis?.images.find((i) => i.role === "front") ?? analysis?.images.find((i) => i.role === "threeQuarter");
   const imageUrl = useImageUrl(compositeImage?.blobId);
+
+  React.useEffect(() => {
+    if (!focusedId) return;
+    cardRefs.current[focusedId]?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusedId, category]);
 
   if (!analysis || !computation) return null;
 
@@ -51,15 +81,26 @@ const FeaturesContent = ({ id }: { id: string }) => {
   const divergences = analysis.featureRatings
     .filter((rating) => !!rating.supersedes)
     .map((rating) => ({ def: FEATURES.find((f) => f.id === rating.featureId), current: rating }))
-    .filter(
-      (entry): entry is { def: (typeof FEATURES)[number]; current: (typeof analysis.featureRatings)[number] } =>
-        !!entry.def,
-    );
+    .filter((entry): entry is { def: FeatureDef; current: (typeof analysis.featureRatings)[number] } => !!entry.def);
 
-  const categoryDefs = featuresByCategory(category as (typeof FEATURE_CATEGORIES)[number]);
-  const categoryRated = categoryDefs.filter((def) => ratings.has(def.id)).length;
+  const categoryDefs = featuresByCategory(category);
+  const categoryRatedList = categoryDefs
+    .map((def) => ratings.get(def.id))
+    .filter((r): r is NonNullable<typeof r> => !!r);
+  const categoryMean = categoryRatedList.length
+    ? categoryRatedList.reduce((acc, r) => acc + r.value, 0) / categoryRatedList.length
+    : null;
 
   const overallManual = manual.length ? manual.reduce((acc, r) => acc + r.value, 0) / manual.length : null;
+  const completionPct = Math.round((rated.length / FEATURES.length) * 100);
+  const nextUnrated =
+    categoryDefs.find((def) => !ratings.has(def.id)) ?? FEATURES.find((def) => !ratings.has(def.id)) ?? null;
+  const visionBinding = ai.bindingFor("vision");
+
+  const jumpToFeature = (def: FeatureDef) => {
+    setCategory(def.category);
+    setFocusedId(def.id);
+  };
 
   const rateManually = (featureId: string, value: number) => {
     const existing = ratings.get(featureId);
@@ -151,39 +192,137 @@ const FeaturesContent = ({ id }: { id: string }) => {
       <SectionHeader
         id={id}
         title="Features"
-        description="Skin, eyes, lips, hair and other qualities landmarks cannot measure. Each rating records who made it."
+        description="Skin, eyes, lips, hair and soft-tissue qualities landmarks cannot measure. Rate by hand anytime; AI vision is strictly optional."
         actions={
-          <>
-            <Button
-              size="sm"
-              variant="secondary"
-              leadingIcon={<Sparkles className="h-3.5 w-3.5" />}
-              loading={assessing}
-              onClick={() =>
-                void runAssessment(
-                  categoryDefs.map((d) => d.id),
-                  FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL],
-                )
-              }
-            >
-              Assess this category
-            </Button>
-          </>
+          <Button
+            size="sm"
+            variant="outline"
+            leadingIcon={<Sparkles className="h-3.5 w-3.5" />}
+            loading={assessing && assessingId === null}
+            onClick={() =>
+              void runAssessment(
+                categoryDefs.map((d) => d.id),
+                FEATURE_CATEGORY_LABEL[category],
+              )
+            }
+          >
+            AI assess category
+          </Button>
         }
       />
 
-      <p className="-mt-2 text-[14px] text-muted" data-testid="features-status">
-        {rated.length} of {FEATURES.length} rated · {manual.length} by you · {aiRated.length} by a model ·{" "}
-        {overallManual === null ? "no mean yet" : `your mean ${overallManual.toFixed(0)}`}
-      </p>
+      <Glass refract className="space-y-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="micro-label">Studio completion</div>
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <span className="numeric text-3xl font-semibold tracking-tight text-ink">
+                {rated.length}
+                <span className="text-lg font-normal text-muted"> / {FEATURES.length}</span>
+              </span>
+              <Badge tone={completionPct === 100 ? "good" : "accent"}>{completionPct}% complete</Badge>
+              <Badge
+                tone={
+                  overallManual === null
+                    ? "neutral"
+                    : overallManual >= 75
+                      ? "good"
+                      : overallManual >= 45
+                        ? "accent"
+                        : "warn"
+                }
+              >
+                {overallManual === null ? "Manual avg —" : `Manual avg ${overallManual.toFixed(0)}/100`}
+              </Badge>
+              {aiRated.length > 0 && <Badge tone="ai">{aiRated.length} AI</Badge>}
+            </div>
+            <p className="text-sm text-muted" data-testid="features-status">
+              {rated.length} of {FEATURES.length} rated · {manual.length} by you · {aiRated.length} by a model ·{" "}
+              {overallManual === null ? "no mean yet" : `your mean ${overallManual.toFixed(0)}`}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {nextUnrated ? (
+              <Button
+                size="sm"
+                variant="primary"
+                trailingIcon={<ArrowRight className="h-3.5 w-3.5" />}
+                onClick={() => jumpToFeature(nextUnrated)}
+              >
+                Next unrated feature
+              </Button>
+            ) : (
+              <Badge tone="good">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                All {FEATURES.length} rated
+              </Badge>
+            )}
+          </div>
+        </div>
 
-      {!ai.bindingFor("vision") && (
-        <Callout tone="accent" title="No vision model configured" icon={<AlertTriangle className="h-4 w-4" />}>
-          Manual rating works without any model. For AI assessment configure a provider in{" "}
+        <div
+          className="h-2 w-full overflow-hidden rounded-full bg-line"
+          role="progressbar"
+          aria-label="Feature rating completion"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={completionPct}
+        >
+          <div
+            className={cn(
+              "h-full rounded-full transition-[width] duration-300",
+              completionPct === 100 ? "bg-good" : "bg-accent",
+            )}
+            style={{ width: `${completionPct}%` }}
+          />
+        </div>
+
+        <div
+          className="no-scrollbar flex w-full min-w-0 flex-nowrap gap-1.5 overflow-x-auto pb-0.5"
+          data-testid="feature-categories"
+          role="tablist"
+          aria-label="Feature categories"
+        >
+          {FEATURE_CATEGORIES.map((cat) => {
+            const defs = featuresByCategory(cat);
+            const done = defs.filter((def) => ratings.has(def.id)).length;
+            const active = category === cat;
+            const complete = done === defs.length;
+            return (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setCategory(cat);
+                  setFocusedId(null);
+                }}
+                className={cn(
+                  "focusring flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                  active
+                    ? "border-transparent bg-ink text-canvas"
+                    : "border-line/80 bg-panel/50 text-muted hover:bg-panel/80 hover:text-ink",
+                )}
+              >
+                <span>{FEATURE_CATEGORY_LABEL[cat]}</span>
+                <span className={cn("numeric text-xs", active ? "text-canvas" : complete ? "text-good" : "text-faint")}>
+                  {done}/{defs.length}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </Glass>
+
+      {!visionBinding && (
+        <Callout tone="neutral" title="Manual rating is ready — AI vision is optional">
+          You can rate every feature directly below with zero setup. If you ever want optional model pre-fills (for
+          example using local Ollama at no cost), configure a vision model in{" "}
           <Link to="/settings#ai" className="text-accent hover:underline">
             Settings → Advanced → AI providers
-          </Link>{" "}
-          and pick a vision-capable model.
+          </Link>
+          .
         </Callout>
       )}
 
@@ -193,73 +332,119 @@ const FeaturesContent = ({ id }: { id: string }) => {
         </Callout>
       )}
 
-      <div className="flex flex-wrap gap-1 pb-1 sm:flex-nowrap sm:overflow-x-auto" data-testid="feature-categories">
-        {FEATURE_CATEGORIES.map((cat) => {
-          const defs = featuresByCategory(cat);
-          const done = defs.filter((def) => ratings.has(def.id)).length;
-          return (
-            <button
-              key={cat}
-              onClick={() => setCategory(cat)}
-              className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-sm transition-colors",
-                category === cat
-                  ? "border-accent/40 bg-accent/10 text-accent"
-                  : "border-line text-muted hover:text-ink",
+      <section className="space-y-3" aria-labelledby="feature-category-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="feature-category-heading" className="text-lg font-semibold tracking-tight text-ink">
+                {FEATURE_CATEGORY_LABEL[category]}
+              </h2>
+              <Badge tone={categoryRatedList.length === categoryDefs.length ? "good" : "neutral"}>
+                {categoryRatedList.length}/{categoryDefs.length} rated
+              </Badge>
+              {categoryMean !== null && (
+                <Badge tone={bandTone(bandForValue(categoryMean)?.id)}>Avg {Math.round(categoryMean)}/100</Badge>
               )}
-            >
-              {FEATURE_CATEGORY_LABEL[cat]}
-              <span className="numeric text-2xs text-faint">
-                {done}/{defs.length}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+              {SCORE_BANDS.map((band) => (
+                <span key={band.id} className="inline-flex items-center gap-1.5">
+                  <span className={cn("h-2 w-2 rounded-full", band.dotClass)} aria-hidden />
+                  <span className="font-medium text-ink">{band.label}</span>
+                  <span className="numeric text-faint">{band.range}</span>
+                </span>
+              ))}
+            </div>
+          </div>
 
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-md font-medium text-ink">
-            {FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL]}
-          </h2>
-          <p className="text-xs text-faint">
-            {categoryRated}/{categoryDefs.length} rated · ratings update the features pillar immediately
-          </p>
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={assessing}
+            onClick={() =>
+              void runAssessment(
+                categoryDefs.map((d) => d.id),
+                FEATURE_CATEGORY_LABEL[category],
+              )
+            }
+            leadingIcon={<Sparkles className="h-3 w-3" />}
+          >
+            Optional: AI assess {categoryDefs.length}
+          </Button>
         </div>
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() =>
-            void runAssessment(
-              categoryDefs.map((d) => d.id),
-              FEATURE_CATEGORY_LABEL[category as keyof typeof FEATURE_CATEGORY_LABEL],
-            )
-          }
-          leadingIcon={<Sparkles className="h-3 w-3" />}
-        >
-          AI assess {categoryDefs.length}
-        </Button>
-      </div>
 
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-        {categoryDefs.map((def) => (
-          <FeatureCard
-            key={def.id}
-            def={def}
-            rating={ratings.get(def.id)}
-            imageUrl={imageUrl}
-            onRate={(value) => rateManually(def.id, value)}
-            onClear={() => clearFeatureRating(def.id)}
-            onNote={(note) => {
-              const existing = ratings.get(def.id);
-              if (!existing) return;
-              setFeatureRating({ ...existing, note });
-            }}
-            onAssess={() => void runAssessment([def.id], def.label, def.id)}
-            assessing={assessingId === def.id}
-          />
-        ))}
-      </div>
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {categoryDefs.map((def) => {
+            const rating = ratings.get(def.id);
+            const band = bandForValue(rating?.value);
+            return (
+              <div
+                key={def.id}
+                ref={(node) => {
+                  cardRefs.current[def.id] = node;
+                }}
+                data-feature-id={def.id}
+                className={cn(
+                  "min-w-0 space-y-2.5 rounded-2xl border p-3 transition-colors",
+                  rating ? "border-line bg-panel/60" : "border-line/70 bg-panel/40",
+                  focusedId === def.id && "ring-2 ring-accent/50",
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    className="flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    aria-label={`Quick rating for ${def.label}`}
+                  >
+                    {SCORE_BANDS.map((tier) => {
+                      const active = band?.id === tier.id;
+                      return (
+                        <button
+                          key={tier.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setFocusedId(def.id);
+                            rateManually(def.id, tier.preset);
+                          }}
+                          className={cn(
+                            "focusring inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                            active
+                              ? "border-transparent bg-ink text-canvas"
+                              : "border-line/80 bg-canvas/60 text-muted hover:bg-raised/70 hover:text-ink",
+                          )}
+                        >
+                          <span className={cn("h-1.5 w-1.5 rounded-full", tier.dotClass)} aria-hidden />
+                          {tier.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <Badge tone={bandTone(band?.id)}>{band ? band.label : "Unrated"}</Badge>
+                </div>
+
+                <FeatureCard
+                  def={def}
+                  rating={rating}
+                  imageUrl={imageUrl}
+                  onRate={(value) => {
+                    setFocusedId(def.id);
+                    rateManually(def.id, value);
+                  }}
+                  onClear={() => clearFeatureRating(def.id)}
+                  onNote={(note) => {
+                    const existing = ratings.get(def.id);
+                    if (!existing) return;
+                    setFeatureRating({ ...existing, note });
+                  }}
+                  onAssess={() => void runAssessment([def.id], def.label, def.id)}
+                  assessing={assessingId === def.id}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {divergences.length > 0 && (
         <Panel>
@@ -270,11 +455,11 @@ const FeaturesContent = ({ id }: { id: string }) => {
           />
           <div className="divide-y divide-line/60">
             {divergences.map(({ def, current }) => (
-              <div key={def.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
-                <span className="truncate text-sm text-ink">{def.label}</span>
-                <span className="flex items-center gap-2 text-xs text-faint">
+              <div key={def.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <span className="min-w-0 truncate text-sm text-ink">{def.label}</span>
+                <span className="flex flex-wrap items-center gap-2 text-xs text-faint">
                   <ProvenanceBadge provenance="manual" withHint={false} />
-                  <span className="numeric">{Math.round(current.value)}</span>
+                  <span className="numeric text-ink">{Math.round(current.value)}</span>
                   <span>supersedes {current.supersedes}</span>
                   <span>{formatRelative(current.at)}</span>
                 </span>
@@ -284,35 +469,43 @@ const FeaturesContent = ({ id }: { id: string }) => {
         </Panel>
       )}
 
-      <Panel>
-        <PanelHeader title="All rated features" subtitle="Everything currently stored for this analysis." dense />
-        <div className="grid grid-cols-1 gap-x-6 gap-y-1 p-3 sm:grid-cols-2">
-          {rated.length === 0 && <p className="text-sm text-faint">Nothing rated yet.</p>}
-          {rated
-            .slice()
-            .sort((a, b) => a.featureId.localeCompare(b.featureId))
-            .map((rating) => (
-              <div
-                key={rating.featureId}
-                className="flex items-center justify-between border-b border-line/50 py-1 text-sm"
-              >
-                <span className="truncate text-muted">
-                  {FEATURES.find((f) => f.id === rating.featureId)?.label ?? rating.featureId}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Badge tone={rating.source === "ai" ? "ai" : "manual"}>{rating.source}</Badge>
-                  <span className="numeric text-ink">{Math.round(rating.value)}</span>
-                </span>
-              </div>
-            ))}
-        </div>
-      </Panel>
+      <AdvancedSection
+        title="All rated features"
+        hint={`${rated.length} stored · ${manual.length} manual · ${aiRated.length} AI`}
+      >
+        {rated.length === 0 ? (
+          <p className="text-sm text-faint">Nothing rated yet. Pick a tier or drag any slider above to begin.</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+            {rated
+              .slice()
+              .sort((a, b) => a.featureId.localeCompare(b.featureId))
+              .map((rating) => {
+                const def = FEATURES.find((f) => f.id === rating.featureId);
+                return (
+                  <button
+                    key={rating.featureId}
+                    type="button"
+                    onClick={() => def && jumpToFeature(def)}
+                    className="focusring flex items-center justify-between gap-2 border-b border-line/50 py-1.5 text-left text-sm hover:text-ink"
+                  >
+                    <span className="min-w-0 truncate text-muted">{def?.label ?? rating.featureId}</span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      <Badge tone={rating.source === "ai" ? "ai" : "manual"}>{rating.source}</Badge>
+                      <span className="numeric text-ink">{Math.round(rating.value)}</span>
+                    </span>
+                  </button>
+                );
+              })}
+          </div>
+        )}
+      </AdvancedSection>
 
-      <div className="text-xs leading-relaxed text-faint">
+      <p className="text-xs leading-relaxed text-faint">
         Feature ratings are observational and partly subjective; two trained observers frequently disagree by 10–20
         points on skin or under-eye ratings. They are excluded from geometric measurements and only affect the features
         pillar of the score.
-      </div>
+      </p>
     </Page>
   );
 };

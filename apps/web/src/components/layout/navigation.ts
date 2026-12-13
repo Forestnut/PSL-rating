@@ -22,24 +22,6 @@ export const analysisNav = (id: string): NavItem[] => [
     description: "Scores, face overlay and every measurement",
   },
   {
-    href: `/analysis/${id}/summary`,
-    label: "Summary",
-    icon: "LayoutList",
-    description: "Coverage, snapshots and next steps",
-  },
-  {
-    href: `/analysis/${id}/plan`,
-    label: "Plan",
-    icon: "ListChecks",
-    description: "What is worth working on, and what it is worth",
-  },
-  {
-    href: `/analysis/${id}/simulate`,
-    label: "Simulate",
-    icon: "FlaskConical",
-    description: "Try values and watch the score respond",
-  },
-  {
     href: `/analysis/${id}/editor`,
     label: "Landmarks",
     icon: "Crosshair",
@@ -52,19 +34,50 @@ export const analysisNav = (id: string): NavItem[] => [
     description: "Skin, features and soft tissue ratings",
   },
   {
+    href: `/analysis/${id}/plan`,
+    label: "Plan",
+    icon: "ListChecks",
+    description: "What is worth working on, and what it is worth",
+  },
+  { href: `/analysis/${id}/report`, label: "Report", icon: "FileText", description: "A printable report" },
+];
+
+export const analysisSecondaryNav = (id: string): NavItem[] => [
+  {
+    href: `/analysis/${id}/summary`,
+    label: "Summary",
+    icon: "LayoutList",
+    description: "Coverage, snapshots and next steps",
+  },
+  {
     href: `/analysis/${id}/scoring`,
     label: "Scoring",
     icon: "SlidersHorizontal",
     description: "PSL model, regions and profiles",
   },
   {
+    href: `/analysis/${id}/simulate`,
+    label: "Simulate",
+    icon: "FlaskConical",
+    description: "Try values and watch the score respond",
+  },
+  {
     href: `/analysis/${id}/ai`,
-    label: "AI",
+    label: "AI assistant",
     icon: "Sparkles",
     description: "Optional interpretation and recommendations",
   },
-  { href: `/analysis/${id}/report`, label: "Report", icon: "FileText", description: "A printable report" },
 ];
+
+export const isNavItemActive = (item: NavItem, pathname: string, siblings: readonly NavItem[] = []): boolean => {
+  if (pathname === item.href) return true;
+  if (item.href === "/") return false;
+  const deeper = siblings.some(
+    (other) =>
+      other.href.length > item.href.length && (pathname === other.href || pathname.startsWith(`${other.href}/`)),
+  );
+  return pathname.startsWith(`${item.href}/`) && !deeper;
+};
 
 export const CONFIG_NAV: NavItem[] = [
   { href: "/profiles", label: "Scoring Profiles", icon: "SlidersVertical", description: "Weights, curves and scales" },

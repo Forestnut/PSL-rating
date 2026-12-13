@@ -5,14 +5,14 @@ import { Camera, Check, Crop, ImagePlus, Loader2, Trash2, Upload } from "lucide-
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { decodeBlobImage, decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
-import { detectLandmarks, mergeDetection, type DetectionResult } from "@/lib/detection";
+import { detectLandmarks, mergeDetection, retargetDetectionRole, type DetectionResult } from "@/lib/detection";
 import { classifyFaceCheck, classifyFaceCheckError } from "@/lib/photoCheck";
 import { classifyViewFromPose } from "@/lib/viewClassify";
 import { GuidedCamera } from "@/components/analysis/GuidedCamera";
 import { PhotoPrep, type FaceStatus } from "@/components/analysis/PhotoPrep";
 import { ScanOverlay } from "@/components/analysis/ScanOverlay";
 import { SexChoice } from "@/components/analysis/SexChoice";
-import { putImage } from "@/lib/persistence";
+import { deleteImage, putImage } from "@/lib/persistence";
 import { primeImageUrl } from "@/lib/imageCache";
 import { assignRole, composeQuality, suggestView } from "@facelab/domain/analysis/quality";
 import type { AnalysisImage, ImageQualityReport, ImageRole } from "@facelab/domain/analysis/types";
@@ -157,10 +157,12 @@ export default function NewAnalysisPage() {
               fallback: target.role,
             });
 
+        const retargetedResult = result && nextRole !== next.role ? retargetDetectionRole(result, nextRole) : result;
+
         let nextFace: FaceStatus | "skipped";
         let nextWarnings: string[] = [];
-        if (result) {
-          const check = faceCheckForRole(result, nextRole);
+        if (retargetedResult) {
+          const check = faceCheckForRole(retargetedResult, nextRole);
           nextFace = check.face;
           nextWarnings = check.faceWarnings;
         } else {
@@ -175,7 +177,7 @@ export default function NewAnalysisPage() {
                 role: nextRole,
                 face: nextFace,
                 faceWarnings: nextWarnings,
-                cachedDetection: result ?? undefined,
+                cachedDetection: retargetedResult ?? undefined,
               }
             : entry,
         );
@@ -281,8 +283,16 @@ export default function NewAnalysisPage() {
       current.map((s) => {
         if (s.key !== key) return s;
         if (s.cachedDetection) {
-          const check = faceCheckForRole(s.cachedDetection, role);
-          return { ...s, role, roleLocked: true, face: check.face, faceWarnings: check.faceWarnings };
+          const retargeted = retargetDetectionRole(s.cachedDetection, role);
+          const check = faceCheckForRole(retargeted, role);
+          return {
+            ...s,
+            role,
+            roleLocked: true,
+            face: check.face,
+            faceWarnings: check.faceWarnings,
+            cachedDetection: retargeted,
+          };
         }
         const alreadyChecked = checkedRef.current.get(key) === s.decoded;
         if (role === "side") {
@@ -350,6 +360,8 @@ export default function NewAnalysisPage() {
       });
     };
 
+    const writtenBlobIds: string[] = [];
+    let analysisCreated = false;
     try {
       setScanState({
         open: true,
@@ -413,6 +425,7 @@ export default function NewAnalysisPage() {
           fileName: entry.decoded.fileName,
           originalBytes: entry.decoded.sizeBytes,
         });
+        writtenBlobIds.push(blobId);
         primeImageUrl(blobId, entry.decoded.objectUrl);
 
         let landmarkSet: LandmarkSet = {
@@ -423,8 +436,9 @@ export default function NewAnalysisPage() {
         let quality = entry.quality;
 
         if (detection) {
+          const retargeted = retargetDetectionRole(detection, entry.role as ViewType);
           const scaled = scaleDetectionToDimensions(
-            detection,
+            retargeted,
             entry.decoded.width,
             entry.decoded.height,
             stored.width,
@@ -484,6 +498,7 @@ export default function NewAnalysisPage() {
         draft.settings.targetSex = targetSex;
         draft.settings.referenceSex = targetSex;
       });
+      analysisCreated = true;
 
       const hasLandmarks = prepared.some((item) => Object.keys(item.landmarkSet.points).length > 0);
       if (hasLandmarks) {
@@ -508,6 +523,9 @@ export default function NewAnalysisPage() {
       );
       navigate(`/analysis/${analysisId}`);
     } catch (error) {
+      if (!analysisCreated && writtenBlobIds.length > 0) {
+        await Promise.allSettled(writtenBlobIds.map((id) => deleteImage(id)));
+      }
       toast.error("Could not create the analysis", error instanceof Error ? error.message : undefined);
       creatingRef.current = false;
       setBusy(false);

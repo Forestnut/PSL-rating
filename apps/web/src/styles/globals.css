@@ -124,6 +124,8 @@
 
   * {
     @apply border-line;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line)) transparent;
   }
 
   html {
@@ -181,19 +183,19 @@
   }
 
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 5px;
+    height: 5px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
+    border: 0;
     background: rgb(var(--line));
     border-radius: 999px;
-    border: 2px solid rgb(var(--canvas));
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgb(var(--faint) / 0.6);
+    background: rgb(var(--faint));
   }
 }
 
@@ -275,6 +277,16 @@
 
   .scroll-shadow {
     mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }
 
