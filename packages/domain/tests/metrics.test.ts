@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { METRIC_BY_ID, ALL_METRICS, METRIC_COLLECTIONS, validateRegistry } from "../src/metrics/registry";
 import { evaluateMetric, evaluateMetrics } from "../src/metrics/evaluate";
-import { frontResolver, sideResolver } from "../testing/fixtures";
+import { frontResolver, frontSet, sideResolver } from "../testing/fixtures";
 import { LandmarkResolver } from "../src/landmarks/resolver";
 
 const value = (id: string, resolver = frontResolver(), view: "front" | "side" = "front") => {
   const def = METRIC_BY_ID[id];
   expect(def, `metric ${id} should exist`).toBeDefined();
   return evaluateMetric(def, resolver, { view }).value;
+};
+
+const resolverWithLipRatio = (ratio: number): LandmarkResolver => {
+  const set = frontSet();
+  const zyWidth = Math.hypot(
+    set.points["zygion.l"].x - set.points["zygion.r"].x,
+    set.points["zygion.l"].y - set.points["zygion.r"].y,
+  );
+  const ls = set.points["labrale.superius"];
+  set.points["labrale.inferius"] = { ...set.points["labrale.inferius"], x: ls.x, y: ls.y + zyWidth * ratio };
+  return new LandmarkResolver(set, { width: 1000, height: 1200 });
 };
 
 describe("registry", () => {
@@ -239,5 +250,66 @@ describe("scoring curve integration", () => {
     expect(result.score).not.toBeNull();
     expect(result.score!).toBeLessThan(100);
     expect(result.score!).toBeGreaterThan(0);
+  });
+});
+
+describe("lipFullness calibration (Farkas 1994)", () => {
+  it("scores realistic adult human ratios at >= 90 under smooth", () => {
+    for (const ratio of [0.11, 0.135, 0.16]) {
+      const resolver = resolverWithLipRatio(ratio);
+      const harmony = evaluateMetric(METRIC_BY_ID["harmony.lipFullness"], resolver, {
+        view: "front",
+        curve: { kind: "smooth" },
+      });
+      expect(harmony.value).toBeCloseTo(ratio, 6);
+      expect(harmony.score!).toBeGreaterThanOrEqual(90);
+
+      for (const sex of ["male", "female", null] as const) {
+        const dim = evaluateMetric(METRIC_BY_ID["dimorphism.lipFullness"], resolver, {
+          view: "front",
+          sex,
+          curve: { kind: "smooth" },
+        });
+        expect(dim.value).toBeCloseTo(ratio, 6);
+        expect(dim.score!).toBeGreaterThanOrEqual(90);
+      }
+    }
+  });
+
+  it("never collapses to 0 even at a full-lip ratio of 0.19 under smooth", () => {
+    const resolver = resolverWithLipRatio(0.19);
+    const harmony = evaluateMetric(METRIC_BY_ID["harmony.lipFullness"], resolver, {
+      view: "front",
+      curve: { kind: "smooth" },
+    });
+    expect(harmony.score!).toBeGreaterThan(50);
+
+    for (const sex of ["male", "female", null] as const) {
+      const dim = evaluateMetric(METRIC_BY_ID["dimorphism.lipFullness"], resolver, {
+        view: "front",
+        sex,
+        curve: { kind: "smooth" },
+      });
+      expect(dim.score!).toBeGreaterThan(50);
+    }
+  });
+
+  it("keeps the synthetic plateau fixture inside the band at 100", () => {
+    const harmony = evaluateMetric(METRIC_BY_ID["harmony.lipFullness"], frontResolver(), {
+      view: "front",
+      curve: { kind: "gaussian" },
+    });
+    expect(harmony.value).toBeCloseTo(0.0625, 6);
+    expect(harmony.score).toBe(100);
+
+    for (const sex of ["male", null] as const) {
+      const dim = evaluateMetric(METRIC_BY_ID["dimorphism.lipFullness"], frontResolver(), {
+        view: "front",
+        sex,
+        curve: { kind: "gaussian" },
+      });
+      expect(dim.value).toBeCloseTo(0.0625, 6);
+      expect(dim.score).toBe(100);
+    }
   });
 });

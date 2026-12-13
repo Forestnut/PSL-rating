@@ -48,7 +48,14 @@ import { isRemoved, removalsBeside } from "@facelab/domain/landmarks/removal";
 import { quantizeMesh3d } from "@facelab/domain/geometry/mesh3d";
 import type { LandmarkPoint, LandmarkSet, ViewType } from "@facelab/domain/landmarks/types";
 import type { HeadPose } from "@facelab/domain/analysis/types";
-import { assessDetectionQuality, largestFaceIndex } from "./detectionQuality";
+import { assessDetectionQuality, largestFaceIndex, meshBox } from "./detectionQuality";
+import {
+  computeFaceCropBox,
+  fuseMirroredPoints,
+  shouldCropRefine,
+  unprojectCropMesh,
+  type FaceCropBox,
+} from "./detectionRefine";
 
 export type DetectionDelegate = "CPU" | "GPU";
 
@@ -838,6 +845,66 @@ export const mapMeshToLandmarks = (
   return { points, hasIris };
 };
 
+const prepareCropInput = (
+  source: DetectionSource,
+  cropBox: FaceCropBox,
+  maxEdge = DETECTION_MAX_EDGE,
+): PreparedInput | null => {
+  if (typeof document === "undefined") return null;
+  const scale = Math.min(1, maxEdge / Math.max(cropBox.sw, cropBox.sh));
+  const preparedWidth = Math.max(1, Math.round(cropBox.sw * scale));
+  const preparedHeight = Math.max(1, Math.round(cropBox.sh * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = preparedWidth;
+  canvas.height = preparedHeight;
+  const context = canvas.getContext("2d", { willReadFrequently: false });
+  if (!context) return null;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(source, cropBox.sx, cropBox.sy, cropBox.sw, cropBox.sh, 0, 0, preparedWidth, preparedHeight);
+  return {
+    canvas,
+    width: cropBox.sw,
+    height: cropBox.sh,
+    preparedWidth,
+    preparedHeight,
+    scaled: scale < 1,
+  };
+};
+
+const prepareMirroredInput = (working: PreparedInput): PreparedInput | null => {
+  if (typeof document === "undefined") return null;
+  const w = working.canvas.width || working.preparedWidth;
+  const h = working.canvas.height || working.preparedHeight;
+  if (w <= 0 || h <= 0) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const context = canvas.getContext("2d", { willReadFrequently: false });
+  if (!context || typeof context.translate !== "function" || typeof context.scale !== "function") return null;
+  context.imageSmoothingQuality = "high";
+  context.translate(w, 0);
+  context.scale(-1, 1);
+  context.drawImage(working.canvas, 0, 0, w, h);
+  return {
+    canvas,
+    width: working.width,
+    height: working.height,
+    preparedWidth: w,
+    preparedHeight: h,
+    scaled: working.scaled,
+  };
+};
+
+const computeRollPose = (points: Record<string, LandmarkPoint>, basePose: HeadPose | null): HeadPose | null => {
+  const pupilLeft = points["pupil.l"];
+  const pupilRight = points["pupil.r"];
+  if (!pupilLeft || !pupilRight) return basePose;
+  let roll = (Math.atan2(pupilRight.y - pupilLeft.y, pupilRight.x - pupilLeft.x) * 180) / Math.PI;
+  while (roll > 90) roll -= 180;
+  while (roll <= -90) roll += 180;
+  return { yaw: basePose?.yaw ?? 0, pitch: basePose?.pitch ?? 0, roll };
+};
+
 export const detectLandmarks = async (
   source: DetectionSource,
   view: ViewType,
@@ -880,6 +947,52 @@ export const detectLandmarks = async (
 
         const width = input.width;
         const height = input.height;
+
+        let activeMesh = mesh;
+        let activeMatrix = result.facialTransformationMatrixes?.[faceIndex]?.data;
+        let activeBlendshapes = result.faceBlendshapes?.[faceIndex]?.categories;
+        let activeInput: PreparedInput = input;
+        let activeCropBox: FaceCropBox | null = null;
+
+        // Pass 2 — crop-refine when the face covers a small share of the frame in a bounded input.
+        if (typeof document !== "undefined" && shouldCropRefine(mesh, width, height)) {
+          const cropBox = computeFaceCropBox(mesh, width, height);
+          if (cropBox) {
+            try {
+              const cropInput = prepareCropInput(source, cropBox, DETECTION_MAX_EDGE);
+              if (cropInput) {
+                const cropInferred = inferOnce(landmarker, cropInput);
+                const cropFaces = cropInferred.result.faceLandmarks ?? [];
+                const cropFaceIndex = Math.max(0, largestFaceIndex(cropFaces));
+                const cropMesh = cropFaces[cropFaceIndex];
+                if (cropMesh && cropMesh.length >= 400) {
+                  const initialBox = meshBox(mesh);
+                  const cropNormBox = meshBox(cropMesh);
+                  const unprojected = unprojectCropMesh(cropMesh, cropBox);
+                  const unprojectedBox = meshBox(unprojected);
+                  const plausible =
+                    cropNormBox.area >= 0.04 &&
+                    unprojectedBox.area >= initialBox.area * 0.45 &&
+                    unprojectedBox.area <= initialBox.area * 2.5;
+                  if (plausible) {
+                    activeMesh = unprojected;
+                    activeInput = cropInput;
+                    activeCropBox = cropBox;
+                    if (cropInferred.result.facialTransformationMatrixes?.[cropFaceIndex]?.data) {
+                      activeMatrix = cropInferred.result.facialTransformationMatrixes[cropFaceIndex].data;
+                    }
+                    if (cropInferred.result.faceBlendshapes?.[cropFaceIndex]?.categories) {
+                      activeBlendshapes = cropInferred.result.faceBlendshapes[cropFaceIndex].categories;
+                    }
+                  }
+                }
+              }
+            } catch {
+              // Crop-refine is strictly opportunistic; fall back cleanly to the Pass 1 result.
+            }
+          }
+        }
+
         const warnings: string[] = [];
         if (delegate === "CPU" && gpuFailure !== null) {
           // Proof that the failure was specific to the GPU path: remember it and say so.
@@ -888,7 +1001,7 @@ export const detectLandmarks = async (
             `The GPU delegate failed (${rootMessage(gpuFailure)}), so this detection ran on the CPU. The GPU is not tried again until the page is reloaded or the detector is reset.`,
           );
         }
-        if (!mappedHasIris(mesh))
+        if (!mappedHasIris(activeMesh))
           warnings.push("Iris landmarks unavailable — pupil centres were estimated from the canthal midpoint.");
         if (input.scaled) {
           warnings.push(
@@ -896,29 +1009,46 @@ export const detectLandmarks = async (
           );
         }
 
-        const mapped = mapMeshToLandmarks(mesh, width, height, view);
-        const points = mapped.points;
+        const mapped = mapMeshToLandmarks(activeMesh, width, height, view);
+        let points = mapped.points;
 
         // Rolling from the eye line is more stable than the matrix-derived roll.
-        const pupilLeft = points["pupil.l"];
-        const pupilRight = points["pupil.r"];
-        const matrix = result.facialTransformationMatrixes?.[faceIndex]?.data;
-        let pose = matrix ? poseFromMatrix(matrix) : null;
-        if (pupilLeft && pupilRight) {
-          let roll = (Math.atan2(pupilRight.y - pupilLeft.y, pupilRight.x - pupilLeft.x) * 180) / Math.PI;
-          while (roll > 90) roll -= 180;
-          while (roll <= -90) roll += 180;
-          pose = { yaw: pose?.yaw ?? 0, pitch: pose?.pitch ?? 0, roll };
+        let pose = computeRollPose(points, activeMatrix ? poseFromMatrix(activeMatrix) : null);
+
+        // Pass 3 — horizontal-flip TTA on near-frontal front-view images to cancel directional bias.
+        if (view === "front" && typeof document !== "undefined" && pose && Math.abs(pose.yaw) <= 18) {
+          try {
+            const mirroredInput = prepareMirroredInput(activeInput);
+            if (mirroredInput) {
+              const mirroredInferred = inferOnce(landmarker, mirroredInput);
+              const mirroredFaces = mirroredInferred.result.faceLandmarks ?? [];
+              const mirroredIndex = Math.max(0, largestFaceIndex(mirroredFaces));
+              const rawMirroredMesh = mirroredFaces[mirroredIndex];
+              if (rawMirroredMesh && rawMirroredMesh.length >= 400) {
+                const mirroredFullMesh = activeCropBox
+                  ? unprojectCropMesh(rawMirroredMesh, {
+                      ...activeCropBox,
+                      normX: 1 - activeCropBox.normX - activeCropBox.normW,
+                    })
+                  : rawMirroredMesh;
+                const mirroredMapped = mapMeshToLandmarks(mirroredFullMesh, width, height, view);
+                points = fuseMirroredPoints(points, mirroredMapped.points, width);
+                pose = computeRollPose(points, pose);
+              }
+            }
+          } catch {
+            // Mirror TTA is strictly opportunistic; fall back cleanly to primary landmarks.
+          }
         }
 
-        warnings.push(...assessDetectionQuality({ mesh, faceCount, imageWidth: width, imageHeight: height, pose }));
+        warnings.push(
+          ...assessDetectionQuality({ mesh: activeMesh, faceCount, imageWidth: width, imageHeight: height, pose }),
+        );
 
         // Blendshapes and the transformation matrix belong to the face that was chosen, not necessarily the first.
-        const mesh3d = mesh.length >= 468 ? quantizeMesh3d(mesh) : undefined;
-        const blendshapes = result.faceBlendshapes?.[faceIndex]?.categories
-          ? Object.fromEntries(
-              result.faceBlendshapes[faceIndex].categories.map((category) => [category.categoryName, category.score]),
-            )
+        const mesh3d = activeMesh.length >= 468 ? quantizeMesh3d(activeMesh) : undefined;
+        const blendshapes = activeBlendshapes
+          ? Object.fromEntries(activeBlendshapes.map((category) => [category.categoryName, category.score]))
           : undefined;
 
         return {
