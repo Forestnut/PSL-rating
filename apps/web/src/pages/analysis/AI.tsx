@@ -166,14 +166,35 @@ export const buildOfflineInsights = (
         .join("; ")}.`,
     );
   }
-  reliabilityBullets.push(
-    lowReliability.length > 0
-      ? `${lowReliability.length} measured values have reliability below 70% (${lowReliability
+  if (lowReliability.length === 0) {
+    reliabilityBullets.push("All currently evaluated metrics meet the 70%+ landmark reliability threshold.");
+  } else {
+    const viewGuidance: Record<ViewType, { label: string; tip: string }> = {
+      front: {
+        label: "front",
+        tip: "Retake a level, straight-on photo from ~1.5 m away in even lighting.",
+      },
+      threeQuarter: {
+        label: "three-quarter",
+        tip: "Retake a steady 45° three-quarter photo with your chin level.",
+      },
+      side: {
+        label: "side-profile",
+        tip: "Retake a clear 90° side-profile photo facing purely sideways with your head level.",
+      },
+    };
+    for (const view of VIEWS) {
+      const group = lowReliability.filter((m) => (m.sourceView ?? m.view) === view);
+      if (group.length === 0) continue;
+      const { label, tip } = viewGuidance[view];
+      reliabilityBullets.push(
+        `${group.length} ${label} value${group.length === 1 ? " has" : "s have"} reliability below 70% (${group
           .slice(0, 3)
           .map((m) => m.label)
-          .join(", ")}). Retake with a level, straight-on shot from ~1.5 m away to stabilize them.`
-      : "All currently evaluated metrics meet the 70%+ landmark reliability threshold.",
-  );
+          .join(", ")}). ${tip}`,
+      );
+    }
+  }
 
   const qaItems: OfflineInsightItem[] = [
     {
@@ -319,35 +340,43 @@ export const OfflineInsightsCard = ({
             })}
           </div>
 
-          <div
-            className="min-w-0 overflow-hidden rounded-xl border border-line/70 bg-canvas/50 p-4"
-            data-testid="offline-qa-answer"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="min-w-0 break-words text-sm font-semibold text-ink">{activeItem.question}</h3>
-              <Badge tone="measured">{activeItem.badge}</Badge>
-            </div>
-            <p className="mt-2 break-words text-sm leading-relaxed text-ink">{activeItem.headline}</p>
-            <ul className="mt-2.5 space-y-1.5 text-sm leading-relaxed text-muted">
-              {activeItem.bullets.map((bullet, idx) => (
-                <li key={idx} className="flex gap-2">
-                  <span className="shrink-0 text-accent">·</span>
-                  <span className="min-w-0 break-words">{bullet}</span>
-                </li>
-              ))}
-            </ul>
-            {activeItem.cta && (
-              <div className="mt-3 pt-2 border-t border-line/60">
-                <Link
-                  to={activeItem.cta.to}
-                  className="tap-link inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
-                >
-                  {activeItem.cta.label}
-                  <ArrowUpRight className="h-3 w-3" />
-                </Link>
+          {bundle.qaItems.map((item) => {
+            const active = item.id === activeItem.id;
+            return (
+              <div
+                key={item.id}
+                role="tabpanel"
+                hidden={!active}
+                className="min-w-0 overflow-hidden rounded-xl border border-line/70 bg-canvas/50 p-4"
+                data-testid={active ? "offline-qa-answer" : undefined}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="min-w-0 break-words text-sm font-semibold text-ink">{item.question}</h3>
+                  <Badge tone="measured">{item.badge}</Badge>
+                </div>
+                <p className="mt-2 break-words text-sm leading-relaxed text-ink">{item.headline}</p>
+                <ul className="mt-2.5 space-y-1.5 text-sm leading-relaxed text-muted">
+                  {item.bullets.map((bullet, idx) => (
+                    <li key={idx} className="flex gap-2">
+                      <span className="shrink-0 text-accent">·</span>
+                      <span className="min-w-0 break-words">{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+                {item.cta && (
+                  <div className="mt-3 border-t border-line/60 pt-2">
+                    <Link
+                      to={item.cta.to}
+                      className="tap-link inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                    >
+                      {item.cta.label}
+                      <ArrowUpRight className="h-3 w-3" />
+                    </Link>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            );
+          })}
 
           <details className="rounded-xl border border-line/70 bg-canvas/30">
             <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium text-muted hover:text-ink">

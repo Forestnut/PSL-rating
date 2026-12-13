@@ -6,6 +6,8 @@ import { computeAnalysis, createSnapshot } from "@facelab/domain/analysis/comput
 import { emptyAnalysis, type Analysis } from "@facelab/domain/analysis/types";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 import type { MetricResult } from "@facelab/domain/metrics/types";
+import type { ReferenceRange } from "@facelab/domain/metrics/reference";
+import type { SimulationLever } from "@facelab/domain/planning/simulate";
 import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
 import type { ScoringProfile } from "@facelab/domain/scoring/types";
 import { frontSet, sideSet } from "@facelab/domain/testing/fixtures";
@@ -69,12 +71,12 @@ import { NAV_ICONS } from "@/components/layout/navIcons";
 import { FaceStage } from "@/components/results/FaceStage";
 import { routes } from "@/router";
 import FeaturesPage from "@/pages/analysis/Features";
-import SimulatePage from "@/pages/analysis/Simulate";
+import SimulatePage, { bestTargetInRange } from "@/pages/analysis/Simulate";
 import PlanPage from "@/pages/analysis/Plan";
 import OverviewPage from "@/pages/analysis/Overview";
 import ScoringPage from "@/pages/analysis/Scoring";
 import ReportPage from "@/pages/analysis/Report";
-import AIPage from "@/pages/analysis/AI";
+import AIPage, { buildOfflineInsights } from "@/pages/analysis/AI";
 import FaceGPTPage from "@/pages/FaceGPT";
 
 const FORBIDDEN_JARGON = [/FACELAB_/, /base url/i, /\bbearer\b/i];
@@ -335,5 +337,98 @@ describe("Wave 3 pages SSR smoke and offline helpers", () => {
     expect(text).toContain("Missing inputs & next step");
     expect(text).toContain("Copy grounded prompt");
     for (const pattern of FORBIDDEN_JARGON) expect(text).not.toMatch(pattern);
+  });
+
+  it("snaps bestTargetInRange strictly to the range slider step grid (min + k * step) for off-grid ideals", () => {
+    const profile = cloneProfile(BUILT_IN_PROFILES[0]);
+    const reference: ReferenceRange = {
+      kind: "band",
+      min: 2.6,
+      max: 3.1,
+      tolerance: 0.3,
+      evidence: "established",
+    };
+    const base: MetricResult = {
+      metricId: "harmony.eyeAspect",
+      label: "Eye aspect",
+      category: "harmony.front.window",
+      group: "Eyes",
+      view: "front",
+      unit: "ratio",
+      value: 2.0,
+      formatted: "2.00",
+      score: 30,
+      baseScore: 30,
+      reliability: 0.95,
+      reference,
+      provenance: "measured",
+    };
+    const lever: SimulationLever = {
+      metricId: "harmony.eyeAspect",
+      label: "Eye aspect",
+      unit: "ratio",
+      current: 2.0,
+      currentScore: 30,
+      reachableScore: 98,
+      min: 1.8,
+      max: 2.9,
+      step: 0.2,
+      ideal: 2.73,
+      reference,
+      changeability: "partly",
+      areas: [],
+    };
+
+    const target = bestTargetInRange(lever, base, profile);
+    expect(target).not.toBeNull();
+    expect(target!).toBeGreaterThanOrEqual(lever.min);
+    expect(target!).toBeLessThanOrEqual(lever.max);
+    const gridIndex = (target! - lever.min) / lever.step;
+    expect(Math.abs(gridIndex - Math.round(gridIndex))).toBeLessThan(1e-9);
+    expect(target).toBe(2.8);
+  });
+
+  it("renders view-specific side-profile retake advice instead of straight-on when low-reliability metrics are on side view", () => {
+    const base = buildFixtureAnalysis("a-side-low");
+    const sideLow = sideSet();
+    for (const id of Object.keys(sideLow.points)) {
+      sideLow.points[id] = { ...sideLow.points[id], confidence: 0.4 };
+    }
+    base.landmarkSets = {
+      front: base.landmarkSets.front,
+      side: sideLow,
+    };
+    mockState.analysis = base;
+
+    const html = renderRoute("/analysis/a-side-low/ai", "/analysis/:id/ai", <AIPage />);
+    const text = visibleText(html);
+
+    expect(text).toContain("side-profile value");
+    expect(text).toContain("90° side-profile photo facing purely sideways");
+    expect(text).not.toContain("straight-on");
+
+    const threeQuarter = buildFixtureAnalysis("a-3q-low");
+    const tqSet: LandmarkSet = { ...frontSet(), view: "threeQuarter" };
+    for (const id of Object.keys(tqSet.points)) {
+      tqSet.points[id] = { ...tqSet.points[id], confidence: 0.4 };
+    }
+    threeQuarter.images = [
+      {
+        id: "img-3q",
+        blobId: "blob-3q",
+        role: "threeQuarter",
+        width: 1000,
+        height: 1200,
+        mimeType: "image/jpeg",
+        sizeBytes: 2048,
+        addedAt: 1_700_000_000_000,
+        transform: { rotation: 0 },
+      },
+    ];
+    threeQuarter.landmarkSets = { threeQuarter: tqSet };
+    const tqBundle = buildOfflineInsights(threeQuarter);
+    const tqReliability = tqBundle.qaItems.find((item) => item.id === "strengths-reliability");
+    expect(tqReliability?.bullets.join(" ")).toContain("45° three-quarter photo");
+    expect(tqReliability?.bullets.join(" ")).not.toContain("straight-on");
   });
 });

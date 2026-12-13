@@ -83,28 +83,46 @@ const FOCUS_PRESETS: readonly {
   },
 ];
 
-const bestTargetInRange = (
+const decimalPlaces = (n: number): number => {
+  if (!Number.isFinite(n)) return 0;
+  const text = n.toString();
+  const expMatch = text.match(/e-(\d+)$/i);
+  if (expMatch) return Number(expMatch[1]);
+  const dot = text.indexOf(".");
+  return dot >= 0 ? text.length - dot - 1 : 0;
+};
+
+export const bestTargetInRange = (
   lever: SimulationLever,
   base: MetricResult | undefined,
   profile: ScoringProfile,
 ): number | null => {
   if (!base || !base.reference) return null;
-  const decimals = decimalsOf(lever.step);
-  const clampRound = (n: number) => Number(Math.min(lever.max, Math.max(lever.min, n)).toFixed(decimals));
+  const step = lever.step > 0 && Number.isFinite(lever.step) ? lever.step : 1;
+  const maxStepIndex = Math.max(0, Math.floor((lever.max - lever.min) / step + 1e-9));
+  if (maxStepIndex === 0) return null;
+  const decimals = Math.min(10, Math.max(decimalsOf(step), decimalPlaces(step), decimalPlaces(lever.min)));
+  const snapToStep = (n: number) => {
+    const idx = Math.min(maxStepIndex, Math.max(0, Math.round((n - lever.min) / step)));
+    const snapped = Number((lever.min + idx * step).toFixed(decimals));
+    return Math.min(lever.max, Math.max(lever.min, snapped));
+  };
   const currentScore = lever.currentScore ?? 0;
   let bestValue = lever.current;
   let bestScore = currentScore;
 
-  const candidates = new Set<number>([clampRound(lever.min), clampRound(lever.max)]);
+  const candidates = new Set<number>([snapToStep(lever.min), snapToStep(lever.min + maxStepIndex * step)]);
   if (lever.ideal !== null && Number.isFinite(lever.ideal)) {
-    candidates.add(clampRound(lever.ideal));
+    candidates.add(snapToStep(lever.ideal));
   }
-  const steps = Math.min(200, Math.max(1, Math.round((lever.max - lever.min) / lever.step)));
-  for (let i = 0; i <= steps; i += 1) {
-    candidates.add(clampRound(lever.min + (lever.max - lever.min) * (i / steps)));
+  const sampleCount = Math.min(200, maxStepIndex);
+  for (let i = 0; i <= sampleCount; i += 1) {
+    const stepIndex = Math.round((i / sampleCount) * maxStepIndex);
+    candidates.add(snapToStep(lever.min + stepIndex * step));
   }
 
   for (const candidate of candidates) {
+    if (candidate < lever.min - 1e-9 || candidate > lever.max + 1e-9) continue;
     const rescored = withValue(base, candidate, profile).score;
     if (rescored === null) continue;
     const improved = rescored > bestScore + 1e-6;
@@ -117,7 +135,12 @@ const bestTargetInRange = (
     }
   }
 
-  if (bestScore <= currentScore + 0.5 || Math.abs(bestValue - lever.current) <= lever.step / 2) {
+  if (
+    bestScore <= currentScore + 0.5 ||
+    bestValue < lever.min - 1e-9 ||
+    bestValue > lever.max + 1e-9 ||
+    Math.abs(bestValue - lever.current) < step / 2
+  ) {
     return null;
   }
   return bestValue;
