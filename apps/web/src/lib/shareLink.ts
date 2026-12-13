@@ -41,7 +41,12 @@ const MAX_SCALE_LABEL_LEN = 32;
 const MAX_TIER_LEN = 40;
 const MAX_TOKEN_LEN = 8192;
 
-const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]+/g;
+const stripControlChars = (text: string): string =>
+  Array.from(text, (ch) => {
+    const code = ch.charCodeAt(0);
+    return code <= 0x1f || (code >= 0x7f && code <= 0x9f) ? " " : ch;
+  }).join("");
+
 const DATA_URI_RE = /data\s*:\s*(?:image|text|application|audio|video|[a-z0-9.+-]+\/[a-z0-9.+-]+|;base64)[^\s]*/gi;
 const DATA_IMAGE_RE = /data\s*:\s*image[^\s]*/gi;
 const URL_SCHEME_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s]*/gi;
@@ -66,7 +71,7 @@ const clampChars = (text: string, maxLen: number): string => {
 };
 
 const sanitizeText = (value: string, maxLen: number): string => {
-  const withoutControls = value.replace(CONTROL_CHARS_RE, " ");
+  const withoutControls = stripControlChars(value);
   const withoutSchemes = withoutControls
     .replace(DATA_IMAGE_RE, "")
     .replace(DATA_URI_RE, "")

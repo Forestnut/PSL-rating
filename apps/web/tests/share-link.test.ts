@@ -202,7 +202,7 @@ describe("shareLink", () => {
 
     expect(decoded).not.toBeNull();
     expect(decoded!.name!.length).toBeLessThanOrEqual(48);
-    expect(decoded!.name).not.toMatch(/[\u0000-\u001f]/);
+    expect(Array.from(decoded!.name!).some((ch) => ch.charCodeAt(0) <= 0x1f)).toBe(false);
     expect(decoded!.note!.length).toBeLessThanOrEqual(120);
     expect(decoded!.note).not.toContain("https://");
     expect(decoded!.note).not.toContain("data:image");
