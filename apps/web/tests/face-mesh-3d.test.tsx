@@ -91,7 +91,7 @@ describe("FaceMesh3D SSR and controls", () => {
     const texturedMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-textured"[^>]*>/);
     const wireframeMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-wireframe"[^>]*>/);
     expect(texturedMatch?.[0]).toContain('aria-pressed="true"');
-    expect(texturedMatch?.[0]).not.toContain("disabled");
+    expect(texturedMatch?.[0]).not.toMatch(/\sdisabled(?:=""|\s|>)/);
     expect(wireframeMatch?.[0]).toContain('aria-pressed="false"');
   });
 
@@ -100,7 +100,7 @@ describe("FaceMesh3D SSR and controls", () => {
 
     const texturedMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-textured"[^>]*>/);
     const wireframeMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-wireframe"[^>]*>/);
-    expect(texturedMatch?.[0]).toContain("disabled");
+    expect(texturedMatch?.[0]).toMatch(/\sdisabled(?:=""|\s|>)/);
     expect(texturedMatch?.[0]).toContain('aria-pressed="false"');
     expect(wireframeMatch?.[0]).toContain('aria-pressed="true"');
     expect(html).toContain('data-testid="mesh-3d-mode-hint"');
@@ -119,7 +119,7 @@ describe("FaceMesh3D SSR and controls", () => {
     expect(html).toContain('data-testid="mesh-3d-mode-hint"');
     expect(html).toContain("468-point mesh");
     const texturedMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-textured"[^>]*>/);
-    expect(texturedMatch?.[0]).toContain("disabled");
+    expect(texturedMatch?.[0]).toMatch(/\sdisabled(?:=""|\s|>)/);
     expect(html).not.toContain("2D photo");
     expect(html).not.toContain('data-testid="stage-2d-toggle"');
   });
