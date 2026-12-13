@@ -280,6 +280,14 @@ export const SCORE_SCENARIOS: ScoreScenario[] = [
 export const usesSideLandmarks = (scenario: ScoreScenario): boolean =>
   scenario.landmarks.includes("side") && !scenario.landmarks.includes("photo-unmarked");
 
+/**
+ * True when the scenario has front or three-quarter landmarks. Engine 0.9.0 recalibrated
+ * `lipFullness`, so the `smooth` records of 0.7.0–0.8.0 no longer describe these;
+ * `golden/scores-0.9.0.json` does.
+ */
+export const usesFrontLandmarks = (scenario: ScoreScenario): boolean =>
+  scenario.landmarks.includes("front") || scenario.landmarks.includes("threeQuarter");
+
 export const SCORE_SCENARIOS_060: ScoreScenario[] = [
   ...SCORE_SCENARIOS,
   ...PROFILE_IDS.flatMap((profileId) =>

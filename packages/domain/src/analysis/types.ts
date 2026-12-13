@@ -257,8 +257,14 @@ export interface Analysis {
  *         angle (weight 0.5), and the facial convexity band is narrowed to 160–176°. The number of
  *         inputs grows by two, so coverage figures and `penalize` scores move for every analysis;
  *         `tests/score-golden-0.8.0.test.ts` holds the new record.
+ * 0.9.0 — `harmony.lipFullness` and `dimorphism.lipFullness` bands recalibrated to Farkas 1994 adult
+ *         vermilion height to bizygomatic width ratios (0.06–0.175 overall, 0.06–0.16 male,
+ *         0.075–0.185 female, tolerance 0.045) so realistic human lips score accurately under
+ *         `smooth` while keeping synthetic `plateau` fixtures unchanged. Scores move for `smooth`
+ *         analyses with front or three-quarter landmarks; `tests/score-golden-0.9.0.test.ts` holds
+ *         the new record.
  */
-export const ENGINE_VERSION = "0.8.0";
+export const ENGINE_VERSION = "0.9.0";
 
 export const emptyAnalysis = (id: string, profile: ScoringProfile, ownerId: string = LOCAL_OWNER_ID): Analysis => ({
   schemaVersion: ANALYSIS_SCHEMA_VERSION,
