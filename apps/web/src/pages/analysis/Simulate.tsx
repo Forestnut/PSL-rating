@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { RotateCcw, Wand2 } from "lucide-react";
+import { ArrowRight, RotateCcw, Sparkles, Wand2 } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { Page } from "@/components/layout/Page";
 import { Glass } from "@/components/ui/Glass";
@@ -22,7 +22,106 @@ import {
   type SimulationLever,
 } from "@facelab/domain/planning/simulate";
 import { formatValue } from "@facelab/domain/metrics/reference";
+import type { MetricResult } from "@facelab/domain/metrics/types";
+import type { ScoringProfile } from "@facelab/domain/scoring/types";
 import { cn } from "@/lib/utils";
+
+type FocusPresetId = "jawline" | "eyes" | "harmony";
+
+const JAWLINE_LEVER_IDS = new Set([
+  "harmony.bigonialWidth",
+  "dimorphism.bigonialRatio",
+  "angularity.jawContourAngle",
+  "angularity.jawSilhouetteAngle",
+  "angularity.jawTaper",
+  "dimorphism.jawTaper",
+  "angularity.jawSlope",
+  "angularity.mandibleHeight",
+  "profile.cervicomentalAngle",
+  "profile.submentalShare",
+  "profile.mentolabialDepth",
+  "profile.mentolabial",
+  "profile.facialPlaneAngle",
+  "symmetry.jaw",
+]);
+
+const EYE_LEVER_IDS = new Set([
+  "harmony.eyeAspect",
+  "harmony.palpebralHeight",
+  "harmony.browLength",
+  "harmony.browTilt",
+  "harmony.browEyeHeight",
+  "harmony.browSpan",
+  "harmony.browPeakPosition",
+  "symmetry.brows",
+  "symmetry.eyes",
+]);
+
+const FOCUS_PRESETS: readonly {
+  id: FocusPresetId;
+  label: string;
+  hint: string;
+  matches: (metricId: string) => boolean;
+}[] = [
+  {
+    id: "jawline",
+    label: "Define jawline",
+    hint: "Jaw contour, submental angle & lower-face framing",
+    matches: (metricId) => JAWLINE_LEVER_IDS.has(metricId),
+  },
+  {
+    id: "eyes",
+    label: "Eye area balance",
+    hint: "Eye aperture, brow tilt, position & symmetry",
+    matches: (metricId) => EYE_LEVER_IDS.has(metricId),
+  },
+  {
+    id: "harmony",
+    label: "Facial harmony boost",
+    hint: "Optimize every adjustable harmony & symmetry lever",
+    matches: () => true,
+  },
+];
+
+const bestTargetInRange = (
+  lever: SimulationLever,
+  base: MetricResult | undefined,
+  profile: ScoringProfile,
+): number | null => {
+  if (!base || !base.reference) return null;
+  const decimals = decimalsOf(lever.step);
+  const clampRound = (n: number) => Number(Math.min(lever.max, Math.max(lever.min, n)).toFixed(decimals));
+  const currentScore = lever.currentScore ?? 0;
+  let bestValue = lever.current;
+  let bestScore = currentScore;
+
+  const candidates = new Set<number>([clampRound(lever.min), clampRound(lever.max)]);
+  if (lever.ideal !== null && Number.isFinite(lever.ideal)) {
+    candidates.add(clampRound(lever.ideal));
+  }
+  const steps = Math.min(200, Math.max(1, Math.round((lever.max - lever.min) / lever.step)));
+  for (let i = 0; i <= steps; i += 1) {
+    candidates.add(clampRound(lever.min + (lever.max - lever.min) * (i / steps)));
+  }
+
+  for (const candidate of candidates) {
+    const rescored = withValue(base, candidate, profile).score;
+    if (rescored === null) continue;
+    const improved = rescored > bestScore + 1e-6;
+    const tiedCloser =
+      Math.abs(rescored - bestScore) <= 1e-6 &&
+      Math.abs(candidate - lever.current) < Math.abs(bestValue - lever.current);
+    if (improved || tiedCloser) {
+      bestScore = rescored;
+      bestValue = candidate;
+    }
+  }
+
+  if (bestScore <= currentScore + 0.5 || Math.abs(bestValue - lever.current) <= lever.step / 2) {
+    return null;
+  }
+  return bestValue;
+};
 
 const LeverRow = ({
   lever,
@@ -111,6 +210,7 @@ const SimulateContent = ({ id }: { id: string }) => {
   const [params] = useSearchParams();
   const focus = params.get("m");
   const [adjust, setAdjust] = React.useState<Record<string, number>>({});
+  const [activePreset, setActivePreset] = React.useState<FocusPresetId | "plan" | null>(null);
   const [showAll, setShowAll] = React.useState(false);
 
   const levers = React.useMemo(() => (request ? simulationLevers(request.results, request.profile) : []), [request]);
@@ -123,6 +223,22 @@ const SimulateContent = ({ id }: { id: string }) => {
     [levers],
   );
   const outcome = React.useMemo(() => (request ? simulate(request, adjust) : null), [request, adjust]);
+
+  const presetTargets = React.useMemo(() => {
+    const out: Record<FocusPresetId, Record<string, number>> = { jawline: {}, eyes: {}, harmony: {} };
+    if (!request) return out;
+    const byId = new Map(request.results.map((r) => [r.metricId, r]));
+    for (const preset of FOCUS_PRESETS) {
+      const next: Record<string, number> = {};
+      for (const lever of levers) {
+        if (!preset.matches(lever.metricId)) continue;
+        const target = bestTargetInRange(lever, byId.get(lever.metricId), request.profile);
+        if (target !== null) next[lever.metricId] = target;
+      }
+      out[preset.id] = next;
+    }
+    return out;
+  }, [levers, request]);
 
   if (!analysis || !request || !outcome) return null;
   const scale = analysis.profile.scale;
@@ -168,6 +284,17 @@ const SimulateContent = ({ id }: { id: string }) => {
       next[item.metricId] = Math.min(lever.max, Math.max(lever.min, item.target));
     }
     setAdjust(next);
+    setActivePreset("plan");
+  };
+
+  const applyFocusPreset = (presetId: FocusPresetId) => {
+    setAdjust(presetTargets[presetId]);
+    setActivePreset(presetId);
+  };
+
+  const resetAll = () => {
+    setAdjust({});
+    setActivePreset(null);
   };
 
   return (
@@ -183,41 +310,105 @@ const SimulateContent = ({ id }: { id: string }) => {
         </p>
       </div>
 
+      <Glass className="space-y-2.5 p-3.5 sm:p-4" aria-label="What-If Focus Presets">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-accent" aria-hidden />
+            <span className="text-sm font-medium text-ink">What-If focus presets</span>
+          </div>
+          <span className="text-xs text-faint">Targets stay strictly inside each lever’s realistic range</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {FOCUS_PRESETS.map((preset) => {
+            const count = Object.keys(presetTargets[preset.id]).length;
+            const active = activePreset === preset.id;
+            return (
+              <Button
+                key={preset.id}
+                size="sm"
+                variant={active ? "primary" : "secondary"}
+                disabled={count === 0}
+                title={preset.hint}
+                onClick={() => applyFocusPreset(preset.id)}
+              >
+                <span>{preset.label}</span>
+                {count > 0 && <span className="numeric text-xs">· {count}</span>}
+              </Button>
+            );
+          })}
+          <Button
+            size="sm"
+            variant={activePreset === "plan" ? "primary" : "outline"}
+            leadingIcon={<Wand2 className="h-3.5 w-3.5" />}
+            onClick={applyPlan}
+          >
+            Apply plan targets
+          </Button>
+          <Button size="sm" variant="ghost" disabled={changedCount === 0} onClick={resetAll}>
+            Reset all
+          </Button>
+        </div>
+      </Glass>
+
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="space-y-4 lg:sticky lg:top-24">
           <Glass refract className="space-y-4 p-4 sm:p-5" data-testid="sim-summary" aria-live="polite">
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <div className="text-[13px] text-muted">{scale.label}</div>
-                <div className="numeric text-4xl font-semibold tracking-tight text-ink" data-testid="sim-overall">
+            <div className="flex items-center justify-between gap-2">
+              <span className="micro-label">Projected outcome</span>
+              <Badge tone={changedCount > 0 ? "accent" : "neutral"}>
+                {changedCount === 0 ? "Baseline" : `${changedCount} lever${changedCount === 1 ? "" : "s"} adjusted`}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-stretch">
+              <div className="rounded-xl border border-line/70 bg-canvas/50 p-3">
+                <div className="text-xs text-muted">Current · {scale.label}</div>
+                <div className="numeric mt-1 text-2xl font-semibold tracking-tight text-ink">
+                  {outcome.before.display?.toFixed(decimals)}
+                </div>
+                {outcome.before.tier && <div className="mt-0.5 text-xs text-faint">{outcome.before.tier}</div>}
+              </div>
+
+              <div className="flex items-center justify-center text-faint">
+                <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" aria-hidden />
+              </div>
+
+              <div
+                className={cn(
+                  "rounded-xl border p-3 transition-colors",
+                  changedCount > 0 ? "border-accent/40 bg-accent/[0.06]" : "border-line/70 bg-canvas/50",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                  <span>Simulated</span>
+                  <Delta value={delta} decimals={Math.max(1, decimals)} />
+                </div>
+                <div className="numeric mt-1 text-3xl font-semibold tracking-tight text-ink" data-testid="sim-overall">
                   <AnimatedNumber value={outcome.after.display} decimals={decimals} duration={0.35} />
                 </div>
-              </div>
-              <div className="pb-1 text-right text-[13px] text-muted">
-                <div>
-                  measured <span className="numeric text-ink">{outcome.before.display?.toFixed(decimals)}</span>
-                </div>
-                <Delta value={delta} decimals={Math.max(1, decimals)} />
+                {outcome.after.tier && <div className="mt-0.5 text-xs text-faint">{outcome.after.tier}</div>}
               </div>
             </div>
-            <ul className="space-y-1.5">
+
+            <ul className="space-y-1.5 border-t border-line/60 pt-3">
               {outcome.pillars
                 .filter((p) => p.before !== null)
                 .map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-3 text-[14px]">
-                    <span className="text-muted">{p.label}</span>
-                    <span className="numeric flex items-baseline gap-2">
+                    <span className="min-w-0 truncate text-muted">{p.label}</span>
+                    <span className="numeric flex shrink-0 items-baseline gap-2">
                       <span className="font-medium text-ink">{p.after === null ? "—" : Math.round(p.after)}</span>
                       <Delta value={p.delta} decimals={1} />
                     </span>
                   </li>
                 ))}
             </ul>
+
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" leadingIcon={<Wand2 className="h-3.5 w-3.5" />} onClick={applyPlan}>
                 Apply the plan's targets
               </Button>
-              <Button size="sm" variant="ghost" disabled={changedCount === 0} onClick={() => setAdjust({})}>
+              <Button size="sm" variant="ghost" disabled={changedCount === 0} onClick={resetAll}>
                 Reset all
               </Button>
             </div>
@@ -236,13 +427,17 @@ const SimulateContent = ({ id }: { id: string }) => {
                 value={adjust[lever.metricId] ?? lever.current}
                 score={scoreOf(lever)}
                 highlighted={focus === lever.metricId}
-                onChange={(value) => setAdjust((prev) => ({ ...prev, [lever.metricId]: value }))}
-                onReset={() =>
+                onChange={(value) => {
+                  setActivePreset(null);
+                  setAdjust((prev) => ({ ...prev, [lever.metricId]: value }));
+                }}
+                onReset={() => {
+                  setActivePreset(null);
                   setAdjust((prev) => {
                     const { [lever.metricId]: _drop, ...rest } = prev;
                     return rest;
-                  })
-                }
+                  });
+                }}
               />
             ))}
           </ul>

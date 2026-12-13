@@ -13,6 +13,10 @@ export const AppShell = ({ children }: { children: React.ReactNode }) => {
   const { pathname } = useLocation();
   const reduced = useReducedMotion();
 
+  React.useEffect(() => {
+    setMoreOpen(false);
+  }, [pathname]);
+
   return (
     <div className="flex min-h-screen flex-col">
       <TopNav />

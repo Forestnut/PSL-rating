@@ -1,11 +1,12 @@
 import * as React from "react";
 import { motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { Box, Camera, Crosshair, Eye, EyeOff, ImagePlus, Layers } from "lucide-react";
+import { Box, Camera, Crosshair, Eye, EyeOff, ImagePlus, Layers, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { ImageWithOverlay, type OverlayPoint } from "@/components/analysis/ImageWithOverlay";
 import { ImageActions } from "@/components/analysis/ImageActions";
 import { Glass } from "@/components/ui/Glass";
 import { motionReduced } from "@/lib/liquidGlass";
+import { cn } from "@/lib/utils";
 import type { MetricOverlay } from "@facelab/domain/metrics/overlay";
 import type { MetricResult } from "@facelab/domain/metrics/types";
 import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";
@@ -23,6 +24,51 @@ const bright = (score: number): string =>
   score >= 90 ? "#6ee7b0" : score >= 70 ? "#7dd3fc" : score >= 45 ? "#fcd34d" : "#fca5a5";
 
 const VIEW_NAME: Record<ViewType, string> = { front: "front", threeQuarter: "three-quarter", side: "profile" };
+
+const MIN_USER_ZOOM = 1;
+const MAX_USER_ZOOM = 3;
+const ZOOM_STEP = 0.35;
+
+interface StageFrame {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+interface PanOffset {
+  x: number;
+  y: number;
+}
+
+const clampUserZoom = (value: number): number => {
+  if (!Number.isFinite(value)) return MIN_USER_ZOOM;
+  const clamped = Math.min(MAX_USER_ZOOM, Math.max(MIN_USER_ZOOM, value));
+  return Math.round(clamped * 100) / 100;
+};
+
+const clampPanForFrame = (pan: PanOffset, frame: StageFrame, userZoom: number): PanOffset => {
+  if (userZoom <= MIN_USER_ZOOM) return { x: 0, y: 0 };
+  const effectiveScale = frame.scale * userZoom;
+  const baseX = 0.5 - userZoom * (0.5 - frame.x);
+  const baseY = 0.5 - userZoom * (0.5 - frame.y);
+  const minPanX = 1 - effectiveScale - baseX;
+  const maxPanX = -baseX;
+  const minPanY = 1 - effectiveScale - baseY;
+  const maxPanY = -baseY;
+  return {
+    x: Math.max(minPanX, Math.min(maxPanX, pan.x)),
+    y: Math.max(minPanY, Math.min(maxPanY, pan.y)),
+  };
+};
+
+const composeStageTransform = (frame: StageFrame, userZoom: number, pan: PanOffset) => {
+  const effectiveScale = frame.scale * userZoom;
+  const baseX = 0.5 - userZoom * (0.5 - frame.x);
+  const baseY = 0.5 - userZoom * (0.5 - frame.y);
+  const x = Math.max(1 - effectiveScale, Math.min(0, baseX + pan.x));
+  const y = Math.max(1 - effectiveScale, Math.min(0, baseY + pan.y));
+  return { scale: effectiveScale, x, y, baseX, baseY };
+};
 
 /**
  * The face, with the construction of the selected metric drawn on it. Picking another metric swings
@@ -53,14 +99,35 @@ export const FaceStage = ({
   const reduced = useReducedMotion();
   const [showAll, setShowAll] = React.useState(false);
   const [zoom, setZoom] = React.useState(true);
+  const [userZoom, setUserZoom] = React.useState(MIN_USER_ZOOM);
+  const [pan, setPan] = React.useState<PanOffset>({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = React.useState(false);
   const [showOverview, setShowOverview] = React.useState(false);
   const [show3d, setShow3d] = React.useState(false);
+  const stageRef = React.useRef<HTMLDivElement>(null);
+  const dragRef = React.useRef<{ pointerId: number; clientX: number; clientY: number; startPan: PanOffset } | null>(
+    null,
+  );
   const overviewOn = showOverview && !!overview;
   const canShow3d = view === "front" && has3dPreview(landmarkSet);
 
   React.useEffect(() => {
     if (!canShow3d) setShow3d(false);
   }, [canShow3d]);
+
+  React.useEffect(() => {
+    setUserZoom(MIN_USER_ZOOM);
+    setPan({ x: 0, y: 0 });
+    dragRef.current = null;
+    setIsDragging(false);
+  }, [view, imageUrl]);
+
+  React.useEffect(() => {
+    if (userZoom <= MIN_USER_ZOOM) {
+      dragRef.current = null;
+      setIsDragging(false);
+    }
+  }, [userZoom]);
 
   const selectedLandmarkIds = React.useMemo(
     () => (selected?.metricId ? (METRIC_BY_ID[selected.metricId]?.sources ?? []) : []),
@@ -69,10 +136,57 @@ export const FaceStage = ({
 
   // A photograph turned a quarter in the editor is shown turned: the stage takes its turned shape.
   const quarterTurn = !!image && Math.abs(Math.round(image.rotation / 90)) % 2 === 1;
-  const frame = React.useMemo(() => {
+  const frame = React.useMemo<StageFrame>(() => {
     if (!image || !zoom || quarterTurn || overviewOn) return { scale: 1, x: 0, y: 0 };
     return frameFor(focusOf(overlay, image.width, image.height), image.width, image.height);
   }, [image, overlay, zoom, quarterTurn, overviewOn]);
+
+  const clampedPan = React.useMemo(() => clampPanForFrame(pan, frame, userZoom), [pan, frame, userZoom]);
+  const composed = React.useMemo(
+    () => composeStageTransform(frame, userZoom, clampedPan),
+    [frame, userZoom, clampedPan],
+  );
+
+  const viewportRef = React.useRef({ frame, userZoom, pan: clampedPan });
+  viewportRef.current = { frame, userZoom, pan: clampedPan };
+
+  const applyZoomAt = React.useCallback((nextZoomRaw: number, anchorX = 0.5, anchorY = 0.5) => {
+    const { frame: currentFrame, userZoom: prevZoom, pan: prevPan } = viewportRef.current;
+    const nextZoom = clampUserZoom(nextZoomRaw);
+    if (nextZoom <= MIN_USER_ZOOM) {
+      setUserZoom(MIN_USER_ZOOM);
+      setPan({ x: 0, y: 0 });
+      return;
+    }
+    const prevTransform = composeStageTransform(currentFrame, prevZoom, prevPan);
+    const nextBaseX = 0.5 - nextZoom * (0.5 - currentFrame.x);
+    const nextBaseY = 0.5 - nextZoom * (0.5 - currentFrame.y);
+    const ratio = nextZoom / (prevZoom || 1);
+    const nextX = anchorX - ratio * (anchorX - prevTransform.x);
+    const nextY = anchorY - ratio * (anchorY - prevTransform.y);
+    const nextPan = clampPanForFrame({ x: nextX - nextBaseX, y: nextY - nextBaseY }, currentFrame, nextZoom);
+    setUserZoom(nextZoom);
+    setPan(nextPan);
+  }, []);
+
+  const hasImage = !!image;
+  React.useEffect(() => {
+    const el = stageRef.current;
+    if (!el || show3d || !hasImage) return;
+    const handleWheel = (event: WheelEvent) => {
+      const { userZoom: currentZoom } = viewportRef.current;
+      if (event.deltaY === 0) return;
+      if (event.deltaY > 0 && currentZoom <= MIN_USER_ZOOM) return;
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const anchorX = rect.width > 0 ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) : 0.5;
+      const anchorY = rect.height > 0 ? Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) : 0.5;
+      const step = Math.min(ZOOM_STEP, Math.max(0.08, (Math.abs(event.deltaY) / 120) * ZOOM_STEP));
+      applyZoomAt(currentZoom + (event.deltaY < 0 ? step : -step), anchorX, anchorY);
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [show3d, hasImage, applyZoomAt]);
 
   const primitives = React.useMemo(
     () => (overviewOn ? [...overview.primitives, ...(overlay?.primitives ?? [])] : (overlay?.primitives ?? [])),
@@ -108,6 +222,7 @@ export const FaceStage = ({
 
   const aspect = quarterTurn ? image.height / image.width : image.width / image.height;
   const animate = !(reduced || motionReduced());
+  const zoomedIn = userZoom > MIN_USER_ZOOM;
 
   return (
     <Glass className="overflow-hidden p-2 max-lg:!bg-panel/95">
@@ -122,42 +237,137 @@ export const FaceStage = ({
       ) : (
         <>
           <div
+            ref={stageRef}
             className="relative mx-auto overflow-hidden rounded-xl bg-canvas [--stage-h:36svh] lg:[--stage-h:calc(100svh-22rem)]"
             style={{ aspectRatio: String(aspect), width: `min(100%, calc(var(--stage-h) * ${aspect}))` }}
             data-testid="face-stage"
           >
-            <motion.div
-              className="absolute inset-0"
-              style={{ transformOrigin: "0 0" }}
-              initial={false}
-              animate={{ scale: frame.scale, x: `${frame.x * 100}%`, y: `${frame.y * 100}%` }}
-              transition={animate ? { type: "spring", stiffness: 120, damping: 22, mass: 0.9 } : { duration: 0 }}
-            >
-              <div
-                className={
-                  quarterTurn ? "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" : "h-full w-full"
+            <div
+              className={cn(
+                "absolute inset-0",
+                zoomedIn && "cursor-grab touch-none select-none active:cursor-grabbing",
+              )}
+              onPointerDown={(event) => {
+                if (!zoomedIn) return;
+                if (event.pointerType === "mouse" && event.button !== 0) return;
+                dragRef.current = {
+                  pointerId: event.pointerId,
+                  clientX: event.clientX,
+                  clientY: event.clientY,
+                  startPan: clampedPan,
+                };
+                setIsDragging(true);
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const drag = dragRef.current;
+                if (!drag || drag.pointerId !== event.pointerId) return;
+                const rect = stageRef.current?.getBoundingClientRect();
+                if (!rect || !rect.width || !rect.height) return;
+                const dx = (event.clientX - drag.clientX) / rect.width;
+                const dy = (event.clientY - drag.clientY) / rect.height;
+                setPan(clampPanForFrame({ x: drag.startPan.x + dx, y: drag.startPan.y + dy }, frame, userZoom));
+              }}
+              onPointerUp={(event) => {
+                if (dragRef.current?.pointerId === event.pointerId) {
+                  dragRef.current = null;
+                  setIsDragging(false);
+                  event.currentTarget.releasePointerCapture?.(event.pointerId);
                 }
-                style={quarterTurn ? { width: `${(1 / aspect) * 100}%`, height: `${aspect * 100}%` } : undefined}
+              }}
+              onPointerCancel={(event) => {
+                if (dragRef.current?.pointerId === event.pointerId) {
+                  dragRef.current = null;
+                  setIsDragging(false);
+                }
+              }}
+            >
+              <motion.div
+                className="absolute inset-0"
+                style={{ transformOrigin: "0 0" }}
+                initial={false}
+                animate={{ scale: composed.scale, x: `${composed.x * 100}%`, y: `${composed.y * 100}%` }}
+                transition={
+                  !animate || isDragging ? { duration: 0 } : { type: "spring", stiffness: 200, damping: 26, mass: 0.8 }
+                }
               >
-                <ImageWithOverlay
-                  src={imageUrl}
-                  width={image.width}
-                  height={image.height}
-                  rotation={image.rotation}
-                  viewportScale={frame.scale}
-                  primitives={primitives}
-                  points={allPoints}
-                  className="h-full w-full"
-                  alt={`${title}, ${VIEW_NAME[view]} photograph`}
-                />
-              </div>
-            </motion.div>
-            <div className="absolute left-2.5 top-2.5">
+                <div
+                  className={
+                    quarterTurn ? "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" : "h-full w-full"
+                  }
+                  style={quarterTurn ? { width: `${(1 / aspect) * 100}%`, height: `${aspect * 100}%` } : undefined}
+                >
+                  <ImageWithOverlay
+                    src={imageUrl}
+                    width={image.width}
+                    height={image.height}
+                    rotation={image.rotation}
+                    viewportScale={composed.scale}
+                    primitives={primitives}
+                    points={allPoints}
+                    className="h-full w-full"
+                    alt={`${title}, ${VIEW_NAME[view]} photograph`}
+                  />
+                </div>
+              </motion.div>
+            </div>
+            <div
+              className="absolute left-2.5 top-2.5 z-10 flex flex-col items-start gap-1.5"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
               <span className="lg lg-pill inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium text-ink">
                 <Camera className="h-3.5 w-3.5 text-muted" /> {VIEW_NAME[view]}
               </span>
+              <div
+                className="lg lg-pill inline-flex items-center gap-0.5 p-0.5"
+                role="group"
+                aria-label="Zoom controls"
+              >
+                <button
+                  type="button"
+                  aria-label="Zoom out"
+                  title="Zoom out"
+                  disabled={userZoom <= MIN_USER_ZOOM}
+                  onClick={() => applyZoomAt(userZoom - ZOOM_STEP)}
+                  className="focusring flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                </button>
+                {zoomedIn && (
+                  <span className="numeric px-1 text-xs font-medium text-ink" aria-live="polite">
+                    {Math.round(userZoom * 100)}%
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label="Zoom in"
+                  title="Zoom in"
+                  disabled={userZoom >= MAX_USER_ZOOM}
+                  onClick={() => applyZoomAt(userZoom + ZOOM_STEP)}
+                  className="focusring flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                </button>
+                {zoomedIn && (
+                  <button
+                    type="button"
+                    aria-label="Reset zoom"
+                    title="Reset zoom"
+                    onClick={() => {
+                      setUserZoom(MIN_USER_ZOOM);
+                      setPan({ x: 0, y: 0 });
+                    }}
+                    className="focusring flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="absolute right-2.5 top-2.5 flex gap-1.5">
+            <div
+              className="absolute right-2.5 top-2.5 z-10 flex gap-1.5"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
               {canShow3d && (
                 <button
                   type="button"

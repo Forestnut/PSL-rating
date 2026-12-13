@@ -35,7 +35,7 @@
  *  - Detection replaces detector output only. Points a person placed, corrected or defined survive
  *    a repeated run (`mergeDetection`).
  */
-import { LANDMARK_CATALOG } from "@facelab/domain/landmarks/catalog";
+import { LANDMARK_BY_ID, LANDMARK_CATALOG } from "@facelab/domain/landmarks/catalog";
 import {
   clearNativeLog,
   nativeLogMark,
@@ -81,6 +81,7 @@ export interface DetectionResult {
   requestedDelegate: DetectionDelegate;
   warnings: string[];
   faceCount?: number;
+  hasIris?: boolean;
   blendshapes?: Record<string, number>;
   mesh3d?: [number, number, number][];
   diagnostics: DetectionDiagnostics;
@@ -845,6 +846,50 @@ export const mapMeshToLandmarks = (
   return { points, hasIris };
 };
 
+const hasIrisUnavailableWarning = (warnings: readonly string[]): boolean =>
+  warnings.some((warning) => /iris landmarks unavailable/i.test(warning));
+
+/**
+ * Re-targets a completed `DetectionResult`'s landmark confidences to match `view` using the same
+ * rules as `mapMeshToLandmarks`, without mutating the incoming detection.
+ */
+export const retargetDetectionRole = (detection: DetectionResult, view: ViewType): DetectionResult => {
+  const irisUnavailable = detection.hasIris === false || hasIrisUnavailableWarning(detection.warnings);
+  const updatedPoints: Record<string, LandmarkPoint> = {};
+
+  for (const [id, point] of Object.entries(detection.points)) {
+    if (point.source !== "detected") {
+      updatedPoints[id] = { ...point };
+      continue;
+    }
+
+    const def = LANDMARK_BY_ID[id];
+    let confidence = 0.92;
+    if (view === "side") {
+      if (def?.group === "eye" || def?.group === "brow") confidence = 0.45;
+      if (def?.group === "ear") confidence = 0.6;
+    }
+    if (view === "threeQuarter") confidence *= 0.95;
+    if (id.startsWith("trichion")) confidence = 0.7;
+
+    if (
+      view !== "side" &&
+      id.startsWith("pupil.") &&
+      (irisUnavailable || (detection.hasIris !== true && point.confidence > 0.5 && point.confidence <= 0.56))
+    ) {
+      confidence = 0.55;
+    }
+
+    updatedPoints[id] = { ...point, confidence };
+  }
+
+  return {
+    ...detection,
+    points: updatedPoints,
+    warnings: [...detection.warnings],
+  };
+};
+
 const prepareCropInput = (
   source: DetectionSource,
   cropBox: FaceCropBox,
@@ -1013,10 +1058,11 @@ export const detectLandmarks = async (
         let points = mapped.points;
 
         // Rolling from the eye line is more stable than the matrix-derived roll.
-        let pose = computeRollPose(points, activeMatrix ? poseFromMatrix(activeMatrix) : null);
+        const matrixPose = activeMatrix ? poseFromMatrix(activeMatrix) : null;
+        let pose = computeRollPose(points, matrixPose);
 
         // Pass 3 — horizontal-flip TTA on near-frontal front-view images to cancel directional bias.
-        if (view === "front" && typeof document !== "undefined" && pose && Math.abs(pose.yaw) <= 18) {
+        if (view === "front" && typeof document !== "undefined" && matrixPose && Math.abs(matrixPose.yaw) <= 18) {
           try {
             const mirroredInput = prepareMirroredInput(activeInput);
             if (mirroredInput) {
@@ -1033,7 +1079,7 @@ export const detectLandmarks = async (
                   : rawMirroredMesh;
                 const mirroredMapped = mapMeshToLandmarks(mirroredFullMesh, width, height, view);
                 points = fuseMirroredPoints(points, mirroredMapped.points, width);
-                pose = computeRollPose(points, pose);
+                pose = computeRollPose(points, matrixPose);
               }
             }
           } catch {
@@ -1060,6 +1106,7 @@ export const detectLandmarks = async (
           requestedDelegate,
           warnings,
           faceCount,
+          hasIris: mapped.hasIris,
           blendshapes,
           mesh3d,
           diagnostics,

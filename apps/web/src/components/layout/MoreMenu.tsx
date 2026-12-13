@@ -4,7 +4,14 @@ import { AnimatePresence, motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { ShieldCheck, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CONFIG_NAV, WORKSPACE_NAV, analysisNav, type NavItem } from "./navigation";
+import {
+  CONFIG_NAV,
+  WORKSPACE_NAV,
+  analysisNav,
+  analysisSecondaryNav,
+  isNavItemActive,
+  type NavItem,
+} from "./navigation";
 import { NAV_ICONS } from "./navIcons";
 
 const Row = ({ item, onNavigate, active }: { item: NavItem; onNavigate: () => void; active: boolean }) => {
@@ -16,7 +23,7 @@ const Row = ({ item, onNavigate, active }: { item: NavItem; onNavigate: () => vo
       aria-current={active ? "page" : undefined}
       className={cn(
         "focusring tap-row flex items-center gap-3 rounded-xl px-3 py-2 text-base transition-colors",
-        active ? "bg-panel/90 text-ink" : "text-muted hover:bg-panel/60 hover:text-ink",
+        active ? "bg-raised text-ink" : "text-muted hover:bg-raised/60 hover:text-ink",
       )}
     >
       <Icon className={cn("h-4 w-4 shrink-0", active ? "text-accent" : "text-faint")} strokeWidth={1.8} />
@@ -31,8 +38,12 @@ const Row = ({ item, onNavigate, active }: { item: NavItem; onNavigate: () => vo
 const Sections = ({ onNavigate, everything }: { onNavigate: () => void; everything: boolean }) => {
   const pathname = useLocation().pathname;
   const analysisId = pathname.match(/^\/analysis\/([^/]+)/)?.[1] ?? null;
+  const primaryAnalysis = analysisId ? analysisNav(analysisId) : [];
+  const secondaryAnalysis = analysisId ? analysisSecondaryNav(analysisId) : [];
+  const allSiblings = [...primaryAnalysis, ...secondaryAnalysis, ...WORKSPACE_NAV, ...CONFIG_NAV];
   const sections: { title: string; items: NavItem[] }[] = [];
-  if (everything && analysisId) sections.push({ title: "This analysis", items: analysisNav(analysisId) });
+  if (everything && analysisId) sections.push({ title: "This analysis", items: primaryAnalysis });
+  if (analysisId) sections.push({ title: "Tools", items: secondaryAnalysis });
   if (everything) sections.push({ title: "Places", items: WORKSPACE_NAV });
   sections.push({ title: "Configure", items: CONFIG_NAV });
   return (
@@ -41,7 +52,12 @@ const Sections = ({ onNavigate, everything }: { onNavigate: () => void; everythi
         <div key={section.title}>
           <div className="px-3 pb-1 text-xs font-medium text-faint">{section.title}</div>
           {section.items.map((item) => (
-            <Row key={item.href} item={item} onNavigate={onNavigate} active={pathname === item.href} />
+            <Row
+              key={item.href}
+              item={item}
+              onNavigate={onNavigate}
+              active={isNavItemActive(item, pathname, allSiblings)}
+            />
           ))}
         </div>
       ))}
@@ -128,7 +144,7 @@ export const MoreMenu = ({
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
             className="absolute right-0 top-12 z-40 w-[19rem] origin-top-right"
           >
-            <div className="rounded-2xl border border-line/70 bg-panel p-2 shadow-pop">
+            <div className="no-scrollbar max-h-[75vh] overflow-y-auto rounded-2xl border border-line/70 bg-panel p-2 shadow-pop">
               <Sections onNavigate={onClose} everything={false} />
             </div>
           </motion.div>
