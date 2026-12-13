@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import * as React from "react";
 import { MemoryRouter } from "react-router";
 import { comparePhotoConsistency } from "@facelab/domain/analysis/consistency";
+import { computeAnalysis, createSnapshot } from "@facelab/domain/analysis/compute";
 import { emptyAnalysis, type Analysis, type AnalysisImage } from "@facelab/domain/analysis/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
 import { frontSet, sideSet } from "@facelab/domain/testing/fixtures";
@@ -75,7 +76,7 @@ describe("ComparePage photo consistency & Before/After card SSR", () => {
     mockState.hydrated = true;
   });
 
-  it("renders compare-consistency, score readout, check deltas, and export buttons cleanly in SSR", () => {
+  it("renders compare-consistency, score readout, check deltas, and export buttons cleanly in SSR for live analyses", () => {
     const left = makeAnalysis("cmp-left", "Week 1 Baseline", {
       images: [makeImage("front"), makeImage("side")],
       front: frontSet(),
@@ -111,6 +112,42 @@ describe("ComparePage photo consistency & Before/After card SSR", () => {
     expect(html).toContain('data-testid="compare-export-png"');
     expect(html).toContain('data-testid="compare-export-svg"');
     expect(html).toContain("Download Before/After PNG");
+  });
+
+  it("omits photo consistency scoring and displays Snapshots notice when comparing frozen snapshots", () => {
+    const base = makeAnalysis("cmp-snap", "Tracked Face", {
+      images: [makeImage("front"), makeImage("side")],
+      front: frontSet(),
+      side: sideSet(),
+    });
+    const snap = createSnapshot(base, computeAnalysis(base));
+    base.snapshots = [snap];
+    base.snapshot = snap;
+    const right = makeAnalysis("cmp-live", "Latest Follow-up", {
+      images: [makeImage("front"), makeImage("side")],
+      front: frontSet(),
+      side: sideSet(),
+    });
+    mockState.library = [base, right];
+
+    const html = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={[`/compare?base=${base.id}&snapshot=${snap.id}`]}>
+          <ComparePage />
+        </MemoryRouter>,
+      ),
+    );
+
+    expect(html).toContain('data-testid="compare-consistency"');
+    expect(html).toContain("Snapshots");
+    expect(html).toContain('data-testid="compare-consistency-snapshots-notice"');
+    expect(html).toContain(
+      "Snapshots store scores without separate frozen landmark geometry — switch both sides to current analyses to run photo consistency.",
+    );
+    expect(html).not.toContain('data-testid="compare-consistency-score"');
+    expect(html).not.toContain("100/100");
+    expect(html).toContain('data-testid="compare-export-png"');
+    expect(html).toContain('data-testid="compare-export-svg"');
   });
 
   it("renders lowered consistency grade and mismatch deltas when framing and views differ", () => {
@@ -203,6 +240,52 @@ describe("ComparePage photo consistency & Before/After card SSR", () => {
     expect(svg).toContain("100/100");
     expect(svg.indexOf("Angularity")).toBeLessThan(svg.indexOf("Front harmony"));
     expect(svg.indexOf("Front harmony")).toBeLessThan(svg.indexOf("Symmetry"));
+  });
+
+  it("builds a photo-free Comparison Card SVG when consistency is null (snapshot comparison)", () => {
+    const svgEn = buildComparisonCardSvg({
+      leftName: "Baseline Snapshot",
+      rightName: "Current Analysis",
+      leftDisplay: "6.10",
+      rightDisplay: "6.45",
+      leftScale: "PSL",
+      rightScale: "PSL",
+      leftTier: "High",
+      rightTier: "High",
+      leftProfile: "Standard v1",
+      rightProfile: "Standard v1",
+      overallDelta: 3.5,
+      consistency: null,
+      pillars: [{ id: "symmetry", label: "Symmetry", a: 78, b: 84 }],
+      locale: "en",
+    });
+
+    expect(svgEn).toContain('width="1080" height="1080" viewBox="0 0 1080 1080"');
+    expect(svgEn).toContain("Snapshots");
+    expect(svgEn).toContain("Snapshots store frozen scores without separate landmark geometry.");
+    expect(svgEn).not.toContain("/100");
+    expect(svgEn).not.toMatch(/<image|href=|data:image/i);
+
+    const svgPl = buildComparisonCardSvg({
+      leftName: "Migawka",
+      rightName: "Bieżąca",
+      leftDisplay: "70",
+      rightDisplay: "74",
+      leftScale: "0–100",
+      rightScale: "0–100",
+      leftTier: "Dobry",
+      rightTier: "Dobry",
+      leftProfile: "Default v1",
+      rightProfile: "Default v1",
+      overallDelta: 4,
+      consistency: null,
+      pillars: [],
+      locale: "pl",
+    });
+
+    expect(svgPl).toContain("Snapshoty");
+    expect(svgPl).toContain("Migawki zapisują wyniki bez osobnej zamrożonej geometrii punktów.");
+    expect(svgPl).not.toMatch(/<image|href=|data:image/i);
   });
 
   it("supports Polish localization in buildComparisonCardSvg", () => {

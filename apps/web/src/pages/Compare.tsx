@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { AlertTriangle, CheckCircle2, Download, GitCompareArrows, Info, ShieldCheck, XCircle } from "lucide-react";
 import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
 import { computeAnalysis } from "@facelab/domain/analysis/compute";
@@ -140,9 +140,11 @@ const load = (analysis: Analysis, snapshotId: string | null): Loaded => {
   };
 };
 
-const defaultSelections = (library: Analysis[]): { left: Selection | null; right: Selection | null } => {
+const defaultSelections = (
+  library: Analysis[],
+  search = typeof window !== "undefined" ? window.location.search : "",
+): { left: Selection | null; right: Selection | null } => {
   if (library.length === 0) return { left: null, right: null };
-  const search = typeof window !== "undefined" ? window.location.search : "";
   const params = new URLSearchParams(search);
   const base = params.get("base");
   const snapshot = params.get("snapshot");
@@ -210,7 +212,7 @@ export interface ComparisonCardInput {
   leftProfile: string;
   rightProfile: string;
   overallDelta: number | null;
-  consistency: PhotoConsistencyReport;
+  consistency: PhotoConsistencyReport | null;
   pillars: { id: string; label: string; a: number | null; b: number | null }[];
   locale?: Locale;
 }
@@ -220,9 +222,17 @@ export const COMPARISON_CARD_SIZE = 1080;
 /** Builds a crisp 1080x1080 photo-free SVG summary card comparing two analyses. */
 export const buildComparisonCardSvg = (input: ComparisonCardInput): string => {
   const locale = input.locale ?? "en";
-  const gradeColor =
-    input.consistency.grade === "high" ? "#1f9d6a" : input.consistency.grade === "moderate" ? "#d98a1e" : "#cc4b4b";
-  const gradeText = consistencyGradeLabel(input.consistency.grade, locale);
+  const consistencyReport = input.consistency;
+  const gradeColor = consistencyReport
+    ? consistencyReport.grade === "high"
+      ? "#1f9d6a"
+      : consistencyReport.grade === "moderate"
+        ? "#d98a1e"
+        : "#cc4b4b"
+    : "#5b6479";
+  const gradeText = consistencyReport
+    ? `${consistencyGradeLabel(consistencyReport.grade, locale)} · ${consistencyReport.score}/100`
+    : pickLocale(locale, { en: "Snapshots", pl: "Snapshoty" });
   const deltaStr =
     input.overallDelta === null ? "—" : `${input.overallDelta > 0 ? "+" : ""}${input.overallDelta.toFixed(1)}`;
   const deltaColor =
@@ -246,24 +256,31 @@ export const buildComparisonCardSvg = (input: ComparisonCardInput): string => {
     })
     .slice(0, 4);
 
-  const checkPills = input.consistency.checks
-    .slice(0, 4)
-    .map((check, idx) => {
-      const x = 114 + idx * 214;
-      const dotColor =
-        check.status === "pass"
-          ? "#1f9d6a"
-          : check.status === "warn"
-            ? "#d98a1e"
-            : check.status === "fail"
-              ? "#cc4b4b"
-              : "#6b7280";
-      return `<rect x="${x}" y="468" width="200" height="46" rx="12" fill="#ffffff" fill-opacity="0.86" stroke="#1c22331a"/>
+  const consistencyBodySvg = consistencyReport
+    ? consistencyReport.checks
+        .slice(0, 4)
+        .map((check, idx) => {
+          const x = 114 + idx * 214;
+          const dotColor =
+            check.status === "pass"
+              ? "#1f9d6a"
+              : check.status === "warn"
+                ? "#d98a1e"
+                : check.status === "fail"
+                  ? "#cc4b4b"
+                  : "#6b7280";
+          return `<rect x="${x}" y="468" width="200" height="46" rx="12" fill="#ffffff" fill-opacity="0.86" stroke="#1c22331a"/>
 <circle cx="${x + 18}" cy="491" r="5" fill="${dotColor}"/>
 <text x="${x + 32}" y="497" font-size="18" font-weight="500" fill="#475069">${escapeXml(checkShortLabel(check.id, locale))}</text>
 <text x="${x + 186}" y="497" font-size="19" font-weight="700" text-anchor="end" fill="#1c2233">${escapeXml(check.deltaText)}</text>`;
-    })
-    .join("\n");
+        })
+        .join("\n")
+    : `<text x="114" y="492" font-size="20" fill="#5b6479">${escapeXml(
+        pickLocale(locale, {
+          en: "Snapshots store frozen scores without separate landmark geometry.",
+          pl: "Migawki zapisują wyniki bez osobnej zamrożonej geometrii punktów.",
+        }),
+      )}</text>`;
 
   const pillarRowsSvg =
     topPillars.length > 0
@@ -336,8 +353,8 @@ ${leftDot}`;
 <text x="638" y="370" font-size="16" fill="#6b7280">${escapeXml(clipText(input.rightProfile, 30))}</text>
 <rect x="92" y="408" width="896" height="122" rx="24" fill="#ffffff" fill-opacity="0.72" stroke="#1c223314"/>
 <text x="114" y="446" font-size="24" font-weight="700" fill="#1c2233">${escapeXml(consistencyTitle)}</text>
-<text x="966" y="446" font-size="24" font-weight="700" text-anchor="end" fill="${gradeColor}">${escapeXml(`${gradeText} · ${input.consistency.score}/100`)}</text>
-${checkPills}
+<text x="966" y="446" font-size="24" font-weight="700" text-anchor="end" fill="${gradeColor}">${escapeXml(gradeText)}</text>
+${consistencyBodySvg}
 <text x="114" y="584" font-size="18" font-weight="700" letter-spacing="2" fill="#5b6479">${escapeXml(pillarsHeading)}</text>
 ${pillarRowsSvg}
 <line x1="114" y1="952" x2="966" y2="952" stroke="#1c22331a"/>
@@ -428,6 +445,7 @@ export default function ComparePage() {
   const hydrated = useAnalysisStore((s) => s.hydrated);
   const store = useAnalysisStore();
   const locale = useLocale();
+  const { search } = useLocation();
   const [left, setLeft] = React.useState<Selection | null>(null);
   const [right, setRight] = React.useState<Selection | null>(null);
   const [query, setQuery] = React.useState("");
@@ -439,7 +457,7 @@ export default function ComparePage() {
     useLocaleStore.getState().hydrate();
   }, []);
 
-  const defaults = React.useMemo(() => defaultSelections(library), [library]);
+  const defaults = React.useMemo(() => defaultSelections(library, search), [library, search]);
 
   React.useEffect(() => {
     if (library.length === 0) return;
@@ -534,12 +552,15 @@ export default function ComparePage() {
   );
 
   const consistency = React.useMemo(
-    () => (leftLoaded && rightLoaded ? comparePhotoConsistency(leftLoaded.analysis, rightLoaded.analysis) : null),
+    () =>
+      leftLoaded && rightLoaded && !leftLoaded.snapshot && !rightLoaded.snapshot
+        ? comparePhotoConsistency(leftLoaded.analysis, rightLoaded.analysis)
+        : null,
     [leftLoaded, rightLoaded],
   );
 
   const comparisonSvg = React.useMemo(() => {
-    if (!leftLoaded || !rightLoaded || !consistency) return "";
+    if (!leftLoaded || !rightLoaded) return "";
     return buildComparisonCardSvg({
       leftName: leftLoaded.name,
       rightName: rightLoaded.name,
@@ -727,41 +748,57 @@ export default function ComparePage() {
             ))}
           </div>
 
-          {consistency && (
-            <section data-testid="compare-consistency">
-              <Panel as="div" className="min-w-0">
-                <PanelHeader
-                  title={
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span>{pickLocale(locale, { en: "Photo consistency", pl: "Spójność zdjęć" })}</span>
-                      <span className="numeric text-sm font-semibold text-ink" data-testid="compare-consistency-score">
-                        {consistency.score}/100
-                      </span>
-                      <Badge tone={consistencyGradeTone(consistency.grade)}>
-                        {consistencyGradeLabel(consistency.grade, locale)}
-                      </Badge>
-                    </div>
-                  }
-                  subtitle={pickLocale(locale, consistency.summary)}
-                  action={
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        data-testid="compare-export-png"
-                        loading={exportingPng}
-                        leadingIcon={<Download className="h-3.5 w-3.5" />}
-                        onClick={() => void handleExportPng()}
-                      >
-                        {pickLocale(locale, { en: "Download Before/After PNG", pl: "Pobierz kartę PNG" })}
-                      </Button>
-                      <Button size="xs" variant="secondary" data-testid="compare-export-svg" onClick={handleExportSvg}>
-                        SVG
-                      </Button>
-                    </div>
-                  }
-                  dense
-                />
+          <section data-testid="compare-consistency">
+            <Panel as="div" className="min-w-0">
+              <PanelHeader
+                title={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>{pickLocale(locale, { en: "Photo consistency", pl: "Spójność zdjęć" })}</span>
+                    {consistency ? (
+                      <>
+                        <span
+                          className="numeric text-sm font-semibold text-ink"
+                          data-testid="compare-consistency-score"
+                        >
+                          {consistency.score}/100
+                        </span>
+                        <Badge tone={consistencyGradeTone(consistency.grade)}>
+                          {consistencyGradeLabel(consistency.grade, locale)}
+                        </Badge>
+                      </>
+                    ) : (
+                      <Badge tone="neutral">{pickLocale(locale, { en: "Snapshots", pl: "Snapshoty" })}</Badge>
+                    )}
+                  </div>
+                }
+                subtitle={
+                  consistency
+                    ? pickLocale(locale, consistency.summary)
+                    : pickLocale(locale, {
+                        en: "Comparison includes a frozen snapshot.",
+                        pl: "Porównanie obejmuje zapisaną migawkę.",
+                      })
+                }
+                action={
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      data-testid="compare-export-png"
+                      loading={exportingPng}
+                      leadingIcon={<Download className="h-3.5 w-3.5" />}
+                      onClick={() => void handleExportPng()}
+                    >
+                      {pickLocale(locale, { en: "Download Before/After PNG", pl: "Pobierz kartę PNG" })}
+                    </Button>
+                    <Button size="xs" variant="secondary" data-testid="compare-export-svg" onClick={handleExportSvg}>
+                      SVG
+                    </Button>
+                  </div>
+                }
+                dense
+              />
+              {consistency ? (
                 <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2 lg:grid-cols-4">
                   {consistency.checks.map((check) => (
                     <div
@@ -782,18 +819,31 @@ export default function ComparePage() {
                     </div>
                   ))}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-2xs text-faint">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-good" aria-hidden />
+              ) : (
+                <div
+                  data-testid="compare-consistency-snapshots-notice"
+                  className="flex items-start gap-2.5 p-3 text-xs leading-relaxed text-muted"
+                >
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-faint" aria-hidden />
                   <span>
                     {pickLocale(locale, {
-                      en: "Before / After comparison cards export geometry and scores only — zero photos.",
-                      pl: "Karty porównania Przed / Po eksportują wyłącznie geometrię i wyniki — bez zdjęć.",
+                      en: "Snapshots store scores without separate frozen landmark geometry — switch both sides to current analyses to run photo consistency.",
+                      pl: "Migawki zapisują wyniki bez osobnej zamrożonej geometrii punktów — przełącz obie strony na bieżące analizy, aby ocenić spójność zdjęć.",
                     })}
                   </span>
                 </div>
-              </Panel>
-            </section>
-          )}
+              )}
+              <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-2xs text-faint">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-good" aria-hidden />
+                <span>
+                  {pickLocale(locale, {
+                    en: "Before / After comparison cards export geometry and scores only — zero photos.",
+                    pl: "Karty porównania Przed / Po eksportują wyłącznie geometrię i wyniki — bez zdjęć.",
+                  })}
+                </span>
+              </div>
+            </Panel>
+          </section>
 
           <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
             <Panel className="min-w-0">

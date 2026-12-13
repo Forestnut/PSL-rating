@@ -272,6 +272,40 @@ describe("routines pure helpers", () => {
   });
 });
 
+const buildSnapshotWithOffset = (snapshotId: string, createdAt: number, jawOffset: number) => {
+  const front = frontSet();
+  front.points["gonion.l"] = { ...front.points["gonion.l"], x: 640 + jawOffset };
+  front.points["gonion.r"] = { ...front.points["gonion.r"], x: 360 - jawOffset };
+
+  const temp = emptyAnalysis("tmp", cloneProfile(BUILT_IN_PROFILES[0]));
+  temp.images = [
+    {
+      id: "tmp-front",
+      blobId: "tmp-blob-front",
+      role: "front",
+      width: 1000,
+      height: 1200,
+      mimeType: "image/jpeg",
+      sizeBytes: 2048,
+      addedAt: createdAt,
+      transform: { rotation: 0 },
+    },
+    {
+      id: "tmp-side",
+      blobId: "tmp-blob-side",
+      role: "side",
+      width: 1000,
+      height: 1200,
+      mimeType: "image/jpeg",
+      sizeBytes: 2048,
+      addedAt: createdAt + 1000,
+      transform: { rotation: 0 },
+    },
+  ];
+  temp.landmarkSets = { front, side: sideSet() };
+  return { ...createSnapshot(temp, computeAnalysis(temp)), id: snapshotId, createdAt };
+};
+
 describe("ProgressPage SSR", () => {
   afterEach(() => {
     mockState.library = [];
@@ -322,5 +356,43 @@ describe("ProgressPage SSR", () => {
     expect(html).toContain("Baseline Dec 1");
     expect(html).toContain("Check-in Dec 16");
     expect(html).toContain('data-testid="progress-habits"');
+  });
+
+  it("renders all scored snapshots from a single analysis, deduplicates mirrored snapshot, skips empty ones, and computes delta", () => {
+    const single = buildScoredAnalysis("solo", "Solo Evolution", Date.UTC(2026, 11, 1, 12, 0, 0), 0);
+    const emptyBase = createSnapshot(
+      emptyAnalysis("empty", cloneProfile(BUILT_IN_PROFILES[0])),
+      computeAnalysis(emptyAnalysis("empty", cloneProfile(BUILT_IN_PROFILES[0]))),
+    );
+    emptyBase.id = "snap-empty";
+    emptyBase.createdAt = Date.UTC(2026, 10, 25, 12, 0, 0);
+
+    const snap1 = buildSnapshotWithOffset("snap-1", Date.UTC(2026, 11, 1, 12, 0, 0), -30);
+    const snap2 = buildSnapshotWithOffset("snap-2", Date.UTC(2026, 11, 15, 12, 0, 0), 25);
+
+    single.snapshots = [snap2, emptyBase, snap1];
+    single.snapshot = snap2; // mirrored latest snapshot must be deduplicated cleanly
+    mockState.library = [single];
+
+    const html = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={["/progress"]}>
+          <ProgressPage todayIso="2026-12-20" nowTs={Date.UTC(2026, 11, 20, 12, 0, 0)} />
+        </MemoryRouter>,
+      ),
+    );
+
+    expect(html).toContain('data-testid="trend-chart"');
+    expect(html).toContain('data-snapshot-id="snap-1"');
+    expect(html).toContain('data-snapshot-id="snap-2"');
+    expect(html).not.toContain('data-snapshot-id="snap-empty"');
+    expect(html.match(/data-testid="trajectory-entry"/g)).toHaveLength(2);
+
+    const latestRaw = snap2.scores.raw!;
+    const expectedDelta = latestRaw - snap1.scores.raw!;
+    expect(html).toContain(latestRaw.toFixed(1));
+    expect(html).toContain(`+${expectedDelta.toFixed(1)}`);
+    expect(html).toContain("On track");
+    expect(html).toContain("9d");
   });
 });

@@ -15,7 +15,8 @@ import {
   Trash2,
   TrendingUp,
 } from "lucide-react";
-import { newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
+import { isEmptySnapshot, newestScoredSnapshot } from "@facelab/domain/analysis/snapshots";
+import type { Analysis, AnalysisSnapshot } from "@facelab/domain/analysis/types";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Controls";
@@ -55,6 +56,14 @@ const formatShortDate = (ts: number, locale: "en" | "pl"): string =>
     month: "short",
     day: "numeric",
   }).format(new Date(ts));
+
+interface ScoredTrajectoryEntry {
+  analysis: Analysis;
+  snapshot: AnalysisSnapshot;
+  t: number;
+  raw: number;
+  display: number | null;
+}
 
 export interface ProgressPageProps {
   todayIso?: string;
@@ -123,21 +132,25 @@ export default function ProgressPage({ todayIso: todayIsoProp, nowTs: nowTsProp 
     return Math.max(1, Math.round((todayMs - dueMs) / 86_400_000));
   }, [checkIn.overdue, checkIn.dueDateIso, todayIso]);
 
-  const scoredEntries = React.useMemo(() => {
-    return library
-      .map((analysis) => {
-        const snapshot = newestScoredSnapshot(analysis);
-        if (!snapshot || snapshot.scores.raw === null) return null;
-        return {
+  const scoredEntries = React.useMemo<ScoredTrajectoryEntry[]>(() => {
+    const collected: ScoredTrajectoryEntry[] = [];
+    for (const analysis of library) {
+      const seenIds = new Set<string>();
+      const candidates = [...(analysis.snapshots ?? []), ...(analysis.snapshot ? [analysis.snapshot] : [])];
+      for (const snapshot of candidates) {
+        if (seenIds.has(snapshot.id)) continue;
+        seenIds.add(snapshot.id);
+        if (isEmptySnapshot(snapshot) || snapshot.scores.raw === null) continue;
+        collected.push({
           analysis,
           snapshot,
           t: snapshot.createdAt || analysis.createdAt,
           raw: snapshot.scores.raw,
           display: snapshot.scores.display,
-        };
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null)
-      .sort((a, b) => a.t - b.t);
+        });
+      }
+    }
+    return collected.sort((a, b) => a.t - b.t);
   }, [library]);
 
   const trendSeries = React.useMemo<TrendSeries[]>(() => {
@@ -218,9 +231,9 @@ export default function ProgressPage({ todayIso: todayIsoProp, nowTs: nowTsProp 
               hint={L("consecutive days", "dni z rzędu")}
             />
             <Stat
-              label={L("Check-ins", "Analizy")}
+              label={L("Check-ins", "Pomiary")}
               value={`${scoredEntries.length}`}
-              hint={L("scored sets", "ocenione")}
+              hint={L("scored snapshots", "ocenione migawki")}
             />
           </div>
         </div>
@@ -356,8 +369,8 @@ export default function ProgressPage({ todayIso: todayIsoProp, nowTs: nowTsProp 
                   </span>
                 }
                 subtitle={L(
-                  "Scored analyses ordered oldest to newest (0–100 internal scale).",
-                  "Ocenione analizy od najstarszej do najnowszej (skala 0–100).",
+                  "Scored snapshots ordered oldest to newest (0–100 internal scale).",
+                  "Ocenione migawki od najstarszej do najnowszej (skala 0–100).",
                 )}
                 action={
                   <div className="flex items-center gap-2">
@@ -406,11 +419,15 @@ export default function ProgressPage({ todayIso: todayIsoProp, nowTs: nowTsProp 
                         const scale = entry.snapshot.scores.scale ?? entry.analysis.profile.scale;
                         return (
                           <Link
-                            key={entry.analysis.id}
+                            key={`${entry.analysis.id}:${entry.snapshot.id}`}
                             to={`/analysis/${entry.analysis.id}`}
+                            data-testid="trajectory-entry"
+                            data-snapshot-id={entry.snapshot.id}
+                            title={`${entry.analysis.name} · ${toIsoDate(entry.t)}`}
                             className="focusring inline-flex items-center gap-2 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5 text-xs transition-colors hover:border-faint"
                           >
                             <span className="max-w-[9rem] truncate font-medium text-ink">{entry.analysis.name}</span>
+                            <span className="text-faint">{formatShortDate(entry.t, locale)}</span>
                             <span className="numeric font-semibold" style={{ color: scoreColor(entry.raw) }}>
                               {entry.display !== null ? entry.display.toFixed(scale.decimals) : entry.raw.toFixed(0)}
                             </span>

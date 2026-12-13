@@ -167,14 +167,12 @@ export function computeStreak(completedDates: readonly string[], todayIso: strin
   const completed = new Set(completedDates.filter(isIsoDate));
   const yesterdayIso = shiftIsoDate(todayIso, -1);
 
-  let cursor: string | null = null;
-  if (completed.has(todayIso)) {
-    cursor = todayIso;
-  } else if (yesterdayIso && completed.has(yesterdayIso)) {
-    cursor = yesterdayIso;
-  } else {
-    return 0;
-  }
+  let cursor: string | null = completed.has(todayIso)
+    ? todayIso
+    : yesterdayIso && completed.has(yesterdayIso)
+      ? yesterdayIso
+      : null;
+  if (!cursor) return 0;
 
   let streak = 0;
   while (cursor && completed.has(cursor)) {
