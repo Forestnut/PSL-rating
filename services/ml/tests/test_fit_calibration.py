@@ -21,7 +21,7 @@ def synthetic(n=120, seed=0):
 
 def test_exported_model_reproduces_its_own_predictions():
     d = synthetic()
-    model = fit_calibration(d, regions_prefix="region.", seed=1)
+    model = fit_calibration(d, engine_version="0.9.5", regions_prefix="region.", seed=1)
     assert set(model["regionWeights"]) == {"jaw", "chin"}  # NaN region dropped
     row = d.iloc[0]
     expected = predict_from_model(model, {"jaw": row["region.jaw"], "chin": row["region.chin"]}, row["sex"])
@@ -35,9 +35,10 @@ def test_exported_model_reproduces_its_own_predictions():
 
 
 def test_recovers_signal_and_reports_honest_cv():
-    model = fit_calibration(synthetic(), regions_prefix="region.", seed=1)
+    model = fit_calibration(synthetic(), engine_version="0.9.5", regions_prefix="region.", seed=1)
     assert model["regionWeights"]["jaw"] > model["regionWeights"]["chin"] > 0
     assert model["sexOffset"]["female"] > model["sexOffset"]["male"]
     assert 0.8 < model["cvR"] <= 1.0
     assert 0.2 < model["residualSd"] < 0.5
     assert model["n"] == 120
+    assert model["engineVersion"] == "0.9.5"

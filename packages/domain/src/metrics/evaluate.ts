@@ -94,9 +94,12 @@ export const evaluateMetric = (def: MetricDef, resolver: LandmarkResolver, optio
 
   const confidence = resolver.sourceConfidence(def.sources);
   const canonical = (options.canonicalView ?? def.views[0]) === options.view;
+  // Hairline placement varies with recession and styling; treat trichion-based metrics as less
+  // dependable even when the point itself was placed with high detector confidence.
+  const hairlineFactor = def.sources.includes("trichion") ? 0.8 : 1;
   const reliability = Math.max(
     0,
-    Math.min(1, (0.25 + 0.75 * confidence) * VIEW_RELIABILITY[options.view] * (canonical ? 1 : 0.88)),
+    Math.min(1, (0.25 + 0.75 * confidence) * VIEW_RELIABILITY[options.view] * (canonical ? 1 : 0.88) * hairlineFactor),
   );
 
   const computedScore = value !== null && reference ? scoreValue(value, reference, options.curve) : null;

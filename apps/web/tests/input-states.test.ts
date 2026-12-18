@@ -520,7 +520,7 @@ describe("coverage is computed the way the score is", () => {
     const analysis = analysisWith({ front: frontSet() });
     const computation = computeAnalysis(analysis);
     const snapshot = createSnapshot(analysis, computation);
-    expect(snapshot.engineVersion).toBe("0.9.4");
+    expect(snapshot.engineVersion).toBe("0.9.5");
     expect(snapshot.summary.coverage).toBe(computation.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(computation.scores.photoCoverage);
   });
@@ -533,8 +533,8 @@ describe("a score that rests on part of the model says so", () => {
     const report = scoresOf(analysisWith({ front: frontSet() }));
     expect(report.partial).toBe(true);
     expect(report.basis).toEqual({ scored: 62, asked: 126 });
-    expect(report.raw).toBeCloseTo(95.236, 2);
-    expect(report.display).toBe(9.57);
+    expect(report.raw).toBeCloseTo(95.315, 2);
+    expect(report.display).toBe(9.58);
     expect(describeCoverage(report).note).toBe(
       "Partial: the score rests on 62 of the 126 inputs the profile asks for — 32 inputs need a side photograph, 32 features are not rated.",
     );
@@ -774,8 +774,8 @@ describe("a result keeps the photograph it was measured on", () => {
 });
 
 describe("engine version", () => {
-  it("is 0.9.4 (0.6.0 moved scores under penalize only, D2); every input still has one of these states", () => {
-    expect(ENGINE_VERSION).toBe("0.9.4");
+  it("is 0.9.5 (0.6.0 moved scores under penalize only, D2); every input still has one of these states", () => {
+    expect(ENGINE_VERSION).toBe("0.9.5");
     const states: InputState[] = [
       "measured",
       "overridden",

@@ -127,21 +127,21 @@ describe("missing inputs are listed once per input", () => {
     // What 0.5.2 changed, on purpose: a pillar now lists the metrics of a view that has no
     // photograph, so more inputs are missing and coverage — now computed per layer — reads lower.
     const frontOnly = computeAnalysis(analysisWith({ front: frontSet() })).scores;
-    expect(frontOnly.raw).toBeCloseTo(95.236, 2);
+    expect(frontOnly.raw).toBeCloseTo(95.315, 2);
     expect(legacyAbsentRows(analysisWith({ front: frontSet() }))).toHaveLength(65); // as before
     expect(absentRows(frontOnly)).toHaveLength(97); // + 32 side metrics, now listed in their pillars
     expect(frontOnly.missing).toHaveLength(64); // was 41: 23 side metrics used to appear nowhere at all
-    expect(frontOnly.coverage).toBeCloseTo(0.5508, 4); // was 0.610
-    expect(frontOnly.photoCoverage).toBeCloseTo(0.712, 4);
+    expect(frontOnly.coverage).toBeCloseTo(0.5498, 4); // was 0.610
+    expect(frontOnly.photoCoverage).toBeCloseTo(0.7114, 4);
 
     const both = computeAnalysis(analysisWith({ front: frontSet(), side: sideSet() })).scores;
     // 78.54 until engine 0.7.1 corrected the profile geometry (side-view "in front of" was a vertical); 80.52 until 0.8.0 added the H and Z angle.
-    expect(both.raw).toBeCloseTo(83.175, 2);
+    expect(both.raw).toBeCloseTo(83.126, 2);
     expect(legacyAbsentRows(analysisWith({ front: frontSet(), side: sideSet() }))).toHaveLength(57);
     expect(absentRows(both)).toHaveLength(57); // every view has landmarks: nothing new to list
     expect(both.missing).toHaveLength(33); // as before
-    expect(both.coverage).toBeCloseTo(0.7426, 4); // was 0.740
-    expect(both.photoCoverage).toBeCloseTo(0.7426, 4);
+    expect(both.coverage).toBeCloseTo(0.7423, 4); // was 0.740
+    expect(both.photoCoverage).toBeCloseTo(0.7423, 4);
 
     const empty = computeAnalysis(analysisWith({})).scores;
     expect(empty.raw).toBeNull();
