@@ -19,6 +19,7 @@ end $$;
 grant execute on all functions in schema tests to authenticated;
 
 insert into auth.users (id) select tests.uid(i) from generate_series(1, 3) i;
+update public.profiles set age_confirmed_18_plus = true where id in (tests.uid(1), tests.uid(2));
 select tests.as_user(1);
 insert into public.social_posts (body) values ('A community post');
 select tests.eq('active member can publish', (select count(*) from public.social_posts), 1::bigint);
@@ -36,6 +37,10 @@ select tests.eq('bookmarks cannot be read across accounts',
 select tests.as_user(3);
 select tests.eq('hidden posts are excluded from public reads',
   (select count(*) from public.social_posts), 0::bigint);
+select tests.eq('unconfirmed account cannot publish', tests.refused(
+  $q$insert into public.social_posts (body) values ('Must confirm age first')$q$), true);
+update public.profiles set age_confirmed_18_plus = true where id = tests.uid(3);
+insert into public.social_posts (body) values ('Age-confirmed post');
 select tests.eq('cannot edit another member post', tests.changed(
   $q$update public.social_posts set body = 'edited' where author_id = tests.uid(1)$q$), 0::bigint);
 select tests.as_owner();

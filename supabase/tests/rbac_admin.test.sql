@@ -18,6 +18,7 @@ grant execute on all functions in schema tests to authenticated;
 
 insert into auth.users (id) select tests.uid(i) from generate_series(1, 4) i;
 select tests.as_owner();
+update public.profiles set age_confirmed_18_plus = true where id in (tests.uid(1), tests.uid(2), tests.uid(3));
 update public.profiles set role = 'admin' where id in (tests.uid(1), tests.uid(2));
 update public.profiles set status = 'banned', status_reason = 'test' where id = tests.uid(4);
 

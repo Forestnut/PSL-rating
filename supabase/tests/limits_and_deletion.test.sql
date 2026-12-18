@@ -20,6 +20,7 @@ end $$;
 grant execute on all functions in schema tests to authenticated, anon;
 
 insert into auth.users (id) select tests.uid(i) from generate_series(1, 2) i;
+update public.profiles set age_confirmed_18_plus = true;
 
 -- photo limit: 60 allowed, the 61st refused, and another account is unaffected -----------------------
 select tests.as_user(1);

@@ -54,17 +54,7 @@ as $fn$
   )
 $fn$;
 
-create or replace function private.is_admin()
-returns boolean
-language sql stable security definer set search_path = ''
-as $fn$ select private.current_role() = 'admin' $fn$;
-
-create or replace function private.is_staff()
-returns boolean
-language sql stable security definer set search_path = ''
-as $fn$ select private.current_role() in ('moderator', 'admin') $fn$;
-
--- True while the account may publish content: active, or a suspension that has run out.
+-- True while the account may publish content: 18+ confirmed and active, or a suspension that has run out.
 create or replace function private.is_active()
 returns boolean
 language sql stable security definer set search_path = ''
@@ -72,9 +62,20 @@ as $fn$
   select exists (
     select 1 from public.profiles p
     where p.id = (select auth.uid())
+      and p.age_confirmed_18_plus
       and (p.status = 'active' or (p.status = 'suspended' and p.suspended_until is not null and p.suspended_until <= now()))
   )
 $fn$;
+
+create or replace function private.is_admin()
+returns boolean
+language sql stable security definer set search_path = ''
+as $fn$ select private.current_role() = 'admin' and private.is_active() $fn$;
+
+create or replace function private.is_staff()
+returns boolean
+language sql stable security definer set search_path = ''
+as $fn$ select private.current_role() in ('moderator', 'admin') and private.is_active() $fn$;
 
 revoke execute on function private.current_role() from public;
 revoke execute on function private.is_admin() from public;
@@ -145,6 +146,18 @@ create policy "profiles: public or own or staff read" on public.profiles
 drop policy if exists "profiles: owner updates" on public.profiles;
 create policy "profiles: owner updates" on public.profiles
   for update using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+-- Sharing photographs requires an active account with a recorded 18+ self-attestation.
+drop policy if exists "photos: owner adds" on public.photos;
+create policy "photos: owner adds" on public.photos
+  for insert with check (owner_id = (select auth.uid()) and private.is_active());
+drop policy if exists "photos bucket: owner uploads" on storage.objects;
+create policy "photos bucket: owner uploads" on storage.objects
+  for insert with check (
+    bucket_id = 'photos'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and private.is_active()
+  );
 
 -- Consent to biometric processing (face scans), recorded per purpose --------------------------------
 create table if not exists public.biometric_consents (

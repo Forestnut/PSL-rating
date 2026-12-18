@@ -24,6 +24,7 @@ end $$;
 grant execute on all functions in schema tests to authenticated;
 
 insert into auth.users (id) select tests.uid(i) from generate_series(1, 3) i;
+update public.profiles set age_confirmed_18_plus = true;
 -- u1 owns the set, u2 is the friend, u3 is a stranger. Photos: u1 has two, u2 one, u3 one.
 insert into public.photos (id, owner_id, storage_path, sex, consent_given) values
   ('a0000000-0000-0000-0000-000000000001', tests.uid(1), tests.uid(1) || '/a.jpg', 'male', true),
