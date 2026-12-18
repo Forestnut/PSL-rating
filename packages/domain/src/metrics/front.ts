@@ -257,16 +257,16 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     group: "Overall proportions",
     views: ["front", "threeQuarter"],
     unit: "ratio",
-    formula: "(pupil.l → pupil.r) / (pupillary line → subnasale)",
+    formula: "(pupil.l → pupil.r) / (pupillary line → labrale.superius)",
     description:
-      "Interpupillary distance divided by the vertical distance from the pupillary line to the nasal base. A compact midface scores high; a long midface scores low.",
+      "Interpupillary distance divided by the vertical distance from the pupillary line to the upper vermilion border. A compact midface scores high; a long midface scores low.",
     interpretation: {
       low: "Long midface relative to eye spacing.",
       typical: "Balanced midface compactness.",
       high: "Very compact midface.",
     },
     evidence: "contested",
-    sources: ["pupil.l", "pupil.r", "subnasale"],
+    sources: ["pupil.l", "pupil.r", "labrale.superius"],
     reference: {
       kind: "band",
       min: 0.95,
@@ -280,21 +280,21 @@ export const FRONT_METRICS: readonly MetricDef[] = [
       const ipd = r.interpupillaryDistance();
       const pl = r.get("pupil.l");
       const pr = r.get("pupil.r");
-      const sn = r.get("subnasale");
-      if (!ipd || !pl || !pr || !sn) return null;
+      const ls = r.get("labrale.superius");
+      if (!ipd || !pl || !pr || !ls) return null;
       const axis = facialAxisDir(r);
       const pupilLine = mid2(pl, pr);
-      const h = Math.abs((sn.x - pupilLine.x) * axis.x + (sn.y - pupilLine.y) * axis.y);
+      const h = Math.abs((ls.x - pupilLine.x) * axis.x + (ls.y - pupilLine.y) * axis.y);
       return h > 1 ? ipd / h : null;
     },
     overlay: (r) => {
       const pl = r.get("pupil.l");
       const pr = r.get("pupil.r");
-      const sn = r.get("subnasale");
+      const ls = r.get("labrale.superius");
       const primitives: OverlayPrimitive[] = [];
       if (pl && pr) primitives.push({ kind: "segment", from: pl, to: pr, label: "IPD" });
-      if (pl && pr && sn)
-        primitives.push({ kind: "segment", from: mid2(pl, pr), to: sn, label: "midface height", tone: "accent" });
+      if (pl && pr && ls)
+        primitives.push({ kind: "segment", from: mid2(pl, pr), to: ls, label: "midface height", tone: "accent" });
       return { primitives };
     },
   },

@@ -263,8 +263,11 @@ export interface Analysis {
  *         `smooth` while keeping synthetic `plateau` fixtures unchanged. Scores move for `smooth`
  *         analyses with front or three-quarter landmarks; `tests/score-golden-0.9.0.test.ts` holds
  *         the new record.
+ * 0.9.1 — `harmony.midfaceRatio` uses the pupillary line to labrale superius, matching its intended
+ *         lip-based lower boundary. Scores move for analyses where the metric is available;
+ *         `tests/score-golden-0.9.1.test.ts` holds the new record.
  */
-export const ENGINE_VERSION = "0.9.0";
+export const ENGINE_VERSION = "0.9.1";
 
 export const emptyAnalysis = (id: string, profile: ScoringProfile, ownerId: string = LOCAL_OWNER_ID): Analysis => ({
   schemaVersion: ANALYSIS_SCHEMA_VERSION,
