@@ -1,6 +1,6 @@
 """Fit the FaceLab calibration: region scores (+ sex) -> mean human rating.
 
-Usage:  python fit_calibration.py features.csv ../../packages/domain/src/scoring/calibration-london.json
+Usage:  python fit_calibration.py features.csv ../../packages/domain/src/scoring/calibration-london.json ENGINE_VERSION
 Needs numpy, pandas, scikit-learn, scipy. The result is plain data read by packages/domain.
 """
 import json
@@ -25,7 +25,7 @@ def _model():
     return make_pipeline(StandardScaler(), RidgeCV(alphas=ALPHAS))
 
 
-def fit_calibration(d, regions_prefix="region.", seed=0, folds=5, repeats=20):
+def fit_calibration(d, regions_prefix="region.", seed=0, folds=5, repeats=20, engine_version="0.9.4"):
     columns = [c for c in d.columns if c.startswith(regions_prefix) and d[c].notna().all() and d[c].std() > 0]
     names = [c[len(regions_prefix):] for c in columns]
     X, y = _design(d, columns), d["rating_mean"].to_numpy(float)
@@ -49,6 +49,7 @@ def fit_calibration(d, regions_prefix="region.", seed=0, folds=5, repeats=20):
     by_sex = {s: pd.Series(mean_oof[(d["sex"] == s).to_numpy()]) for s in ("male", "female")}
     return {
         "id": "london-v1",
+        "engineVersion": engine_version,
         "trainedOn": "Face Research Lab London Set (DeBruine & Jones 2017, CC BY 4.0)",
         "n": int(len(y)),
         "scale": {"min": 1, "max": 7},
@@ -71,8 +72,10 @@ def predict_from_model(model, regions, sex):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: fit_calibration.py features.csv output.json ENGINE_VERSION")
     src, dst = sys.argv[1], sys.argv[2]
-    m = fit_calibration(pd.read_csv(src))
+    m = fit_calibration(pd.read_csv(src), engine_version=sys.argv[3])
     with open(dst, "w", encoding="utf-8") as f:
         json.dump(m, f, indent=2, ensure_ascii=False)
         f.write("\n")

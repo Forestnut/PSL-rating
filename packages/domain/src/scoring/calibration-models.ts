@@ -2,6 +2,7 @@ import { BUILT_IN_PROFILES } from "./profiles";
 import type { ScoringProfile } from "./types";
 import london from "./calibration-london.json";
 import { applyCalibration, type CalibratedRating, type CalibrationModel, type CalibrationSex } from "./calibration";
+import { ENGINE_VERSION } from "../analysis/types";
 
 export const LONDON_MODEL = london as CalibrationModel;
 
@@ -11,6 +12,7 @@ export function estimateFromRegions(
   sex: CalibrationSex | null,
   model: CalibrationModel = LONDON_MODEL,
 ): CalibratedRating | null {
+  if (model.engineVersion !== ENGINE_VERSION) return null;
   const byId: Record<string, number | null> = {};
   for (const r of regions) byId[r.id] = r.score;
   return applyCalibration(model, { regions: byId, sex });
@@ -27,6 +29,6 @@ const CALIBRATED_FINGERPRINT = withoutLabels(BUILT_IN_PROFILES.find((p) => p.id 
  * analyses scored with exactly that profile (same weights, curves and version). Any edit, copy or
  * later version of the profile needs a new fit first.
  */
-export function isCalibratedProfile(profile: ScoringProfile): boolean {
-  return withoutLabels(profile) === CALIBRATED_FINGERPRINT;
+export function isCalibratedProfile(profile: ScoringProfile, model: CalibrationModel = LONDON_MODEL): boolean {
+  return model.engineVersion === ENGINE_VERSION && withoutLabels(profile) === CALIBRATED_FINGERPRINT;
 }

@@ -3,6 +3,7 @@ import { applyCalibration, type CalibrationModel } from "../src/scoring/calibrat
 
 const model: CalibrationModel = {
   id: "test",
+  engineVersion: "0.9.4",
   trainedOn: "synthetic",
   n: 100,
   scale: { min: 1, max: 7 },
@@ -51,6 +52,7 @@ describe("shipped London model", () => {
   it("is well-formed and honest about its limits", () => {
     const m = london as CalibrationModel;
     expect(m.n).toBe(102);
+    expect(m.engineVersion).toBe("0.9.4");
     expect(m.cvR).toBeGreaterThan(0);
     expect(m.cvR).toBeLessThan(0.7); // a weak-to-moderate model must not claim more
     for (const r of Object.keys(m.regionWeights)) expect(m.referenceScore[r]).toBeTypeOf("number");
@@ -74,6 +76,7 @@ describe("estimateFromRegions", () => {
     expect(estimateFromRegions(regionsAt(70), null)).toBeNull();
     expect(estimateFromRegions(regionsAt(null), "male")).toBeNull();
     expect(estimateFromRegions([], "male")).toBeNull();
+    expect(estimateFromRegions(regionsAt(70), "male", { ...LONDON_MODEL, engineVersion: "0.9.3" })).toBeNull();
   });
 });
 
@@ -91,5 +94,6 @@ describe("isCalibratedProfile", () => {
     expect(isCalibratedProfile({ ...psl, version: psl.version - 1 })).toBe(false);
     expect(isCalibratedProfile({ ...psl, aggregation: "geometric" as never })).toBe(false);
     expect(isCalibratedProfile({ ...psl, metricWeights: { "jaw.gonial": 3 } as never })).toBe(false);
+    expect(isCalibratedProfile(psl, { ...LONDON_MODEL, engineVersion: "0.9.3" })).toBe(false);
   });
 });

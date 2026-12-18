@@ -1,5 +1,6 @@
 {
   "id": "london-v1",
+  "engineVersion": "0.9.4",
   "trainedOn": "Face Research Lab London Set (DeBruine & Jones 2017, CC BY 4.0)",
   "n": 102,
   "scale": {
