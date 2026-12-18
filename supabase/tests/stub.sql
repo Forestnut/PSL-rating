@@ -1,7 +1,11 @@
 -- A stand-in for the parts of Supabase the migrations touch (auth.users, auth.uid(), storage), so the
 -- migrations and their row level security can be tested on a plain local Postgres.
 create schema auth;
-create table auth.users (id uuid primary key);
+create table auth.users (
+  id uuid primary key,
+  email text unique,
+  raw_user_meta_data jsonb not null default '{}'::jsonb
+);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
 create schema storage;
 create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
