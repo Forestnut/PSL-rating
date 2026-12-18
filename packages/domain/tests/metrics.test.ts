@@ -88,8 +88,8 @@ describe("front-view metrics on the synthetic face", () => {
     expect(value("harmony.fwhr")).toBeCloseTo(480 / 272, 6);
   });
 
-  it("computes the midface ratio from IPD and pupillary-to-subnasale height", () => {
-    expect(value("harmony.midfaceRatio")).toBeCloseTo(220 / 166, 6);
+  it("computes the midface ratio from IPD and pupillary-to-upper-lip height", () => {
+    expect(value("harmony.midfaceRatio")).toBeCloseTo(220 / 230, 6);
   });
 
   it("computes the jaw contour angle", () => {
