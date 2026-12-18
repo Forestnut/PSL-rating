@@ -91,11 +91,11 @@ describe("the second aggregation is the engine's", () => {
     expect(compared).toBe(3 * 4 * 2 * (4 + 2 + 4));
   });
 
-  it("the faces are the fixtures of the scoring design: 9.35 with a front photograph, 8.25 with a side one added", () => {
-    expect(engine("ideal", "front").display).toBe(9.35);
-    expect(engine("ideal", "front+side").display).toBe(8.27);
-    expect(engine("uneven", "front").display).toBe(9);
-    expect(engine("uneven", "front+side").display).toBe(7.84);
+  it("the faces are the fixtures of the scoring design: 9.57 with a front photograph, 8.48 with a side one added", () => {
+    expect(engine("ideal", "front").display).toBe(9.57);
+    expect(engine("ideal", "front+side").display).toBe(8.48);
+    expect(engine("uneven", "front").display).toBe(9.23);
+    expect(engine("uneven", "front+side").display).toBe(8.06);
   });
 
   it("the scores of both faces are spread out, so a change of weights has something to move", () => {
@@ -147,24 +147,24 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
 
   it("PSL, penalty 40: the three variants on the four sets of photographs", () => {
     const options = { policy: penalize(40) };
-    expect(variants("ideal", "front", options)).toEqual({ today: 7.66, exempt: 7.92, penalised: 7.14 });
-    expect(variants("ideal", "front+threeQuarter", options)).toEqual({ today: 7.66, exempt: 7.92, penalised: 7.14 });
-    expect(variants("ideal", "front+side", options)).toEqual({ today: 7.24, exempt: 7.24, penalised: 7.24 });
+    expect(variants("ideal", "front", options)).toEqual({ today: 7.86, exempt: 8.12, penalised: 7.33 });
+    expect(variants("ideal", "front+threeQuarter", options)).toEqual({ today: 7.86, exempt: 8.12, penalised: 7.33 });
+    expect(variants("ideal", "front+side", options)).toEqual({ today: 7.43, exempt: 7.43, penalised: 7.43 });
     expect(variants("ideal", "front+threeQuarter+side", options)).toEqual({
-      today: 7.24,
-      exempt: 7.24,
-      penalised: 7.24,
+      today: 7.43,
+      exempt: 7.43,
+      penalised: 7.43,
     });
-    expect(variants("uneven", "front", options)).toEqual({ today: 7.47, exempt: 7.7, penalised: 6.94 });
-    expect(variants("uneven", "front+side", options)).toEqual({ today: 6.94, exempt: 6.94, penalised: 6.94 });
+    expect(variants("uneven", "front", options)).toEqual({ today: 7.67, exempt: 7.91, penalised: 7.14 });
+    expect(variants("uneven", "front+side", options)).toEqual({ today: 7.14, exempt: 7.14, penalised: 7.14 });
   });
 
   it("PSL, penalty 0: the same, with the penalty at the bottom of the scale", () => {
     const options = { policy: penalize(0) };
-    expect(variants("ideal", "front", options)).toEqual({ today: 6.45, exempt: 6.88, penalised: 5.52 });
-    expect(variants("ideal", "front+side", options)).toEqual({ today: 6.31, exempt: 6.31, penalised: 6.31 });
-    expect(variants("uneven", "front", options)).toEqual({ today: 6.25, exempt: 6.67, penalised: 5.32 });
-    expect(variants("uneven", "front+side", options)).toEqual({ today: 6.02, exempt: 6.02, penalised: 6.02 });
+    expect(variants("ideal", "front", options)).toEqual({ today: 6.64, exempt: 7.08, penalised: 5.72 });
+    expect(variants("ideal", "front+side", options)).toEqual({ today: 6.5, exempt: 6.5, penalised: 6.5 });
+    expect(variants("uneven", "front", options)).toEqual({ today: 6.46, exempt: 6.87, penalised: 5.53 });
+    expect(variants("uneven", "front+side", options)).toEqual({ today: 6.22, exempt: 6.22, penalised: 6.22 });
   });
 
   it("engine 0.6.0: variant C by default, variant B where the profile exempts a missing photograph", () => {
@@ -189,12 +189,12 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
     expect(today.layers.pillars).toBeCloseTo(exempt.layers.pillars as number, 9);
     expect(today.layers.regions).toBeCloseTo(penalised.layers.regions as number, 9);
     expect([today.layers.pillars, today.layers.regions].map((value) => (value as number).toFixed(2))).toEqual([
-      "83.02",
-      "69.20",
+      "83.74",
+      "72.16",
     ]);
     expect([exempt.layers.regions, penalised.layers.pillars].map((value) => (value as number).toFixed(2))).toEqual([
-      "73.61",
-      "66.44",
+      "76.57",
+      "67.01",
     ]);
     // 32 inputs wait for a side photograph; the "Side harmony" pillar has nothing else.
     expect(computation.scores.missing.filter((input) => input.state === "no-view").length).toBe(32);
@@ -204,8 +204,8 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
 
   it("a profile without regions did not penalise a missing photograph at all under the 0.5 rule", () => {
     for (const [profile, renormalized, penalised40, penalised0] of [
-      ["proportion", 91.7, 72, 56.4],
-      ["angularity-focus", 91.3, 63.9, 42.5],
+      ["proportion", 92.8, 72.7, 57.2],
+      ["angularity-focus", 91.8, 64.2, 42.8],
     ] as const) {
       expect(engine("ideal", "front", { profile }).display).toBe(renormalized);
       const forty = variants("ideal", "front", { profile, policy: penalize(40) });
@@ -217,16 +217,16 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
     }
     // Proportion asks for no features, so with every front landmark placed nothing is absent in a
     // pillar that has a photograph: `penalize` gives exactly the score `renormalize` gives.
-    expect(variants("ideal", "front", { profile: "proportion", policy: penalize(40) }).today).toBe(91.7);
-    expect(variants("ideal", "front", { profile: "proportion", policy: penalize(0) }).today).toBe(91.7);
+    expect(variants("ideal", "front", { profile: "proportion", policy: penalize(40) }).today).toBe(92.8);
+    expect(variants("ideal", "front", { profile: "proportion", policy: penalize(0) }).today).toBe(92.8);
     // Angularity focus asks for four features; unrated, they are penalised — the 32 side inputs are not.
-    expect(variants("ideal", "front", { profile: "angularity-focus", policy: penalize(40) }).today).toBe(88.4);
-    expect(variants("ideal", "front", { profile: "angularity-focus", policy: penalize(0) }).today).toBe(86.1);
+    expect(variants("ideal", "front", { profile: "angularity-focus", policy: penalize(40) }).today).toBe(88.8);
+    expect(variants("ideal", "front", { profile: "angularity-focus", policy: penalize(0) }).today).toBe(86.5);
   });
 
   it("a side photograph that was added and not marked: free under the 0.5 rule, penalised under either consistent rule", () => {
     const options = { policy: penalize(40), unmarked: ["side" as ViewType] };
-    expect(variants("ideal", "front", options)).toEqual({ today: 7.66, exempt: 7.14, penalised: 7.14 });
+    expect(variants("ideal", "front", options)).toEqual({ today: 7.86, exempt: 7.33, penalised: 7.33 });
     const analysis = buildAnalysis("ideal", "front", options);
     const missing = computeAnalysis(analysis).scores.missing;
     expect(missing.filter((input) => input.state === "no-view").length).toBe(0);
@@ -396,7 +396,7 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
     // ones, and the value starts to matter: half a point of 100 between the extremes.
     const low = engine("ideal", "front+side", { landmarks: withUniformConfidence(0.3) });
     const high = engine("ideal", "front+side", { landmarks: withUniformConfidence(1) });
-    expect([low.display, high.display]).toEqual([8.22, 8.27]);
+    expect([low.display, high.display]).toEqual([8.44, 8.48]);
     expect((high.raw as number) - (low.raw as number)).toBeCloseTo(0.5007, 2);
   });
 
@@ -475,30 +475,30 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
   };
 
   it("PSL: every detected point corrected — keep, 1, at least 0.92", () => {
-    expect(d5("ideal", "front", "all")).toEqual({ shown: [9.34, 9.35, 9.35], moved: [0.023, 0.023] });
-    expect(d5("ideal", "front+threeQuarter", "all")).toEqual({ shown: [9.34, 9.35, 9.35], moved: [0.023, 0.023] });
-    expect(d5("ideal", "front+side", "all")).toEqual({ shown: [8.27, 8.27, 8.26], moved: [-0.049, -0.09] });
+    expect(d5("ideal", "front", "all")).toEqual({ shown: [9.57, 9.57, 9.57], moved: [-0.016, -0.016] });
+    expect(d5("ideal", "front+threeQuarter", "all")).toEqual({ shown: [9.57, 9.57, 9.57], moved: [-0.016, -0.016] });
+    expect(d5("ideal", "front+side", "all")).toEqual({ shown: [8.49, 8.48, 8.48], moved: [-0.088, -0.128] });
     expect(d5("ideal", "front+threeQuarter+side", "all")).toEqual({
-      shown: [8.27, 8.27, 8.26],
-      moved: [-0.049, -0.09],
+      shown: [8.49, 8.48, 8.48],
+      moved: [-0.088, -0.128],
     });
     // The usual profile: the detector found no face on it and every point of it was placed by hand.
     expect(d5("ideal", "front+side", "all", { sideByHand: true })).toEqual({
-      shown: [8.24, 8.27, 8.25],
-      moved: [0.269, 0.053],
+      shown: [8.46, 8.48, 8.46],
+      moved: [0.23, 0.014],
     });
-    expect(d5("uneven", "front", "all")).toEqual({ shown: [9, 9, 9], moved: [0.02, 0.02] });
-    expect(d5("uneven", "front+side", "all")).toEqual({ shown: [7.83, 7.84, 7.83], moved: [0.004, -0.048] });
+    expect(d5("uneven", "front", "all")).toEqual({ shown: [9.24, 9.23, 9.23], moved: [-0.022, -0.022] });
+    expect(d5("uneven", "front+side", "all")).toEqual({ shown: [8.07, 8.06, 8.06], moved: [-0.037, -0.089] });
     expect(d5("uneven", "front+side", "all", { sideByHand: true })).toEqual({
-      shown: [7.81, 7.84, 7.82],
-      moved: [0.278, 0.053],
+      shown: [8.04, 8.06, 8.04],
+      moved: [0.237, 0.011],
     });
   });
 
   it("PSL: only the hairline corrected, and only the points the table calls uncertain", () => {
-    expect(d5("ideal", "front", "trichion")).toEqual({ shown: [9.34, 9.35, 9.35], moved: [0.031, 0.023] });
-    expect(d5("ideal", "front+side", "trichion")).toEqual({ shown: [8.27, 8.28, 8.28], moved: [0.071, 0.052] });
-    expect(d5("ideal", "front+side", "uncertain")).toEqual({ shown: [8.27, 8.26, 8.26], moved: [-0.106, -0.09] });
+    expect(d5("ideal", "front", "trichion")).toEqual({ shown: [9.57, 9.57, 9.57], moved: [-0.022, -0.016] });
+    expect(d5("ideal", "front+side", "trichion")).toEqual({ shown: [8.49, 8.49, 8.49], moved: [0.018, 0.013] });
+    expect(d5("ideal", "front+side", "uncertain")).toEqual({ shown: [8.49, 8.48, 8.48], moved: [-0.158, -0.128] });
   });
 
   it("across the built-in profiles, both faces and every set of photographs: under 0.6 of 100, in either direction", () => {
@@ -524,7 +524,7 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
       }
     }
     expect(cases).toBe(3 * 2 * (4 + 2) * 3 * 2);
-    expect(largest).toBe(0.428);
+    expect(largest).toBe(0.426);
     // A correction that counts for more does not mean a higher score: it moves both ways.
     expect(up).toBeGreaterThan(40);
     expect(down).toBeGreaterThan(40);
@@ -543,12 +543,12 @@ describe("coverage without a threshold (P1, P2 — built in 0.6.0)", () => {
   it("a front photograph alone stays partial once the features are rated: 32 inputs and a whole pillar are still missing", () => {
     const before = basisOf(buildAnalysis("ideal", "front"));
     expect({ score: before.score, inputs: before.inputs, partial: before.partial }).toEqual({
-      score: 9.35,
+      score: 9.57,
       inputs: { scored: 61, asked: 125 },
       partial: true,
     });
     expect([before.coverage, before.photoCoverage].map((value) => (value * 100).toFixed(1))).toEqual(["55.1", "71.2"]);
-    expect(before.range).toEqual({ low: 5.52, high: 9.57 });
+    expect(before.range).toEqual({ low: 5.72, high: 9.76 });
 
     const rated = buildAnalysis("ideal", "front", { rated: { count: 32, value: 70 } });
     const after = basisOf(rated);
@@ -559,14 +559,14 @@ describe("coverage without a threshold (P1, P2 — built in 0.6.0)", () => {
       features: after.features,
       partial: after.partial,
     }).toEqual({
-      score: 8.7,
+      score: 8.89,
       inputs: { scored: 93, asked: 125 },
       metrics: { scored: 61, asked: 93 },
       features: { rated: 32, asked: 32 },
       partial: true,
     });
     expect((after.coverage * 100).toFixed(1)).toBe("80.5");
-    expect(after.range).toEqual({ low: 7.13, high: 8.88 });
+    expect(after.range).toEqual({ low: 7.32, high: 9.07 });
     expect(after.gaps).toEqual(["Add a side photograph: 32 inputs need one."]);
     const report = computeAnalysis(rated).scores;
     expect(report.pillars.find((pillar) => pillar.id === "harmony.side")).toMatchObject({ score: null, coverage: 0 });
@@ -606,15 +606,15 @@ describe("coverage without a threshold (P1, P2 — built in 0.6.0)", () => {
       inputs: six.inputs,
       partial: six.partial,
       coverage: (six.coverage * 100).toFixed(1),
-    }).toEqual({ score: 8.18, inputs: { scored: 98, asked: 125 }, partial: true, coverage: "79.6" });
+    }).toEqual({ score: 8.38, inputs: { scored: 98, asked: 125 }, partial: true, coverage: "79.6" });
     expect({
       score: seven.score,
       inputs: seven.inputs,
       partial: seven.partial,
       coverage: (seven.coverage * 100).toFixed(1),
-    }).toEqual({ score: 8.18, inputs: { scored: 99, asked: 125 }, partial: true, coverage: "80.3" });
-    expect(six.range).toEqual({ low: 6.65, high: 8.49 });
-    expect(seven.range).toEqual({ low: 6.69, high: 8.47 });
+    }).toEqual({ score: 8.38, inputs: { scored: 99, asked: 125 }, partial: true, coverage: "80.3" });
+    expect(six.range).toEqual({ low: 6.84, high: 8.68 });
+    expect(seven.range).toEqual({ low: 6.89, high: 8.66 });
   });
 
   it("what the headline says, in the app's own words: counted inputs and what is missing; complete only when nothing is", () => {
@@ -636,12 +636,12 @@ describe("coverage without a threshold (P1, P2 — built in 0.6.0)", () => {
       const basis = basisOf(buildAnalysis("ideal", photos, { rated: { count: rated, value: 70 } }));
       return `${basis.score} | ${basis.inputs.scored}/${basis.inputs.asked} | ${(basis.coverage * 100).toFixed(1)} % | ${basis.partial ? "partial" : "—"} | ${basis.range.low}–${basis.range.high}`;
     };
-    expect(row("front", 0)).toBe("9.35 | 61/125 | 55.1 % | partial | 5.52–9.57");
-    expect(row("front+threeQuarter", 0)).toBe("9.35 | 61/125 | 55.1 % | partial | 5.52–9.57");
-    expect(row("front+side", 0)).toBe("8.27 | 92/125 | 74.3 % | partial | 6.31–8.63");
-    expect(row("front+threeQuarter+side", 0)).toBe("8.27 | 92/125 | 74.3 % | partial | 6.31–8.63");
-    expect(row("front", 32)).toBe("8.7 | 93/125 | 80.5 % | partial | 7.13–8.88");
-    expect(row("front+side", 32)).toBe("7.93 | 124/125 | 99.7 % | partial | 7.92–7.94");
+    expect(row("front", 0)).toBe("9.57 | 61/125 | 55.1 % | partial | 5.72–9.76");
+    expect(row("front+threeQuarter", 0)).toBe("9.57 | 61/125 | 55.1 % | partial | 5.72–9.76");
+    expect(row("front+side", 0)).toBe("8.48 | 92/125 | 74.3 % | partial | 6.5–8.82");
+    expect(row("front+threeQuarter+side", 0)).toBe("8.48 | 92/125 | 74.3 % | partial | 6.5–8.82");
+    expect(row("front", 32)).toBe("8.89 | 93/125 | 80.5 % | partial | 7.32–9.07");
+    expect(row("front+side", 32)).toBe("8.12 | 124/125 | 99.7 % | partial | 8.11–8.13");
   });
 
   it("the two ends hold the score between them, and close as inputs arrive", () => {

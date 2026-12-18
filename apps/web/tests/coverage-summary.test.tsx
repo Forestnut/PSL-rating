@@ -76,7 +76,7 @@ describe("partial model", () => {
     const html = renderToString(<PartialModelNotice report={frontOnly} scale={frontOnly.scale} />);
     expect(html).toContain(`data-low="${frontOnly.range!.low!.toFixed(4)}"`);
     expect(text(html)).toMatch(
-      /With every missing input at 0 it would be 5\.52 \/ 10 ?; with every one at 100, 9\.57 \/ 10 ?\./,
+      /With every missing input at 0 it would be 5\.72 \/ 10 ?; with every one at 100, 9\.76 \/ 10 ?\./,
     );
   });
 
@@ -100,7 +100,7 @@ describe("partial model", () => {
     const html = renderToString(
       <ScoreDial
         score={frontOnly.raw}
-        display="9.35"
+        display="9.57"
         label="PSL"
         tier={frontOnly.tier}
         coverage={frontOnly.coverage}
@@ -109,8 +109,8 @@ describe("partial model", () => {
     );
     expect(html).toContain('data-partial="true"');
     expect(text(html)).toContain("Partial score · 55% of the model");
-    expect(html).toContain('aria-label="PSL: 9.35 — partial, from 55% of the model"');
-    expect(text(html)).toContain("9.35"); // the score is shown as it is
+    expect(html).toContain('aria-label="PSL: 9.57 — partial, from 55% of the model"');
+    expect(text(html)).toContain("9.57"); // the score is shown as it is
 
     const whole = renderToString(<ScoreDial score={80} display="8.2" label="PSL" coverage={0.91} partial={false} />);
     expect(whole).toContain('data-partial="false"');
@@ -119,10 +119,10 @@ describe("partial model", () => {
 
     // From engine 0.6.0 the dial counts inputs.
     const counted = renderToString(
-      <ScoreDial score={frontOnly.raw} display="9.35" label="PSL" partial basis={frontOnly.basis} />,
+      <ScoreDial score={frontOnly.raw} display="9.57" label="PSL" partial basis={frontOnly.basis} />,
     );
     expect(text(counted)).toContain("Partial score · 61 of 125 measurements");
-    expect(counted).toContain('aria-label="PSL: 9.35 — partial, from 61 of 125 measurements"');
+    expect(counted).toContain('aria-label="PSL: 9.57 — partial, from 61 of 125 measurements"');
     const complete = renderToString(
       <ScoreDial score={80} display="8.2" label="PSL" partial={false} basis={{ scored: 125, asked: 125 }} />,
     );
@@ -183,7 +183,7 @@ describe("coverage across engine versions", () => {
   it("a snapshot keeps both figures and the version that counted them", () => {
     const analysis = analysisWith({ front: frontSet() });
     const snapshot = createSnapshot(analysis, computeAnalysis(analysis));
-    expect(snapshot.engineVersion).toBe("0.9.0");
+    expect(snapshot.engineVersion).toBe("0.9.1");
     expect(snapshot.summary.coverage).toBe(snapshot.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(snapshot.scores.photoCoverage);
     expect(hasModelCoverage(snapshot.scores)).toBe(true);
