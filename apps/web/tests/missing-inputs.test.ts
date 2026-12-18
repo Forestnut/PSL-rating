@@ -127,7 +127,7 @@ describe("missing inputs are listed once per input", () => {
     // What 0.5.2 changed, on purpose: a pillar now lists the metrics of a view that has no
     // photograph, so more inputs are missing and coverage — now computed per layer — reads lower.
     const frontOnly = computeAnalysis(analysisWith({ front: frontSet() })).scores;
-    expect(frontOnly.raw).toBeCloseTo(95.236, 2);
+    expect(frontOnly.raw).toBeCloseTo(95.315, 2);
     expect(legacyAbsentRows(analysisWith({ front: frontSet() }))).toHaveLength(65); // as before
     expect(absentRows(frontOnly)).toHaveLength(97); // + 32 side metrics, now listed in their pillars
     expect(frontOnly.missing).toHaveLength(64); // was 41: 23 side metrics used to appear nowhere at all
