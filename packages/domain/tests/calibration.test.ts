@@ -3,7 +3,7 @@ import { applyCalibration, type CalibrationModel } from "../src/scoring/calibrat
 
 const model: CalibrationModel = {
   id: "test",
-  engineVersion: "0.9.4",
+  engineVersion: "0.9.5",
   trainedOn: "synthetic",
   n: 100,
   scale: { min: 1, max: 7 },
@@ -68,7 +68,7 @@ describe("estimateFromRegions", () => {
   const regionsAt = (score: number | null) => Object.keys(LONDON_MODEL.regionWeights).map((id) => ({ id, score }));
 
   it("estimates from engine region results with the London model", () => {
-    const e = estimateFromRegions(regionsAt(70), "female");
+    const e = estimateFromRegions(regionsAt(70), "female", { ...LONDON_MODEL, engineVersion: "0.9.5" });
     expect(e?.rating).toBeGreaterThan(1);
     expect(e?.rating).toBeLessThan(7);
   });
@@ -86,7 +86,8 @@ import { isCalibratedProfile } from "../src/scoring/calibration-models";
 describe("isCalibratedProfile", () => {
   const psl = BUILT_IN_PROFILES.find((p) => p.id === "psl")!;
   it("accepts the built-in PSL profile as shipped", () => {
-    expect(isCalibratedProfile(psl)).toBe(true);
+    expect(isCalibratedProfile(psl)).toBe(false); // shipped London fit predates the current engine
+    expect(isCalibratedProfile(psl, { ...LONDON_MODEL, engineVersion: "0.9.5" })).toBe(true);
   });
   it("rejects other profiles, edited copies and older versions", () => {
     expect(isCalibratedProfile({ ...psl, id: "custom-1", builtIn: false })).toBe(false);

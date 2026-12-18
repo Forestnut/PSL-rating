@@ -25,7 +25,7 @@ def _model():
     return make_pipeline(StandardScaler(), RidgeCV(alphas=ALPHAS))
 
 
-def fit_calibration(d, regions_prefix="region.", seed=0, folds=5, repeats=20, engine_version="0.9.4"):
+def fit_calibration(d, engine_version, regions_prefix="region.", seed=0, folds=5, repeats=20):
     columns = [c for c in d.columns if c.startswith(regions_prefix) and d[c].notna().all() and d[c].std() > 0]
     names = [c[len(regions_prefix):] for c in columns]
     X, y = _design(d, columns), d["rating_mean"].to_numpy(float)

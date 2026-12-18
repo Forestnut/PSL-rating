@@ -268,6 +268,14 @@ describe("degenerate inputs", () => {
     expect(shaky.reliability).toBeLessThan(confident.reliability);
   });
 
+  it("discounts trichion-based metrics because the hairline is a variable boundary", () => {
+    const resolver = frontResolver();
+    const eyeSeparation = evaluateMetric(METRIC_BY_ID["harmony.eyeSeparation"], resolver, { view: "front" });
+    const upperThird = evaluateMetric(METRIC_BY_ID["harmony.thirds.upper"], resolver, { view: "front" });
+    expect(upperThird.reliability).toBeCloseTo(eyeSeparation.reliability * 0.8, 8);
+    expect(upperThird.value).not.toBeNull();
+  });
+
   it("applies a manual override while keeping the base score", () => {
     const result = evaluateMetric(METRIC_BY_ID["harmony.intercanthalEyeWidth"], frontResolver(), {
       view: "front",

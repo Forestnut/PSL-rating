@@ -76,7 +76,7 @@ describe("partial model", () => {
     const html = renderToString(<PartialModelNotice report={frontOnly} scale={frontOnly.scale} />);
     expect(html).toContain(`data-low="${frontOnly.range!.low!.toFixed(4)}"`);
     expect(text(html)).toMatch(
-      /With every missing input at 0 it would be 5\.72 \/ 10 ?; with every one at 100, 9\.76 \/ 10 ?\./,
+      /With every missing input at 0 it would be 5\.71 \/ 10 ?; with every one at 100, 9\.76 \/ 10 ?\./,
     );
   });
 
@@ -183,7 +183,7 @@ describe("coverage across engine versions", () => {
   it("a snapshot keeps both figures and the version that counted them", () => {
     const analysis = analysisWith({ front: frontSet() });
     const snapshot = createSnapshot(analysis, computeAnalysis(analysis));
-    expect(snapshot.engineVersion).toBe("0.9.4");
+    expect(snapshot.engineVersion).toBe("0.9.5");
     expect(snapshot.summary.coverage).toBe(snapshot.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(snapshot.scores.photoCoverage);
     expect(hasModelCoverage(snapshot.scores)).toBe(true);
