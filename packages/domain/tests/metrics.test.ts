@@ -110,6 +110,25 @@ describe("front-view metrics on the synthetic face", () => {
   });
 });
 
+describe("Farkas adult reference bands", () => {
+  it("selects male and female frontal and jaw-taper indices", () => {
+    const mouth = METRIC_BY_ID["harmony.mouthFaceWidth"];
+    const taper = METRIC_BY_ID["angularity.jawTaper"];
+    const resolver = frontResolver();
+    const maleMouth = evaluateMetric(mouth, resolver, { view: "front", sex: "male" }).reference;
+    const femaleMouth = evaluateMetric(mouth, resolver, { view: "front", sex: "female" }).reference;
+    const maleTaper = evaluateMetric(taper, resolver, { view: "front", sex: "male" }).reference;
+    const femaleTaper = evaluateMetric(taper, resolver, { view: "front", sex: "female" }).reference;
+    const unspecifiedMouth = evaluateMetric(mouth, resolver, { view: "front" }).reference;
+
+    expect(maleMouth).toMatchObject({ min: 0.339, max: 0.439, evidence: "established" });
+    expect(femaleMouth).toMatchObject({ min: 0.334, max: 0.434, evidence: "established" });
+    expect(maleTaper).toMatchObject({ min: 0.216, max: 0.368, evidence: "established" });
+    expect(femaleTaper).toMatchObject({ min: 0.215, max: 0.383, evidence: "established" });
+    expect(unspecifiedMouth).toMatchObject({ min: 0.34, max: 0.42, evidence: "heuristic" });
+  });
+});
+
 describe("side-view metrics on the synthetic profile", () => {
   it("computes the total facial convexity angle", () => {
     const angle = value("profile.facialConvexity", sideResolver(), "side");
