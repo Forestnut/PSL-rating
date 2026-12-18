@@ -210,6 +210,60 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     compute: (r) => r.ratio(r.faceHeight(), r.bizygomaticWidth()),
   },
   {
+    id: "harmony.morphologicalFaceIndex",
+    label: "Morphological facial index",
+    abbreviation: "MFI",
+    category: "harmony.front.balance",
+    group: "Overall proportions",
+    views: ["front"],
+    unit: "index",
+    formula: "100 × nasion → menton / zygion.l → zygion.r",
+    description:
+      "Nasion-to-menton facial height relative to bizygomatic width. It describes facial shape, not attractiveness; the reference values are population-specific.",
+    interpretation: {
+      low: "Broader face relative to nasion-to-chin height.",
+      typical: "Facial height and width within the reference band.",
+      high: "Longer, narrower face relative to the reference band.",
+    },
+    evidence: "established",
+    source: "Farkas & Munro, Anthropometric Facial Proportions in Medicine (1987), Table 6-4",
+    sources: ["nasion", "menton", "zygion.l", "zygion.r"],
+    reference: {
+      kind: "band",
+      min: 77,
+      max: 99,
+      tolerance: 5,
+      evidence: "established",
+      source: "Farkas & Munro (1987), Table 6-4",
+      note: "Sex-specific bands use young-adult North American White means ±2 SD; combined band is a fallback, not a universal norm.",
+      bySex: {
+        male: {
+          kind: "band",
+          min: 78.3,
+          max: 98.7,
+          tolerance: 5.1,
+          evidence: "established",
+          source: "Farkas & Munro (1987), Table 6-4: facial index 88.5 ±5.1",
+        },
+        female: {
+          kind: "band",
+          min: 77,
+          max: 95.4,
+          tolerance: 4.6,
+          evidence: "established",
+          source: "Farkas & Munro (1987), Table 6-4: facial index 86.2 ±4.6",
+        },
+      },
+    },
+    weight: 0.6,
+    compute: (r) => {
+      const height = r.dist("nasion", "menton");
+      const width = r.bizygomaticWidth();
+      const ratio = r.ratio(height, width);
+      return ratio === null ? null : ratio * 100;
+    },
+  },
+  {
     id: "harmony.fwhr",
     label: "Facial width-to-height ratio",
     abbreviation: "fWHR",

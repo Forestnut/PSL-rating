@@ -62,7 +62,7 @@ describe("partial model", () => {
     expect(html).toContain(`data-coverage="${frontOnly.coverage.toFixed(4)}"`);
     const shown = text(html);
     expect(shown).toContain("Partial score");
-    expect(shown).toContain("This score rests on 61 of the 125 inputs the profile asks for.");
+    expect(shown).toContain("This score rests on 62 of the 126 inputs the profile asks for.");
     expect(shown).toContain("says nothing about the rest");
     expect(shown).toContain("Add a side photograph: 32 inputs need one.");
     expect(shown).toContain("Rate the features: 32 features are not rated.");
@@ -121,22 +121,22 @@ describe("partial model", () => {
     const counted = renderToString(
       <ScoreDial score={frontOnly.raw} display="9.57" label="PSL" partial basis={frontOnly.basis} />,
     );
-    expect(text(counted)).toContain("Partial score · 61 of 125 measurements");
-    expect(counted).toContain('aria-label="PSL: 9.57 — partial, from 61 of 125 measurements"');
+    expect(text(counted)).toContain("Partial score · 62 of 126 measurements");
+    expect(counted).toContain('aria-label="PSL: 9.57 — partial, from 62 of 126 measurements"');
     const complete = renderToString(
-      <ScoreDial score={80} display="8.2" label="PSL" partial={false} basis={{ scored: 125, asked: 125 }} />,
+      <ScoreDial score={80} display="8.2" label="PSL" partial={false} basis={{ scored: 126, asked: 126 }} />,
     );
-    expect(text(complete)).toContain("all 125 measurements");
+    expect(text(complete)).toContain("all 126 measurements");
   });
 
   it("gives the one-line headline (P1): counted inputs and what is missing; complete only when nothing is", () => {
     const html = renderToString(<CoverageNote report={frontOnly} />);
-    expect(text(html)).toBe("from 61 of 125 inputs · 32 need a side photograph · 32 features not rated");
+    expect(text(html)).toBe("from 62 of 126 inputs · 32 need a side photograph · 32 features not rated");
     expect(html).toContain('data-partial="true"');
     const whole = renderToString(
-      <CoverageNote report={{ coverage: 1, raw: 70, partial: false, gaps: [], basis: { scored: 125, asked: 125 } }} />,
+      <CoverageNote report={{ coverage: 1, raw: 70, partial: false, gaps: [], basis: { scored: 126, asked: 126 } }} />,
     );
-    expect(text(whole)).toBe("complete · all 125 inputs");
+    expect(text(whole)).toBe("complete · all 126 inputs");
     expect(whole).toContain('data-partial="false"');
     // A report stored before 0.6.0: a line only when it was partial.
     expect(renderToString(<CoverageNote report={{ coverage: 0.9, raw: 70, partial: false }} />)).toBe("");
@@ -183,7 +183,7 @@ describe("coverage across engine versions", () => {
   it("a snapshot keeps both figures and the version that counted them", () => {
     const analysis = analysisWith({ front: frontSet() });
     const snapshot = createSnapshot(analysis, computeAnalysis(analysis));
-    expect(snapshot.engineVersion).toBe("0.9.3");
+    expect(snapshot.engineVersion).toBe("0.9.4");
     expect(snapshot.summary.coverage).toBe(snapshot.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(snapshot.scores.photoCoverage);
     expect(hasModelCoverage(snapshot.scores)).toBe(true);
