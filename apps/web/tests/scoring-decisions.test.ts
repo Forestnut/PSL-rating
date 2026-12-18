@@ -94,8 +94,8 @@ describe("the second aggregation is the engine's", () => {
   it("the faces are the fixtures of the scoring design: 9.57 with a front photograph, 8.48 with a side one added", () => {
     expect(engine("ideal", "front").display).toBe(9.57);
     expect(engine("ideal", "front+side").display).toBe(8.48);
-    expect(engine("uneven", "front").display).toBe(9.23);
-    expect(engine("uneven", "front+side").display).toBe(8.06);
+    expect(engine("uneven", "front").display).toBe(9.17);
+    expect(engine("uneven", "front+side").display).toBe(8);
   });
 
   it("the scores of both faces are spread out, so a change of weights has something to move", () => {
@@ -155,16 +155,16 @@ describe("D2 — `penalize` and a photograph that was never added", () => {
       exempt: 7.43,
       penalised: 7.43,
     });
-    expect(variants("uneven", "front", options)).toEqual({ today: 7.67, exempt: 7.91, penalised: 7.14 });
-    expect(variants("uneven", "front+side", options)).toEqual({ today: 7.14, exempt: 7.14, penalised: 7.14 });
+    expect(variants("uneven", "front", options)).toEqual({ today: 7.64, exempt: 7.88, penalised: 7.11 });
+    expect(variants("uneven", "front+side", options)).toEqual({ today: 7.11, exempt: 7.11, penalised: 7.11 });
   });
 
   it("PSL, penalty 0: the same, with the penalty at the bottom of the scale", () => {
     const options = { policy: penalize(0) };
     expect(variants("ideal", "front", options)).toEqual({ today: 6.64, exempt: 7.08, penalised: 5.72 });
     expect(variants("ideal", "front+side", options)).toEqual({ today: 6.5, exempt: 6.5, penalised: 6.5 });
-    expect(variants("uneven", "front", options)).toEqual({ today: 6.46, exempt: 6.87, penalised: 5.53 });
-    expect(variants("uneven", "front+side", options)).toEqual({ today: 6.22, exempt: 6.22, penalised: 6.22 });
+    expect(variants("uneven", "front", options)).toEqual({ today: 6.42, exempt: 6.84, penalised: 5.49 });
+    expect(variants("uneven", "front+side", options)).toEqual({ today: 6.19, exempt: 6.19, penalised: 6.19 });
   });
 
   it("engine 0.6.0: variant C by default, variant B where the profile exempts a missing photograph", () => {
@@ -487,10 +487,10 @@ describe("D5 — the confidence of a landmark a person corrected", () => {
       shown: [8.46, 8.48, 8.46],
       moved: [0.23, 0.014],
     });
-    expect(d5("uneven", "front", "all")).toEqual({ shown: [9.24, 9.23, 9.23], moved: [-0.022, -0.022] });
-    expect(d5("uneven", "front+side", "all")).toEqual({ shown: [8.07, 8.06, 8.06], moved: [-0.037, -0.089] });
+    expect(d5("uneven", "front", "all")).toEqual({ shown: [9.17, 9.17, 9.17], moved: [-0.022, -0.022] });
+    expect(d5("uneven", "front+side", "all")).toEqual({ shown: [8.01, 8, 8], moved: [-0.037, -0.089] });
     expect(d5("uneven", "front+side", "all", { sideByHand: true })).toEqual({
-      shown: [8.04, 8.06, 8.04],
+      shown: [7.98, 8, 7.98],
       moved: [0.237, 0.011],
     });
   });

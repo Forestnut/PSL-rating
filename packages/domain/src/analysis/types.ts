@@ -266,8 +266,10 @@ export interface Analysis {
  * 0.9.1 — `harmony.midfaceRatio` uses the pupillary line to labrale superius, matching its intended
  *         lip-based lower boundary. Scores move for analyses where the metric is available;
  *         `tests/score-golden-0.9.1.test.ts` holds the new record.
+ * 0.9.2 — `symmetry.overall` measures the full 2D distance between mirrored landmark pairs, including
+ *         vertical displacement; `tests/score-golden-0.9.2.test.ts` holds the new record.
  */
-export const ENGINE_VERSION = "0.9.1";
+export const ENGINE_VERSION = "0.9.2";
 
 export const emptyAnalysis = (id: string, profile: ScoringProfile, ownerId: string = LOCAL_OWNER_ID): Analysis => ({
   schemaVersion: ANALYSIS_SCHEMA_VERSION,

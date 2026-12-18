@@ -5,7 +5,7 @@
  * no absolute scale. Each definition carries its landmark dependencies, a reference range with an
  * explicit evidence level, and an optional vector overlay.
  */
-import { distance, midpoint as mid2, type Point } from "../geometry";
+import { distance, midpoint as mid2, mirrorPoint, type Point } from "../geometry";
 import type { LandmarkResolver } from "../landmarks/resolver";
 import { HOMOLOGOUS_PAIRS } from "../landmarks/catalog";
 import type { MetricDef } from "./types";
@@ -882,7 +882,7 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     group: "Symmetry",
     views: ["front"],
     unit: "percent",
-    formula: "mean(|d_left + d_right| / 2) / bizygomatic width, where d is signed distance to the facial midline",
+    formula: "mean(distance(left, mirror(right, facial midline)) / 2) / bizygomatic width",
     description:
       "Normalised asymmetry: for each homologous landmark pair, how far the two points are from being perfect mirrors about the estimated facial midline. Expressed as a percentage of face width.",
     interpretation: {
@@ -922,9 +922,7 @@ export const FRONT_METRICS: readonly MetricDef[] = [
         const pl = r.get(l);
         const pr = r.get(r2);
         if (!pl || !pr) continue;
-        const dl = axisSignedDistance(pl, axis);
-        const dr = axisSignedDistance(pr, axis);
-        values.push(Math.abs(dl + dr) / 2 / width);
+        values.push(distance(pl, mirrorPoint(pr, axis)) / 2 / width);
       }
       return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
     },
@@ -941,12 +939,3 @@ export const FRONT_METRICS: readonly MetricDef[] = [
     },
   },
 ];
-
-/** Perpendicular distance from a point to the symmetry axis, with stable sign. */
-const axisSignedDistance = (p: Point, axis: { a: Point; b: Point }): number => {
-  const dx = axis.b.x - axis.a.x;
-  const dy = axis.b.y - axis.a.y;
-  const len = Math.hypot(dx, dy);
-  if (len < 1e-9) return 0;
-  return ((p.x - axis.a.x) * dy - (p.y - axis.a.y) * dx) / len;
-};

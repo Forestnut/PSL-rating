@@ -520,7 +520,7 @@ describe("coverage is computed the way the score is", () => {
     const analysis = analysisWith({ front: frontSet() });
     const computation = computeAnalysis(analysis);
     const snapshot = createSnapshot(analysis, computation);
-    expect(snapshot.engineVersion).toBe("0.9.1");
+    expect(snapshot.engineVersion).toBe("0.9.2");
     expect(snapshot.summary.coverage).toBe(computation.scores.coverage);
     expect(snapshot.summary.photoCoverage).toBe(computation.scores.photoCoverage);
   });
@@ -774,8 +774,8 @@ describe("a result keeps the photograph it was measured on", () => {
 });
 
 describe("engine version", () => {
-  it("is 0.9.1 (0.6.0 moved scores under penalize only, D2); every input still has one of these states", () => {
-    expect(ENGINE_VERSION).toBe("0.9.1");
+  it("is 0.9.2 (0.6.0 moved scores under penalize only, D2); every input still has one of these states", () => {
+    expect(ENGINE_VERSION).toBe("0.9.2");
     const states: InputState[] = [
       "measured",
       "overridden",
