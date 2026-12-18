@@ -1,5 +1,13 @@
 # Chmura (Supabase) – jak to ustawiamy
 
+## Automatyczne migracje bazy
+
+Migracje w `supabase/migrations/` uruchamia teraz GitHub Actions (`.github/workflows/supabase-migrations.yml`). Przed wdrożeniem workflow wykonuje `supabase/tests/run.sh`, w tym drugi przebieg wszystkich migracji, który sprawdza ich idempotencję. Push zmian migracji na `main` wdraża je przez Supabase CLI. Ręczne uruchomienie z `dry_run=true` tylko pokazuje plan; ustaw `dry_run=false` dopiero po sprawdzeniu podsumowania.
+
+Przy pierwszym podłączeniu istniejącej bazy może być konieczna jednorazowa naprawa historii migracji. Postępuj według [instrukcji konfiguracji migracji](migrations-setup.md). Nie wklejaj ponownie do SQL Editora migracji, która już się wykonała — może to wywołać `42P07`.
+
+Aktualna polityka nagłówków zezwala na kamerę na tej samej domenie (`camera=(self)`). Nie dodawaj kluczy Supabase ani haseł do repozytorium.
+
 Projekt FaceLab leży na koncie Supabase Jakuba (drugie konto). Adres i klucze są **tylko w konfiguracji** (`.env.local`, zmienne `FACELAB_SUPABASE_*`), nigdy w repo. Przeprowadzka na inne konto to zmiana tych dwóch wartości plus ponowne uruchomienie migracji.
 
 ## Co jest w bazie (`supabase/migrations/`)

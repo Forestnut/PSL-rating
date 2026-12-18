@@ -1,0 +1,18 @@
+# Minimal Supabase CLI project configuration. Project-specific credentials are
+# supplied by the CLI link command in CI and are never stored in this file.
+project_id = "facelab"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323

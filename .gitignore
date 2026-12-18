@@ -11,6 +11,7 @@ next-env.d.ts
 **/public/mediapipe/
 **/public/models/
 .DS_Store
+.agents/
 
 # server-side credential vault (never commit)
 .facelab/
