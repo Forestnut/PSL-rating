@@ -6,6 +6,8 @@ export type CalibrationSex = "male" | "female";
 
 export interface CalibrationModel {
   id: string;
+  /** Engine release whose region scores this fit expects. */
+  engineVersion: string;
   trainedOn: string;
   n: number;
   /** Scale of the people's ratings the model predicts (London Set: 1–7). */
