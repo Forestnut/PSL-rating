@@ -18,7 +18,7 @@ grant execute on all functions in schema tests to authenticated;
 
 insert into auth.users (id) select tests.uid(i) from generate_series(1, 4) i;
 select tests.as_owner();
-update public.profiles set age_confirmed_18_plus = true where id in (tests.uid(1), tests.uid(2), tests.uid(3));
+update public.profiles set age_confirmed_18_plus = true;
 update public.profiles set role = 'admin' where id in (tests.uid(1), tests.uid(2));
 update public.profiles set status = 'banned', status_reason = 'test' where id = tests.uid(4);
 
@@ -27,6 +27,7 @@ select tests.eq('users cannot grant themselves admin', tests.refused(
   $q$update public.profiles set role = 'admin' where id = tests.uid(3)$q$), true);
 select tests.eq('users cannot call admin role RPC', tests.refused(
   $q$select public.admin_set_user_role(tests.uid(3), 'admin', 'no')$q$), true);
+select tests.as_user(4);
 select tests.eq('banned accounts cannot file reports', tests.refused(
   $q$insert into public.moderation_reports (target_type, target_id, reason) values ('user', tests.uid(3), 'spam')$q$), true);
 
