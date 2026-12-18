@@ -270,8 +270,10 @@ export interface Analysis {
  *         vertical displacement; `tests/score-golden-0.9.2.test.ts` holds the new record.
  * 0.9.3 — the front mouth-face-width and angularity jaw-taper indices use sex-specific Farkas
  *         adult reference bands; `tests/score-golden-0.9.3.test.ts` holds the new record.
+ * 0.9.4 — adds the Farkas morphological facial index (nasion-to-menton / bizygomatic width);
+ *         `tests/score-golden-0.9.4.test.ts` holds the new record.
  */
-export const ENGINE_VERSION = "0.9.3";
+export const ENGINE_VERSION = "0.9.4";
 
 export const emptyAnalysis = (id: string, profile: ScoringProfile, ownerId: string = LOCAL_OWNER_ID): Analysis => ({
   schemaVersion: ANALYSIS_SCHEMA_VERSION,
