@@ -92,7 +92,7 @@ language plpgsql security definer set search_path = ''
 as $fn$
 begin
   insert into public.profiles (id, username)
-  values (new.id, 'user_' || substr(replace(new.id::text, '-', ''), 15, 18))
+  values (new.id, 'user_' || substr(md5(new.id::text), 1, 19))
   on conflict (id) do nothing;
   return new;
 end $fn$;
@@ -104,7 +104,7 @@ create trigger on_auth_user_created after insert on auth.users
 
 -- Accounts that existed before this migration.
 insert into public.profiles (id, username)
-select u.id, 'user_' || substr(replace(u.id::text, '-', ''), 15, 18) from auth.users u
+select u.id, 'user_' || substr(md5(u.id::text), 1, 19) from auth.users u
 on conflict (id) do nothing;
 
 -- Anti-escalation: the account itself (anon / authenticated) can never touch the privileged columns.
