@@ -78,6 +78,16 @@ describe("front-view metrics on the synthetic face", () => {
     expect(symmetry!).toBeLessThan(1e-6);
   });
 
+  it("includes vertical mismatch when comparing mirrored landmark pairs", () => {
+    const set = frontSet();
+    const symmetric = value("symmetry.overall", new LandmarkResolver(set, { width: 1000, height: 1200 }));
+    set.points["exocanthion.l"] = { ...set.points["exocanthion.l"], y: set.points["exocanthion.l"].y + 10 };
+    const asymmetric = value("symmetry.overall", new LandmarkResolver(set, { width: 1000, height: 1200 }));
+
+    expect(symmetric).toBeLessThan(1e-6);
+    expect(asymmetric).toBeGreaterThan(symmetric!);
+  });
+
   it("computes a jaw width ratio", () => {
     // bigonial 340 / bizygomatic 480
     expect(value("harmony.bigonialWidth")).toBeCloseTo(340 / 480, 6);
