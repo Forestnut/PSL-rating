@@ -34,7 +34,12 @@
    */
   const load = async (url, transform = {}) => {
     const bitmap = await createImageBitmap(await (await fetch(url)).blob());
-    let canvas = newCanvas(bitmap.width, bitmap.height);
+    const crop = transform.crop;
+    const cropX = crop ? Math.max(0, Math.min(bitmap.width - 1, Math.floor(crop.sx))) : 0;
+    const cropY = crop ? Math.max(0, Math.min(bitmap.height - 1, Math.floor(crop.sy))) : 0;
+    const cropW = crop ? Math.max(1, Math.min(bitmap.width - cropX, Math.round(crop.sw))) : bitmap.width;
+    const cropH = crop ? Math.max(1, Math.min(bitmap.height - cropY, Math.round(crop.sh))) : bitmap.height;
+    let canvas = newCanvas(cropW, cropH);
     let context = canvas.getContext("2d");
     const filters = [];
     if (transform.blur) filters.push(`blur(${transform.blur}px)`);
@@ -46,7 +51,7 @@
       context.translate(canvas.width, 0);
       context.scale(-1, 1);
     }
-    context.drawImage(bitmap, 0, 0);
+    context.drawImage(bitmap, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
     context.setTransform(1, 0, 0, 1, 0, 0);
     bitmap.close();
     for (const box of transform.cover ?? []) {

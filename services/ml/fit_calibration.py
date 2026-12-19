@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import pearsonr
 from sklearn.linear_model import RidgeCV
-from sklearn.model_selection import RepeatedKFold
+from sklearn.model_selection import RepeatedKFold, RepeatedStratifiedKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -29,15 +29,32 @@ def fit_calibration(d, engine_version, regions_prefix="region.", seed=0, folds=5
     columns = [c for c in d.columns if c.startswith(regions_prefix) and d[c].notna().all() and d[c].std() > 0]
     names = [c[len(regions_prefix):] for c in columns]
     X, y = _design(d, columns), d["rating_mean"].to_numpy(float)
+    sex_labels = (d["sex"] == "male").to_numpy(int)
 
-    # Cross-validation: every face is predicted only by models that never saw it.
-    cv = RepeatedKFold(n_splits=folds, n_repeats=repeats, random_state=seed)
+    # Stratified cross-validation when both sexes have enough samples per fold.
+    _, counts = np.unique(sex_labels, return_counts=True)
+    if len(counts) == 2 and int(counts.min()) >= folds:
+        cv = RepeatedStratifiedKFold(n_splits=folds, n_repeats=repeats, random_state=seed)
+        splits = cv.split(X, sex_labels)
+    else:
+        cv = RepeatedKFold(n_splits=folds, n_repeats=repeats, random_state=seed)
+        splits = cv.split(X)
+
     oof = np.zeros((repeats, len(y)))
-    for i, (train, test) in enumerate(cv.split(X)):
+    for i, (train, test) in enumerate(splits):
         m = _model().fit(X[train], y[train])
         oof[i // folds, test] = m.predict(X[test])
     cv_r = float(np.mean([pearsonr(o, y)[0] for o in oof]))
     rmse = float(np.mean([np.sqrt(np.mean((o - y) ** 2)) for o in oof]))
+
+    cv_r_by_sex = {}
+    for s in ("male", "female"):
+        mask = (d["sex"] == s).to_numpy()
+        if int(mask.sum()) >= 3 and float(np.std(y[mask])) > 0:
+            vals = [float(pearsonr(o[mask], y[mask])[0]) for o in oof if float(np.std(o[mask])) > 0]
+            cv_r_by_sex[s] = float(np.mean(vals)) if vals else None
+        else:
+            cv_r_by_sex[s] = None
 
     pipe = _model().fit(X, y)
     scaler, ridge = pipe.steps[0][1], pipe.steps[1][1]
@@ -60,6 +77,7 @@ def fit_calibration(d, engine_version, regions_prefix="region.", seed=0, folds=5
         "residualSd": rmse,
         "predictionBySex": {s: {"mean": float(v.mean()), "sd": float(v.std(ddof=1))} for s, v in by_sex.items()},
         "cvR": cv_r,
+        "cvRBySex": cv_r_by_sex,
         "ridgeAlpha": float(ridge.alpha_),
     }
 
@@ -79,4 +97,9 @@ if __name__ == "__main__":
     with open(dst, "w", encoding="utf-8") as f:
         json.dump(m, f, indent=2, ensure_ascii=False)
         f.write("\n")
-    print(f"n={m['n']}  CV r={m['cvR']:.3f}  CV RMSE={m['residualSd']:.3f}  alpha={m['ridgeAlpha']:.3g}")
+    male_r = f"{m['cvRBySex']['male']:.3f}" if m["cvRBySex"]["male"] is not None else "n/a"
+    female_r = f"{m['cvRBySex']['female']:.3f}" if m["cvRBySex"]["female"] is not None else "n/a"
+    print(
+        f"n={m['n']}  CV r={m['cvR']:.3f} (male={male_r}, female={female_r})  "
+        f"CV RMSE={m['residualSd']:.3f}  alpha={m['ridgeAlpha']:.3g}"
+    )
