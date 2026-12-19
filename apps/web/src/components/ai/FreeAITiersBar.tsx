@@ -75,9 +75,11 @@ export function FreeAITiersBar({ activeTier, onSelectTier, locale }: FreeAITiers
           action={
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone="good">$0 free</Badge>
-              <Badge tone={appMode.mode === "cloud" ? "accent" : "neutral"} data-testid="ai-studio-app-mode">
-                {appMode.mode === "cloud" ? "Cloud mode" : "Local offline mode"}
-              </Badge>
+              <span data-testid="ai-studio-app-mode">
+                <Badge tone={appMode.mode === "cloud" ? "accent" : "neutral"}>
+                  {appMode.mode === "cloud" ? "Cloud mode" : "Local offline mode"}
+                </Badge>
+              </span>
             </div>
           }
           dense
