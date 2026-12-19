@@ -3,6 +3,12 @@ import { renderToString } from "react-dom/server";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 import { FaceMesh3D } from "../src/components/results/FaceMesh3D";
 import { FaceStage } from "../src/components/results/FaceStage";
+import {
+  CANONICAL_TRIANGLE_INDICES,
+  CANONICAL_WIREFRAME_INDICES,
+  asymmetryColorRgb,
+  createWebGL2FaceRenderer,
+} from "../src/components/results/mesh3dWebgl";
 
 const meshOf = (count = 468): [number, number, number][] =>
   Array.from({ length: count }, (_, i) => [0.3 + ((i % 20) / 20) * 0.4, 0.2 + Math.floor(i / 20) * 0.02, -0.02]);
@@ -83,15 +89,25 @@ describe("FaceMesh3D SSR and controls", () => {
     );
 
     expect(html).toContain('data-testid="mesh-3d-mode-textured"');
+    expect(html).toContain('data-testid="mesh-3d-mode-clay"');
+    expect(html).toContain('data-testid="mesh-3d-mode-heatmap"');
     expect(html).toContain('data-testid="mesh-3d-mode-wireframe"');
+    expect(html).toContain('data-testid="mesh-3d-renderer-badge"');
+    expect(html).toContain("852 tris");
     expect(html).toContain("Face 3D");
+    expect(html).toContain("Studio Clay");
+    expect(html).toContain("Symmetry");
     expect(html).toContain("Wireframe");
     expect(html).not.toContain('data-testid="mesh-3d-mode-hint"');
 
     const texturedMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-textured"[^>]*>/);
+    const clayMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-clay"[^>]*>/);
+    const heatmapMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-heatmap"[^>]*>/);
     const wireframeMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-wireframe"[^>]*>/);
     expect(texturedMatch?.[0]).toContain('aria-pressed="true"');
     expect(texturedMatch?.[0]).not.toMatch(/\sdisabled(?:=""|\s|>)/);
+    expect(clayMatch?.[0]).not.toMatch(/\sdisabled(?:=""|\s|>)/);
+    expect(heatmapMatch?.[0]).not.toMatch(/\sdisabled(?:=""|\s|>)/);
     expect(wireframeMatch?.[0]).toContain('aria-pressed="false"');
   });
 
@@ -119,9 +135,25 @@ describe("FaceMesh3D SSR and controls", () => {
     expect(html).toContain('data-testid="mesh-3d-mode-hint"');
     expect(html).toContain("468-point mesh");
     const texturedMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-textured"[^>]*>/);
+    const clayMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-clay"[^>]*>/);
+    const heatmapMatch = html.match(/<button[^>]*data-testid="mesh-3d-mode-heatmap"[^>]*>/);
     expect(texturedMatch?.[0]).toMatch(/\sdisabled(?:=""|\s|>)/);
+    expect(clayMatch?.[0]).toMatch(/\sdisabled(?:=""|\s|>)/);
+    expect(heatmapMatch?.[0]).toMatch(/\sdisabled(?:=""|\s|>)/);
     expect(html).not.toContain("2D photo");
     expect(html).not.toContain('data-testid="stage-2d-toggle"');
+  });
+
+  it("respects controlled camera prop for synced 3D orbit", () => {
+    const html = renderToString(
+      <FaceMesh3D
+        landmarkSet={setWithMesh()}
+        imageWidth={1000}
+        imageHeight={1200}
+        camera={{ yawDeg: -36, pitchDeg: 4, zoom: 1.15 }}
+      />,
+    );
+    expect(html).toContain("-36° · 4°");
   });
 });
 
@@ -173,5 +205,31 @@ describe("FaceStage 3D toggle integration", () => {
       />,
     );
     expect(flatHtml).not.toContain('data-testid="stage-3d-toggle"');
+  });
+});
+
+describe("mesh3dWebgl canonical buffers and SSR safety", () => {
+  it("builds valid 852-triangle and unique wireframe index buffers within 0..467", () => {
+    expect(CANONICAL_TRIANGLE_INDICES.length).toBe(852 * 3);
+    expect(CANONICAL_WIREFRAME_INDICES.length % 2).toBe(0);
+    expect(CANONICAL_WIREFRAME_INDICES.length).toBeGreaterThan(2000);
+    for (let i = 0; i < CANONICAL_TRIANGLE_INDICES.length; i++) {
+      expect(CANONICAL_TRIANGLE_INDICES[i]).toBeGreaterThanOrEqual(0);
+      expect(CANONICAL_TRIANGLE_INDICES[i]).toBeLessThan(468);
+    }
+    for (let i = 0; i < CANONICAL_WIREFRAME_INDICES.length; i++) {
+      expect(CANONICAL_WIREFRAME_INDICES[i]).toBeGreaterThanOrEqual(0);
+      expect(CANONICAL_WIREFRAME_INDICES[i]).toBeLessThan(468);
+    }
+  });
+
+  it("maps symmetry deviation smoothly from emerald to rose and returns null in SSR", () => {
+    const low = asymmetryColorRgb(0);
+    const mid = asymmetryColorRgb(0.5);
+    const high = asymmetryColorRgb(1);
+    expect(low[1]).toBeGreaterThan(low[0]); // green-dominant for symmetric
+    expect(high[0]).toBeGreaterThan(high[1]); // red-dominant for high deviation
+    expect(mid.every((c) => c >= 0 && c <= 255)).toBe(true);
+    expect(createWebGL2FaceRenderer({} as HTMLCanvasElement)).toBeNull();
   });
 });

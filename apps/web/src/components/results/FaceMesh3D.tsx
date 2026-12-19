@@ -19,11 +19,20 @@ import {
   type Vec3,
 } from "@facelab/domain/geometry/mesh3d";
 import {
-  computeAffineTransform,
-  projectTexturedMesh,
-  triangulateMesh2d,
-  type UVPoint,
-} from "@facelab/domain/geometry/mesh3dTriangles";
+  CANONICAL_FACE_TRIANGLES,
+  CANONICAL_FACE_TRIANGLE_OBJECTS,
+  CANONICAL_VERTEX_COUNT,
+  computeCanonicalVertexNormals,
+  computeMesh3dSymmetryHeatmap,
+} from "@facelab/domain/geometry/mesh3dTopology";
+import { computeAffineTransform, projectTexturedMesh, type UVPoint } from "@facelab/domain/geometry/mesh3dTriangles";
+import {
+  CANONICAL_WIREFRAME_INDICES,
+  asymmetryColorRgb,
+  createWebGL2FaceRenderer,
+  type WebGL2FaceRenderer,
+  type WebGL3DRenderMode,
+} from "./mesh3dWebgl";
 
 export interface FaceMesh3DProps {
   landmarkSet: LandmarkSet;
@@ -32,11 +41,14 @@ export interface FaceMesh3DProps {
   imageUrl?: string | null;
   imageRotation?: number;
   selectedLandmarkIds?: readonly string[];
+  /** Optional controlled camera for synced multi-view orbit (e.g. Compare). */
+  camera?: Camera3D;
+  onCameraChange?: (camera: Camera3D) => void;
   onBack?: () => void;
   className?: string;
 }
 
-export type Mesh3DRenderMode = "textured" | "wireframe";
+export type Mesh3DRenderMode = WebGL3DRenderMode;
 
 const EMPTY_IDS: readonly string[] = [];
 
@@ -82,35 +94,64 @@ export const FaceMesh3D = ({
   imageUrl,
   imageRotation = 0,
   selectedLandmarkIds = EMPTY_IDS,
+  camera: controlledCamera,
+  onCameraChange,
   onBack,
   className,
 }: FaceMesh3DProps) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
-  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const glCanvasRef = React.useRef<HTMLCanvasElement>(null);
+  const overlayCanvasRef = React.useRef<HTMLCanvasElement>(null);
+  const rendererRef = React.useRef<WebGL2FaceRenderer | null>(null);
+  const pointersRef = React.useRef<Map<number, { x: number; y: number }>>(new Map());
   const dragRef = React.useRef<{ pointerId: number; x: number; y: number; yaw: number; pitch: number } | null>(null);
+  const pinchRef = React.useRef<{ dist: number; zoom: number } | null>(null);
 
-  const hasDense = (landmarkSet.mesh3d?.length ?? 0) >= 468;
+  const hasDense = (landmarkSet.mesh3d?.length ?? 0) >= CANONICAL_VERTEX_COUNT;
   const canTextured = Boolean(imageUrl && hasDense);
   const rotationDeg = typeof imageRotation === "number" && Number.isFinite(imageRotation) ? imageRotation : 0;
 
-  const [camera, setCamera] = React.useState<Camera3D>(DEFAULT_CAMERA);
+  const [internalCamera, setInternalCamera] = React.useState<Camera3D>(DEFAULT_CAMERA);
+  const camera = controlledCamera ?? internalCamera;
+  const cameraRef = React.useRef<Camera3D>(camera);
+  cameraRef.current = camera;
+
+  const updateCamera = React.useCallback(
+    (updater: Camera3D | ((prev: Camera3D) => Camera3D)) => {
+      const next = typeof updater === "function" ? updater(cameraRef.current) : updater;
+      if (controlledCamera === undefined) {
+        setInternalCamera(next);
+      }
+      onCameraChange?.(next);
+    },
+    [controlledCamera, onCameraChange],
+  );
+
   const [size, setSize] = React.useState({ width: 420, height: 420 });
   const [renderMode, setRenderMode] = React.useState<Mesh3DRenderMode>(() => (canTextured ? "textured" : "wireframe"));
   const [loadedImage, setLoadedImage] = React.useState<{ url: string; img: HTMLImageElement } | null>(null);
+  const [webglActive, setWebglActive] = React.useState(false);
   const [showContours, setShowContours] = React.useState(true);
   const [showLandmarks, setShowLandmarks] = React.useState(true);
   const [showProportions, setShowProportions] = React.useState(true);
+  const [activeProportionId, setActiveProportionId] = React.useState<string | null>(null);
 
   const prevCanTexturedRef = React.useRef(canTextured);
   React.useEffect(() => {
     const prev = prevCanTexturedRef.current;
     prevCanTexturedRef.current = canTextured;
-    if (!canTextured) {
+    if (!canTextured && renderMode === "textured") {
       setRenderMode("wireframe");
     } else if (!prev && canTextured) {
       setRenderMode("textured");
     }
-  }, [canTextured]);
+  }, [canTextured, renderMode]);
+
+  React.useEffect(() => {
+    if (!hasDense && (renderMode === "clay" || renderMode === "heatmap")) {
+      setRenderMode("wireframe");
+    }
+  }, [hasDense, renderMode]);
 
   React.useEffect(() => {
     if (typeof Image === "undefined" || !imageUrl) {
@@ -152,10 +193,25 @@ export const FaceMesh3D = ({
     return rotationDeg % 360 === 0 ? base : base.map((v) => rotateModelZ(v, rotationDeg));
   }, [hasDense, landmarkSet, aspect, imageWidth, imageHeight, rotationDeg]);
 
-  const triangles = React.useMemo(
-    () => (hasDense && landmarkSet.mesh3d ? triangulateMesh2d(landmarkSet.mesh3d.map(([x, y]) => ({ x, y }))) : []),
-    [hasDense, landmarkSet.mesh3d],
+  const normals = React.useMemo(
+    () => (hasDense ? computeCanonicalVertexNormals(vertices, CANONICAL_FACE_TRIANGLES) : []),
+    [hasDense, vertices],
   );
+
+  const symmetryHeatmap = React.useMemo(
+    () => (hasDense ? computeMesh3dSymmetryHeatmap(vertices) : null),
+    [hasDense, vertices],
+  );
+
+  const meshUvs = React.useMemo<[number, number][]>(() => {
+    if (!hasDense || !landmarkSet.mesh3d) return [];
+    const out: [number, number][] = new Array(CANONICAL_VERTEX_COUNT);
+    for (let i = 0; i < CANONICAL_VERTEX_COUNT; i++) {
+      const p = landmarkSet.mesh3d[i];
+      out[i] = p ? [p[0], p[1]] : [0.5, 0.5];
+    }
+    return out;
+  }, [hasDense, landmarkSet.mesh3d]);
 
   const landmarks = React.useMemo(() => {
     const mapped = landmarksTo3d(landmarkSet, {
@@ -169,6 +225,7 @@ export const FaceMesh3D = ({
   const landmarkById = React.useMemo(() => new Map(landmarks.map((l) => [l.id, l])), [landmarks]);
   const selectedSet = React.useMemo(() => new Set(selectedLandmarkIds), [selectedLandmarkIds]);
 
+  // Measure container responsively.
   React.useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -184,136 +241,225 @@ export const FaceMesh3D = ({
     return () => observer.disconnect();
   }, []);
 
+  // Initialize and cleanly dispose WebGL2 renderer when dense 468-pt mesh is available.
   React.useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    const glCanvas = glCanvasRef.current;
+    if (!glCanvas || !hasDense) {
+      rendererRef.current?.dispose();
+      rendererRef.current = null;
+      setWebglActive(false);
+      return;
+    }
+    const renderer = createWebGL2FaceRenderer(glCanvas, () => {
+      setWebglActive(false);
+    });
+    rendererRef.current = renderer;
+    setWebglActive(renderer !== null);
+    return () => {
+      renderer?.dispose();
+      if (rendererRef.current === renderer) {
+        rendererRef.current = null;
+      }
+    };
+  }, [hasDense]);
+
+  // Upload geometry buffers whenever vertices, normals, UVs, or symmetry change.
+  React.useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!renderer || !webglActive || !hasDense) return;
+    renderer.updateGeometry(vertices, normals, meshUvs, symmetryHeatmap?.perVertexDeviation ?? []);
+  }, [webglActive, hasDense, vertices, normals, meshUvs, symmetryHeatmap]);
+
+  // Upload photo texture when loaded.
+  React.useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!renderer || !webglActive) return;
+    renderer.updateTexture(activePhoto);
+  }, [webglActive, activePhoto]);
+
+  // Wheel zoom (desktop).
+  React.useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY === 0) return;
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? 0.1 : -0.1;
+      updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom + delta) * 100) / 100, 0.75, 1.8) }));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [updateCamera]);
+
+  // Render WebGL2 surface + 2D HUD overlay (or full Canvas2D fallback when WebGL2 is unavailable).
+  React.useEffect(() => {
+    const overlayCanvas = overlayCanvasRef.current;
+    if (!overlayCanvas) return;
+    const ctx = overlayCanvas.getContext("2d");
     if (!ctx) return;
 
     const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
     const width = Math.max(200, size.width);
     const height = Math.max(200, size.height);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+    overlayCanvas.width = Math.round(width * dpr);
+    overlayCanvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Subtle radial backdrop so bright mesh contours and textured silhouette pop clearly.
-    const bg = ctx.createRadialGradient(
-      width / 2,
-      height * 0.45,
-      20,
-      width / 2,
-      height / 2,
-      Math.max(width, height) * 0.7,
-    );
-    bg.addColorStop(0, "#192130");
-    bg.addColorStop(1, "#0b0f17");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, width, height);
+    const renderer = rendererRef.current;
+    const useWebgl = Boolean(renderer && webglActive && hasDense && !renderer.isContextLost());
+
+    if (useWebgl && renderer) {
+      renderer.render({
+        width,
+        height,
+        dpr,
+        camera,
+        mode: renderMode,
+        hasTexture: activePhoto !== null,
+      });
+      ctx.clearRect(0, 0, width, height);
+    } else {
+      // Studio radial backdrop on Canvas2D fallback.
+      const bg = ctx.createRadialGradient(
+        width / 2,
+        height * 0.45,
+        20,
+        width / 2,
+        height / 2,
+        Math.max(width, height) * 0.7,
+      );
+      bg.addColorStop(0, "#192130");
+      bg.addColorStop(1, "#0b0f17");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     const viewport = { width, height, padding: 0.36 };
     const projectedMesh = vertices.map((v) => rotateAndProject(v, camera, viewport));
 
     // Faint reference orbital ring to reinforce 3D spatial orientation.
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.ellipse(width / 2, height * 0.86, width * 0.24 * camera.zoom, height * 0.04 * camera.zoom, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     const meshRaw = landmarkSet.mesh3d;
-    const drawTextured =
-      renderMode === "textured" && hasDense && activePhoto !== null && triangles.length > 0 && meshRaw !== undefined;
+    const isSurfaceMode =
+      hasDense &&
+      (renderMode === "clay" ||
+        renderMode === "heatmap" ||
+        (renderMode === "textured" && activePhoto !== null && meshRaw !== undefined));
 
-    if (drawTextured) {
-      const imgW = activePhoto.naturalWidth;
-      const imgH = activePhoto.naturalHeight;
-      const projectedTris = projectTexturedMesh(vertices, triangles, camera, viewport);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
+    // Canvas2D fallback rendering for all 4 modes using the 852 canonical triangles.
+    if (!useWebgl && hasDense) {
+      if (renderMode === "textured" && activePhoto !== null && meshRaw !== undefined) {
+        const imgW = activePhoto.naturalWidth;
+        const imgH = activePhoto.naturalHeight;
+        const projectedTris = projectTexturedMesh(vertices, CANONICAL_FACE_TRIANGLE_OBJECTS, camera, viewport);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
 
-      for (const { tri, p0, p1, p2, shade } of projectedTris) {
-        const uv0 = meshRaw[tri.a];
-        const uv1 = meshRaw[tri.b];
-        const uv2 = meshRaw[tri.c];
-        if (!uv0 || !uv1 || !uv2) continue;
+        for (const { tri, p0, p1, p2, shade } of projectedTris) {
+          const uv0 = meshRaw[tri.a];
+          const uv1 = meshRaw[tri.b];
+          const uv2 = meshRaw[tri.c];
+          if (!uv0 || !uv1 || !uv2) continue;
 
-        const src: [UVPoint, UVPoint, UVPoint] = [
-          { x: uv0[0] * imgW, y: uv0[1] * imgH },
-          { x: uv1[0] * imgW, y: uv1[1] * imgH },
-          { x: uv2[0] * imgW, y: uv2[1] * imgH },
-        ];
-        const xform = computeAffineTransform(src, [p0, p1, p2]);
-        if (!xform) continue;
+          const src: [UVPoint, UVPoint, UVPoint] = [
+            { x: uv0[0] * imgW, y: uv0[1] * imgH },
+            { x: uv1[0] * imgW, y: uv1[1] * imgH },
+            { x: uv2[0] * imgW, y: uv2[1] * imgH },
+          ];
+          const xform = computeAffineTransform(src, [p0, p1, p2]);
+          if (!xform) continue;
 
-        const cx = (p0.x + p1.x + p2.x) / 3;
-        const cy = (p0.y + p1.y + p2.y) / 3;
-        const e0 = expandTriangleVertex(p0, cx, cy, 0.45);
-        const e1 = expandTriangleVertex(p1, cx, cy, 0.45);
-        const e2 = expandTriangleVertex(p2, cx, cy, 0.45);
+          const cx = (p0.x + p1.x + p2.x) / 3;
+          const cy = (p0.y + p1.y + p2.y) / 3;
+          const e0 = expandTriangleVertex(p0, cx, cy, 0.45);
+          const e1 = expandTriangleVertex(p1, cx, cy, 0.45);
+          const e2 = expandTriangleVertex(p2, cx, cy, 0.45);
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(e0.x, e0.y);
-        ctx.lineTo(e1.x, e1.y);
-        ctx.lineTo(e2.x, e2.y);
-        ctx.closePath();
-        ctx.clip();
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(e0.x, e0.y);
+          ctx.lineTo(e1.x, e1.y);
+          ctx.lineTo(e2.x, e2.y);
+          ctx.closePath();
+          ctx.clip();
 
-        ctx.save();
-        ctx.transform(xform[0], xform[1], xform[2], xform[3], xform[4], xform[5]);
-        const minU = Math.max(0, Math.floor(Math.min(src[0].x, src[1].x, src[2].x) - 4));
-        const minV = Math.max(0, Math.floor(Math.min(src[0].y, src[1].y, src[2].y) - 4));
-        const maxU = Math.min(imgW, Math.ceil(Math.max(src[0].x, src[1].x, src[2].x) + 4));
-        const maxV = Math.min(imgH, Math.ceil(Math.max(src[0].y, src[1].y, src[2].y) + 4));
-        const sw = maxU - minU;
-        const sh = maxV - minV;
-        if (sw >= 1 && sh >= 1) {
-          ctx.drawImage(activePhoto, minU, minV, sw, sh, minU, minV, sw, sh);
-        } else {
-          ctx.drawImage(activePhoto, 0, 0);
+          ctx.save();
+          ctx.transform(xform[0], xform[1], xform[2], xform[3], xform[4], xform[5]);
+          const minU = Math.max(0, Math.floor(Math.min(src[0].x, src[1].x, src[2].x) - 4));
+          const minV = Math.max(0, Math.floor(Math.min(src[0].y, src[1].y, src[2].y) - 4));
+          const maxU = Math.min(imgW, Math.ceil(Math.max(src[0].x, src[1].x, src[2].x) + 4));
+          const maxV = Math.min(imgH, Math.ceil(Math.max(src[0].y, src[1].y, src[2].y) + 4));
+          const sw = maxU - minU;
+          const sh = maxV - minV;
+          if (sw >= 1 && sh >= 1) {
+            ctx.drawImage(activePhoto, minU, minV, sw, sh, minU, minV, sw, sh);
+          } else {
+            ctx.drawImage(activePhoto, 0, 0);
+          }
+          ctx.restore();
+
+          const shadeAlpha = (1 - shade) * 0.45;
+          if (shadeAlpha > 0.004) {
+            ctx.fillStyle = `rgba(8, 12, 20, ${shadeAlpha.toFixed(3)})`;
+            ctx.fillRect(0, 0, width, height);
+          }
+          ctx.restore();
         }
-        ctx.restore();
-
-        const shadeAlpha = (1 - shade) * 0.55;
-        if (shadeAlpha > 0.004) {
-          ctx.fillStyle = `rgba(8, 12, 20, ${shadeAlpha.toFixed(3)})`;
-          ctx.fillRect(0, 0, width, height);
+      } else if (renderMode === "clay" || renderMode === "heatmap") {
+        const projectedTris = projectTexturedMesh(vertices, CANONICAL_FACE_TRIANGLE_OBJECTS, camera, viewport);
+        const devs = symmetryHeatmap?.perVertexDeviation;
+        for (const { tri, p0, p1, p2, shade } of projectedTris) {
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.closePath();
+          if (renderMode === "heatmap" && devs) {
+            const avgDev = ((devs[tri.a] ?? 0) + (devs[tri.b] ?? 0) + (devs[tri.c] ?? 0)) / 3;
+            const [r, g, b] = asymmetryColorRgb(avgDev);
+            const lit = 0.55 + shade * 0.45;
+            ctx.fillStyle = `rgb(${Math.round(r * lit)}, ${Math.round(g * lit)}, ${Math.round(b * lit)})`;
+          } else {
+            const v = Math.round(112 + shade * 92);
+            ctx.fillStyle = `rgb(${v}, ${Math.round(v * 0.98)}, ${Math.round(v * 0.95)})`;
+          }
+          ctx.fill();
         }
-        ctx.restore();
+      } else {
+        // Canonical wireframe edges in Canvas2D fallback.
+        ctx.lineWidth = 0.65;
+        for (let i = 0; i < CANONICAL_WIREFRAME_INDICES.length; i += 2) {
+          const a = projectedMesh[CANONICAL_WIREFRAME_INDICES[i]!];
+          const b = projectedMesh[CANONICAL_WIREFRAME_INDICES[i + 1]!];
+          if (!a || !b) continue;
+          const alpha = depthAlpha((a.z + b.z) / 2, 0.1, 0.42);
+          ctx.strokeStyle = `rgba(125, 211, 252, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
       }
+    }
 
-      // Soft radial vignette along the outer silhouette so the textured mesh blends into the studio backdrop.
-      if (projectedTris.length > 0) {
-        const centerProj = rotateAndProject({ x: 0, y: 0, z: 0 }, camera, viewport);
-        let maxRadius = 0;
-        for (const pt of projectedMesh) {
-          const r = Math.hypot(pt.x - centerProj.x, pt.y - centerProj.y);
-          if (r > maxRadius) maxRadius = r;
-        }
-        if (maxRadius > 16) {
-          const vignette = ctx.createRadialGradient(
-            centerProj.x,
-            centerProj.y,
-            maxRadius * 0.75,
-            centerProj.x,
-            centerProj.y,
-            maxRadius * 1.05,
-          );
-          vignette.addColorStop(0, "rgba(11, 15, 23, 0)");
-          vignette.addColorStop(1, "rgba(11, 15, 23, 0.28)");
-          ctx.fillStyle = vignette;
-          ctx.fillRect(0, 0, width, height);
-        }
-      }
-    } else if (hasDense) {
-      // Dense point cloud when MediaPipe 468 mesh is present in wireframe mode (or while image loads).
-      for (const p of projectedMesh) {
-        ctx.fillStyle = `rgba(148, 163, 184, ${depthAlpha(p.z, 0.14, 0.46).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 1.15, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    // Symmetry midline axis indicator when in Symmetry Heatmap mode.
+    if (renderMode === "heatmap" && hasDense && vertices[10] && vertices[152]) {
+      const top = rotateAndProject(vertices[10]!, camera, viewport);
+      const bot = rotateAndProject(vertices[152]!, camera, viewport);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.65)";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y - 10);
+      ctx.lineTo(bot.x, bot.y + 10);
+      ctx.stroke();
+      ctx.restore();
     }
 
     const strokeChain = (points: readonly ProjectedPoint[], closed: boolean, baseColor: string, lineWidth = 1.25) => {
@@ -321,13 +467,13 @@ export const FaceMesh3D = ({
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       const total = closed ? points.length : points.length - 1;
-      const alphaScale = drawTextured ? 0.58 : 1;
+      const alphaScale = isSurfaceMode ? 0.56 : 1;
       for (let i = 0; i < total; i++) {
         const a = points[i]!;
         const b = points[(i + 1) % points.length]!;
         const alpha = depthAlpha((a.z + b.z) / 2, 0.22, 0.86) * alphaScale;
         ctx.strokeStyle = baseColor.replace("__A__", alpha.toFixed(2));
-        ctx.lineWidth = drawTextured ? lineWidth * 0.85 : lineWidth;
+        ctx.lineWidth = isSurfaceMode ? lineWidth * 0.85 : lineWidth;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -367,13 +513,28 @@ export const FaceMesh3D = ({
         if (!a || !b) continue;
         const pa = rotateAndProject(a.point, camera, viewport);
         const pb = rotateAndProject(b.point, camera, viewport);
-        const active = selectedSet.has(link.from) || selectedSet.has(link.to);
-        ctx.strokeStyle = active ? "rgba(245, 158, 11, 0.9)" : "rgba(45, 212, 191, 0.65)";
-        ctx.lineWidth = active ? 2 : 1.3;
+        const active = activeProportionId === link.id || selectedSet.has(link.from) || selectedSet.has(link.to);
+        ctx.strokeStyle = active ? "rgba(245, 158, 11, 0.95)" : "rgba(45, 212, 191, 0.68)";
+        ctx.lineWidth = active ? 2.2 : 1.3;
         ctx.beginPath();
         ctx.moveTo(pa.x, pa.y);
         ctx.lineTo(pb.x, pb.y);
         ctx.stroke();
+
+        if (activeProportionId === link.id) {
+          const mx = (pa.x + pb.x) / 2;
+          const my = (pa.y + pb.y) / 2;
+          ctx.save();
+          ctx.setLineDash([]);
+          ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+          const labelW = ctx.measureText(link.label).width + 10;
+          ctx.fillStyle = "rgba(9, 13, 22, 0.88)";
+          ctx.fillRect(mx - labelW / 2, my - 10, labelW, 16);
+          ctx.fillStyle = "#fcd34d";
+          ctx.textAlign = "center";
+          ctx.fillText(link.label, mx, my + 1);
+          ctx.restore();
+        }
       }
       ctx.restore();
     }
@@ -410,7 +571,7 @@ export const FaceMesh3D = ({
 
         if (active || (KEY_LABELS.has(lm.id) && proj.z > -0.25)) {
           ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
-          ctx.fillStyle = active ? "#fcd34d" : "rgba(226, 232, 240, 0.82)";
+          ctx.fillStyle = active ? "#fcd34d" : "rgba(226, 232, 240, 0.85)";
           ctx.fillText(lm.label, proj.x + radius + 4, proj.y + 3);
         }
       }
@@ -419,10 +580,11 @@ export const FaceMesh3D = ({
     camera,
     size,
     vertices,
-    triangles,
     hasDense,
+    webglActive,
     renderMode,
     activePhoto,
+    symmetryHeatmap,
     landmarkSet.mesh3d,
     landmarks,
     landmarkById,
@@ -430,86 +592,143 @@ export const FaceMesh3D = ({
     showContours,
     showLandmarks,
     showProportions,
+    activeProportionId,
   ]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     switch (e.key) {
       case "ArrowLeft":
         e.preventDefault();
-        setCamera((c) => ({ ...c, yawDeg: clamp(c.yawDeg - 8, -75, 75) }));
+        updateCamera((c) => ({ ...c, yawDeg: clamp(c.yawDeg - 8, -75, 75) }));
         break;
       case "ArrowRight":
         e.preventDefault();
-        setCamera((c) => ({ ...c, yawDeg: clamp(c.yawDeg + 8, -75, 75) }));
+        updateCamera((c) => ({ ...c, yawDeg: clamp(c.yawDeg + 8, -75, 75) }));
         break;
       case "ArrowUp":
         e.preventDefault();
-        setCamera((c) => ({ ...c, pitchDeg: clamp(c.pitchDeg + 6, -40, 40) }));
+        updateCamera((c) => ({ ...c, pitchDeg: clamp(c.pitchDeg + 6, -40, 40) }));
         break;
       case "ArrowDown":
         e.preventDefault();
-        setCamera((c) => ({ ...c, pitchDeg: clamp(c.pitchDeg - 6, -40, 40) }));
+        updateCamera((c) => ({ ...c, pitchDeg: clamp(c.pitchDeg - 6, -40, 40) }));
         break;
       case "+":
       case "=":
         e.preventDefault();
-        setCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom + 0.15) * 100) / 100, 0.75, 1.8) }));
+        updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom + 0.15) * 100) / 100, 0.75, 1.8) }));
         break;
       case "-":
         e.preventDefault();
-        setCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom - 0.15) * 100) / 100, 0.75, 1.8) }));
+        updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom - 0.15) * 100) / 100, 0.75, 1.8) }));
         break;
       case "0":
       case "r":
       case "R":
         e.preventDefault();
-        setCamera(DEFAULT_CAMERA);
+        updateCamera(DEFAULT_CAMERA);
         break;
     }
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+
+    if (pointersRef.current.size === 2) {
+      const [p1, p2] = Array.from(pointersRef.current.values());
+      if (p1 && p2) {
+        pinchRef.current = {
+          dist: Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y)),
+          zoom: cameraRef.current.zoom,
+        };
+      }
+      dragRef.current = null;
+      return;
+    }
+
+    if (pointersRef.current.size === 1) {
+      dragRef.current = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        yaw: cameraRef.current.yawDeg,
+        pitch: cameraRef.current.pitchDeg,
+      };
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 2 && pinchRef.current) {
+      const [p1, p2] = Array.from(pointersRef.current.values());
+      if (p1 && p2) {
+        const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+        const ratio = dist / pinchRef.current.dist;
+        const nextZoom = clamp(Math.round(pinchRef.current.zoom * ratio * 100) / 100, 0.75, 1.8);
+        updateCamera((c) => ({ ...c, zoom: nextZoom }));
+      }
+      return;
+    }
+
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    updateCamera((c) => ({
+      ...c,
+      yawDeg: clamp(drag.yaw + (e.clientX - drag.x) * 0.45, -75, 75),
+      pitchDeg: clamp(drag.pitch - (e.clientY - drag.y) * 0.35, -40, 40),
+    }));
+  };
+
+  const handlePointerRelease = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) {
+      pinchRef.current = null;
+    }
+    if (dragRef.current?.pointerId === e.pointerId) {
+      dragRef.current = null;
+    }
+  };
+
+  const meanAsymPct = symmetryHeatmap ? (symmetryHeatmap.meanAsymmetry * 100).toFixed(1) : null;
+  const maxAsymPct = symmetryHeatmap ? (symmetryHeatmap.maxAsymmetry * 100).toFixed(1) : null;
+
   return (
     <div className={cn("flex flex-col gap-2", className)} data-testid="face-mesh-3d">
-      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-canvas" data-testid="mesh-3d-stage">
+      <div
+        className="relative aspect-square w-full overflow-hidden rounded-xl"
+        style={{ background: "radial-gradient(circle at 50% 45%, #192130 0%, #0b0f17 100%)" }}
+        data-testid="mesh-3d-stage"
+      >
         <div
           ref={containerRef}
           tabIndex={0}
           role="application"
           aria-label="Interactive 3D face mesh preview. Drag or use arrow keys to rotate."
           onKeyDown={handleKeyDown}
-          onPointerDown={(e) => {
-            dragRef.current = {
-              pointerId: e.pointerId,
-              x: e.clientX,
-              y: e.clientY,
-              yaw: camera.yawDeg,
-              pitch: camera.pitchDeg,
-            };
-            e.currentTarget.setPointerCapture?.(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const drag = dragRef.current;
-            if (!drag || drag.pointerId !== e.pointerId) return;
-            setCamera((c) => ({
-              ...c,
-              yawDeg: clamp(drag.yaw + (e.clientX - drag.x) * 0.45, -75, 75),
-              pitchDeg: clamp(drag.pitch - (e.clientY - drag.y) * 0.35, -40, 40),
-            }));
-          }}
-          onPointerUp={(e) => {
-            if (dragRef.current?.pointerId === e.pointerId) dragRef.current = null;
-          }}
-          onPointerCancel={() => {
-            dragRef.current = null;
-          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerRelease}
+          onPointerCancel={handlePointerRelease}
           style={{ touchAction: "none" }}
-          className="h-full w-full cursor-grab rounded-xl focusring active:cursor-grabbing"
+          className="relative h-full w-full cursor-grab rounded-xl focusring active:cursor-grabbing"
         >
-          <canvas ref={canvasRef} className="block h-full w-full" />
+          <canvas ref={glCanvasRef} className="pointer-events-none absolute inset-0 block h-full w-full" />
+          <canvas ref={overlayCanvasRef} className="pointer-events-none absolute inset-0 block h-full w-full" />
         </div>
-        <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5">
+        <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
           <Badge tone={hasDense ? "measured" : "neutral"}>{hasDense ? "468-pt mesh" : "Landmark depth"}</Badge>
-          <span className="rounded bg-canvas/80 px-1.5 py-0.5 text-xs text-muted">
+          {hasDense && (
+            <span
+              className="rounded bg-canvas/85 px-1.5 py-0.5 text-xs text-ink"
+              data-testid="mesh-3d-renderer-badge"
+            >
+              {webglActive ? "WebGL2 · 852 tris" : "2D · 852 tris"}
+            </span>
+          )}
+          <span className="rounded bg-canvas/85 px-1.5 py-0.5 text-xs text-muted">
             {Math.round(camera.yawDeg)}° · {Math.round(camera.pitchDeg)}°
           </span>
         </div>
@@ -560,6 +779,42 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
+            variant={renderMode === "clay" ? "primary" : "outline"}
+            aria-pressed={renderMode === "clay"}
+            disabled={!hasDense}
+            title={
+              hasDense
+                ? "Sculpted matte clay shader with smooth normals"
+                : "Studio Clay requires a 468-point mesh"
+            }
+            data-testid="mesh-3d-mode-clay"
+            onClick={() => {
+              if (hasDense) setRenderMode("clay");
+            }}
+          >
+            Studio Clay
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant={renderMode === "heatmap" ? "primary" : "outline"}
+            aria-pressed={renderMode === "heatmap"}
+            disabled={!hasDense}
+            title={
+              hasDense
+                ? "Visual 3D bilateral symmetry heatmap across 468 vertices"
+                : "Symmetry heatmap requires a 468-point mesh"
+            }
+            data-testid="mesh-3d-mode-heatmap"
+            onClick={() => {
+              if (hasDense) setRenderMode("heatmap");
+            }}
+          >
+            Symmetry
+          </Button>
+          <Button
+            type="button"
+            size="xs"
             variant={renderMode === "wireframe" ? "primary" : "outline"}
             aria-pressed={renderMode === "wireframe"}
             data-testid="mesh-3d-mode-wireframe"
@@ -592,12 +847,61 @@ export const FaceMesh3D = ({
             size="xs"
             variant={showProportions ? "primary" : "outline"}
             aria-pressed={showProportions}
-            onClick={() => setShowProportions((v) => !v)}
+            onClick={() => {
+              setShowProportions((v) => {
+                if (v) setActiveProportionId(null);
+                return !v;
+              });
+            }}
           >
             Proportions
           </Button>
         </div>
       </div>
+
+      {renderMode === "heatmap" && symmetryHeatmap && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs"
+          data-testid="mesh-3d-symmetry-legend"
+        >
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-ink">3D Symmetry</span>
+            <span
+              className="inline-block h-2 w-20 rounded-full"
+              style={{ background: "linear-gradient(90deg, #10b981 0%, #2dd4bf 35%, #f59e0b 70%, #f43f5e 100%)" }}
+              aria-hidden="true"
+            />
+            <span className="text-muted">Low → High deviation</span>
+          </div>
+          <span className="text-muted">
+            Mean {meanAsymPct}% · Peak {maxAsymPct}%
+          </span>
+        </div>
+      )}
+
+      {showProportions && PROPORTION_LINKS.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 px-1" role="group" aria-label="Highlight 3D proportion plane">
+          {PROPORTION_LINKS.map((link) => {
+            const active = activeProportionId === link.id;
+            return (
+              <button
+                key={link.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setActiveProportionId((curr) => (curr === link.id ? null : link.id))}
+                className={cn(
+                  "rounded-md border px-2 py-0.5 text-xs transition-colors focusring",
+                  active
+                    ? "border-accent bg-accent/15 font-medium text-ink"
+                    : "border-border bg-panel text-muted hover:text-ink",
+                )}
+              >
+                {link.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-1">
         <div className="flex flex-wrap items-center gap-1">
@@ -611,7 +915,7 @@ export const FaceMesh3D = ({
                 key={preset.id}
                 size="xs"
                 variant={active ? "primary" : "secondary"}
-                onClick={() => setCamera((c) => ({ ...preset.camera, zoom: c.zoom }))}
+                onClick={() => updateCamera((c) => ({ ...preset.camera, zoom: c.zoom }))}
               >
                 {preset.label}
               </Button>
@@ -624,7 +928,7 @@ export const FaceMesh3D = ({
             aria-label="Zoom out 3D preview"
             leadingIcon={<ZoomOut className="h-3.5 w-3.5" />}
             onClick={() =>
-              setCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom - 0.15) * 100) / 100, 0.75, 1.8) }))
+              updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom - 0.15) * 100) / 100, 0.75, 1.8) }))
             }
           />
           <Button
@@ -634,7 +938,7 @@ export const FaceMesh3D = ({
             aria-label="Zoom in 3D preview"
             leadingIcon={<ZoomIn className="h-3.5 w-3.5" />}
             onClick={() =>
-              setCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom + 0.15) * 100) / 100, 0.75, 1.8) }))
+              updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom + 0.15) * 100) / 100, 0.75, 1.8) }))
             }
           />
           <Button
@@ -643,7 +947,7 @@ export const FaceMesh3D = ({
             variant="ghost"
             aria-label="Reset 3D angle"
             leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
-            onClick={() => setCamera(DEFAULT_CAMERA)}
+            onClick={() => updateCamera(DEFAULT_CAMERA)}
           />
         </div>
       </div>
@@ -657,7 +961,7 @@ export const FaceMesh3D = ({
       )}
 
       <p className="px-1 text-xs leading-snug text-muted" data-testid="mesh-3d-disclaimer">
-        3D preview · visual only, not used for measurements. Drag or use arrow keys to orbit.
+        3D preview · visual only, not used for measurements. Drag, pinch, scroll, or use arrow keys to orbit.
       </p>
     </div>
   );
