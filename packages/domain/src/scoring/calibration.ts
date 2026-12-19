@@ -23,6 +23,8 @@ export interface CalibrationModel {
   predictionBySex: Record<CalibrationSex, { mean: number; sd: number }>;
   /** Cross-validated correlation, shown honestly next to the number. */
   cvR: number;
+  /** Optional sex-stratified cross-validated correlations produced by fit_calibration.py. */
+  cvRBySex?: Partial<Record<CalibrationSex, number | null>>;
 }
 
 export interface CalibrationInput {

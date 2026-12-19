@@ -31,7 +31,7 @@ def test_exported_model_reproduces_its_own_predictions():
         + sum(model["regionWeights"][k] * (row[f"region.{k}"] - model["referenceScore"][k]) for k in ("jaw", "chin"))
     )
     assert abs(expected - manual) < 1e-9
-    assert model["engineVersion"] == "0.9.4"
+    assert model["engineVersion"] == "0.9.5"
 
 
 def test_recovers_signal_and_reports_honest_cv():
@@ -39,6 +39,8 @@ def test_recovers_signal_and_reports_honest_cv():
     assert model["regionWeights"]["jaw"] > model["regionWeights"]["chin"] > 0
     assert model["sexOffset"]["female"] > model["sexOffset"]["male"]
     assert 0.8 < model["cvR"] <= 1.0
+    assert model["cvRBySex"]["male"] > 0.7
+    assert model["cvRBySex"]["female"] > 0.7
     assert 0.2 < model["residualSd"] < 0.5
     assert model["n"] == 120
     assert model["engineVersion"] == "0.9.5"

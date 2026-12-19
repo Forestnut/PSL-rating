@@ -30,12 +30,15 @@ import { computeAnalysis } from "@facelab/domain/analysis/compute";
 import { emptyAnalysis } from "@facelab/domain/analysis/types";
 import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
 import { mapMeshToLandmarks, poseFromMatrix } from "@/lib/detection";
+import { meshBox } from "@/lib/detectionQuality";
+import { computeFaceCropBox, fuseMirroredPoints, shouldCropRefine, unprojectCropMesh, type FaceCropBox } from "@/lib/detectionRefine";
 import { ARTIFACTS_DIR, CACHE_DIR, E2E_ROOT, REPO_ROOT } from "../support/env";
 import { loadHarnessEnv, REPO_ROOT_DIR } from "../support/dotenv";
 import { launchBrowser, resolveChrome, type ChromeChoice } from "../support/browser";
 import { ensureModel } from "../support/fixtures";
 import { serveStatic, type StaticServer } from "../support/static-server";
 import { csvCell, diagnoseMismatch, londonFolder, parseInfo, parseRatings, pickPhotographs } from "./london";
+import { computeLondonDiagnostics, formatLondonSummaryMarkdown } from "./londonDiagnostics";
 
 loadHarnessEnv();
 const folder = londonFolder(process.env.FACELAB_LONDON_DIR, REPO_ROOT_DIR);
@@ -83,37 +86,13 @@ interface Detection {
 interface DetectorWindow {
   detector: {
     create(delegate: string): Promise<{ ok: boolean; error?: string }>;
-    detect(url: string): Promise<Detection>;
+    detect(
+      url: string,
+      options?: { transform?: { crop?: { sx: number; sy: number; sw: number; sh: number }; mirror?: boolean } },
+    ): Promise<Detection>;
     close(): string | null;
   };
 }
-
-/** Pearson's r. */
-const pearson = (x: number[], y: number[]): number => {
-  const n = x.length;
-  const mx = x.reduce((a, b) => a + b, 0) / n;
-  const my = y.reduce((a, b) => a + b, 0) / n;
-  let sxy = 0;
-  let sxx = 0;
-  let syy = 0;
-  for (let i = 0; i < n; i++) {
-    sxy += (x[i]! - mx) * (y[i]! - my);
-    sxx += (x[i]! - mx) ** 2;
-    syy += (y[i]! - my) ** 2;
-  }
-  return sxy / Math.sqrt(sxx * syy);
-};
-const ranks = (values: number[]): number[] => {
-  const order = values.map((value, index) => ({ value, index })).sort((a, b) => a.value - b.value);
-  const out = new Array<number>(values.length);
-  for (let i = 0; i < order.length;) {
-    let j = i;
-    while (j + 1 < order.length && order[j + 1]!.value === order[i]!.value) j++;
-    for (let k = i; k <= j; k++) out[order[k]!.index] = (i + j) / 2 + 1;
-    i = j + 1;
-  }
-  return out;
-};
 
 let chrome: ChromeChoice;
 let browser: Browser;
@@ -188,23 +167,94 @@ describe("London Set: engine features next to ratings", () => {
     const header: string[] = [];
     const rows: (string | number | null)[][] = [];
     let skipped = 0;
+    let cropRefined = 0;
+    let mirrorFused = 0;
+    const toMesh = (flat: number[]) => {
+      const out: { x: number; y: number; z: number }[] = [];
+      for (let i = 0; i < flat.length; i += 3) out.push({ x: flat[i]!, y: flat[i + 1]!, z: flat[i + 2]! });
+      return out;
+    };
     for (const face of faces) {
       const rating = ratings.get(face)!;
       const person = info.get(face);
+      const imageUrl = `${server.url}/images/${photographs.get(face)!.split(path.sep).map(encodeURIComponent).join("/")}`;
       const detection = await page.evaluate(
         (url: string) => (window as unknown as DetectorWindow).detector.detect(url),
-        `${server.url}/images/${photographs.get(face)!.split(path.sep).map(encodeURIComponent).join("/")}`,
+        imageUrl,
       );
       if (detection.error || !detection.landmarks) {
         skipped++;
         console.log(`${face}: ${detection.error ?? "no face"}`);
         continue;
       }
-      const mesh: { x: number; y: number; z: number }[] = [];
-      for (let i = 0; i < detection.landmarks.length; i += 3)
-        mesh.push({ x: detection.landmarks[i]!, y: detection.landmarks[i + 1]!, z: detection.landmarks[i + 2]! });
-      const { points } = mapMeshToLandmarks(mesh, detection.width, detection.height, "front");
-      const pose = detection.matrix ? poseFromMatrix(detection.matrix) : null;
+      const mesh = toMesh(detection.landmarks);
+      let activeMesh = mesh;
+      let activeMatrix = detection.matrix;
+      let activeCropBox: FaceCropBox | null = null;
+
+      // Pass 2 — crop-refine when the face covers a small share of the frame.
+      if (shouldCropRefine(mesh, detection.width, detection.height)) {
+        const cropBox = computeFaceCropBox(mesh, detection.width, detection.height);
+        if (cropBox) {
+          const cropDetection = await page.evaluate(
+            (arg: { url: string; crop: { sx: number; sy: number; sw: number; sh: number } }) =>
+              (window as unknown as DetectorWindow).detector.detect(arg.url, { transform: { crop: arg.crop } }),
+            { url: imageUrl, crop: { sx: cropBox.sx, sy: cropBox.sy, sw: cropBox.sw, sh: cropBox.sh } },
+          );
+          if (!cropDetection.error && cropDetection.landmarks) {
+            const cropMesh = toMesh(cropDetection.landmarks);
+            const initialBox = meshBox(mesh);
+            const cropNormBox = meshBox(cropMesh);
+            const unprojected = unprojectCropMesh(cropMesh, cropBox);
+            const unprojectedBox = meshBox(unprojected);
+            const plausible =
+              cropMesh.length >= 400 &&
+              cropNormBox.area >= 0.04 &&
+              unprojectedBox.area >= initialBox.area * 0.45 &&
+              unprojectedBox.area <= initialBox.area * 2.5;
+            if (plausible) {
+              activeMesh = unprojected;
+              activeCropBox = cropBox;
+              if (cropDetection.matrix) activeMatrix = cropDetection.matrix;
+              cropRefined++;
+            }
+          }
+        }
+      }
+
+      const mapped = mapMeshToLandmarks(activeMesh, detection.width, detection.height, "front");
+      let points = mapped.points;
+      const pose = activeMatrix ? poseFromMatrix(activeMatrix) : null;
+
+      // Pass 3 — horizontal-flip TTA for near-frontal portraits.
+      if (pose && Math.abs(pose.yaw) <= 18) {
+        const mirroredDetection = await page.evaluate(
+          (arg: { url: string; crop?: { sx: number; sy: number; sw: number; sh: number } }) =>
+            (window as unknown as DetectorWindow).detector.detect(arg.url, {
+              transform: { ...(arg.crop ? { crop: arg.crop } : {}), mirror: true },
+            }),
+          {
+            url: imageUrl,
+            ...(activeCropBox
+              ? { crop: { sx: activeCropBox.sx, sy: activeCropBox.sy, sw: activeCropBox.sw, sh: activeCropBox.sh } }
+              : {}),
+          },
+        );
+        if (!mirroredDetection.error && mirroredDetection.landmarks) {
+          const rawMirroredMesh = toMesh(mirroredDetection.landmarks);
+          if (rawMirroredMesh.length >= 400) {
+            const mirroredFullMesh = activeCropBox
+              ? unprojectCropMesh(rawMirroredMesh, {
+                  ...activeCropBox,
+                  normX: 1 - activeCropBox.normX - activeCropBox.normW,
+                })
+              : rawMirroredMesh;
+            const mirroredMapped = mapMeshToLandmarks(mirroredFullMesh, detection.width, detection.height, "front");
+            points = fuseMirroredPoints(points, mirroredMapped.points, detection.width);
+            mirrorFused++;
+          }
+        }
+      }
 
       const analysis = emptyAnalysis(`london-${face}`, cloneProfile(BUILT_IN_PROFILES.find((p) => p.id === "psl")!));
       analysis.settings.targetSex = person?.sex ?? null;
@@ -258,30 +308,16 @@ describe("London Set: engine features next to ratings", () => {
         "\n",
     );
 
-    // A first look: how well the uncalibrated engine score already follows the ratings.
-    const column = (name: string) => rows.map((row) => row[header.indexOf(name)] as number | null);
-    const usable = rows.map((_, i) => i).filter((i) => column("engine_overall")[i] !== null);
-    const x = usable.map((i) => column("engine_overall")[i]!);
-    const y = usable.map((i) => column("rating_mean")[i]!);
-    const lines = [
-      `# London Set — engine score against ratings`,
-      "",
-      `Faces: ${rows.length} written, ${skipped} without a detection. Delegate ${delegate}.`,
-      "",
-      `Pearson r (engine overall vs mean rating): ${pearson(x, y).toFixed(3)} · Spearman ρ: ${pearson(ranks(x), ranks(y)).toFixed(3)} · n = ${x.length}`,
-    ];
-    for (const sex of ["male", "female"]) {
-      const idx = usable.filter((i) => rows[i]![header.indexOf("sex")] === sex);
-      if (idx.length > 5)
-        lines.push(
-          `${sex}: r = ${pearson(
-            idx.map((i) => column("engine_overall")[i]!),
-            idx.map((i) => column("rating_mean")[i]!),
-          ).toFixed(3)} (n = ${idx.length})`,
-        );
-    }
-    writeFileSync(path.join(OUT, "summary.md"), lines.join("\n") + "\n");
-    console.log(lines.join("\n"));
+    const diagnostics = computeLondonDiagnostics(header, rows);
+    const summary = formatLondonSummaryMarkdown(diagnostics, {
+      faces: rows.length,
+      skipped,
+      delegate,
+      cropRefined,
+      mirrorFused,
+    });
+    writeFileSync(path.join(OUT, "summary.md"), summary);
+    console.log(summary.trimEnd());
     expect(rows.length).toBeGreaterThan(0);
   });
 });
