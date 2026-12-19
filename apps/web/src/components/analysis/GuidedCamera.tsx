@@ -4,7 +4,7 @@ import { Modal } from "@/components/ui/Overlay";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
 import { FileInput, SegmentedControl, Switch } from "@/components/ui/Controls";
-import { detectLandmarks, type DetectionResult } from "@/lib/detection";
+import { detectLandmarks } from "@/lib/detection";
 import { createVideoLandmarkerSession, type VideoLandmarkerSession } from "@/lib/videoDetection";
 import {
   AUTO_CAPTURE_STABLE_FRAMES,
@@ -19,6 +19,7 @@ import { useSettingsStore } from "@/store/settings";
 import { cn } from "@/lib/utils";
 import type { HeadPose } from "@facelab/domain/analysis/types";
 import { stabilizeLandmarkFrames, type LandmarkFrameInput } from "@facelab/domain/landmarks/stabilize";
+import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 
 const STABILIZE_BUFFER_MAX = 8;
 
@@ -77,7 +78,7 @@ export function GuidedCamera({
   open: boolean;
   initialMode?: CaptureMode;
   onCancel: () => void;
-  onCapture: (file: File, mode: CaptureMode, stabilizedDetection?: DetectionResult) => void | Promise<void>;
+  onCapture: (file: File, mode: CaptureMode, stabilizedSet?: LandmarkSet) => void | Promise<void>;
 }) {
   const detection = useSettingsStore((s) => s.settings.detection);
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
@@ -250,25 +251,24 @@ export function GuidedCamera({
       const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
       const file = new File([blob], `guided-${mode}-${Date.now()}.jpg`, { type: "image/jpeg" });
 
-      let stabilizedDetection: DetectionResult | undefined;
+      let stabilizedSet: LandmarkSet | undefined;
       if (mode === "front" && frameBufferRef.current.length >= 2) {
         const stabilized = stabilizeLandmarkFrames(frameBufferRef.current, { view: "front" });
         if (Object.keys(stabilized.points).length > 0) {
-          stabilizedDetection = {
+          stabilizedSet = {
             view: "front",
             points: stabilized.points,
-            pose: stabilized.pose ?? null,
-            blendshapes: stabilized.blendshapes,
-            mesh3d: stabilized.mesh3d,
-            provider: "mediapipe",
-            hasIris: Boolean(stabilized.points["pupil.l"] && stabilized.points["pupil.r"]),
-            faceCount: 1,
+            customDefs: [],
+            ...(stabilized.pose ? { pose: stabilized.pose } : {}),
+            ...(stabilized.blendshapes ? { blendshapes: stabilized.blendshapes } : {}),
+            ...(stabilized.mesh3d ? { mesh3d: stabilized.mesh3d } : {}),
+            detection: { provider: "mediapipe", at: Date.now() },
           };
         }
       }
 
       stopStream();
-      await onCapture(file, mode, stabilizedDetection);
+      await onCapture(file, mode, stabilizedSet);
       onCancel();
     } catch (error) {
       setCameraError(error instanceof Error ? error.message : "Could not capture photograph.");

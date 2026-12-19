@@ -36,6 +36,7 @@ interface Staged {
   face: FaceStatus | "skipped";
   faceWarnings: string[];
   cachedDetection?: DetectionResult;
+  stabilizedSet?: LandmarkSet;
   stabilizedFrames?: number;
 }
 
@@ -227,11 +228,7 @@ export default function NewAnalysisPage() {
       .catch((error: unknown) => applyDetection(null, error));
   }, [staged, detectConfig]);
 
-  const addFiles = async (
-    files: FileList | File[],
-    preferredRole?: ImageRole,
-    precomputedDetection?: DetectionResult,
-  ) => {
+  const addFiles = async (files: FileList | File[], preferredRole?: ImageRole, precomputedSet?: LandmarkSet) => {
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (list.length === 0) {
       toast.warn("No images found", "Supported formats: JPEG, PNG, WebP, HEIC (if your browser decodes it).");
@@ -245,7 +242,7 @@ export default function NewAnalysisPage() {
         const stats = pixelStats(decoded.bitmap);
         const quality = composeQuality({
           stats,
-          set: null,
+          set: precomputedSet ?? null,
           imageWidth: decoded.width,
           imageHeight: decoded.height,
         });
@@ -256,8 +253,7 @@ export default function NewAnalysisPage() {
           const usedRoles = current.map((entry) => entry.role);
           const usePreferred = Boolean(preferredRole && !usedRoles.includes(preferredRole));
           const role = usePreferred ? preferredRole! : assignRole(usedRoles, suggested);
-          const usePrecomputed = Boolean(precomputedDetection && list.length === 1);
-          const preCheck = usePrecomputed && precomputedDetection ? faceCheckForRole(precomputedDetection, role) : null;
+          const usePrecomputed = Boolean(precomputedSet && list.length === 1);
           return [
             ...current,
             {
@@ -266,11 +262,9 @@ export default function NewAnalysisPage() {
               role,
               roleLocked: usePreferred,
               quality,
-              face: preCheck ? preCheck.face : "checking",
-              faceWarnings: preCheck ? preCheck.faceWarnings : [],
-              ...(usePrecomputed && precomputedDetection
-                ? { cachedDetection: precomputedDetection, stabilizedFrames: 2 }
-                : {}),
+              face: usePrecomputed ? "found" : "checking",
+              faceWarnings: [],
+              ...(usePrecomputed && precomputedSet ? { stabilizedSet: precomputedSet, stabilizedFrames: 2 } : {}),
             },
           ];
         });
@@ -302,17 +296,6 @@ export default function NewAnalysisPage() {
           pose: scan.stabilized.pose,
           poseSource: "mediapipe",
         });
-        const cachedDetection: DetectionResult = {
-          view,
-          points: scan.landmarkSet.points,
-          pose: scan.stabilized.pose ?? null,
-          blendshapes: scan.stabilized.blendshapes,
-          mesh3d: scan.landmarkSet.mesh3d,
-          provider: "mediapipe",
-          hasIris: Boolean(scan.landmarkSet.points["pupil.l"] && scan.landmarkSet.points["pupil.r"]),
-          faceCount: 1,
-        };
-        const check = faceCheckForRole(cachedDetection, view);
         setStaged((current) => [
           ...current.filter((entry) => entry.role !== view),
           {
@@ -321,9 +304,9 @@ export default function NewAnalysisPage() {
             role: view,
             roleLocked: true,
             quality,
-            face: check.face,
-            faceWarnings: check.faceWarnings,
-            cachedDetection,
+            face: "found",
+            faceWarnings: [],
+            stabilizedSet: scan.landmarkSet,
             stabilizedFrames: scan.candidateCount,
           },
         ]);
@@ -470,7 +453,7 @@ export default function NewAnalysisPage() {
         );
 
         let detection: DetectionResult | null = entry.cachedDetection ?? null;
-        if (!detection) {
+        if (!detection && !entry.stabilizedSet) {
           try {
             detection = await detectLandmarks(entry.decoded.bitmap, entry.role, detectConfig);
           } catch {
@@ -507,7 +490,19 @@ export default function NewAnalysisPage() {
         };
         let quality = entry.quality;
 
-        if (detection) {
+        if (entry.stabilizedSet) {
+          const sx = entry.decoded.width > 0 ? stored.width / entry.decoded.width : 1;
+          const sy = entry.decoded.height > 0 ? stored.height / entry.decoded.height : 1;
+          const scaledPoints: LandmarkSet["points"] = {};
+          for (const [id, point] of Object.entries(entry.stabilizedSet.points)) {
+            scaledPoints[id] = { ...point, x: point.x * sx, y: point.y * sy };
+          }
+          landmarkSet = {
+            ...entry.stabilizedSet,
+            view: entry.role as ViewType,
+            points: scaledPoints,
+          };
+        } else if (detection) {
           const retargeted = retargetDetectionRole(detection, entry.role as ViewType);
           const scaled = scaleDetectionToDimensions(
             retargeted,
