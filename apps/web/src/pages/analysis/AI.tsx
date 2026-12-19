@@ -40,6 +40,7 @@ import { Modal } from "@/components/ui/Overlay";
 import { Page } from "@/components/layout/Page";
 import { AIOffCard } from "@/components/analysis/AIOffCard";
 import { AdvancedSection } from "@/components/analysis/AdvancedSection";
+import { AIStudioPanel } from "@/components/ai/AIStudioPanel";
 
 const VIEWS: readonly ViewType[] = ["front", "threeQuarter", "side"];
 
@@ -644,6 +645,8 @@ const AIContent = ({ id }: { id: string }) => {
           {stored.length === 1 ? "explanation" : "explanations"}
         </p>
       )}
+
+      <AIStudioPanel analysis={analysis} computation={computation} />
 
       {aiOff && (
         <div className="min-w-0" data-testid="ai-off-card">

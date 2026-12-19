@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
+import { emptyAnalysis } from "@facelab/domain/analysis/types";
+import { BUILT_IN_PROFILES, cloneProfile } from "@facelab/domain/scoring/profiles";
+import { frontSet } from "@facelab/domain/testing/fixtures";
 import { AIOffCard } from "../src/components/analysis/AIOffCard";
 import { AdvancedSection } from "../src/components/analysis/AdvancedSection";
+import { AIStudioPanel } from "../src/components/ai/AIStudioPanel";
+import { FreeAITiersBar, detectChromeBuiltinAI } from "../src/components/ai/FreeAITiersBar";
 
 const render = (node: React.ReactElement) => renderToString(<MemoryRouter>{node}</MemoryRouter>);
+
+const sampleAnalysis = () => {
+  const analysis = emptyAnalysis("ai-studio-test", cloneProfile(BUILT_IN_PROFILES[0]));
+  analysis.name = "Studio test";
+  analysis.landmarkSets = { front: frontSet() };
+  return analysis;
+};
 
 describe("AI is off card", () => {
   it("says AI is off and that score, plan and report still work", () => {
@@ -40,5 +52,44 @@ describe("AdvancedSection", () => {
     expect(html).toContain("<details");
     expect(html).not.toContain(" open");
     expect(html).toContain("inner");
+  });
+});
+
+describe("3-Tier Free AI Studio SSR", () => {
+  it("renders Tier 0 Analysis Assistant offline with face shape, halos, and zero forbidden jargon", () => {
+    const html = render(<AIStudioPanel analysis={sampleAnalysis()} defaultTab="assistant" />);
+    expect(html).toContain('data-testid="ai-studio-panel"');
+    expect(html).toContain('data-testid="free-ai-tiers"');
+    expect(html).toContain('data-testid="analysis-assistant-tab"');
+    expect(html).toContain("Tier 0");
+    expect(html).toContain("$0 free");
+    expect(html).toContain("Face shape");
+    expect(html).not.toMatch(/FACELAB_|bearer|base URL/i);
+  });
+
+  it("renders Appearance Coach tab with 60s intake, 7 pillars, color palette, and 30/60/90-day roadmap", () => {
+    const html = render(<AIStudioPanel analysis={sampleAnalysis()} defaultTab="coach" />);
+    expect(html).toContain('data-testid="appearance-coach-tab"');
+    expect(html).toContain('data-testid="coach-color-palette"');
+    expect(html).toContain('data-testid="coach-pillars"');
+    expect(html).toContain('data-testid="coach-roadmap"');
+    expect(html).toContain("60-second glow-up intake");
+    expect(html).toContain("30 / 60 / 90-day roadmap");
+    expect(html).not.toMatch(/FACELAB_|bearer|base URL/i);
+  });
+
+  it("renders Tier 1 Chrome Built-in AI SSR fallback and Tier 2 FREE_BYOK_PRESETS", () => {
+    expect(detectChromeBuiltinAI().available).toBe(false);
+
+    const tier1Html = render(<FreeAITiersBar activeTier="tier1-local" onSelectTier={() => {}} locale="en" />);
+    expect(tier1Html).toContain('data-testid="ai-tier1-panel"');
+    expect(tier1Html).toContain("/settings#ai");
+
+    const tier2Html = render(<FreeAITiersBar activeTier="tier2-free-byok" onSelectTier={() => {}} locale="en" />);
+    expect(tier2Html).toContain('data-testid="ai-tier2-presets"');
+    expect(tier2Html).toContain("Google Gemini");
+    expect(tier2Html).toContain("Groq");
+    expect(tier2Html).toContain("OpenRouter");
+    expect(tier2Html).not.toMatch(/FACELAB_|bearer|base URL/i);
   });
 });
