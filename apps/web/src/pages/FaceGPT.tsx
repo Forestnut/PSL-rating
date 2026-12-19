@@ -45,6 +45,7 @@ import { Modal } from "@/components/ui/Overlay";
 import { Page } from "@/components/layout/Page";
 import { AIOffCard } from "@/components/analysis/AIOffCard";
 import { AdvancedSection } from "@/components/analysis/AdvancedSection";
+import { AIStudioPanel } from "@/components/ai/AIStudioPanel";
 
 const VIEWS: readonly ViewType[] = ["front", "threeQuarter", "side"];
 
@@ -752,6 +753,8 @@ export default function FaceGPTPage() {
         </div>
 
         <ModeClarifier activeAnalysis={activeAnalysis} />
+
+        <AIStudioPanel analysis={activeAnalysis} computation={computation} />
 
         <div className="min-w-0" data-testid="ai-off-card">
           <AIOffCard id={activeAnalysis?.id} unreachable={Boolean(ai.error)} />
