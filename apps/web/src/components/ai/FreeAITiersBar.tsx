@@ -4,9 +4,7 @@ import { ArrowUpRight, Cpu, Globe, KeyRound, ShieldCheck, Sparkles } from "lucid
 import { AI_TIERS, FREE_BYOK_PRESETS, type AITierId } from "@facelab/ai/catalog";
 import { Badge } from "@/components/ui/Indicators";
 import { Panel, PanelHeader } from "@/components/ui/Surfaces";
-import { resolveAppMode } from "@/lib/appMode";
-import { readCloudConfig } from "@/lib/cloud";
-import { useAuthStore } from "@/store/auth";
+import { useAppMode } from "@/store/auth";
 import { cn } from "@/lib/utils";
 
 export interface ChromeBuiltinAIStatus {
@@ -36,7 +34,7 @@ export interface FreeAITiersBarProps {
 }
 
 export function FreeAITiersBar({ activeTier, onSelectTier, locale }: FreeAITiersBarProps) {
-  const authStatus = useAuthStore((s) => s.status);
+  const appMode = useAppMode();
   const [chromeAi, setChromeAi] = React.useState<ChromeBuiltinAIStatus>(() => ({
     available: false,
     label: "Checking…",
@@ -45,16 +43,6 @@ export function FreeAITiersBar({ activeTier, onSelectTier, locale }: FreeAITiers
   React.useEffect(() => {
     setChromeAi(detectChromeBuiltinAI());
   }, []);
-
-  const appMode = React.useMemo(
-    () =>
-      resolveAppMode({
-        cloudConfig: readCloudConfig(),
-        authenticated: authStatus === "authenticated",
-        online: typeof navigator !== "undefined" ? navigator.onLine : true,
-      }),
-    [authStatus],
-  );
 
   const tierIcon = (id: AITierId) => {
     if (id === "tier0-builtin") return <Sparkles className="h-4 w-4 text-accent" />;
