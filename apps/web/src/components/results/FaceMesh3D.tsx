@@ -726,7 +726,7 @@ export const FaceMesh3D = ({
             </span>
           )}
           <span className="rounded bg-canvas/85 px-1.5 py-0.5 text-xs text-muted">
-            {Math.round(camera.yawDeg)}° · {Math.round(camera.pitchDeg)}°
+            {`${Math.round(camera.yawDeg)}° · ${Math.round(camera.pitchDeg)}°`}
           </span>
         </div>
         {onBack && (
