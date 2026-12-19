@@ -28,6 +28,7 @@ vi.mock("@/components/ui/Overlay", () => ({
 
 import { FileInput } from "../src/components/ui/Controls";
 import { GuidedCamera, describeCameraError } from "../src/components/analysis/GuidedCamera";
+import { VideoScanImport } from "../src/components/analysis/VideoScanImport";
 
 const namedError = (name: string, message = "failed") => Object.assign(new Error(message), { name });
 
@@ -108,5 +109,18 @@ describe("GuidedCamera SSR rendering", () => {
     expect(html).not.toContain("Auto-capture when ready");
     expect(html).toContain("Enable camera");
     expect(html).toContain("Take photo with phone camera");
+  });
+});
+
+describe("VideoScanImport SSR rendering", () => {
+  it("renders nothing when closed and shows local video picker when open", () => {
+    expect(renderToString(<VideoScanImport open={false} onClose={() => {}} onComplete={() => {}} />)).toBe("");
+
+    const html = renderToString(<VideoScanImport open onClose={() => {}} onComplete={() => {}} />);
+    expect(html).toContain('data-testid="video-scan-import"');
+    expect(html).toContain("Scan a short video");
+    expect(html).toContain("Select video clip");
+    expect(html).toContain(".mp4,.webm,.mov");
+    expect(html).toContain("100% local in-browser processing");
   });
 });

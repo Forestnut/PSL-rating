@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
 import { FileInput, SegmentedControl, Switch } from "@/components/ui/Controls";
 import { detectLandmarks } from "@/lib/detection";
+import { createVideoLandmarkerSession, type VideoLandmarkerSession } from "@/lib/videoDetection";
 import {
   AUTO_CAPTURE_STABLE_FRAMES,
   evaluateGuidedFrame,
@@ -16,6 +17,11 @@ import {
 import { canvasToBlob, pixelStats } from "@/lib/image";
 import { useSettingsStore } from "@/store/settings";
 import { cn } from "@/lib/utils";
+import type { HeadPose } from "@facelab/domain/analysis/types";
+import { stabilizeLandmarkFrames, type LandmarkFrameInput } from "@facelab/domain/landmarks/stabilize";
+import type { LandmarkSet } from "@facelab/domain/landmarks/types";
+
+const STABILIZE_BUFFER_MAX = 8;
 
 const MODE_OPTIONS = [
   { value: "front" as const, label: "Front" },
@@ -72,11 +78,13 @@ export function GuidedCamera({
   open: boolean;
   initialMode?: CaptureMode;
   onCancel: () => void;
-  onCapture: (file: File, mode: CaptureMode) => void | Promise<void>;
+  onCapture: (file: File, mode: CaptureMode, stabilizedSet?: LandmarkSet) => void | Promise<void>;
 }) {
   const detection = useSettingsStore((s) => s.settings.detection);
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
+  const videoSessionRef = React.useRef<VideoLandmarkerSession | null>(null);
+  const frameBufferRef = React.useRef<LandmarkFrameInput[]>([]);
   const busyCheckRef = React.useRef(false);
   const requestIdRef = React.useRef(0);
   const openRef = React.useRef(open);
@@ -90,6 +98,9 @@ export function GuidedCamera({
   const [startingCamera, setStartingCamera] = React.useState(false);
   const [evaluation, setEvaluation] = React.useState<GuidedEvaluation | null>(null);
   const [stableCount, setStableCount] = React.useState(0);
+  const [livePose, setLivePose] = React.useState<HeadPose | null>(null);
+  const [expressionIssues, setExpressionIssues] = React.useState<string[]>([]);
+  const [bufferedFrames, setBufferedFrames] = React.useState(0);
   const [capturing, setCapturing] = React.useState(false);
 
   const stopStream = React.useCallback(() => {
@@ -239,8 +250,25 @@ export function GuidedCamera({
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
       const file = new File([blob], `guided-${mode}-${Date.now()}.jpg`, { type: "image/jpeg" });
+
+      let stabilizedSet: LandmarkSet | undefined;
+      if (mode === "front" && frameBufferRef.current.length >= 2) {
+        const stabilized = stabilizeLandmarkFrames(frameBufferRef.current, { view: "front" });
+        if (Object.keys(stabilized.points).length > 0) {
+          stabilizedSet = {
+            view: "front",
+            points: stabilized.points,
+            customDefs: [],
+            ...(stabilized.pose ? { pose: stabilized.pose } : {}),
+            ...(stabilized.blendshapes ? { blendshapes: stabilized.blendshapes } : {}),
+            ...(stabilized.mesh3d ? { mesh3d: stabilized.mesh3d } : {}),
+            detection: { provider: "mediapipe", at: Date.now() },
+          };
+        }
+      }
+
       stopStream();
-      await onCapture(file, mode);
+      await onCapture(file, mode, stabilizedSet);
       onCancel();
     } catch (error) {
       setCameraError(error instanceof Error ? error.message : "Could not capture photograph.");
@@ -260,6 +288,28 @@ export function GuidedCamera({
   React.useEffect(() => {
     if (!open || !cameraReady || cameraError || capturing) return;
     let active = true;
+    let sessionFailed = false;
+    frameBufferRef.current = [];
+    setBufferedFrames(0);
+    setLivePose(null);
+    setExpressionIssues([]);
+
+    const ensureVideoSession = async (): Promise<VideoLandmarkerSession | null> => {
+      if (videoSessionRef.current) return videoSessionRef.current;
+      if (sessionFailed) return null;
+      try {
+        const session = await createVideoLandmarkerSession(detectConfig);
+        if (!active) {
+          session.dispose();
+          return null;
+        }
+        videoSessionRef.current = session;
+        return session;
+      } catch {
+        sessionFailed = true;
+        return null;
+      }
+    };
 
     const inspect = async () => {
       const video = videoRef.current;
@@ -274,9 +324,47 @@ export function GuidedCamera({
           if (active) {
             setEvaluation(next);
             setStableCount(0);
+            setLivePose(null);
+            setExpressionIssues([]);
           }
           return;
         }
+
+        const session = await ensureVideoSession();
+        if (session && active) {
+          const frame = session.detectFrame(video, performance.now(), "front");
+          if (frame) {
+            const box = faceBoxFromPoints(Object.values(frame.points), frame.width, frame.height);
+            const next = evaluateGuidedFrame({
+              mode,
+              faceCount: frame.faceCount,
+              box,
+              pose: frame.pose,
+              stats,
+              detectorAvailable: true,
+            });
+            const neutralOk = frame.assessment.neutralExpression;
+            const ready = next.ready && neutralOk;
+            if (ready) {
+              const buf = frameBufferRef.current;
+              buf.push({
+                points: frame.points,
+                pose: frame.pose,
+                blendshapes: frame.blendshapes,
+                mesh3d: frame.mesh3d,
+                timestampMs: frame.timestampMs,
+              });
+              if (buf.length > STABILIZE_BUFFER_MAX) buf.shift();
+              setBufferedFrames(buf.length);
+            }
+            setLivePose(frame.pose);
+            setExpressionIssues(frame.assessment.expressionIssues);
+            setEvaluation({ ...next, ready });
+            setStableCount((current) => nextStableCount(current, ready));
+            return;
+          }
+        }
+
         try {
           const result = await detectLandmarks(bitmap, "front", detectConfig);
           const box = faceBoxFromPoints(Object.values(result.points), bitmap.width, bitmap.height);
@@ -289,6 +377,20 @@ export function GuidedCamera({
             detectorAvailable: true,
           });
           if (!active) return;
+          if (next.ready) {
+            const buf = frameBufferRef.current;
+            buf.push({
+              points: result.points,
+              pose: result.pose,
+              blendshapes: result.blendshapes,
+              mesh3d: result.mesh3d,
+              timestampMs: performance.now(),
+            });
+            if (buf.length > STABILIZE_BUFFER_MAX) buf.shift();
+            setBufferedFrames(buf.length);
+          }
+          setLivePose(result.pose);
+          setExpressionIssues([]);
           setEvaluation(next);
           setStableCount((current) => nextStableCount(current, next.ready));
         } catch (error: unknown) {
@@ -302,6 +404,8 @@ export function GuidedCamera({
             stats,
             detectorAvailable: noFace,
           });
+          setLivePose(null);
+          setExpressionIssues([]);
           setEvaluation(next);
           setStableCount(0);
         }
@@ -313,10 +417,12 @@ export function GuidedCamera({
       }
     };
 
-    const timer = window.setInterval(() => void inspect(), 650);
+    const timer = window.setInterval(() => void inspect(), 380);
     return () => {
       active = false;
       window.clearInterval(timer);
+      videoSessionRef.current?.dispose();
+      videoSessionRef.current = null;
     };
   }, [open, cameraReady, cameraError, capturing, mode, detectConfig]);
 
@@ -331,6 +437,10 @@ export function GuidedCamera({
     setAutoCapture(nextMode === "front");
     setStableCount(0);
     setEvaluation(null);
+    setLivePose(null);
+    setExpressionIssues([]);
+    frameBufferRef.current = [];
+    setBufferedFrames(0);
   };
 
   return (
@@ -444,12 +554,29 @@ export function GuidedCamera({
                   </Button>
                 </div>
               )}
+              {cameraReady && livePose && (
+                <div
+                  className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-1.5"
+                  data-testid="guided-pose-hud"
+                >
+                  <span className="rounded-lg bg-black/70 px-2 py-1 text-xs font-medium text-white">
+                    {`Yaw ${Math.round(livePose.yaw)}° · Pitch ${Math.round(livePose.pitch)}° · Roll ${Math.round(livePose.roll)}°`}
+                  </span>
+                  {bufferedFrames > 0 && (
+                    <span className="rounded-lg bg-emerald-950/85 px-2 py-1 text-xs font-medium text-emerald-300">
+                      {`${bufferedFrames}/${STABILIZE_BUFFER_MAX} frames`}
+                    </span>
+                  )}
+                </div>
+              )}
               {cameraReady && evaluation && (
                 <div className="absolute inset-x-3 bottom-3 rounded-xl bg-black/70 px-3 py-2 text-center text-sm font-medium text-white">
-                  {evaluation.prompt}
+                  {expressionIssues.length > 0
+                    ? `Relax expression (${expressionIssues.join(", ")})`
+                    : evaluation.prompt}
                   {mode === "front" && autoCapture && stableCount > 0 && stableCount < AUTO_CAPTURE_STABLE_FRAMES && (
                     <span className="ml-2 text-xs text-emerald-300">
-                      ({stableCount}/{AUTO_CAPTURE_STABLE_FRAMES})
+                      {`(${stableCount}/${AUTO_CAPTURE_STABLE_FRAMES})`}
                     </span>
                   )}
                 </div>
