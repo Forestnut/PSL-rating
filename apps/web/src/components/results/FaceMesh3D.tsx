@@ -721,10 +721,7 @@ export const FaceMesh3D = ({
         <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
           <Badge tone={hasDense ? "measured" : "neutral"}>{hasDense ? "468-pt mesh" : "Landmark depth"}</Badge>
           {hasDense && (
-            <span
-              className="rounded bg-canvas/85 px-1.5 py-0.5 text-xs text-ink"
-              data-testid="mesh-3d-renderer-badge"
-            >
+            <span className="rounded bg-canvas/85 px-1.5 py-0.5 text-xs text-ink" data-testid="mesh-3d-renderer-badge">
               {webglActive ? "WebGL2 · 852 tris" : "2D · 852 tris"}
             </span>
           )}
@@ -783,9 +780,7 @@ export const FaceMesh3D = ({
             aria-pressed={renderMode === "clay"}
             disabled={!hasDense}
             title={
-              hasDense
-                ? "Sculpted matte clay shader with smooth normals"
-                : "Studio Clay requires a 468-point mesh"
+              hasDense ? "Sculpted matte clay shader with smooth normals" : "Studio Clay requires a 468-point mesh"
             }
             data-testid="mesh-3d-mode-clay"
             onClick={() => {
