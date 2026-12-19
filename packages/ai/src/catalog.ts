@@ -32,6 +32,9 @@ export interface ProviderDefinition {
   requiresKey: boolean;
   /** Local providers run on the user's machine, so no image is sent to a third party. */
   local: boolean;
+  /** True when the provider offers a $0 local or documented free tier. */
+  freeTier?: boolean;
+  tier?: "tier0" | "tier1-local" | "tier2-byok" | "paid-byok";
   /** Model families we know support images; unknown models are probed conservatively. */
   visionModels: string[];
   suggestedModels: string[];
@@ -47,6 +50,8 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     defaultBaseUrl: "http://127.0.0.1:11434",
     requiresKey: false,
     local: true,
+    freeTier: true,
+    tier: "tier1-local",
     visionModels: [
       "llava",
       "bakllava",
@@ -69,6 +74,8 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     defaultBaseUrl: "https://api.openai.com/v1",
     requiresKey: true,
     local: false,
+    freeTier: false,
+    tier: "paid-byok",
     visionModels: ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini", "gpt-5"],
     suggestedModels: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o"],
     docsUrl: "https://platform.openai.com/docs/api-reference",
@@ -81,6 +88,8 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     defaultBaseUrl: "https://api.anthropic.com",
     requiresKey: true,
     local: false,
+    freeTier: false,
+    tier: "paid-byok",
     visionModels: ["claude-3", "claude-3-5", "claude-3-7", "claude-4", "claude-sonnet-4", "claude-opus-4"],
     suggestedModels: ["claude-sonnet-4-5", "claude-haiku-4-5"],
     docsUrl: "https://docs.anthropic.com/en/api/messages",
@@ -93,6 +102,8 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     defaultBaseUrl: "https://api.mistral.ai/v1",
     requiresKey: true,
     local: false,
+    freeTier: true,
+    tier: "tier2-byok",
     visionModels: ["pixtral", "mistral-small-3", "mistral-medium-3", "magistral"],
     suggestedModels: ["mistral-small-latest", "pixtral-12b-2409"],
     docsUrl: "https://docs.mistral.ai/api/",
@@ -105,6 +116,8 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     defaultBaseUrl: "http://127.0.0.1:8080/v1",
     requiresKey: false,
     local: true,
+    freeTier: true,
+    tier: "tier1-local",
     visionModels: ["llava", "qwen", "pixtral", "gemma3", "internvl"],
     suggestedModels: ["local-model"],
     docsUrl: "https://platform.openai.com/docs/api-reference/chat",
@@ -117,6 +130,8 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     defaultBaseUrl: "",
     requiresKey: false,
     local: true,
+    freeTier: true,
+    tier: "tier0",
     visionModels: [],
     suggestedModels: ["facelab-offline-1"],
     docsUrl: "",
@@ -138,6 +153,140 @@ export const supportsVision = (providerId: string, model: string): boolean => {
 };
 
 export const providerIsLocal = (providerId: string): boolean => !!PROVIDER_BY_ID[providerId]?.local;
+
+export type AITierId = "tier0-builtin" | "tier1-local" | "tier2-free-byok";
+
+export interface AITierSummary {
+  id: AITierId;
+  label: string;
+  costLabel: "$0";
+  privacyLabel: string;
+  requiresKey: boolean;
+  requiresNetwork: boolean;
+  description: string;
+}
+
+/** Zero-cost three-tier AI architecture exposed across the FaceLab AI Studio. */
+export const AI_TIERS: readonly AITierSummary[] = [
+  {
+    id: "tier0-builtin",
+    label: "Tier 0 — Built-in deterministic coach",
+    costLabel: "$0",
+    privacyLabel: "100% on-device (zero network)",
+    requiresKey: false,
+    requiresNetwork: false,
+    description:
+      "Instant EN/PL face-shape classification, halo/failo simulation, lighting-aware visual cues summary, and 7-pillar glow-up plans without any account or key.",
+  },
+  {
+    id: "tier1-local",
+    label: "Tier 1 — Local model (Ollama / LM Studio)",
+    costLabel: "$0",
+    privacyLabel: "Local loopback only",
+    requiresKey: false,
+    requiresNetwork: false,
+    description:
+      "Connect your own local runtime exposing Ollama or OpenAI-compatible endpoints so photographs and notes never leave your machine.",
+  },
+  {
+    id: "tier2-free-byok",
+    label: "Tier 2 — Free-tier BYOK endpoints",
+    costLabel: "$0",
+    privacyLabel: "External API (explicit opt-in)",
+    requiresKey: true,
+    requiresNetwork: true,
+    description:
+      "Optional presets for providers offering free API quotas (keys stay server-side or in your own local configuration; never bundled in FaceLab).",
+  },
+];
+
+export interface FreeByokPreset {
+  id: string;
+  label: string;
+  targetProviderId: "ollama" | "mistral" | "openai-compatible";
+  baseUrl: string;
+  requiresKey: boolean;
+  local: boolean;
+  freeQuotaNote: string;
+  suggestedModels: readonly string[];
+  visionModels: readonly string[];
+  docsUrl: string;
+}
+
+/** Curated $0 presets reusing existing server-side transport kinds without embedding secrets. */
+export const FREE_BYOK_PRESETS: readonly FreeByokPreset[] = [
+  {
+    id: "ollama-local",
+    label: "Ollama (local)",
+    targetProviderId: "ollama",
+    baseUrl: "http://127.0.0.1:11434",
+    requiresKey: false,
+    local: true,
+    freeQuotaNote: "Unlimited local inference bounded only by your hardware.",
+    suggestedModels: ["llama3.2", "qwen2.5:7b", "gemma3:4b", "llava:latest"],
+    visionModels: ["llava", "llama3.2-vision", "qwen2.5-vl", "gemma3"],
+    docsUrl: "https://ollama.com/library",
+  },
+  {
+    id: "gemini-free",
+    label: "Google Gemini (AI Studio free tier)",
+    targetProviderId: "openai-compatible",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    requiresKey: true,
+    local: false,
+    freeQuotaNote: "Rate-limited free quota via Google AI Studio API key (verify current limits before heavy use).",
+    suggestedModels: ["gemini-2.5-flash", "gemini-2.0-flash"],
+    visionModels: ["gemini-2.5-flash", "gemini-2.0-flash"],
+    docsUrl: "https://ai.google.dev/gemini-api/docs/openai",
+  },
+  {
+    id: "groq-free",
+    label: "Groq (free developer tier)",
+    targetProviderId: "openai-compatible",
+    baseUrl: "https://api.groq.com/openai/v1",
+    requiresKey: true,
+    local: false,
+    freeQuotaNote: "Fast rate-limited free developer quota for open-weight models.",
+    suggestedModels: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+    visionModels: ["llama-4-scout", "llama-3.2-11b-vision"],
+    docsUrl: "https://console.groq.com/docs/openai",
+  },
+  {
+    id: "openrouter-free",
+    label: "OpenRouter (:free models)",
+    targetProviderId: "openai-compatible",
+    baseUrl: "https://openrouter.ai/api/v1",
+    requiresKey: true,
+    local: false,
+    freeQuotaNote: "Select `:free` model IDs only to keep usage at $0 within daily request caps.",
+    suggestedModels: ["meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free"],
+    visionModels: ["google/gemma-3-27b-it:free", "qwen/qwen2.5-vl"],
+    docsUrl: "https://openrouter.ai/docs/quickstart",
+  },
+  {
+    id: "mistral-free",
+    label: "Mistral (free experiment tier)",
+    targetProviderId: "mistral",
+    baseUrl: "https://api.mistral.ai/v1",
+    requiresKey: true,
+    local: false,
+    freeQuotaNote: "Rate-limited Experiment plan key from La Plateforme.",
+    suggestedModels: ["mistral-small-latest", "pixtral-12b-2409"],
+    visionModels: ["pixtral", "mistral-small-3"],
+    docsUrl: "https://docs.mistral.ai/api/",
+  },
+];
+
+export const FREE_BYOK_PRESET_BY_ID: Readonly<Record<string, FreeByokPreset>> = Object.freeze(
+  Object.fromEntries(FREE_BYOK_PRESETS.map((preset) => [preset.id, preset])),
+);
+
+export const presetSupportsVision = (presetId: string, model: string): boolean => {
+  const preset = FREE_BYOK_PRESET_BY_ID[presetId];
+  if (!preset) return false;
+  const normalized = model.toLowerCase();
+  return preset.visionModels.some((prefix) => normalized.includes(prefix.toLowerCase()));
+};
 
 export interface ProviderStatus {
   id: string;
