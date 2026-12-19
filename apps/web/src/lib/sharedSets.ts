@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fitBradleyTerry, type Comparison } from "@facelab/domain/scoring/bradley-terry";
 import { thumbPathOf } from "./cloudPhotos";
+import { buildInvitePath, buildInviteUrl, normalizeInviteToken, previewRatingSetInvite } from "./social/invites";
+
+export { buildInvitePath, buildInviteUrl, previewRatingSetInvite };
 
 export type PhotoSex = "male" | "female";
 export type SharedSetLocale = "en" | "pl";
@@ -131,10 +134,7 @@ export function isSharedSetsSchemaMissing(error: SharedSetErrorLike | null | und
 }
 
 export function normalizeInviteCode(raw: string): string {
-  return raw
-    .trim()
-    .toUpperCase()
-    .replace(/[\s-]+/g, "");
+  return normalizeInviteToken(raw);
 }
 
 export function generateInviteCode(length = DEFAULT_INVITE_LENGTH): string {
@@ -238,6 +238,11 @@ export function describeSharedSetError(
       return pl
         ? "Możesz głosować tylko na pary zdjęć innych członków tej grupy."
         : "You can only vote on pairs of group photos shared by other members.";
+    }
+    if (text.includes("photos")) {
+      return pl
+        ? "Udostępnianie zdjęć wymaga aktywnego konta i potwierdzenia pełnoletności (18+)."
+        : "Sharing photos requires an active account with confirmed 18+ attestation.";
     }
     return pl
       ? "Nie masz uprawnień do wykonania tej operacji w grupie."
@@ -357,19 +362,35 @@ function canUseObjectUrls(): boolean {
   );
 }
 
+/**
+ * Private `photos` bucket paths are always `<owner_id>/<filename>` with no traversal segments.
+ * Photos are fetched strictly via RLS-checked `storage.download()` — never via public or signed URLs.
+ */
+export function isValidPrivatePhotoPath(path: string): boolean {
+  const trimmed = path.trim();
+  if (!trimmed || trimmed.startsWith("/") || trimmed.includes("..")) return false;
+  const parts = trimmed.split("/");
+  return parts.length >= 2 && parts.every((part) => part.length > 0);
+}
+
 async function downloadObjectUrl(client: SupabaseClient, path: string): Promise<string | null> {
-  if (!canUseObjectUrls()) return null;
+  if (!canUseObjectUrls() || !isValidPrivatePhotoPath(path)) return null;
   const res = await client.storage.from(PHOTOS_BUCKET).download(path);
   if (res.error || !res.data) return null;
   return URL.createObjectURL(res.data);
 }
 
+export function releaseObjectUrl(url: string | null | undefined): void {
+  if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return;
+  if (url.startsWith("blob:")) {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function revokeObjectUrls(urls: Record<string, string> | null | undefined): void {
-  if (!urls || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return;
+  if (!urls) return;
   for (const url of Object.values(urls)) {
-    if (typeof url === "string" && url.startsWith("blob:")) {
-      URL.revokeObjectURL(url);
-    }
+    releaseObjectUrl(url);
   }
 }
 
