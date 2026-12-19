@@ -352,7 +352,7 @@ export function GuidedCamera({
                 pose: frame.pose,
                 blendshapes: frame.blendshapes,
                 mesh3d: frame.mesh3d,
-                weight: 1,
+                timestampMs: frame.timestampMs,
               });
               if (buf.length > STABILIZE_BUFFER_MAX) buf.shift();
               setBufferedFrames(buf.length);
@@ -384,7 +384,7 @@ export function GuidedCamera({
               pose: result.pose,
               blendshapes: result.blendshapes,
               mesh3d: result.mesh3d,
-              weight: 1,
+              timestampMs: performance.now(),
             });
             if (buf.length > STABILIZE_BUFFER_MAX) buf.shift();
             setBufferedFrames(buf.length);
