@@ -1,7 +1,7 @@
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { useNavigate } from "react-router";
-import { Camera, Check, Crop, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Camera, Check, Crop, Film, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { decodeBlobImage, decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
@@ -12,6 +12,8 @@ import { GuidedCamera } from "@/components/analysis/GuidedCamera";
 import { PhotoPrep, type FaceStatus } from "@/components/analysis/PhotoPrep";
 import { ScanOverlay } from "@/components/analysis/ScanOverlay";
 import { SexChoice } from "@/components/analysis/SexChoice";
+import { VideoScanImport } from "@/components/analysis/VideoScanImport";
+import type { UploadedVideoScanResult } from "@/lib/videoScanner";
 import { deleteImage, putImage } from "@/lib/persistence";
 import { primeImageUrl } from "@/lib/imageCache";
 import { assignRole, composeQuality, suggestView } from "@facelab/domain/analysis/quality";
@@ -34,6 +36,7 @@ interface Staged {
   face: FaceStatus | "skipped";
   faceWarnings: string[];
   cachedDetection?: DetectionResult;
+  stabilizedFrames?: number;
 }
 
 const SIDE_YAW_WARNING_RE = /turned to the side/i;
@@ -104,6 +107,7 @@ export default function NewAnalysisPage() {
   const [sexSkipped, setSexSkipped] = React.useState(false);
   const [prepKey, setPrepKey] = React.useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = React.useState(false);
+  const [videoScanOpen, setVideoScanOpen] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const checkedRef = React.useRef(new Map<string, DecodedImage>());
   const creatingRef = React.useRef(false);
@@ -223,7 +227,11 @@ export default function NewAnalysisPage() {
       .catch((error: unknown) => applyDetection(null, error));
   }, [staged, detectConfig]);
 
-  const addFiles = async (files: FileList | File[], preferredRole?: ImageRole) => {
+  const addFiles = async (
+    files: FileList | File[],
+    preferredRole?: ImageRole,
+    precomputedDetection?: DetectionResult,
+  ) => {
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (list.length === 0) {
       toast.warn("No images found", "Supported formats: JPEG, PNG, WebP, HEIC (if your browser decodes it).");
@@ -248,6 +256,8 @@ export default function NewAnalysisPage() {
           const usedRoles = current.map((entry) => entry.role);
           const usePreferred = Boolean(preferredRole && !usedRoles.includes(preferredRole));
           const role = usePreferred ? preferredRole! : assignRole(usedRoles, suggested);
+          const usePrecomputed = Boolean(precomputedDetection && list.length === 1);
+          const preCheck = usePrecomputed && precomputedDetection ? faceCheckForRole(precomputedDetection, role) : null;
           return [
             ...current,
             {
@@ -256,8 +266,11 @@ export default function NewAnalysisPage() {
               role,
               roleLocked: usePreferred,
               quality,
-              face: "checking",
-              faceWarnings: [],
+              face: preCheck ? preCheck.face : "checking",
+              faceWarnings: preCheck ? preCheck.faceWarnings : [],
+              ...(usePrecomputed && precomputedDetection
+                ? { cachedDetection: precomputedDetection, stabilizedFrames: 2 }
+                : {}),
             },
           ];
         });
@@ -267,6 +280,65 @@ export default function NewAnalysisPage() {
     }
     setProgress("");
     setBusy(false);
+  };
+
+  const addVideoScanResult = async (result: UploadedVideoScanResult, sourceName: string) => {
+    const baseName = sourceName.replace(/\.[^.]+$/, "") || "video-scan";
+    setBusy(true);
+    let stagedCount = 0;
+    try {
+      for (const view of result.report.coveredViews) {
+        const scan = result.report.views[view];
+        const blob = result.keyframeBlobs[view];
+        if (!scan || !blob) continue;
+        setProgress(`Staging stabilized ${VIEW_LABEL[view].toLowerCase()} frame…`);
+        const decoded = await decodeBlobImage(blob, `${baseName}-${view}.jpg`);
+        const stats = pixelStats(decoded.bitmap);
+        const quality = composeQuality({
+          stats,
+          set: scan.landmarkSet,
+          imageWidth: decoded.width,
+          imageHeight: decoded.height,
+          pose: scan.stabilized.pose,
+          poseSource: "mediapipe",
+        });
+        const cachedDetection: DetectionResult = {
+          view,
+          points: scan.landmarkSet.points,
+          pose: scan.stabilized.pose ?? null,
+          blendshapes: scan.stabilized.blendshapes,
+          mesh3d: scan.landmarkSet.mesh3d,
+          provider: "mediapipe",
+          hasIris: Boolean(scan.landmarkSet.points["pupil.l"] && scan.landmarkSet.points["pupil.r"]),
+          faceCount: 1,
+        };
+        const check = faceCheckForRole(cachedDetection, view);
+        setStaged((current) => [
+          ...current.filter((entry) => entry.role !== view),
+          {
+            key: uid("staged"),
+            decoded,
+            role: view,
+            roleLocked: true,
+            quality,
+            face: check.face,
+            faceWarnings: check.faceWarnings,
+            cachedDetection,
+            stabilizedFrames: scan.candidateCount,
+          },
+        ]);
+        stagedCount += 1;
+      }
+      if (stagedCount > 0) {
+        toast.success(
+          "Video scan staged",
+          `${stagedCount} stabilized view${stagedCount === 1 ? "" : "s"} extracted locally from ${sourceName}.`,
+        );
+      }
+    } finally {
+      setProgress("");
+      setBusy(false);
+    }
   };
 
   const removeStaged = (key: string) => {
@@ -581,6 +653,14 @@ export default function NewAnalysisPage() {
               >
                 Take a guided photo
               </Button>
+              <Button
+                variant="secondary"
+                onClick={() => setVideoScanOpen(true)}
+                leadingIcon={<Film className="h-4 w-4" />}
+                data-testid="open-video-scan"
+              >
+                Scan a short video
+              </Button>
             </div>
             <FileInput
               ref={inputRef}
@@ -657,6 +737,9 @@ export default function NewAnalysisPage() {
                         ))}
                         {entry.face === "checking" && <Badge tone="neutral">checking face…</Badge>}
                         {entry.face === "found" && <Badge tone="good">face found</Badge>}
+                        {entry.stabilizedFrames && entry.stabilizedFrames >= 2 && (
+                          <Badge tone="measured">{`stabilized · ${entry.stabilizedFrames} frames`}</Badge>
+                        )}
                         {entry.face === "multiple" && <Badge tone="warn">more than one face</Badge>}
                         {entry.face === "none" && (
                           <Badge tone="warn" title="You can still place the points by hand in the editor.">
@@ -776,7 +859,12 @@ export default function NewAnalysisPage() {
       <GuidedCamera
         open={cameraOpen}
         onCancel={() => setCameraOpen(false)}
-        onCapture={(file, mode) => addFiles([file], mode)}
+        onCapture={(file, mode, stabilized) => addFiles([file], mode, stabilized)}
+      />
+      <VideoScanImport
+        open={videoScanOpen}
+        onClose={() => setVideoScanOpen(false)}
+        onComplete={(result, fileName) => addVideoScanResult(result, fileName)}
       />
       <ScanOverlay
         open={scanState.open}

@@ -11,6 +11,7 @@ import { Glass } from "@/components/ui/Glass";
 import { FaceStage } from "@/components/results/FaceStage";
 import { ParameterList } from "@/components/results/ParameterList";
 import { ScoreCard, ScoreStrip, type ScoreCardData } from "@/components/results/ScoreCards";
+import { VisualCuesCard } from "@/components/results/VisualCuesCard";
 import {
   isStudioTab,
   needsAttention,
@@ -182,6 +183,8 @@ const ResultsContent = ({ id }: { id: string }) => {
   const view: ViewType = selected ? (selected.sourceView ?? selected.view) : tab === "side" ? "side" : "front";
   const image = analysis?.images.find((i) => i.role === view);
   const imageUrl = useImageUrl(image?.blobId);
+  const frontImage = analysis?.images.find((i) => i.role === "front");
+  const frontImageUrl = useImageUrl(frontImage?.blobId);
   const overlay = React.useMemo(
     () => (selected ? overlayFor(selected.metricId, computation?.resolvers[view]) : null),
     [selected, computation, view],
@@ -297,7 +300,7 @@ const ResultsContent = ({ id }: { id: string }) => {
       />
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="sticky top-[5.5rem] z-20 lg:top-24">
+        <div className="lg:sticky lg:top-24 lg:z-20">
           <FaceStage
             view={view}
             image={image ? { width: image.width, height: image.height, rotation: image.transform.rotation } : null}
@@ -324,6 +327,12 @@ const ResultsContent = ({ id }: { id: string }) => {
           }
         />
       </div>
+
+      <VisualCuesCard
+        imageUrl={frontImageUrl}
+        landmarkSet={analysis.landmarkSets.front}
+        targetSex={analysis.settings.targetSex}
+      />
     </Page>
   );
 };
