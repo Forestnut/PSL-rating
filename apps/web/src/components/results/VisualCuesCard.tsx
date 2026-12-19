@@ -144,7 +144,10 @@ export function VisualCuesCard({ imageUrl, landmarkSet, targetSex, initialReport
             </div>
           </div>
 
-          <p className="flex items-start gap-1.5 text-xs leading-relaxed text-muted" data-testid="visual-cues-disclaimer">
+          <p
+            className="flex items-start gap-1.5 text-xs leading-relaxed text-muted"
+            data-testid="visual-cues-disclaimer"
+          >
             <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
             <span>{report.disclaimer || VISUAL_CUES_DISCLAIMER}</span>
           </p>
