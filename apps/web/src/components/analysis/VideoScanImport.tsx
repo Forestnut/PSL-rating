@@ -125,8 +125,7 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
     }
   };
 
-  const pct =
-    progress && progress.total > 0 ? Math.min(100, Math.round((progress.current / progress.total) * 100)) : 0;
+  const pct = progress && progress.total > 0 ? Math.min(100, Math.round((progress.current / progress.total) * 100)) : 0;
 
   return (
     <Modal
@@ -235,9 +234,7 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
                 <Sparkles className="h-4 w-4 text-accent" />
                 <span>Multi-frame stabilization summary</span>
               </div>
-              <Badge tone="neutral">
-                {`${result.report.usableFrames} / ${result.report.totalFrames} usable frames`}
-              </Badge>
+              <Badge tone="neutral">{`${result.report.usableFrames} / ${result.report.totalFrames} usable frames`}</Badge>
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
