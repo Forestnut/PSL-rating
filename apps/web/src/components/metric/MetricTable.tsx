@@ -6,12 +6,17 @@ import type { MetricResult } from "@facelab/domain/metrics/types";
 import { viewList } from "@facelab/domain/scoring/engine";
 import { ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
 import { RangeBar } from "@/components/ui/DataViz";
+import { pickLocale, useLocale } from "@/lib/i18n";
+import { localizeMetricGroup, localizeMetricLabel, localizePillarLabel } from "@/lib/metricLabels";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/store/ui";
 
 const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) => void }) => {
+  const locale = useLocale();
   const def = METRIC_BY_ID[result.metricId];
   const lowReliability = result.reliability < LOW_RELIABILITY_THRESHOLD;
+  const label = localizeMetricLabel(result.metricId, result.label, locale);
+  const group = localizeMetricGroup(result.group, locale);
   return (
     <tr
       className="group cursor-pointer border-b border-line/60 transition-colors last:border-0 hover:bg-raised/40"
@@ -19,12 +24,12 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
     >
       <td className="max-w-[240px] py-2 pl-3 pr-2">
         <div className="flex items-center gap-1.5">
-          <span className="truncate text-base text-ink">{result.label}</span>
+          <span className="truncate text-base text-ink">{label}</span>
           <Info className="h-3 w-3 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />
         </div>
         <div className="truncate text-xs text-faint">
           {def?.abbreviation ? `${def.abbreviation} · ` : ""}
-          {result.group}
+          {group}
           {/* A front metric read from a three-quarter image is not a front-view value. */}
           {result.sourceView && (
             <span
@@ -84,8 +89,11 @@ const Row = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) =>
  * and scrolled sideways with only the names in view below 372 px.
  */
 const Block = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) => void }) => {
+  const locale = useLocale();
   const def = METRIC_BY_ID[result.metricId];
   const lowReliability = result.reliability < LOW_RELIABILITY_THRESHOLD;
+  const label = localizeMetricLabel(result.metricId, result.label, locale);
+  const group = localizeMetricGroup(result.group, locale);
   return (
     <li className="border-b border-line/60 last:border-0" data-metric-block={result.metricId} data-view={result.view}>
       <button
@@ -96,11 +104,11 @@ const Block = ({ result, onOpen }: { result: MetricResult; onOpen: (id: string) 
         <span className="flex items-start justify-between gap-3">
           <span className="min-w-0">
             <span className="block text-base leading-snug text-ink" data-part="name">
-              {result.label}
+              {label}
             </span>
             <span className="mt-0.5 block text-xs leading-snug text-faint">
               {def?.abbreviation ? `${def.abbreviation} · ` : ""}
-              {result.group}
+              {group}
               {result.sourceView && (
                 <span data-source-view={result.sourceView}>
                   {" "}
@@ -153,6 +161,7 @@ export const MetricTable = ({
   groupBy?: "group" | "category" | "none";
   emptyMessage?: string;
 }) => {
+  const locale = useLocale();
   const openMetricDetail = useUIStore((s) => s.openMetricDetail);
   const handleOpen = onOpen ?? ((id: string) => openMetricDetail(id));
 
@@ -165,8 +174,12 @@ export const MetricTable = ({
       list.push(result);
       map.set(key, list);
     }
-    return [...map.entries()].map(([key, rows]) => ({ key, label: key, rows }));
-  }, [results, groupBy]);
+    return [...map.entries()].map(([key, rows]) => ({
+      key,
+      label: groupBy === "category" ? localizePillarLabel(key, key, locale) : localizeMetricGroup(key, locale),
+      rows,
+    }));
+  }, [results, groupBy, locale]);
 
   if (results.length === 0) {
     return <div className="px-3 py-8 text-center text-base text-faint">{emptyMessage}</div>;
@@ -244,6 +257,8 @@ export const MetricHighlights = ({
   limit?: number;
   className?: string;
 }) => {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const openMetricDetail = useUIStore((s) => s.openMetricDetail);
   const ranked = [...results]
     .filter((r) => r.score !== null && r.value !== null && r.reliability >= 0.5)
@@ -253,15 +268,21 @@ export const MetricHighlights = ({
 
   const list = (items: MetricResult[], tone: "good" | "warn") => (
     <div className="space-y-0.5">
-      {items.length === 0 && <div className="px-2 py-3 text-sm text-faint">Not enough scored metrics.</div>}
+      {items.length === 0 && (
+        <div className="px-2 py-3 text-sm text-faint">
+          {L("Not enough scored metrics.", "Za mało ocenionych pomiarów.")}
+        </div>
+      )}
       {items.map((result) => (
         <button
           key={result.metricId}
           onClick={() => openMetricDetail(result.metricId, result.view)}
-          className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left transition-colors hover:bg-raised/60"
+          className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-raised/60 sm:min-h-0"
         >
           <span className="min-w-0">
-            <span className="block truncate text-sm text-ink">{result.label}</span>
+            <span className="block truncate text-sm text-ink">
+              {localizeMetricLabel(result.metricId, result.label, locale)}
+            </span>
             <span className="numeric block text-xs text-faint">{result.formatted}</span>
           </span>
           <span className={cn("numeric text-sm", tone === "good" ? "text-good" : "text-warn")}>
@@ -274,12 +295,12 @@ export const MetricHighlights = ({
 
   return (
     <div className={cn("grid gap-3 sm:grid-cols-2", className)}>
-      <div>
-        <div className="micro-label mb-1.5 px-2">Strongest</div>
+      <div className="min-w-0">
+        <div className="micro-label mb-1.5 px-2">{L("Strongest", "Najmocniejsze")}</div>
         {list(best, "good")}
       </div>
-      <div>
-        <div className="micro-label mb-1.5 px-2">Further from reference</div>
+      <div className="min-w-0">
+        <div className="micro-label mb-1.5 px-2">{L("Further from reference", "Dalej od normy")}</div>
         {list(worst, "warn")}
       </div>
     </div>

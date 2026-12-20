@@ -2,6 +2,8 @@ import * as React from "react";
 import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
+import { useExpertMode } from "@/hooks/useExpertMode";
+import { pickLocale, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { LANDMARK_BY_ID } from "@facelab/domain/landmarks/catalog";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
@@ -45,6 +47,8 @@ export interface FaceMesh3DProps {
   camera?: Camera3D;
   onCameraChange?: (camera: Camera3D) => void;
   onBack?: () => void;
+  /** Override visibility of technical diagnostics badges (mesh count, renderer/tris, yaw/pitch). */
+  showDiagnostics?: boolean;
   className?: string;
 }
 
@@ -97,8 +101,13 @@ export const FaceMesh3D = ({
   camera: controlledCamera,
   onCameraChange,
   onBack,
+  showDiagnostics,
   className,
 }: FaceMesh3DProps) => {
+  const expertMode = useExpertMode();
+  const diagnosticsVisible = showDiagnostics ?? expertMode;
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const containerRef = React.useRef<HTMLDivElement>(null);
   const glCanvasRef = React.useRef<HTMLCanvasElement>(null);
   const overlayCanvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -718,17 +727,22 @@ export const FaceMesh3D = ({
           <canvas ref={glCanvasRef} className="pointer-events-none absolute inset-0 block h-full w-full" />
           <canvas ref={overlayCanvasRef} className="pointer-events-none absolute inset-0 block h-full w-full" />
         </div>
-        <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
-          <Badge tone={hasDense ? "measured" : "neutral"}>{hasDense ? "468-pt mesh" : "Landmark depth"}</Badge>
-          {hasDense && (
-            <span className="rounded bg-canvas/85 px-1.5 py-0.5 text-xs text-ink" data-testid="mesh-3d-renderer-badge">
-              {webglActive ? "WebGL2 · 852 tris" : "2D · 852 tris"}
+        {diagnosticsVisible && (
+          <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+            <Badge tone={hasDense ? "measured" : "neutral"}>{hasDense ? "468-pt mesh" : "Landmark depth"}</Badge>
+            {hasDense && (
+              <span
+                className="rounded bg-canvas/85 px-1.5 py-0.5 text-xs text-ink"
+                data-testid="mesh-3d-renderer-badge"
+              >
+                {webglActive ? "WebGL2 · 852 tris" : "2D · 852 tris"}
+              </span>
+            )}
+            <span className="rounded bg-canvas/85 px-1.5 py-0.5 text-xs text-muted">
+              {`${Math.round(camera.yawDeg)}° · ${Math.round(camera.pitchDeg)}°`}
             </span>
-          )}
-          <span className="rounded bg-canvas/85 px-1.5 py-0.5 text-xs text-muted">
-            {`${Math.round(camera.yawDeg)}° · ${Math.round(camera.pitchDeg)}°`}
-          </span>
-        </div>
+          </div>
+        )}
         {onBack && (
           <div
             className="absolute right-2.5 top-2.5 z-10"
@@ -739,23 +753,29 @@ export const FaceMesh3D = ({
               type="button"
               size="xs"
               variant="secondary"
+              className="min-h-[40px] sm:min-h-0"
               data-testid="stage-2d-toggle"
               onClick={(e) => {
                 e.stopPropagation();
                 onBack();
               }}
             >
-              2D photo
+              {L("2D photo", "Zdjęcie 2D")}
             </Button>
           </div>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-1.5 px-1">
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="3D render mode">
+      <div className="flex flex-col gap-2 px-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-1.5">
+        <div
+          className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:pb-0"
+          role="group"
+          aria-label="3D render mode"
+        >
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] shrink-0 sm:min-h-0"
             variant={renderMode === "textured" ? "primary" : "outline"}
             aria-pressed={renderMode === "textured"}
             disabled={!canTextured}
@@ -776,6 +796,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] shrink-0 sm:min-h-0"
             variant={renderMode === "clay" ? "primary" : "outline"}
             aria-pressed={renderMode === "clay"}
             disabled={!hasDense}
@@ -792,6 +813,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] shrink-0 sm:min-h-0"
             variant={renderMode === "heatmap" ? "primary" : "outline"}
             aria-pressed={renderMode === "heatmap"}
             disabled={!hasDense}
@@ -810,6 +832,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] shrink-0 sm:min-h-0"
             variant={renderMode === "wireframe" ? "primary" : "outline"}
             aria-pressed={renderMode === "wireframe"}
             data-testid="mesh-3d-mode-wireframe"
@@ -818,10 +841,16 @@ export const FaceMesh3D = ({
             Wireframe
           </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="3D overlays">
+
+        <div
+          className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:pb-0"
+          role="group"
+          aria-label="3D overlays"
+        >
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] shrink-0 sm:min-h-0"
             variant={showContours ? "primary" : "outline"}
             aria-pressed={showContours}
             onClick={() => setShowContours((v) => !v)}
@@ -831,6 +860,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] shrink-0 sm:min-h-0"
             variant={showLandmarks ? "primary" : "outline"}
             aria-pressed={showLandmarks}
             onClick={() => setShowLandmarks((v) => !v)}
@@ -840,6 +870,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] shrink-0 sm:min-h-0"
             variant={showProportions ? "primary" : "outline"}
             aria-pressed={showProportions}
             onClick={() => {
@@ -875,7 +906,11 @@ export const FaceMesh3D = ({
       )}
 
       {showProportions && PROPORTION_LINKS.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 px-1" role="group" aria-label="Highlight 3D proportion plane">
+        <div
+          className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 sm:flex-wrap sm:pb-0"
+          role="group"
+          aria-label="Highlight 3D proportion plane"
+        >
           {PROPORTION_LINKS.map((link) => {
             const active = activeProportionId === link.id;
             return (
@@ -885,7 +920,7 @@ export const FaceMesh3D = ({
                 aria-pressed={active}
                 onClick={() => setActiveProportionId((curr) => (curr === link.id ? null : link.id))}
                 className={cn(
-                  "rounded-md border px-2 py-0.5 text-xs transition-colors focusring",
+                  "min-h-[36px] shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs transition-colors focusring sm:min-h-0 sm:px-2 sm:py-0.5",
                   active
                     ? "border-accent bg-accent/15 font-medium text-ink"
                     : "border-border bg-panel text-muted hover:text-ink",
@@ -899,7 +934,7 @@ export const FaceMesh3D = ({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-1">
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:pb-0">
           {CAMERA_PRESETS.map((preset) => {
             const active =
               Math.abs(camera.yawDeg - preset.camera.yawDeg) < 2 &&
@@ -909,6 +944,7 @@ export const FaceMesh3D = ({
                 type="button"
                 key={preset.id}
                 size="xs"
+                className="min-h-[40px] shrink-0 sm:min-h-0"
                 variant={active ? "primary" : "secondary"}
                 onClick={() => updateCamera((c) => ({ ...preset.camera, zoom: c.zoom }))}
               >
@@ -919,6 +955,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] min-w-[40px] shrink-0 sm:min-h-0 sm:min-w-0"
             variant="ghost"
             aria-label="Zoom out 3D preview"
             leadingIcon={<ZoomOut className="h-3.5 w-3.5" />}
@@ -929,6 +966,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] min-w-[40px] shrink-0 sm:min-h-0 sm:min-w-0"
             variant="ghost"
             aria-label="Zoom in 3D preview"
             leadingIcon={<ZoomIn className="h-3.5 w-3.5" />}
@@ -939,6 +977,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
+            className="min-h-[40px] min-w-[40px] shrink-0 sm:min-h-0 sm:min-w-0"
             variant="ghost"
             aria-label="Reset 3D angle"
             leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
@@ -950,13 +989,22 @@ export const FaceMesh3D = ({
       {!canTextured && (
         <p className="px-1 text-xs leading-snug text-muted" data-testid="mesh-3d-mode-hint">
           {!hasDense
-            ? "Wireframe active — Face 3D texture requires a dense 468-point mesh."
-            : "Wireframe active — Face 3D texture requires a front photograph."}
+            ? L(
+                "Wireframe active — Face 3D texture requires a dense 468-point mesh.",
+                "Tryb szkieletu — tekstura Face 3D wymaga gęstej siatki 468 punktów.",
+              )
+            : L(
+                "Wireframe active — Face 3D texture requires a front photograph.",
+                "Tryb szkieletu — tekstura Face 3D wymaga zdjęcia z przodu.",
+              )}
         </p>
       )}
 
       <p className="px-1 text-xs leading-snug text-muted" data-testid="mesh-3d-disclaimer">
-        3D preview · visual only, not used for measurements. Drag, pinch, scroll, or use arrow keys to orbit.
+        {L(
+          "3D preview · visual only, not used for measurements. Drag, pinch, scroll, or use arrow keys to orbit.",
+          "Podgląd 3D · wyłącznie wizualny, nie wpływa na pomiary. Przeciągnij, powiększ lub użyj strzałek, aby obrócić.",
+        )}
       </p>
     </div>
   );

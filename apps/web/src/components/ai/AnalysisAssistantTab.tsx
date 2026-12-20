@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Controls";
 import { Badge } from "@/components/ui/Indicators";
 import { EmptyState, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { localizeMetricLabel } from "@/lib/metricLabels";
 
 export interface AnalysisAssistantTabProps {
   analysis: Analysis | null;
@@ -323,7 +324,7 @@ export function AnalysisAssistantTab({
                         <div className="flex flex-wrap gap-1 pt-1">
                           {turn.reply.citedMetrics.slice(0, 4).map((m) => (
                             <Badge key={m.metricId} tone="neutral">
-                              {`${m.label}: ${m.formatted}`}
+                              {`${localizeMetricLabel(m.metricId, m.label, locale)}: ${m.formatted}`}
                             </Badge>
                           ))}
                         </div>
@@ -353,7 +354,7 @@ export function AnalysisAssistantTab({
         </div>
 
         <form
-          className="border-t border-line/80 bg-canvas/70 p-3 sm:p-4"
+          className="border-t border-line/70 bg-canvas/70 p-3 sm:p-4"
           onSubmit={(e) => {
             e.preventDefault();
             void ask(question);
@@ -361,6 +362,7 @@ export function AnalysisAssistantTab({
         >
           <div className="flex items-center gap-2">
             <Input
+              className="h-11 min-w-0 flex-1"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder={
@@ -373,6 +375,7 @@ export function AnalysisAssistantTab({
             <Button
               type="submit"
               variant="primary"
+              className="min-h-[44px] shrink-0"
               disabled={!question.trim() || busy}
               leadingIcon={<Send className="h-3.5 w-3.5" />}
             >
@@ -384,8 +387,8 @@ export function AnalysisAssistantTab({
       </div>
 
       {/* Structured breakdown cleanly positioned below the conversation */}
-      <details open className="group space-y-3 rounded-2xl border border-line/80 bg-panel/60 p-3 sm:p-4">
-        <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink">
+      <details open={advanced} className="group space-y-3 rounded-2xl border border-line/70 bg-panel/60 p-3 sm:p-4">
+        <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink sm:min-h-0">
           <span>{locale === "pl" ? "Szczegółowe podsumowanie pomiarów" : "Detailed breakdown"}</span>
           <ChevronDown className="h-4 w-4 text-muted transition-transform group-open:rotate-180" aria-hidden />
         </summary>
@@ -400,9 +403,11 @@ export function AnalysisAssistantTab({
             <div className="space-y-2.5 p-4 text-sm">
               <p className="leading-relaxed text-ink">{report.summary}</p>
               <p className="text-xs leading-relaxed text-muted">{report.faceShape.rationale}</p>
-              <div className="rounded-lg border border-line bg-raised/50 p-2.5 text-xs leading-relaxed text-muted">
-                {report.calibrationNote}
-              </div>
+              {advanced && (
+                <div className="rounded-lg border border-line/70 bg-raised/50 p-2.5 text-xs leading-relaxed text-muted">
+                  {report.calibrationNote}
+                </div>
+              )}
             </div>
           </Panel>
 
@@ -410,9 +415,11 @@ export function AnalysisAssistantTab({
             <PanelHeader
               title={locale === "pl" ? "Audyt wizualny i jakość" : "Visual audit & data quality"}
               action={
-                <Badge tone={report.visualAudit.lightingWarning === "none" ? "neutral" : "warn"}>
-                  {report.visualAudit.available ? "Heuristic ROI" : "Geometry only"}
-                </Badge>
+                advanced ? (
+                  <Badge tone={report.visualAudit.lightingWarning === "none" ? "neutral" : "warn"}>
+                    {report.visualAudit.available ? "Heuristic ROI" : "Geometry only"}
+                  </Badge>
+                ) : undefined
               }
               dense
             />
@@ -452,7 +459,9 @@ export function AnalysisAssistantTab({
                 report.halos.slice(0, 4).map((item) => (
                   <div key={item.metricId} className="space-y-1 p-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-ink">{item.label}</span>
+                      <span className="min-w-0 font-medium text-ink">
+                        {localizeMetricLabel(item.metricId, item.label, locale)}
+                      </span>
                       <Badge tone="good">{`${Math.round(item.score)}/100 · ${item.formatted}`}</Badge>
                     </div>
                     <p className="leading-snug text-muted">{item.summary}</p>
@@ -477,7 +486,9 @@ export function AnalysisAssistantTab({
                 report.failos.slice(0, 4).map((item) => (
                   <div key={item.metricId} className="space-y-1 p-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="font-medium text-ink">{item.label}</span>
+                      <span className="min-w-0 font-medium text-ink">
+                        {localizeMetricLabel(item.metricId, item.label, locale)}
+                      </span>
                       <div className="flex items-center gap-1">
                         <Badge tone="neutral">{CHANGEABILITY_LABEL[item.changeability]}</Badge>
                         <Badge tone="warn">{`${Math.round(item.score)}/100`}</Badge>

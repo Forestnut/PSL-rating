@@ -947,8 +947,8 @@ export default function AccountPage() {
                   })}
                 />
                 <div className="mt-4 flex flex-col gap-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-line bg-canvas/50 p-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="min-w-0 rounded-xl border border-line/70 bg-canvas/50 p-3">
                       <div className="text-xs text-faint">
                         {pickLocale(locale, { en: "Current mode", pl: "Aktywny tryb" })}
                       </div>
@@ -958,7 +958,7 @@ export default function AccountPage() {
                           : pickLocale(locale, { en: "Local offline", pl: "Lokalny offline" })}
                       </div>
                     </div>
-                    <div className="rounded-xl border border-line bg-canvas/50 p-3">
+                    <div className="min-w-0 rounded-xl border border-line/70 bg-canvas/50 p-3">
                       <div className="text-xs text-faint">
                         {pickLocale(locale, { en: "Local scans", pl: "Lokalne skany" })}
                       </div>
@@ -977,28 +977,28 @@ export default function AccountPage() {
                     })}
                   />
 
-                  <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                  <div className="flex flex-wrap gap-2 border-t border-line/70 pt-3">
                     <Link
                       to="/new"
-                      className="focusring inline-flex h-9 items-center rounded-full border border-line bg-raised px-3.5 text-sm font-medium text-ink hover:border-faint"
+                      className="focusring inline-flex min-h-[44px] items-center rounded-full border border-line/70 bg-raised px-4 text-sm font-medium text-ink hover:border-faint sm:min-h-0 sm:h-9 sm:px-3.5"
                     >
                       {pickLocale(locale, { en: "New scan", pl: "Nowy skan" })}
                     </Link>
                     <Link
                       to="/progress"
-                      className="focusring inline-flex h-9 items-center rounded-full border border-line bg-raised px-3.5 text-sm font-medium text-ink hover:border-faint"
+                      className="focusring inline-flex min-h-[44px] items-center rounded-full border border-line/70 bg-raised px-4 text-sm font-medium text-ink hover:border-faint sm:min-h-0 sm:h-9 sm:px-3.5"
                     >
                       {pickLocale(locale, { en: "Progress", pl: "Postępy" })}
                     </Link>
                     <Link
                       to="/groups"
-                      className="focusring inline-flex h-9 items-center rounded-full border border-line bg-raised px-3.5 text-sm font-medium text-ink hover:border-faint"
+                      className="focusring inline-flex min-h-[44px] items-center rounded-full border border-line/70 bg-raised px-4 text-sm font-medium text-ink hover:border-faint sm:min-h-0 sm:h-9 sm:px-3.5"
                     >
                       {pickLocale(locale, { en: "Friend groups", pl: "Grupy znajomych" })}
                     </Link>
                     <Link
                       to="/rate"
-                      className="focusring inline-flex h-9 items-center rounded-full border border-line bg-raised px-3.5 text-sm font-medium text-ink hover:border-faint"
+                      className="focusring inline-flex min-h-[44px] items-center rounded-full border border-line/70 bg-raised px-4 text-sm font-medium text-ink hover:border-faint sm:min-h-0 sm:h-9 sm:px-3.5"
                     >
                       {pickLocale(locale, { en: "Rate photos", pl: "Oceniaj zdjęcia" })}
                     </Link>
@@ -1006,7 +1006,7 @@ export default function AccountPage() {
                 </div>
               </Panel>
 
-              <Panel className="p-5">
+              <Panel className="min-w-0 p-5">
                 <PanelHeader
                   className="px-0 pt-0"
                   title={pickLocale(locale, { en: "Session & access", pl: "Sesja i dostęp" })}
@@ -1033,12 +1033,12 @@ export default function AccountPage() {
                   </Callout>
                 )}
                 <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <Button variant="secondary" onClick={() => void signOutStore()}>
+                  <Button variant="secondary" className="min-h-[44px] sm:min-h-0" onClick={() => void signOutStore()}>
                     <LogOut className="h-4 w-4" aria-hidden />
                     {pickLocale(locale, { en: "Sign out", pl: "Wyloguj się" })}
                   </Button>
                   {!deleting && (
-                    <Button variant="ghost" onClick={() => setDeleting(true)}>
+                    <Button variant="ghost" className="min-h-[44px] sm:min-h-0" onClick={() => setDeleting(true)}>
                       <Trash2 className="h-4 w-4" aria-hidden />
                       {pickLocale(locale, { en: "Delete account…", pl: "Usuń konto…" })}
                     </Button>
@@ -1066,12 +1066,13 @@ export default function AccountPage() {
                     <div className="flex flex-wrap gap-2">
                       <Button
                         variant="danger"
+                        className="min-h-[44px] sm:min-h-0"
                         disabled={busy || confirmEmail.trim().toLowerCase() !== (user.email ?? "").toLowerCase()}
                         onClick={() => void deleteAccount()}
                       >
                         {pickLocale(locale, { en: "Delete my account", pl: "Usuń moje konto" })}
                       </Button>
-                      <Button variant="ghost" onClick={() => setDeleting(false)}>
+                      <Button variant="ghost" className="min-h-[44px] sm:min-h-0" onClick={() => setDeleting(false)}>
                         {pickLocale(locale, { en: "Cancel", pl: "Anuluj" })}
                       </Button>
                     </div>
@@ -1082,7 +1083,7 @@ export default function AccountPage() {
           </div>
 
           {/* Biometric Consents (GDPR / RODO Art. 9) */}
-          <Panel className="p-5" data-testid="account-consents">
+          <Panel className="min-w-0 p-5" data-testid="account-consents">
             <PanelHeader
               className="px-0 pt-0"
               title={pickLocale(locale, {
@@ -1145,6 +1146,7 @@ export default function AccountPage() {
                         <Button
                           variant="secondary"
                           size="sm"
+                          className="min-h-[44px] sm:min-h-0"
                           disabled={isBusy || !client}
                           onClick={() => void handleRevokeConsent(purpose, active.id)}
                         >
@@ -1154,6 +1156,7 @@ export default function AccountPage() {
                         <Button
                           variant="primary"
                           size="sm"
+                          className="min-h-[44px] sm:min-h-0"
                           disabled={isBusy || !client}
                           onClick={() => void handleGrantConsent(purpose)}
                         >
@@ -1165,7 +1168,7 @@ export default function AccountPage() {
                 );
               })}
             </div>
-            <div className="mt-4 flex flex-wrap gap-4 border-t border-line pt-3 text-sm">
+            <div className="mt-4 flex flex-wrap gap-4 border-t border-line/70 pt-3 text-sm">
               <Link to="/privacy" className="text-accent hover:underline">
                 {pickLocale(locale, { en: "Privacy & RODO Notice", pl: "Prywatność i RODO" })}
               </Link>
@@ -1176,11 +1179,11 @@ export default function AccountPage() {
           </Panel>
         </div>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+        <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
           {/* Local Workspace Summary */}
-          <Panel className="p-5" data-testid="account-local-card">
+          <Panel className="min-w-0 p-5" data-testid="account-local-card">
             <div className="flex items-center gap-4">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-line bg-accent/15 text-lg font-semibold text-accent">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-line/70 bg-accent/15 text-lg font-semibold text-accent">
                 FL
               </div>
               <div className="min-w-0">
@@ -1201,14 +1204,14 @@ export default function AccountPage() {
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-line bg-canvas/50 p-3.5">
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="min-w-0 rounded-xl border border-line/70 bg-canvas/50 p-3.5">
                 <div className="text-xs text-faint">
                   {pickLocale(locale, { en: "Saved local scans", pl: "Zapisane skany lokalne" })}
                 </div>
                 <div className="numeric mt-1 text-xl font-semibold text-ink">{library.length}</div>
               </div>
-              <div className="rounded-xl border border-line bg-canvas/50 p-3.5">
+              <div className="min-w-0 rounded-xl border border-line/70 bg-canvas/50 p-3.5">
                 <div className="text-xs text-faint">
                   {pickLocale(locale, { en: "Data storage", pl: "Przechowywanie danych" })}
                 </div>
@@ -1222,7 +1225,7 @@ export default function AccountPage() {
             <div className="mt-5 flex flex-wrap gap-2">
               <Link
                 to="/new"
-                className="focusring inline-flex h-10 items-center rounded-full bg-accent px-4 text-sm font-medium text-canvas hover:opacity-95"
+                className="focusring inline-flex min-h-[44px] items-center rounded-full bg-accent px-5 text-sm font-medium text-canvas hover:opacity-95 sm:min-h-0 sm:h-10 sm:px-4"
               >
                 {pickLocale(locale, { en: "Start face scan", pl: "Rozpocznij skan" })}
               </Link>

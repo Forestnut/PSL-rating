@@ -39,10 +39,15 @@ describe("settings migration after the eighth pass", () => {
   });
 
   it("takes only boolean values for the switches it keeps", () => {
-    const merged = mergeSettings({ ui: { showOverlays: "yes", showLandmarkLabels: 1, reduceMotion: null } });
+    const merged = mergeSettings({
+      ui: { showOverlays: "yes", showLandmarkLabels: 1, reduceMotion: null, expertMode: "yes" },
+    });
     expect(merged.ui.showOverlays).toBe(DEFAULT_SETTINGS.ui.showOverlays);
     expect(merged.ui.showLandmarkLabels).toBe(DEFAULT_SETTINGS.ui.showLandmarkLabels);
     expect(merged.ui.reduceMotion).toBe(DEFAULT_SETTINGS.ui.reduceMotion);
+    expect(DEFAULT_SETTINGS.ui.expertMode).toBe(false);
+    expect(merged.ui.expertMode).toBe(false);
+    expect(mergeSettings({ ui: { expertMode: true } }).ui.expertMode).toBe(true);
   });
 
   it("drops dead analysis.showConfidence and privacy.storeImages keys from older blobs and backups", () => {

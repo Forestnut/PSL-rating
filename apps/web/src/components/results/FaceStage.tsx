@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import type { MetricOverlay } from "@facelab/domain/metrics/overlay";
 import type { MetricResult } from "@facelab/domain/metrics/types";
 import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";
-import { SCORE_BAND_LABEL, scoreBand } from "@facelab/domain/metrics/reference";
+import { scoreBand } from "@facelab/domain/metrics/reference";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import type { ViewType } from "@facelab/domain/landmarks/types";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
@@ -32,6 +32,8 @@ import { has3dPreview } from "@facelab/domain/geometry/mesh3d";
 import { FaceMesh3D } from "./FaceMesh3D";
 import { focusOf, frameFor } from "./model";
 import { pickLocale, useLocale } from "@/lib/i18n";
+import { localizeMetricGroup, localizeMetricLabel, localizeScoreBand } from "@/lib/metricLabels";
+import { useExpertMode } from "@/hooks/useExpertMode";
 
 /** A score colour that reads on a dark gradient (the page colours are tuned for light panels). */
 const bright = (score: number): string =>
@@ -115,6 +117,7 @@ export const FaceStage = ({
   overview?: MetricOverlay | null;
 }) => {
   const reduced = useReducedMotion();
+  const expertMode = useExpertMode();
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const viewLabel = pickLocale(locale, VIEW_NAME[view]);
@@ -274,6 +277,7 @@ export const FaceStage = ({
           imageUrl={imageUrl}
           imageRotation={image.rotation}
           selectedLandmarkIds={selectedLandmarkIds}
+          showDiagnostics={expertMode}
           onBack={() => setShow3d(false)}
         />
       ) : (
@@ -398,9 +402,9 @@ export const FaceStage = ({
                   title={L("Zoom out", "Pomniejsz")}
                   disabled={userZoom <= MIN_USER_ZOOM}
                   onClick={() => applyZoomAt(userZoom - ZOOM_STEP)}
-                  className="focusring flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted"
+                  className="focusring flex h-10 w-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted sm:h-8 sm:w-8"
                 >
-                  <ZoomOut className="h-3.5 w-3.5" />
+                  <ZoomOut className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                 </button>
                 {zoomedIn && (
                   <span className="numeric px-1 text-xs font-medium text-ink" aria-live="polite">
@@ -413,9 +417,9 @@ export const FaceStage = ({
                   title={L("Zoom in", "Powiększ")}
                   disabled={userZoom >= MAX_USER_ZOOM}
                   onClick={() => applyZoomAt(userZoom + ZOOM_STEP)}
-                  className="focusring flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted"
+                  className="focusring flex h-10 w-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted sm:h-8 sm:w-8"
                 >
-                  <ZoomIn className="h-3.5 w-3.5" />
+                  <ZoomIn className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                 </button>
                 {zoomedIn && (
                   <button
@@ -426,15 +430,15 @@ export const FaceStage = ({
                       setUserZoom(MIN_USER_ZOOM);
                       setPan({ x: 0, y: 0 });
                     }}
-                    className="focusring flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60"
+                    className="focusring flex h-10 w-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 sm:h-8 sm:w-8"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                   </button>
                 )}
               </div>
             </div>
             <div
-              className="absolute right-2.5 top-2.5 z-10 flex gap-1.5"
+              className="absolute right-2.5 top-2.5 z-10 flex flex-wrap justify-end gap-1.5"
               onPointerDown={(event) => event.stopPropagation()}
             >
               {canShow3d && (
@@ -445,9 +449,9 @@ export const FaceStage = ({
                   title={L("3D preview (visual only)", "Podgląd 3D")}
                   onClick={() => setShow3d(true)}
                   data-testid="stage-3d-toggle"
-                  className="focusring inline-flex h-10 items-center gap-1.5 rounded-full border border-transparent bg-ink px-3.5 text-xs font-semibold text-canvas shadow-md transition-transform hover:scale-[1.03] sm:h-9 sm:px-3"
+                  className="focusring inline-flex h-11 items-center gap-1.5 rounded-full border border-transparent bg-ink px-3.5 text-xs font-semibold text-canvas shadow-md transition-transform hover:scale-[1.03] sm:h-9 sm:px-3"
                 >
-                  <Box className="h-3.5 w-3.5" />
+                  <Box className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                   <span>3D</span>
                 </button>
               )}
@@ -460,7 +464,7 @@ export const FaceStage = ({
                   onClick={() => setIsolateFace((v) => !v)}
                   data-testid="stage-cutout-toggle"
                   className={cn(
-                    "lg lg-pill focusring flex h-10 w-10 items-center justify-center text-ink transition-colors sm:h-9 sm:w-9",
+                    "lg lg-pill focusring flex h-11 w-11 items-center justify-center text-ink transition-colors sm:h-9 sm:w-9",
                     isolateFace && "border-accent/60 bg-accent/20 text-accent",
                   )}
                 >
@@ -479,7 +483,7 @@ export const FaceStage = ({
                   }
                   onClick={() => setShowOverview((v) => !v)}
                   data-testid="stage-overview"
-                  className="lg lg-pill focusring flex h-10 w-10 items-center justify-center text-ink sm:h-9 sm:w-9"
+                  className="lg lg-pill focusring flex h-11 w-11 items-center justify-center text-ink sm:h-9 sm:w-9"
                 >
                   <Layers className={showOverview ? "h-4 w-4 text-accent" : "h-4 w-4"} />
                 </button>
@@ -490,7 +494,7 @@ export const FaceStage = ({
                 aria-label={L("Show all landmarks", "Pokaż wszystkie punkty")}
                 title={L("Show all landmarks", "Pokaż wszystkie punkty")}
                 onClick={() => setShowAll((v) => !v)}
-                className="lg lg-pill focusring flex h-10 w-10 items-center justify-center text-ink sm:h-9 sm:w-9"
+                className="lg lg-pill focusring flex h-11 w-11 items-center justify-center text-ink sm:h-9 sm:w-9"
               >
                 {showAll ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
               </button>
@@ -504,7 +508,7 @@ export const FaceStage = ({
                     : L("Showing the whole face. Click to follow", "Cała twarz")
                 }
                 onClick={() => setZoom((v) => !v)}
-                className="lg lg-pill focusring flex h-10 w-10 items-center justify-center text-ink sm:h-9 sm:w-9"
+                className="lg lg-pill focusring flex h-11 w-11 items-center justify-center text-ink sm:h-9 sm:w-9"
               >
                 <Crosshair className="h-4 w-4" />
               </button>
@@ -512,9 +516,11 @@ export const FaceStage = ({
             {selected && (
               <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-4 pt-12 text-white">
                 <div className="min-w-0">
-                  <div className="truncate text-[17px] font-semibold leading-tight">{selected.label}</div>
+                  <div className="truncate text-[17px] font-semibold leading-tight">
+                    {localizeMetricLabel(selected.metricId, selected.label, locale)}
+                  </div>
                   <div className="mt-0.5 truncate text-[13px] text-white/75">
-                    {selected.group} · {selected.formatted}
+                    {localizeMetricGroup(selected.group, locale)} · {selected.formatted}
                   </div>
                 </div>
                 {selected.score !== null && (
@@ -525,7 +531,9 @@ export const FaceStage = ({
                     >
                       <AnimatedNumber value={Math.round(selected.score)} duration={0.5} />
                     </div>
-                    <div className="mt-1 text-[12px] text-white/75">{SCORE_BAND_LABEL[scoreBand(selected.score)]}</div>
+                    <div className="mt-1 text-[12px] text-white/75">
+                      {localizeScoreBand(scoreBand(selected.score), locale)}
+                    </div>
                   </div>
                 )}
               </div>

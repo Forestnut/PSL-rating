@@ -62,6 +62,8 @@ export interface AppSettings {
     showOverlays: boolean;
     showLandmarkLabels: boolean;
     reduceMotion: boolean;
+    /** Show technical diagnostics, formulas, raw exports, and advanced scoring profile tools. */
+    expertMode: boolean;
   };
   onboardingDismissed: boolean;
 }
@@ -102,6 +104,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     showOverlays: true,
     showLandmarkLabels: false,
     reduceMotion: false,
+    expertMode: false,
   },
   onboardingDismissed: false,
 };
@@ -179,6 +182,7 @@ const mergeUiSettings = (base: AppSettings["ui"], input: unknown): AppSettings["
   if (typeof source.showOverlays === "boolean") merged.showOverlays = source.showOverlays;
   if (typeof source.showLandmarkLabels === "boolean") merged.showLandmarkLabels = source.showLandmarkLabels;
   if (typeof source.reduceMotion === "boolean") merged.reduceMotion = source.reduceMotion;
+  if (typeof source.expertMode === "boolean") merged.expertMode = source.expertMode;
   return merged;
 };
 

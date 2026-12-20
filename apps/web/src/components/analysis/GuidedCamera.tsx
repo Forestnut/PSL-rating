@@ -840,6 +840,7 @@ export function GuidedCamera({
           <Button
             size="xs"
             variant="ghost"
+            className="min-h-[40px] sm:min-h-0"
             onClick={() => setShowAngles((prev) => !prev)}
             leadingIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
           >
@@ -848,6 +849,7 @@ export function GuidedCamera({
           <Button
             size="xs"
             variant="secondary"
+            className="min-h-[40px] sm:min-h-0"
             onClick={() => setFacing((prev) => (prev === "user" ? "environment" : "user"))}
             leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
           >

@@ -7,7 +7,7 @@ import type { VisualCueReport } from "@facelab/domain/analysis/visualCues";
 import { runAnalysisAssistant, type AssistantLocale } from "@facelab/domain/assistant/analysisAssistant";
 import { SegmentedControl } from "@/components/ui/Controls";
 import { useLocale, useLocaleStore } from "@/lib/i18n";
-import { useIsStaff } from "@/store/auth";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { useCoachProfileStore } from "@/store/coachProfile";
 import { AnalysisAssistantTab } from "./AnalysisAssistantTab";
 import { AppearanceCoachTab } from "./AppearanceCoachTab";
@@ -37,8 +37,8 @@ export function AIStudioPanel({
   advanced,
   onKeysChanged,
 }: AIStudioPanelProps) {
-  const isStaff = useIsStaff();
-  const isAdvanced = advanced ?? isStaff;
+  const expertMode = useExpertMode();
+  const isAdvanced = advanced ?? expertMode;
   const globalLocale = useLocale();
   const setGlobalLocale = useLocaleStore((s) => s.setLocale);
   const hydrateCoach = useCoachProfileStore((s) => s.hydrate);
@@ -106,13 +106,13 @@ export function AIStudioPanel({
   );
 
   return (
-    <div className="space-y-3" data-testid="ai-studio-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+    <div className="min-w-0 space-y-3 overflow-x-hidden" data-testid="ai-studio-panel">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="no-scrollbar flex min-w-0 max-w-full items-center gap-2 overflow-x-auto">
           {tab === "assistant" ? (
-            <Sparkles className="h-4 w-4 text-accent" aria-hidden />
+            <Sparkles className="h-4 w-4 shrink-0 text-accent" aria-hidden />
           ) : (
-            <UserCheck className="h-4 w-4 text-accent" aria-hidden />
+            <UserCheck className="h-4 w-4 shrink-0 text-accent" aria-hidden />
           )}
           <SegmentedControl value={tab} options={tabOptions} onChange={setTab} size="sm" />
         </div>

@@ -23,6 +23,7 @@ import {
   type StudioTab,
 } from "@/components/results/model";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { pickLocale, useLocale } from "@/lib/i18n";
 import { useAnalysisStore } from "@/store/analysis";
 import { toast, useUIStore } from "@/store/ui";
@@ -43,7 +44,7 @@ const TabBar = ({
   return (
     <LayoutGroup id="studio-tabs">
       <div
-        className="no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto rounded-full border border-line/80 bg-panel p-1 shadow-sm"
+        className="no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto rounded-full border border-line/70 bg-panel p-1 shadow-sm"
         role="tablist"
         aria-label={pickLocale(locale, { en: "Measurement groups", pl: "Grupy pomiarów" })}
       >
@@ -58,7 +59,7 @@ const TabBar = ({
               title={studioTabHint(t.id, locale)}
               onClick={() => onChange(t.id)}
               className={cn(
-                "focusring relative z-[1] shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+                "focusring relative z-[1] min-h-[44px] shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors sm:min-h-0 sm:py-1.5",
                 active ? "text-ink" : "text-muted hover:text-ink",
               )}
             >
@@ -113,10 +114,10 @@ const ReferencePresentation = () => {
             aria-checked={trait === o.value}
             onClick={() => set(o.value)}
             className={cn(
-              "focusring rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
+              "focusring min-h-[44px] rounded-full border px-4 py-2 text-xs font-medium transition-colors sm:min-h-0 sm:px-3.5 sm:py-1.5",
               trait === o.value
                 ? "border-transparent bg-ink text-canvas"
-                : "border-line/80 bg-panel text-muted hover:bg-raised hover:text-ink",
+                : "border-line/70 bg-panel text-muted hover:bg-raised hover:text-ink",
             )}
           >
             {o.label}
@@ -159,7 +160,7 @@ export const PartialScoreBanner = ({ id, hasSidePhoto }: { id: string; hasSidePh
             )}
           </span>
           <Link to={`/analysis/${id}/editor?view=side&guide=1`}>
-            <Button size="sm" variant="secondary">
+            <Button size="sm" variant="secondary" className="min-h-[44px] sm:min-h-0">
               {L("Mark side photo", "Zaznacz profil")}
             </Button>
           </Link>
@@ -173,7 +174,7 @@ export const PartialScoreBanner = ({ id, hasSidePhoto }: { id: string; hasSidePh
             )}
           </span>
           <Link to={`/analysis/${id}/editor?view=side`}>
-            <Button size="sm" variant="secondary">
+            <Button size="sm" variant="secondary" className="min-h-[44px] sm:min-h-0">
               {L("Add side photo", "Dodaj zdjęcie boczne")}
             </Button>
           </Link>
@@ -184,6 +185,7 @@ export const PartialScoreBanner = ({ id, hasSidePhoto }: { id: string; hasSidePh
 };
 
 const ResultsContent = ({ id }: { id: string }) => {
+  const expertMode = useExpertMode();
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const analysis = useActiveAnalysis();
@@ -272,18 +274,18 @@ const ResultsContent = ({ id }: { id: string }) => {
   const hasSidePhoto = analysis.images.some((i) => i.role === "side");
 
   return (
-    <Page>
+    <Page className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
             <Badge tone={analysis.status === "ready" ? "good" : "warn"}>{statusLabel}</Badge>
-            <Badge tone="neutral">{analysis.profile.name}</Badge>
+            {expertMode && <Badge tone="neutral">{analysis.profile.name}</Badge>}
             <details className="group relative" data-testid="score-meaning">
-              <summary className="focusring inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line/80 bg-panel px-2.5 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-raised hover:text-ink">
+              <summary className="focusring inline-flex min-h-[36px] cursor-pointer list-none items-center gap-1 rounded-full border border-line/70 bg-panel px-3 py-1 text-xs font-medium text-muted transition-colors hover:bg-raised hover:text-ink sm:min-h-0 sm:px-2.5 sm:py-0.5">
                 <Info className="h-3 w-3 text-accent" aria-hidden />
                 <span>{L("About this score", "Jak to czytać?")}</span>
               </summary>
-              <div className="absolute left-0 top-7 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-3 text-xs leading-relaxed text-muted shadow-pop">
+              <div className="absolute left-0 top-9 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-line/70 bg-panel p-3 text-xs leading-relaxed text-muted shadow-pop sm:top-7">
                 <span className="font-semibold text-ink">{L("What this means: ", "Co oznacza ten wynik: ")}</span>
                 {scores.display === null
                   ? L(
@@ -303,6 +305,7 @@ const ResultsContent = ({ id }: { id: string }) => {
           <Button
             size="sm"
             variant="secondary"
+            className="min-h-[44px] sm:min-h-0"
             leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
             onClick={() => {
               fetchSnapshot();
@@ -315,7 +318,12 @@ const ResultsContent = ({ id }: { id: string }) => {
             {L("Snapshot", "Migawka")}
           </Button>
           <Link to={`/analysis/${id}/card`}>
-            <Button size="sm" variant="primary" leadingIcon={<Share2 className="h-3.5 w-3.5" />}>
+            <Button
+              size="sm"
+              variant="primary"
+              className="min-h-[44px] sm:min-h-0"
+              leadingIcon={<Share2 className="h-3.5 w-3.5" />}
+            >
               {L("Share card", "Karta wyniku")}
             </Button>
           </Link>
@@ -348,8 +356,8 @@ const ResultsContent = ({ id }: { id: string }) => {
         }}
       />
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="lg:sticky lg:top-32 lg:z-20">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="min-w-0 lg:sticky lg:top-32 lg:z-20">
           <FaceStage
             view={view}
             image={image ? { width: image.width, height: image.height, rotation: image.transform.rotation } : null}

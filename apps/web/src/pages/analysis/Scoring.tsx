@@ -4,6 +4,7 @@ import { ChevronDown, Download, FileJson, History, RefreshCw, SlidersHorizontal 
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { SectionHeader } from "@/components/analysis/SectionHeader";
 import { useActiveAnalysis, useAnalysisComputation } from "@/hooks/useAnalysisData";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { toast } from "@/store/ui";
 import { AGGREGATION_LABEL, sharedLabels, type PillarScore, type RegionScore } from "@facelab/domain/scoring/types";
@@ -12,6 +13,8 @@ import type { Contribution } from "@facelab/domain/scoring/types";
 import { ENGINE_VERSION } from "@facelab/domain/analysis/types";
 import { cn, formatRelative } from "@/lib/utils";
 import { downloadJson, downloadText, metricsToCsv, slugify } from "@/lib/export";
+import { useLocale } from "@/lib/i18n";
+import { localizeMetricLabel, localizePillarLabel } from "@/lib/metricLabels";
 import { Button } from "@/components/ui/Button";
 import { Badge, ConfidenceBar, ProvenanceBadge, ScorePill } from "@/components/ui/Indicators";
 import { Glass } from "@/components/ui/Glass";
@@ -152,6 +155,8 @@ const OverrideControl = ({
 
 const ScoringContent = ({ id }: { id: string }) => {
   const analysis = useActiveAnalysis();
+  const expertMode = useExpertMode();
+  const locale = useLocale();
   const computation = useAnalysisComputation();
   const profiles = useProfiles();
   const patch = useAnalysisStore((s) => s.patch);
@@ -212,7 +217,7 @@ const ScoringContent = ({ id }: { id: string }) => {
   const nextStep =
     (scores.gaps ?? [])[0]?.action ??
     (weakest[0]
-      ? `Start with “${weakest[0].label}”: it is the category that moves your score the most.`
+      ? `Start with “${localizePillarLabel(weakest[0].id, weakest[0].label, locale)}”: it is the category that moves your score the most.`
       : "Add measurements to get a score.");
 
   const snapshots = [...analysis.snapshots].sort((a, b) => a.createdAt - b.createdAt);
@@ -221,36 +226,46 @@ const ScoringContent = ({ id }: { id: string }) => {
     : `${Math.round(scores.coverage * 100)}% model`;
 
   return (
-    <Page>
+    <Page className="min-w-0 space-y-5">
       <SectionHeader
         id={id}
         title="Scoring"
-        description="Your overall score, category breakdown, and what moves it next. Engine rules and raw exports live under details."
+        description={
+          expertMode
+            ? "Your overall score, category breakdown, and what moves it next. Engine rules and raw exports live under details."
+            : "Your overall score, category breakdown, and what moves it next."
+        }
         actions={
           <>
-            <Select
-              aria-label="Scoring profile"
-              value={analysis.profile.id}
-              onChange={(event) => switchProfile(event.target.value)}
-              className="h-8 w-full text-sm sm:w-[190px]"
-            >
-              {profiles.map((profile) => (
-                <option key={profile.id} value={profile.id}>
-                  {profile.name}
-                </option>
-              ))}
-            </Select>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => void duplicateProfile()}
-              leadingIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
-            >
-              Duplicate
-            </Button>
+            {expertMode && (
+              <>
+                <Select
+                  aria-label="Scoring profile"
+                  value={analysis.profile.id}
+                  onChange={(event) => switchProfile(event.target.value)}
+                  className="h-10 w-full text-sm sm:h-8 sm:w-[190px]"
+                >
+                  {profiles.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.name}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="min-h-[44px] sm:min-h-0"
+                  onClick={() => void duplicateProfile()}
+                  leadingIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+                >
+                  Duplicate
+                </Button>
+              </>
+            )}
             <Button
               size="sm"
               variant="primary"
+              className="min-h-[44px] sm:min-h-0"
               leadingIcon={<History className="h-3.5 w-3.5" />}
               onClick={() => {
                 fetchSnapshot();
@@ -263,7 +278,7 @@ const ScoringContent = ({ id }: { id: string }) => {
         }
       />
 
-      {analysis.profile.builtIn && (
+      {expertMode && analysis.profile.builtIn && (
         <p className="-mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">
           “{analysis.profile.name}” is a built-in model, not a standard. Duplicate it to change weights or curves; the
           original stays untouched.
@@ -348,7 +363,9 @@ const ScoringContent = ({ id }: { id: string }) => {
                   <div key={pillar.id} className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span className="break-words text-sm font-medium text-ink">{pillar.label}</span>
+                        <span className="break-words text-sm font-medium text-ink">
+                          {localizePillarLabel(pillar.id, pillar.label, locale)}
+                        </span>
                         {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
@@ -409,7 +426,9 @@ const ScoringContent = ({ id }: { id: string }) => {
                 <ul className="space-y-1.5" data-testid="scoring-strongest">
                   {strongest.map((pillar) => (
                     <li key={pillar.id} className="flex items-center justify-between gap-2 text-sm text-muted">
-                      <span className="min-w-0 break-words">{pillar.label}</span>
+                      <span className="min-w-0 break-words">
+                        {localizePillarLabel(pillar.id, pillar.label, locale)}
+                      </span>
                       <ScorePill score={pillar.score} />
                     </li>
                   ))}
@@ -421,7 +440,9 @@ const ScoringContent = ({ id }: { id: string }) => {
                 <ul className="space-y-1.5" data-testid="scoring-weakest">
                   {weakest.map((pillar) => (
                     <li key={pillar.id} className="flex items-center justify-between gap-2 text-sm text-muted">
-                      <span className="min-w-0 break-words">{pillar.label}</span>
+                      <span className="min-w-0 break-words">
+                        {localizePillarLabel(pillar.id, pillar.label, locale)}
+                      </span>
                       <ScorePill score={pillar.score} />
                     </li>
                   ))}
@@ -437,8 +458,9 @@ const ScoringContent = ({ id }: { id: string }) => {
               {nextStep}
             </div>
             <p className="border-t border-line/60 px-4 py-2.5 text-xs leading-relaxed text-faint">
-              This is an experimental aesthetic estimate, not a medical or personal verdict. Open “Scoring details &amp;
-              exports” below to inspect the math or export raw files.
+              {expertMode
+                ? "This is an experimental aesthetic estimate, not a medical or personal verdict. Open “Scoring details & exports” below to inspect the math or export raw files."
+                : "This is an experimental aesthetic estimate, not a medical or personal verdict."}
             </p>
           </Panel>
         </div>
@@ -483,18 +505,19 @@ const ScoringContent = ({ id }: { id: string }) => {
                   .join(", ");
                 // A reason is a sentence since engine 0.5.2 and a phrase in older stored reports.
                 const reason = item.reason.replace(/\.$/, "");
+                const itemLabel = localizeMetricLabel(item.id, item.label, locale);
                 return (
                   <div
                     key={`${item.kind ?? "input"}:${item.id}`}
                     data-input={`${item.kind ?? "input"}:${item.id}`}
                     data-state={stateOfMissing(item)}
                     className="min-w-0 text-xs leading-snug"
-                    title={`${item.label} (${item.id}) — ${reason}.${usedBy ? ` Used by: ${usedBy}.` : ""}`}
+                    title={`${itemLabel} (${item.id}) — ${reason}.${usedBy ? ` Used by: ${usedBy}.` : ""}`}
                   >
                     <div className="flex items-baseline justify-between gap-2">
                       {/* Below `sm` the line wraps: cut short, it lost the pillars and regions the input belongs to. */}
                       <span className="min-w-0 break-words text-muted sm:truncate" data-part="input-name">
-                        {item.label}
+                        {itemLabel}
                         {/* Different inputs can share a display name (the same measurement scored in two pillars); the id tells them apart. */}
                         {ambiguousMissingLabels.has(item.label) && !usedBy && (
                           <span className="numeric text-faint"> {item.id}</span>
@@ -573,18 +596,20 @@ const ScoringContent = ({ id }: { id: string }) => {
                     </span>
                     <span className="ml-auto flex items-center gap-2">
                       <ScorePill score={snapshot.scores.raw} />
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        onClick={() =>
-                          downloadJson(
-                            { analysis: analysis.name, snapshot },
-                            `${slugify(analysis.name)}-${snapshot.id}.json`,
-                          )
-                        }
-                      >
-                        Export
-                      </Button>
+                      {expertMode && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() =>
+                            downloadJson(
+                              { analysis: analysis.name, snapshot },
+                              `${slugify(analysis.name)}-${snapshot.id}.json`,
+                            )
+                          }
+                        >
+                          Export
+                        </Button>
+                      )}
                     </span>
                   </div>
                 ))}
@@ -594,215 +619,222 @@ const ScoringContent = ({ id }: { id: string }) => {
         </div>
       </Panel>
 
-      <AdvancedSection
-        title="Scoring details & exports"
-        hint="engine version, formula config, trust weights & raw CSV/JSON"
-        testId="scoring-details"
-      >
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
-          <div className="min-w-0 space-y-3">
-            <Panel>
-              <PanelHeader
-                title="How categories and face areas combine"
-                dense
-                subtitle="The score blends two views of the same measurements."
-              />
-              <div className="space-y-2 p-3">
-                {[
-                  { label: "Categories", value: scores.layerScores.pillars, weight: analysis.profile.layers.pillars },
-                  { label: "Face areas", value: scores.layerScores.regions, weight: analysis.profile.layers.regions },
-                ].map((layer) => (
-                  <div key={layer.label}>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted">{layer.label}</span>
-                      <span className="flex items-center gap-2">
-                        <span className="numeric text-faint">{(layer.weight * 100).toFixed(0)}%</span>
-                        <span className="numeric text-ink">{layer.value === null ? "—" : layer.value.toFixed(1)}</span>
-                      </span>
-                    </div>
-                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-line">
-                      <div className="h-full bg-measured" style={{ width: `${layer.value ?? 0}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-
-            <Panel>
-              <PanelHeader title="Engine & formula configuration" dense />
-              <div className="space-y-1.5 p-3 text-xs">
-                {[
-                  ["Engine version", ENGINE_VERSION],
-                  ["Curve", `${analysis.profile.curve.kind} · σ×${analysis.profile.curve.sigmaScale}`],
-                  ["Combining method", AGGREGATION_LABEL[analysis.profile.aggregation]],
-                  [
-                    "Missing data",
-                    analysis.profile.missingData === "penalize"
-                      ? `penalise at ${analysis.profile.missingPenalty}`
-                      : "renormalise weights",
-                  ],
-                  ["Reliability weighting", analysis.profile.reliabilityWeighting ? "on" : "off"],
-                  ["Trust: measured", `${Math.round(analysis.profile.trustWeights.measured * 100)}%`],
-                  ["Trust: manual", `${Math.round(analysis.profile.trustWeights.manual * 100)}%`],
-                  ["Trust: AI", `${Math.round(analysis.profile.trustWeights.ai * 100)}%`],
-                  ["AI feature ratings", `${Math.round(analysis.profile.trustWeights.featureAi * 100)}%`],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between gap-2">
-                    <span className="text-faint">{label}</span>
-                    <span className="numeric text-right text-muted">{value}</span>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-
-            <div className="min-w-0" data-testid="scoring-exports">
+      {expertMode && (
+        <AdvancedSection
+          title="Scoring details & exports"
+          hint="engine version, formula config, trust weights & raw CSV/JSON"
+          testId="scoring-details"
+        >
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-3">
               <Panel>
                 <PanelHeader
-                  title="Raw CSV & JSON exports"
-                  subtitle="Download full metric tables or the raw analysis record."
+                  title="How categories and face areas combine"
+                  dense
+                  subtitle="The score blends two views of the same measurements."
+                />
+                <div className="space-y-2 p-3">
+                  {[
+                    { label: "Categories", value: scores.layerScores.pillars, weight: analysis.profile.layers.pillars },
+                    { label: "Face areas", value: scores.layerScores.regions, weight: analysis.profile.layers.regions },
+                  ].map((layer) => (
+                    <div key={layer.label}>
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted">{layer.label}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="numeric text-faint">{(layer.weight * 100).toFixed(0)}%</span>
+                          <span className="numeric text-ink">
+                            {layer.value === null ? "—" : layer.value.toFixed(1)}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1 overflow-hidden rounded-full bg-line">
+                        <div className="h-full bg-measured" style={{ width: `${layer.value ?? 0}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+
+              <Panel>
+                <PanelHeader title="Engine & formula configuration" dense />
+                <div className="space-y-1.5 p-3 text-xs">
+                  {[
+                    ["Engine version", ENGINE_VERSION],
+                    ["Curve", `${analysis.profile.curve.kind} · σ×${analysis.profile.curve.sigmaScale}`],
+                    ["Combining method", AGGREGATION_LABEL[analysis.profile.aggregation]],
+                    [
+                      "Missing data",
+                      analysis.profile.missingData === "penalize"
+                        ? `penalise at ${analysis.profile.missingPenalty}`
+                        : "renormalise weights",
+                    ],
+                    ["Reliability weighting", analysis.profile.reliabilityWeighting ? "on" : "off"],
+                    ["Trust: measured", `${Math.round(analysis.profile.trustWeights.measured * 100)}%`],
+                    ["Trust: manual", `${Math.round(analysis.profile.trustWeights.manual * 100)}%`],
+                    ["Trust: AI", `${Math.round(analysis.profile.trustWeights.ai * 100)}%`],
+                    ["AI feature ratings", `${Math.round(analysis.profile.trustWeights.featureAi * 100)}%`],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex justify-between gap-2">
+                      <span className="text-faint">{label}</span>
+                      <span className="numeric text-right text-muted">{value}</span>
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+
+              <div className="min-w-0" data-testid="scoring-exports">
+                <Panel>
+                  <PanelHeader
+                    title="Raw CSV & JSON exports"
+                    subtitle="Download full metric tables or the raw analysis record."
+                    dense
+                  />
+                  <div className="flex flex-wrap gap-2 p-3">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      leadingIcon={<Download className="h-3.5 w-3.5" />}
+                      onClick={() =>
+                        downloadText(
+                          metricsToCsv(analysis, computation),
+                          `${slugify(analysis.name)}-metrics.csv`,
+                          "text/csv",
+                        )
+                      }
+                    >
+                      Export CSV
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      leadingIcon={<FileJson className="h-3.5 w-3.5" />}
+                      onClick={() =>
+                        downloadJson({ engine: ENGINE_VERSION, analysis }, `${slugify(analysis.name)}.json`)
+                      }
+                    >
+                      Export JSON
+                    </Button>
+                  </div>
+                </Panel>
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-4">
+              <Panel>
+                <PanelHeader
+                  title="Step by step"
+                  subtitle="Each step the score went through, recorded as it was calculated."
                   dense
                 />
-                <div className="flex flex-wrap gap-2 p-3">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    leadingIcon={<Download className="h-3.5 w-3.5" />}
-                    onClick={() =>
-                      downloadText(
-                        metricsToCsv(analysis, computation),
-                        `${slugify(analysis.name)}-metrics.csv`,
-                        "text/csv",
-                      )
-                    }
-                  >
-                    Export CSV
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    leadingIcon={<FileJson className="h-3.5 w-3.5" />}
-                    onClick={() => downloadJson({ engine: ENGINE_VERSION, analysis }, `${slugify(analysis.name)}.json`)}
-                  >
-                    Export JSON
-                  </Button>
+                <ol className="space-y-1 p-3">
+                  {scores.explanation.map((line, index) => (
+                    <li key={index} className="flex gap-2 text-sm leading-relaxed text-muted">
+                      <span className="numeric w-4 shrink-0 text-faint">{index + 1}.</span>
+                      <span className="min-w-0 break-words">{line}</span>
+                    </li>
+                  ))}
+                </ol>
+              </Panel>
+
+              <Panel>
+                <PanelHeader
+                  title="Categories"
+                  subtitle="Each category combines its measurements. Overriding a category replaces the calculated value and is labelled manual."
+                />
+                <div className="divide-y divide-line/60">
+                  {(scores.pillars as PillarScore[]).map((pillar) => {
+                    const expanded = expandedPillar === pillar.id;
+                    return (
+                      <div
+                        key={pillar.id}
+                        className="px-3 py-2"
+                        data-pillar={pillar.id}
+                        data-present={pillar.contributions.filter((c) => c.present).length}
+                        data-asked={pillar.contributions.length}
+                        data-coverage={pillar.coverage.toFixed(4)}
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          {/* `min-w-[9rem]`: on a narrow screen the controls wrap under the name instead of
+                          squeezing it to "Fr…". */}
+                          <button
+                            type="button"
+                            onClick={() => setExpandedPillar(expanded ? null : pillar.id)}
+                            className="flex min-w-[9rem] flex-1 items-center gap-2 text-left"
+                          >
+                            <ChevronDown
+                              className={cn(
+                                "h-3.5 w-3.5 shrink-0 text-faint transition-transform",
+                                expanded && "rotate-180",
+                              )}
+                            />
+                            <span className="min-w-0 break-words text-base text-ink">{pillar.label}</span>
+                            {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
+                          </button>
+                          <span className="numeric text-xs text-faint">w {(pillar.weight * 100).toFixed(0)}%</span>
+                          <span className="w-20">
+                            <ConfidenceBar value={pillar.coverage} showLabel />
+                          </span>
+                          <ScorePill score={pillar.score} />
+                          <OverrideControl
+                            value={pillar.manualOverride}
+                            onApply={(score) => {
+                              setPillarOverride(pillar.id, { score, at: Date.now(), note: "manual pillar override" });
+                              toast.info("Pillar overridden", `${pillar.label} is now a manual value.`);
+                            }}
+                            onClear={() => setPillarOverride(pillar.id, null)}
+                          />
+                        </div>
+                        <div className="mt-0.5 pl-6 text-2xs text-faint">
+                          {AGGREGATION_LABEL[pillar.aggregation]} ·{" "}
+                          {pillar.contributions.filter((c) => c.present).length}/{pillar.contributions.length} inputs
+                          present
+                        </div>
+                        {expanded && (
+                          <div className="pl-6">
+                            <ContributionList contributions={pillar.contributions} />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </Panel>
+
+              <Panel>
+                <PanelHeader title="Face areas" subtitle="The same measurements grouped by part of the face." dense />
+                <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
+                  {(scores.regions as RegionScore[]).map((region) => (
+                    <div key={region.id} className="min-w-0 rounded border border-line/70 bg-canvas/30 p-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm text-ink">{region.label}</span>
+                        <ScorePill score={region.score} />
+                      </div>
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className="numeric text-2xs text-faint">w {(region.weight * 100).toFixed(0)}%</span>
+                        <span className="flex-1">
+                          <ConfidenceBar value={region.coverage} />
+                        </span>
+                        {region.manualOverride && <Badge tone="manual">manual</Badge>}
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-2xs leading-snug text-faint">{region.description}</p>
+                      <div className="mt-1">
+                        <OverrideControl
+                          value={region.manualOverride}
+                          onApply={(score) =>
+                            setRegionOverride(region.id, { score, at: Date.now(), note: "manual region override" })
+                          }
+                          onClear={() => setRegionOverride(region.id, null)}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </Panel>
             </div>
           </div>
-
-          <div className="min-w-0 space-y-4">
-            <Panel>
-              <PanelHeader
-                title="Step by step"
-                subtitle="Each step the score went through, recorded as it was calculated."
-                dense
-              />
-              <ol className="space-y-1 p-3">
-                {scores.explanation.map((line, index) => (
-                  <li key={index} className="flex gap-2 text-sm leading-relaxed text-muted">
-                    <span className="numeric w-4 shrink-0 text-faint">{index + 1}.</span>
-                    <span className="min-w-0 break-words">{line}</span>
-                  </li>
-                ))}
-              </ol>
-            </Panel>
-
-            <Panel>
-              <PanelHeader
-                title="Categories"
-                subtitle="Each category combines its measurements. Overriding a category replaces the calculated value and is labelled manual."
-              />
-              <div className="divide-y divide-line/60">
-                {(scores.pillars as PillarScore[]).map((pillar) => {
-                  const expanded = expandedPillar === pillar.id;
-                  return (
-                    <div
-                      key={pillar.id}
-                      className="px-3 py-2"
-                      data-pillar={pillar.id}
-                      data-present={pillar.contributions.filter((c) => c.present).length}
-                      data-asked={pillar.contributions.length}
-                      data-coverage={pillar.coverage.toFixed(4)}
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        {/* `min-w-[9rem]`: on a narrow screen the controls wrap under the name instead of
-                          squeezing it to "Fr…". */}
-                        <button
-                          type="button"
-                          onClick={() => setExpandedPillar(expanded ? null : pillar.id)}
-                          className="flex min-w-[9rem] flex-1 items-center gap-2 text-left"
-                        >
-                          <ChevronDown
-                            className={cn(
-                              "h-3.5 w-3.5 shrink-0 text-faint transition-transform",
-                              expanded && "rotate-180",
-                            )}
-                          />
-                          <span className="min-w-0 break-words text-base text-ink">{pillar.label}</span>
-                          {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
-                        </button>
-                        <span className="numeric text-xs text-faint">w {(pillar.weight * 100).toFixed(0)}%</span>
-                        <span className="w-20">
-                          <ConfidenceBar value={pillar.coverage} showLabel />
-                        </span>
-                        <ScorePill score={pillar.score} />
-                        <OverrideControl
-                          value={pillar.manualOverride}
-                          onApply={(score) => {
-                            setPillarOverride(pillar.id, { score, at: Date.now(), note: "manual pillar override" });
-                            toast.info("Pillar overridden", `${pillar.label} is now a manual value.`);
-                          }}
-                          onClear={() => setPillarOverride(pillar.id, null)}
-                        />
-                      </div>
-                      <div className="mt-0.5 pl-6 text-2xs text-faint">
-                        {AGGREGATION_LABEL[pillar.aggregation]} · {pillar.contributions.filter((c) => c.present).length}
-                        /{pillar.contributions.length} inputs present
-                      </div>
-                      {expanded && (
-                        <div className="pl-6">
-                          <ContributionList contributions={pillar.contributions} />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </Panel>
-
-            <Panel>
-              <PanelHeader title="Face areas" subtitle="The same measurements grouped by part of the face." dense />
-              <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
-                {(scores.regions as RegionScore[]).map((region) => (
-                  <div key={region.id} className="min-w-0 rounded border border-line/70 bg-canvas/30 p-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm text-ink">{region.label}</span>
-                      <ScorePill score={region.score} />
-                    </div>
-                    <div className="mt-1 flex items-center gap-2">
-                      <span className="numeric text-2xs text-faint">w {(region.weight * 100).toFixed(0)}%</span>
-                      <span className="flex-1">
-                        <ConfidenceBar value={region.coverage} />
-                      </span>
-                      {region.manualOverride && <Badge tone="manual">manual</Badge>}
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-2xs leading-snug text-faint">{region.description}</p>
-                    <div className="mt-1">
-                      <OverrideControl
-                        value={region.manualOverride}
-                        onApply={(score) =>
-                          setRegionOverride(region.id, { score, at: Date.now(), note: "manual region override" })
-                        }
-                        onClear={() => setRegionOverride(region.id, null)}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-          </div>
-        </div>
-      </AdvancedSection>
+        </AdvancedSection>
+      )}
 
       <div className="flex items-center justify-end gap-2 text-xs text-faint">
         <RefreshCw className="h-3 w-3" />

@@ -13,10 +13,8 @@ import {
   GitCompareArrows,
   Layers,
   Lock,
-  MessageSquare,
   Search,
   Share2,
-  ShieldCheck,
   Sparkles,
   TrendingUp,
   Users,
@@ -28,7 +26,7 @@ import { GuidesTab } from "@/components/social/GuidesTab";
 import { ProductsTab } from "@/components/social/ProductsTab";
 import { ReelsTab } from "@/components/social/ReelsTab";
 import { Button } from "@/components/ui/Button";
-import { Input, SegmentedControl, type SegmentOption } from "@/components/ui/Controls";
+import { Input } from "@/components/ui/Controls";
 import { Badge, type Tone } from "@/components/ui/Indicators";
 import { Callout, Panel, PanelHeader, SectionHeader } from "@/components/ui/Surfaces";
 import { pickLocale, useLocale, useLocaleStore } from "@/lib/i18n";
@@ -37,7 +35,7 @@ import { cn } from "@/lib/utils";
 
 export const BOOKMARKS_KEY = "facelab.community.bookmarks.v1";
 
-export type CommunityTab = "feed" | "reels" | "forum" | "guides" | "products" | "creators" | "roadmap";
+export type CommunityTab = "feed" | "reels" | "forum" | "guides" | "products" | "creators";
 export type CommunityGuideTag = "soft-maxing" | "structural" | "photo-craft";
 export type CommunityGuideFilter = "all" | CommunityGuideTag | "saved";
 
@@ -69,15 +67,6 @@ export interface CreatorProtocol {
   primaryLink: { to: string; label: LocalizedCopy };
   secondaryLink?: { to: string; label: LocalizedCopy };
   icon: "share" | "demo" | "compare" | "groups";
-}
-
-export interface RoadmapMilestone {
-  id: string;
-  title: LocalizedCopy;
-  detail: LocalizedCopy;
-  route?: string;
-  routeLabel?: LocalizedCopy;
-  badge: LocalizedCopy;
 }
 
 type ReadStore = Pick<Storage, "getItem">;
@@ -656,103 +645,6 @@ export const CREATOR_PROTOCOLS: readonly CreatorProtocol[] = [
   },
 ];
 
-export const ROADMAP_LIVE: readonly RoadmapMilestone[] = [
-  {
-    id: "live-groups",
-    title: { en: "Invite-only Friend Groups voting", pl: "Prywatne głosowanie w Grupach Znajomych" },
-    detail: {
-      en: "Closed 8-character invite codes, explicit per-photo consent, and instant photo removal on leave.",
-      pl: "Zamknięte 8-znakowe kody zaproszeń, wyraźna zgoda dla każdego zdjęcia i natychmiastowe usunięcie przy wyjściu.",
-    },
-    route: "/groups",
-    routeLabel: { en: "Open /groups", pl: "Otwórz /groups" },
-    badge: { en: "Live · Free", pl: "Działa · Gratis" },
-  },
-  {
-    id: "live-rate",
-    title: { en: "Bradley–Terry pairwise comparisons", pl: "Porównania par Bradley–Terry" },
-    detail: {
-      en: "Adaptive pair selection and separate male/female Bradley–Terry scaling without single-voter bias.",
-      pl: "Adaptacyjny dobór par i osobna kalibracja Bradley–Terry bez skrzywienia pojedynczą oceną.",
-    },
-    route: "/rate",
-    routeLabel: { en: "Open /rate", pl: "Otwórz /rate" },
-    badge: { en: "Live · Free", pl: "Działa · Gratis" },
-  },
-  {
-    id: "live-share",
-    title: { en: "Interactive zero-photo Share Cards", pl: "Interaktywne karty /share bez zdjęć" },
-    detail: {
-      en: "3D-tilt result cards encoded solely in the URL #fragment plus PNG/SVG download.",
-      pl: "Karty 3D kodowane wyłącznie w fragmencie URL # oraz eksport PNG/SVG bez wysyłania zdjęć.",
-    },
-    route: DEMO_SHARE_HREF,
-    routeLabel: { en: "Preview /share", pl: "Podgląd /share" },
-    badge: { en: "Live · Free", pl: "Działa · Gratis" },
-  },
-  {
-    id: "live-guides",
-    title: { en: "Beginner ↔ Pro glossary & photo rules", pl: "Słownik Beginner ↔ Pro i protokół zdjęć" },
-    detail: {
-      en: "18+ metric guides, soft-maxing vs bone explanations, and 4-step camera distance protocol.",
-      pl: "18+ haseł metryk, oddzielenie soft-maxingu od kości oraz 4-krokowy protokół dystansu kamery.",
-    },
-    route: "/guides",
-    routeLabel: { en: "Open /guides", pl: "Otwórz /guides" },
-    badge: { en: "Live · Free", pl: "Działa · Gratis" },
-  },
-  {
-    id: "live-progress",
-    title: { en: "Glow-Up habit & score trajectory tracker", pl: "Tracker nawyków Glow-Up i trendu wyników" },
-    detail: {
-      en: "Local daily habit streaks, weekly consistency %, 14-day photo check-in countdown, and score trendline.",
-      pl: "Lokalne serie nawyków, tygodniowa konsekwencja %, odliczanie 14 dni do skanu i wykres trendu.",
-    },
-    route: "/progress",
-    routeLabel: { en: "Open /progress", pl: "Otwórz /progress" },
-    badge: { en: "Live · Free", pl: "Działa · Gratis" },
-  },
-];
-
-export const ROADMAP_PLANNED: readonly RoadmapMilestone[] = [
-  {
-    id: "stage5-topic-threads",
-    title: {
-      en: "Moderated topic threads (jawline, skin, hair)",
-      pl: "Moderowane wątki tematyczne (żuchwa, cera, włosy)",
-    },
-    detail: {
-      en: "Structured Q&A threads gated by server-verified AdminGuard, report quarantine queue, and audit logs before opening public posts.",
-      pl: "Uporządkowane wątki Q&A uruchamiane dopiero po wdrożeniu AdminGuard, kolejki zgłoszeń z kwarantanną i audytu moderacji.",
-    },
-    badge: { en: "Stage 5+ · Moderation first", pl: "Etap 5+ · Po moderacji" },
-  },
-  {
-    id: "stage5-creator-clips",
-    title: {
-      en: "18+ moderated creator clips & routines",
-      pl: "Moderowane klipy 18+ i rutyny twórców",
-    },
-    detail: {
-      en: "Client-side 9:16 OffscreenCanvas / MediaRecorder clip exports and curated creator routines gated behind verified 18+ biometric consent.",
-      pl: "Lokalny eksport wideo 9:16 przez OffscreenCanvas / MediaRecorder oraz rutyny twórców dostępne wyłącznie po weryfikacji zgody 18+.",
-    },
-    badge: { en: "Stage 5+ · 18+ consent gate", pl: "Etap 5+ · Bramka 18+" },
-  },
-  {
-    id: "stage5-reference-protocols",
-    title: {
-      en: "Verified vector reference protocols (no celebrity photos)",
-      pl: "Zweryfikowane wektorowe profile referencyjne (bez zdjęć osób trzecich)",
-    },
-    detail: {
-      en: "Anonymized landmark vectors, averaged metric ranges, and synthetic 2D/3D silhouettes only — zero unlicensed third-party or celebrity images.",
-      pl: "Wyłącznie zanonimizowane wektory punktów, uśrednione zakresy i syntetyczne sylwetki 2D/3D — zero cudzych zdjęć bez licencji.",
-    },
-    badge: { en: "Stage 5+ · Vector-only IP safe", pl: "Etap 5+ · Wektory bez zdjęć" },
-  },
-];
-
 const TAG_BADGE: Record<CommunityGuideTag, { tone: Tone; label: LocalizedCopy }> = {
   "soft-maxing": {
     tone: "good",
@@ -816,15 +708,7 @@ export interface CommunityPageProps {
   initialTab?: CommunityTab;
 }
 
-const VALID_COMMUNITY_TABS = new Set<CommunityTab>([
-  "feed",
-  "reels",
-  "forum",
-  "guides",
-  "products",
-  "creators",
-  "roadmap",
-]);
+const VALID_COMMUNITY_TABS = new Set<CommunityTab>(["feed", "reels", "forum", "guides", "products", "creators"]);
 
 function resolveInitialTab(searchParams: URLSearchParams, fallback: CommunityTab): CommunityTab {
   const fromQuery = searchParams.get("tab") as CommunityTab | null;
@@ -882,7 +766,7 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
     });
   }, []);
 
-  const tabOptions: readonly SegmentOption<CommunityTab>[] = [
+  const tabOptions: readonly { value: CommunityTab; label: string; hint: string }[] = [
     {
       value: "feed",
       label: L({ en: "Feed", pl: "Tablica" }),
@@ -931,14 +815,6 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
         pl: "Karty bez zdjęć, demo na żywo i spójność Przed/Po",
       }),
     },
-    {
-      value: "roadmap",
-      label: L({ en: "Forum & Reels Roadmap", pl: "Plan Forum i Reels" }),
-      hint: L({
-        en: "What works free today vs. Stage 5+ moderated rollout",
-        pl: "Co działa dziś za darmo vs. Etap 5+ po wdrożeniu moderacji",
-      }),
-    },
   ];
 
   const filterChips: readonly { id: CommunityGuideFilter; label: string }[] = [
@@ -956,8 +832,8 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
   ];
 
   return (
-    <Page className="gap-5 pb-16" data-testid="community-page">
-      <div className="space-y-4 border-b border-line/80 pb-4">
+    <Page className="min-w-0 gap-5 pb-16" data-testid="community-page">
+      <div className="min-w-0 space-y-4 border-b border-line/70 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
@@ -974,21 +850,21 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/progress"
-              className="focusring inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-panel px-3.5 text-xs font-medium text-ink transition-colors hover:bg-raised"
+              className="focusring inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line/70 bg-panel px-4 text-xs font-medium text-ink transition-colors hover:bg-raised sm:min-h-0 sm:h-9 sm:px-3.5"
             >
               <TrendingUp className="h-3.5 w-3.5 text-accent" aria-hidden />
               {L({ en: "Habit tracker", pl: "Tracker nawyków" })}
             </Link>
             <Link
               to="/guides"
-              className="focusring inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-panel px-3.5 text-xs font-medium text-ink transition-colors hover:bg-raised"
+              className="focusring inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line/70 bg-panel px-4 text-xs font-medium text-ink transition-colors hover:bg-raised sm:min-h-0 sm:h-9 sm:px-3.5"
             >
               <BookOpen className="h-3.5 w-3.5 text-muted" aria-hidden />
               {L({ en: "Glossary & photo rules", pl: "Słownik i protokół" })}
             </Link>
             <Link
               to="/new"
-              className="focusring inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-xs font-semibold text-canvas transition-colors hover:bg-ink/85"
+              className="focusring inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-ink px-4 text-xs font-semibold text-canvas transition-colors hover:bg-ink/85 sm:min-h-0 sm:h-9"
             >
               {L({ en: "Start analysis", pl: "Nowa analiza" })}
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
@@ -996,8 +872,33 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
           </div>
         </div>
 
-        <div data-testid="community-tabs" className="no-scrollbar max-w-full overflow-x-auto">
-          <SegmentedControl value={tab} onChange={handleTabChange} wrap options={tabOptions} size="sm" />
+        <div
+          data-testid="community-tabs"
+          role="tablist"
+          aria-label={L({ en: "Community sections", pl: "Sekcje społeczności" })}
+          className="no-scrollbar -mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+        >
+          {tabOptions.map((option) => {
+            const active = option.value === tab;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                title={option.hint}
+                onClick={() => handleTabChange(option.value)}
+                className={cn(
+                  "focusring min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-medium transition-colors",
+                  active
+                    ? "border-transparent bg-ink text-canvas shadow-sm"
+                    : "border-line/70 bg-panel text-muted hover:bg-raised hover:text-ink",
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1307,123 +1208,6 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
             en: "As documented in our architecture plan, upcoming 1080×1920 rotating 3D mesh clips will render locally in your browser via OffscreenCanvas and MediaRecorder — keeping video processing zero-cost and off external servers. No paid checkout is active yet.",
             pl: "Zgodnie z architekturą produktu nadchodzące animacje 1080×1920 z obracaną siatką 3D będą renderowane lokalnie w przeglądarce (OffscreenCanvas i MediaRecorder), bez wysyłania wideo na serwer. Płatny checkout nie jest jeszcze aktywny.",
           })}
-        </Callout>
-      </section>
-
-      {/* Tab 3: Forum & Reels Roadmap */}
-      <section
-        role="tabpanel"
-        aria-label={L({ en: "Forum & Reels Roadmap", pl: "Plan Forum i Reels" })}
-        hidden={tab !== "roadmap"}
-        className={cn("space-y-5", tab !== "roadmap" && "hidden")}
-        data-testid="community-panel-roadmap"
-      >
-        <SectionHeader
-          eyebrow={L({ en: "Transparent release status", pl: "Przejrzysty status funkcji" })}
-          title={L({
-            en: "What works live today vs. Stage 5+ community rollout",
-            pl: "Co działa na żywo dzisiaj vs. moduły społecznościowe Etapu 5+",
-          })}
-          description={L({
-            en: "We never ship fake comment threads, simulated likes, or unmoderated uploads. Public discussions and creator clips wait until server-enforced moderation and 18+ consent verification are live.",
-            pl: "Nie umieszczamy fałszywych komentarzy, sztucznych polubień ani niekontrolowanych publikacji. Publiczne wątki i klipy ruszą dopiero po wdrożeniu serwerowej moderacji oraz weryfikacji zgody 18+.",
-          })}
-        />
-
-        <div className="grid gap-4 lg:grid-cols-2" data-testid="roadmap-columns">
-          <Panel className="overflow-hidden">
-            <PanelHeader
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-good" aria-hidden />
-                  {L({ en: "Live today (100% free)", pl: "Działa już dziś (100% za darmo)" })}
-                </span>
-              }
-              subtitle={L({
-                en: "Real features you can open and test right now — local-first or opt-in private cloud.",
-                pl: "Prawdziwe funkcje gotowe do użycia od razu — lokalnie lub w prywatnej chmurze po zalogowaniu.",
-              })}
-            />
-            <div className="divide-y divide-line">
-              {ROADMAP_LIVE.map((item) => (
-                <div key={item.id} className="flex flex-col gap-2 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-md font-semibold text-ink">{L(item.title)}</h3>
-                    <Badge tone="good">{L(item.badge)}</Badge>
-                  </div>
-                  <p className="text-sm leading-relaxed text-muted">{L(item.detail)}</p>
-                  {item.route && item.routeLabel && (
-                    <div>
-                      <Link
-                        to={item.route}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
-                      >
-                        {L(item.routeLabel)}
-                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-                      </Link>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </Panel>
-
-          <Panel className="overflow-hidden">
-            <PanelHeader
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4 text-warn" aria-hidden />
-                  {L({
-                    en: "Coming in Stage 5+ (after moderation & 18+ safety rollout)",
-                    pl: "Nadchodzi w Etapie 5+ (po wdrożeniu moderacji i ochrony 18+)",
-                  })}
-                </span>
-              }
-              subtitle={L({
-                en: "Gated behind server-side AdminGuard, quarantine reporting, and GDPR Art. 9 biometric consent logs.",
-                pl: "Uruchamiane dopiero po stronie serwera z AdminGuard, kwarantanną zgłoszeń i rejestrem zgód RODO art. 9.",
-              })}
-            />
-            <div className="divide-y divide-line">
-              {ROADMAP_PLANNED.map((item) => (
-                <div key={item.id} className="flex flex-col gap-2 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-md font-semibold text-ink">{L(item.title)}</h3>
-                    <Badge tone="warn">{L(item.badge)}</Badge>
-                  </div>
-                  <p className="text-sm leading-relaxed text-muted">{L(item.detail)}</p>
-                </div>
-              ))}
-            </div>
-          </Panel>
-        </div>
-
-        <Callout
-          tone="measured"
-          icon={<ShieldCheck className="h-4 w-4 text-measured" aria-hidden />}
-          title={L({
-            en: "Why Stage 5+ moderation & 18+ gating come first",
-            pl: "Dlaczego najpierw wdrażamy moderację i bramkę 18+",
-          })}
-        >
-          <div className="flex flex-col gap-2">
-            <p>
-              {L({
-                en: "Public facial communities require non-consensual upload protection, instant minor-suspected quarantine, audit trails, and explicit GDPR Article 9 biometric consent records before any open feed launches.",
-                pl: "Publiczna społeczność wokół wizerunku wymaga ochrony przed publikacją bez zgody, natychmiastowej kwarantanny zgłoszeń, dziennika audytu i wyraźnych zgód biometrycznych z art. 9 RODO przed startem otwartego feedu.",
-              })}
-            </p>
-            <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
-              <Link to="/privacy" className="inline-flex items-center gap-1 text-accent hover:underline">
-                {L({ en: "Read Privacy & RODO notice", pl: "Przeczytaj Politykę prywatności i RODO" })}
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-              </Link>
-              <Link to="/terms" className="inline-flex items-center gap-1 text-accent hover:underline">
-                {L({ en: "Read 18+ Terms of Service", pl: "Przeczytaj Regulamin 18+" })}
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-              </Link>
-            </div>
-          </div>
         </Callout>
       </section>
     </Page>
