@@ -665,7 +665,7 @@ export async function chatDirectBrowser(input: DirectChatInput, store?: StorageL
     };
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
-      throw new Error(`${label} timed out. Try a faster model or increase timeout.`);
+      throw new Error(`${label} timed out. Try a faster model or increase timeout.`, { cause: error });
     }
     throw error;
   } finally {
