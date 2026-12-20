@@ -51,6 +51,9 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v6
       - uses: supabase/setup-cli@v1
@@ -59,8 +62,6 @@ jobs:
       - name: Check credentials
         id: credentials
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
           DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -73,17 +74,15 @@ jobs:
             fi
             echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "### Supabase migration deploy skipped" >> "$GITHUB_STEP_SUMMARY"
-            echo "Configure `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, and `SUPABASE_DB_PASSWORD` to enable automated database deployment." >> "$GITHUB_STEP_SUMMARY"
+            echo 'Configure `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, and `SUPABASE_DB_PASSWORD` to enable automated database deployment.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo "configured=true" >> "$GITHUB_OUTPUT"
       - name: Link Supabase project
         if: steps.credentials.outputs.configured == 'true'
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
-          DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase link --project-ref "$PROJECT_ID" --password "$DB_PASSWORD"
+        run: supabase link --project-ref "$PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
       - name: Repair legacy migration history
         if: steps.credentials.outputs.configured == 'true' && github.event_name == 'workflow_dispatch' && inputs.repair_legacy
         run: supabase migration repair --remote --status applied 20261205000000 20261206000000 20261207000000
