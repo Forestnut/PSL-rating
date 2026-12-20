@@ -92,10 +92,10 @@ describe("3-Tier Free AI Studio SSR", () => {
     expect(tier1Html).toContain("/settings#ai");
 
     const tier2Html = render(
-      <FreeAITiersBar activeTier="tier2-free-byok" activePresetId="groq" onSelectTier={() => {}} locale="en" />,
+      <FreeAITiersBar activeTier="tier2-free-byok" activePresetId="groq-free" onSelectTier={() => {}} locale="en" />,
     );
     expect(tier2Html).toContain('data-testid="ai-tier2-presets"');
-    expect(tier2Html).toContain('data-testid="ai-preset-groq"');
+    expect(tier2Html).toContain('data-testid="ai-preset-groq-free"');
     expect(tier2Html).toContain("Google Gemini");
     expect(tier2Html).toContain("Groq");
     expect(tier2Html).toContain("OpenRouter");
@@ -111,8 +111,8 @@ describe("3-Tier Free AI Studio SSR", () => {
       },
     };
     expect(readSavedAITier(fakeStore)).toEqual({ tier: "tier0-builtin", presetId: null });
-    writeSavedAITier({ tier: "tier2-free-byok", presetId: "gemini" }, fakeStore);
-    expect(readSavedAITier(fakeStore)).toEqual({ tier: "tier2-free-byok", presetId: "gemini" });
+    writeSavedAITier({ tier: "tier2-free-byok", presetId: "gemini-free" }, fakeStore);
+    expect(readSavedAITier(fakeStore)).toEqual({ tier: "tier2-free-byok", presetId: "gemini-free" });
     fakeStore.setItem("facelab.ai.tier.v1", '{"tier":"invalid"}');
     expect(readSavedAITier(fakeStore)).toEqual({ tier: "tier0-builtin", presetId: null });
   });
