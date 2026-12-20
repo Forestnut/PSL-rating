@@ -3,12 +3,48 @@ import { renderToString } from "react-dom/server";
 import * as React from "react";
 import { MemoryRouter, type RouteObject } from "react-router";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { useLocaleStore } from "@/lib/i18n";
+import type { AuthState, ProfileRow } from "@/store/auth";
+
+const mockState = vi.hoisted(() => ({
+  user: null as User | null,
+  profile: null as ProfileRow | null,
+  locale: "en" as "en" | "pl",
+}));
+
+vi.mock("@/store/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/store/auth")>();
+  const mockUseAuthStore = <T,>(selector: (state: AuthState) => T): T =>
+    selector({
+      ...actual.useAuthStore.getState(),
+      user: mockState.user,
+      profile: mockState.profile,
+    });
+  return {
+    ...actual,
+    useAuthStore: Object.assign(mockUseAuthStore, {
+      getState: () => ({
+        ...actual.useAuthStore.getState(),
+        user: mockState.user,
+        profile: mockState.profile,
+      }),
+    }),
+    useIsStaff: () => actual.isStaffProfile(mockState.profile),
+    useIsAdmin: () => actual.isAdminProfile(mockState.profile),
+  };
+});
+
+vi.mock("@/lib/i18n", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/i18n")>();
+  return {
+    ...actual,
+    useLocale: () => mockState.locale,
+  };
+});
+
 import { listAdminAuditLogs } from "@/lib/social/moderation";
 import AccountPage from "@/pages/Account";
 import AdminPage from "@/pages/Admin";
 import { routes } from "@/router";
-import { useAuthStore, type ProfileRow } from "@/store/auth";
 
 const normalizeHtml = (html: string): string =>
   html
@@ -62,13 +98,15 @@ const renderAt = (node: React.ReactElement, entry: string) =>
 
 describe("AccountPage & AdminPage M4", () => {
   beforeEach(() => {
-    useAuthStore.getState().reset();
-    useLocaleStore.getState().setLocale("en");
+    mockState.user = null;
+    mockState.profile = null;
+    mockState.locale = "en";
   });
 
   afterEach(() => {
-    useAuthStore.getState().reset();
-    useLocaleStore.getState().setLocale("en");
+    mockState.user = null;
+    mockState.profile = null;
+    mockState.locale = "en";
   });
 
   it("renders local-only AccountPage when signed out with no admin link", () => {
@@ -80,7 +118,8 @@ describe("AccountPage & AdminPage M4", () => {
   });
 
   it("renders consumer profile and RODO consents for signed-in regular user without admin link", () => {
-    useAuthStore.setState({ user: fakeUser(), profile: fakeProfile({ role: "user" }) });
+    mockState.user = fakeUser();
+    mockState.profile = fakeProfile({ role: "user" });
     const html = renderAt(<AccountPage />, "/account");
     expect(html).toContain('data-testid="account-profile"');
     expect(html).toContain("@alex_dev");
@@ -90,18 +129,17 @@ describe("AccountPage & AdminPage M4", () => {
   });
 
   it("renders /admin shortcut on AccountPage for active admin", () => {
-    useAuthStore.setState({
-      user: fakeUser(),
-      profile: fakeProfile({ role: "admin", age_confirmed_18_plus: true, status: "active" }),
-    });
+    mockState.user = fakeUser();
+    mockState.profile = fakeProfile({ role: "admin", age_confirmed_18_plus: true, status: "active" });
     const html = renderAt(<AccountPage />, "/account");
     expect(html).toContain('data-testid="account-admin-link"');
     expect(html).toContain('href="/admin"');
   });
 
   it("localizes AccountPage to Polish when locale is pl", () => {
-    useLocaleStore.getState().setLocale("pl");
-    useAuthStore.setState({ user: fakeUser(), profile: fakeProfile({ role: "user" }) });
+    mockState.locale = "pl";
+    mockState.user = fakeUser();
+    mockState.profile = fakeProfile({ role: "user" });
     const html = renderAt(<AccountPage />, "/account");
     expect(html).toContain("Konto");
     expect(html).toContain("Zgody prywatności biometrycznej");
@@ -111,38 +149,31 @@ describe("AccountPage & AdminPage M4", () => {
   it("blocks AdminPage when signed out, regular user, unconfirmed staff, or suspended staff", () => {
     expect(renderAt(<AdminPage />, "/admin")).toContain('data-testid="admin-access-denied"');
 
-    useAuthStore.setState({ user: fakeUser(), profile: fakeProfile({ role: "user" }) });
+    mockState.user = fakeUser();
+    mockState.profile = fakeProfile({ role: "user" });
     expect(renderAt(<AdminPage />, "/admin")).toContain('data-testid="admin-access-denied"');
 
-    useAuthStore.setState({
-      user: fakeUser(),
-      profile: fakeProfile({ role: "admin", age_confirmed_18_plus: false }),
-    });
+    mockState.user = fakeUser();
+    mockState.profile = fakeProfile({ role: "admin", age_confirmed_18_plus: false });
     const unconfirmed = renderAt(<AdminPage />, "/admin");
     expect(unconfirmed).toContain('data-testid="admin-access-denied"');
     expect(unconfirmed).not.toContain('data-testid="admin-console"');
 
-    useAuthStore.setState({
-      user: fakeUser(),
-      profile: fakeProfile({ role: "moderator", status: "suspended", suspended_until: null }),
-    });
+    mockState.user = fakeUser();
+    mockState.profile = fakeProfile({ role: "moderator", status: "suspended", suspended_until: null });
     expect(renderAt(<AdminPage />, "/admin")).toContain('data-testid="admin-access-denied"');
   });
 
   it("renders AdminPage console for active admin and active moderator", () => {
-    useAuthStore.setState({
-      user: fakeUser(),
-      profile: fakeProfile({ role: "admin", age_confirmed_18_plus: true, status: "active" }),
-    });
+    mockState.user = fakeUser();
+    mockState.profile = fakeProfile({ role: "admin", age_confirmed_18_plus: true, status: "active" });
     const adminHtml = renderAt(<AdminPage />, "/admin");
     expect(adminHtml).toContain('data-testid="admin-console"');
     expect(adminHtml).toContain('data-testid="admin-kpi-strip"');
     expect(adminHtml).toContain('data-testid="admin-reports-tab"');
 
-    useAuthStore.setState({
-      user: fakeUser(),
-      profile: fakeProfile({ role: "moderator", age_confirmed_18_plus: true, status: "active" }),
-    });
+    mockState.user = fakeUser();
+    mockState.profile = fakeProfile({ role: "moderator", age_confirmed_18_plus: true, status: "active" });
     expect(renderAt(<AdminPage />, "/admin")).toContain('data-testid="admin-console"');
   });
 
