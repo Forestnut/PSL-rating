@@ -25,7 +25,9 @@ import { buildPlan } from "@facelab/domain/planning/plan";
 import { describeCoverage } from "@facelab/domain/scoring/describe";
 import type { PillarScore, ScoreRequest } from "@facelab/domain/scoring/types";
 import { chatWithFaceGPT, fetchModels, AIError } from "@/ai/client";
-import { PROVIDER_BY_ID, type ModelInfo } from "@facelab/ai/catalog";
+import { getProviderCatalogMeta } from "@/ai/browserDirect";
+import { type ModelInfo } from "@facelab/ai/catalog";
+import { useIsStaff } from "@/store/auth";
 import { copyText } from "@/lib/clipboard";
 import {
   deleteChat,
@@ -457,10 +459,12 @@ const MessageBubble = ({ message }: { message: ChatMessageRecord }) => {
 export default function FaceGPTPage() {
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
+  const isStaff = useIsStaff();
   const library = useAnalysisLibrary();
   const settings = useSettingsStore((s) => s.settings);
   const ai = useAI();
 
+  const [showClassicConsole, setShowClassicConsole] = React.useState(false);
   const [chats, setChats] = React.useState<ChatRecord[]>([]);
   /** The folded list of conversations shown below `lg`; closed again when one of them is opened. */
   const foldRef = React.useRef<HTMLDetailsElement>(null);
@@ -534,11 +538,12 @@ export default function FaceGPTPage() {
         if (cancelled) return;
         setModels(result.models);
         if (!model || !result.models.some((item) => item.id === model)) {
-          setModel(result.models[0]?.id ?? PROVIDER_BY_ID[providerId]?.suggestedModels[0] ?? "");
+          setModel(result.models[0]?.id ?? getProviderCatalogMeta(providerId)?.suggestedModels[0] ?? "");
         }
       })
       .catch(() => {
-        if (!cancelled) setModels((PROVIDER_BY_ID[providerId]?.suggestedModels ?? []).map((id) => ({ id, label: id })));
+        if (!cancelled)
+          setModels((getProviderCatalogMeta(providerId)?.suggestedModels ?? []).map((id) => ({ id, label: id })));
       })
       .finally(() => {
         if (!cancelled) setLoadingModels(false);
@@ -642,8 +647,10 @@ export default function FaceGPTPage() {
     setInput("");
   };
 
-  const providerOptions = ai.providers.filter(
-    (provider) => provider.hasKey || !PROVIDER_BY_ID[provider.id]?.requiresKey,
+  const providerOptions = ai.providers.filter((provider) =>
+    ai.serverConfigured
+      ? provider.hasKey || !(getProviderCatalogMeta(provider.id)?.requiresKey ?? true)
+      : provider.hasKey || (provider.configured && provider.id !== "demo"),
   );
 
   const analysisSelector = (
@@ -651,7 +658,7 @@ export default function FaceGPTPage() {
       aria-label="Analysis to talk about"
       value={activeAnalysis?.id ?? ""}
       onChange={(event) => setAnalysisId(event.target.value)}
-      className="h-8 w-full text-sm sm:w-[180px]"
+      className="h-9 w-full text-sm sm:h-8 sm:w-[180px]"
     >
       {library.length === 0 && <option value="">No analysis</option>}
       {library.map((analysis) => (
@@ -739,11 +746,12 @@ export default function FaceGPTPage() {
       </>
     ) : null;
 
-  const aiOff = !ai.loading && (Boolean(ai.error) || providerOptions.length === 0);
+  const hasUsableProvider = !ai.loading && !ai.error && providerOptions.length > 0;
+  const useSimpleChat = !hasUsableProvider || (!isStaff && !showClassicConsole);
 
-  if (aiOff) {
+  if (useSimpleChat) {
     return (
-      <Page width="form" data-testid="facegpt-ai-off">
+      <Page width="form" data-testid={!hasUsableProvider ? "facegpt-ai-off" : "facegpt-simple-chat"}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
@@ -751,18 +759,30 @@ export default function FaceGPTPage() {
             </h1>
             <p className="mt-1 max-w-2xl break-words text-sm leading-relaxed text-muted">
               {L(
-                "Chat directly about your facial proportions, strengths, and glow-up plan — free offline or with your own key.",
-                "Rozmawiaj o proporcjach, mocnych stronach i planie glow-up — za darmo offline lub z własnym kluczem.",
+                "Chat directly about your facial proportions, strengths, and glow-up plan — free or with your own key.",
+                "Rozmawiaj o proporcjach, mocnych stronach i planie glow-up — za darmo lub z własnym kluczem.",
               )}
             </p>
           </div>
-          {library.length > 0 && <div className="w-full min-w-0 sm:w-auto">{analysisSelector}</div>}
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+            {library.length > 0 && <div className="min-w-0 flex-1 sm:flex-none">{analysisSelector}</div>}
+            {hasUsableProvider && (
+              <Button size="sm" variant="secondary" onClick={() => setShowClassicConsole(true)}>
+                {L("Classic console", "Konsola pro")}
+              </Button>
+            )}
+          </div>
         </div>
 
-        <AIStudioPanel analysis={activeAnalysis} computation={computation} />
+        <AIStudioPanel
+          analysis={activeAnalysis}
+          computation={computation}
+          advanced={isStaff}
+          onKeysChanged={() => void ai.refresh()}
+        />
 
-        <details className="group rounded-2xl border border-line/80 bg-panel/60 p-4">
-          <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-muted hover:text-ink">
+        <details className="group rounded-2xl border border-line/75 bg-panel/60 p-4">
+          <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between text-sm font-medium text-muted hover:text-ink">
             <span>
               {L("Tools, provider setup & offline prompt helper", "Narzędzia, konfiguracja dostawcy i eksport promptu")}
             </span>
@@ -798,6 +818,8 @@ export default function FaceGPTPage() {
     );
   }
 
+  const activeProviderMeta = providerId ? getProviderCatalogMeta(providerId) : null;
+
   return (
     <Page className="min-h-[calc(100vh-56px)] w-full gap-3 lg:min-h-[calc(100vh-56px)] lg:gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -811,6 +833,11 @@ export default function FaceGPTPage() {
           </p>
         </div>
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+          {!isStaff && (
+            <Button size="sm" variant="ghost" onClick={() => setShowClassicConsole(false)}>
+              {L("Simple chat", "Prosty czat")}
+            </Button>
+          )}
           <div className="min-w-0 flex-1 sm:flex-none">{analysisSelector}</div>
           <div className="min-w-0 flex-1 sm:flex-none">
             <Select
@@ -825,7 +852,7 @@ export default function FaceGPTPage() {
               {providerOptions.length === 0 && <option value="">No provider</option>}
               {providerOptions.map((provider) => (
                 <option key={provider.id} value={provider.id}>
-                  {PROVIDER_BY_ID[provider.id]?.label ?? provider.id}
+                  {getProviderCatalogMeta(provider.id)?.label ?? provider.id}
                 </option>
               ))}
             </Select>
@@ -897,8 +924,8 @@ export default function FaceGPTPage() {
             </button>
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               {activeAnalysis && <Badge tone="neutral">{activeAnalysis.name}</Badge>}
-              {providerId && <Badge tone="ai">{PROVIDER_BY_ID[providerId]?.label ?? providerId}</Badge>}
-              {providerId && PROVIDER_BY_ID[providerId]?.local && <Badge tone="good">local</Badge>}
+              {providerId && <Badge tone="ai">{activeProviderMeta?.label ?? providerId}</Badge>}
+              {activeProviderMeta?.local && <Badge tone="good">local</Badge>}
             </div>
           </div>
 
@@ -941,7 +968,7 @@ export default function FaceGPTPage() {
             {sending && (
               <div className="flex items-center gap-2 text-sm text-faint">
                 <span className="h-3 w-3 animate-spin rounded-full border border-ai/50 border-t-transparent" />
-                {PROVIDER_BY_ID[providerId]?.label ?? "Model"} is answering…
+                {activeProviderMeta?.label ?? "Model"} is answering…
               </div>
             )}
           </div>
@@ -988,7 +1015,7 @@ export default function FaceGPTPage() {
               </Button>
             </div>
             <div className="mt-1.5 break-words px-0.5 text-2xs leading-relaxed text-faint">
-              {providerId && PROVIDER_BY_ID[providerId]?.local
+              {activeProviderMeta?.local
                 ? "This provider runs locally: your text and measurements do not leave the machine."
                 : "Your message, the numeric summary above and the conversation history are sent to the selected provider. No photograph is attached."}
             </div>

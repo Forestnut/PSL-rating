@@ -8,15 +8,10 @@ import { useAI } from "@/hooks/useAI";
 import { useAnalysisStore } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
-import {
-  AI_TASK_DESCRIPTION,
-  AI_TASK_LABEL,
-  PROVIDER_BY_ID,
-  providerIsLocal,
-  supportsVision,
-  type AITask,
-} from "@facelab/ai/catalog";
+import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, providerIsLocal, supportsVision, type AITask } from "@facelab/ai/catalog";
 import { AIError, interpretMetric } from "@/ai/client";
+import { getProviderCatalogMeta } from "@/ai/browserDirect";
+import { useIsStaff } from "@/store/auth";
 import { buildGrounding } from "@/ai/grounding";
 import { computeAnalysis, type AnalysisComputation } from "@facelab/domain/analysis/compute";
 import type { Analysis } from "@facelab/domain/analysis/types";
@@ -451,6 +446,7 @@ const metricPayload = (result: MetricResult, profileName: string, scaleLabel: st
 };
 
 const AIContent = ({ id }: { id: string }) => {
+  const isStaff = useIsStaff();
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
   const ai = useAI();
@@ -646,7 +642,12 @@ const AIContent = ({ id }: { id: string }) => {
         </p>
       )}
 
-      <AIStudioPanel analysis={analysis} computation={computation} />
+      <AIStudioPanel
+        analysis={analysis}
+        computation={computation}
+        advanced={isStaff}
+        onKeysChanged={() => void ai.refresh()}
+      />
 
       {aiOff && (
         <div className="min-w-0" data-testid="ai-off-card">
@@ -701,7 +702,7 @@ const AIContent = ({ id }: { id: string }) => {
               <p className="mt-1.5 break-words text-xs leading-relaxed text-faint">{AI_TASK_DESCRIPTION[task]}</p>
               <div className="mt-2 break-words text-xs text-muted">
                 {binding
-                  ? `${PROVIDER_BY_ID[binding.providerId]?.label} · ${binding.model}`
+                  ? `${getProviderCatalogMeta(binding.providerId)?.label ?? binding.providerId} · ${binding.model}`
                   : "No provider resolved — the app stays fully usable without one."}
               </div>
             </div>
@@ -741,8 +742,8 @@ const AIContent = ({ id }: { id: string }) => {
                     Attach the photograph to this run
                     {remoteProvider ? (
                       <span className="mt-0.5 block text-warn">
-                        {PROVIDER_BY_ID[binding!.providerId]?.label} is remote: the photograph leaves this device and is
-                        sent to that provider
+                        {getProviderCatalogMeta(binding!.providerId)?.label ?? binding!.providerId} is remote: the
+                        photograph leaves this device and is sent to that provider
                         {settings.ai.consentExternalImages
                           ? "."
                           : " — allow it first under Settings → AI → External image processing."}

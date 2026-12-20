@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link } from "react-router";
-import { Ban, EyeOff, Flag, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, Users } from "lucide-react";
+import { Ban, EyeOff, Flag, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, SegmentedControl, Select, Textarea } from "@/components/ui/Controls";
@@ -8,6 +8,7 @@ import { Badge, type Tone } from "@/components/ui/Indicators";
 import { Modal } from "@/components/ui/Overlay";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { pickLocale, useLocale, type Locale } from "@/lib/i18n";
+import { AiSettings } from "@/pages/settings/AiSettings";
 import {
   adminGetDashboardStats,
   adminListUsers,
@@ -27,7 +28,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useAuthStore, useIsAdmin, useIsStaff, type AccountStatus, type AppRole } from "@/store/auth";
 
-type AdminTab = "reports" | "users" | "audit";
+type AdminTab = "reports" | "users" | "audit" | "ai";
 type ReportFilter = ReportStatus | "all";
 type RoleFilter = AppRole | "all";
 type StatusFilter = AccountStatus | "all";
@@ -488,6 +489,15 @@ export default function AdminPage() {
               </span>
             ),
           },
+          {
+            value: "ai",
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                {pickLocale(locale, { en: "AI & Prompts", pl: "AI i Prompty" })}
+              </span>
+            ),
+          },
         ]}
         wrap
       />
@@ -748,6 +758,38 @@ export default function AdminPage() {
             )}
           </div>
         </Panel>
+      )}
+
+      {tab === "ai" && (
+        <div className="space-y-4" data-testid="admin-ai-tab">
+          <Panel className="p-4">
+            <PanelHeader
+              className="px-0 pt-0"
+              title={pickLocale(locale, { en: "AI Providers & Prompts", pl: "Dostawcy AI i Prompty" })}
+              subtitle={pickLocale(locale, {
+                en: "Full provider matrix (Gemini, Groq, OpenRouter, OpenAI, Anthropic, Mistral, Ollama, Chrome Built-in AI), prompt library, and diagnostics.",
+                pl: "Pełna konfiguracja dostawców (Gemini, Groq, OpenRouter, OpenAI, Anthropic, Mistral, Ollama, Chrome AI), biblioteka promptów i diagnostyka.",
+              })}
+              action={
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to="/library"
+                    className="focusring inline-flex min-h-[36px] items-center rounded-full border border-line bg-raised px-3 text-xs font-medium text-ink"
+                  >
+                    {pickLocale(locale, { en: "Prompt library", pl: "Biblioteka promptów" })}
+                  </Link>
+                  <Link
+                    to="/facegpt"
+                    className="focusring inline-flex min-h-[36px] items-center rounded-full border border-line bg-raised px-3 text-xs font-medium text-ink"
+                  >
+                    {pickLocale(locale, { en: "Open AI chat", pl: "Otwórz czat AI" })}
+                  </Link>
+                </div>
+              }
+            />
+          </Panel>
+          <AiSettings />
+        </div>
       )}
 
       {/* Review Report Modal */}

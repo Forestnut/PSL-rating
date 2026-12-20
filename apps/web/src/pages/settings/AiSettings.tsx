@@ -1,32 +1,65 @@
 import { ProviderCard } from "./ProviderCard";
 import * as React from "react";
-import { Loader2, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
+import { Cpu, Loader2, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
 import { readApiPassword, writeApiPassword } from "@/ai/apiPassword";
 import {
   AI_TASK_DESCRIPTION,
   AI_TASK_LABEL,
-  PROVIDER_BY_ID,
   PROVIDERS,
   type AITask,
   type ModelInfo,
+  type ProviderDefinition,
   type ProviderStatus,
 } from "@facelab/ai/catalog";
-import { fetchModels, fetchProviders } from "@/ai/client";
+import { fetchModels, fetchProviders, isAiServerConfigured } from "@/ai/client";
+import { CONSUMER_DIRECT_PRESETS, getProviderCatalogMeta } from "@/ai/browserDirect";
+import { detectChromeBuiltinAI } from "@/components/ai/FreeAITiersBar";
 import { TIMEOUT_SECONDS, clampTimeoutMs } from "@/lib/settings";
 import { Button, IconButton } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Indicators";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Field, Input, Select, Slider, Switch } from "@/components/ui/Controls";
 
+const buildAllProviders = (serverMode: boolean): ProviderDefinition[] => {
+  if (serverMode) return [...PROVIDERS];
+  const existing = new Set(PROVIDERS.map((p) => p.id));
+  const extra: ProviderDefinition[] = CONSUMER_DIRECT_PRESETS.filter((preset) => !existing.has(preset.id)).map(
+    (preset) => ({
+      id: preset.id,
+      label: preset.label,
+      kind: "openai-compatible",
+      defaultBaseUrl: preset.baseUrl,
+      requiresKey: preset.requiresKey,
+      local: preset.local,
+      freeTier: preset.freeTier,
+      tier: "tier2-byok",
+      visionModels: [],
+      suggestedModels: [...preset.suggestedModels],
+      docsUrl: preset.keyHintUrl,
+      notes: "Connects directly from this browser using your own API key stored locally on this device.",
+    }),
+  );
+  return [...extra, ...PROVIDERS];
+};
+
 export function AiSettings() {
   const { settings, update } = useSettingsStore();
+  const serverMode = isAiServerConfigured();
+  const allProviders = React.useMemo(() => buildAllProviders(serverMode), [serverMode]);
   const [providers, setProviders] = React.useState<ProviderStatus[]>([]);
   const [modelCache, setModelCache] = React.useState<Record<string, ModelInfo[]>>({});
   const [loadingProviders, setLoadingProviders] = React.useState(true);
   const [providersError, setProvidersError] = React.useState<string | null>(null);
   const [apiPassword, setApiPassword] = React.useState("");
-  React.useEffect(() => setApiPassword(readApiPassword()), []);
+  const [chromeAi, setChromeAi] = React.useState(() => ({ available: false, label: "Browser-only check" }));
+
+  React.useEffect(() => {
+    setApiPassword(readApiPassword());
+    setChromeAi(detectChromeBuiltinAI());
+  }, []);
+
   const refreshProviders = React.useCallback(async () => {
     setLoadingProviders(true);
     try {
@@ -43,6 +76,7 @@ export function AiSettings() {
   React.useEffect(() => {
     void refreshProviders();
   }, [refreshProviders]);
+
   const loadModels = async (providerId: string) => {
     if (!providerId || modelCache[providerId]) return;
     try {
@@ -52,12 +86,12 @@ export function AiSettings() {
       /* fall back to suggested models below */
     }
   };
+
   const bindingSelect = (task: AITask) => {
     const binding = settings.ai.taskBindings[task];
     const providerId = binding?.providerId ?? "";
-    const options =
-      modelCache[providerId] ??
-      (providerId ? (PROVIDER_BY_ID[providerId]?.suggestedModels ?? []).map((id) => ({ id, label: id })) : []);
+    const meta = providerId ? getProviderCatalogMeta(providerId) : null;
+    const options = modelCache[providerId] ?? (meta ? meta.suggestedModels.map((id) => ({ id, label: id })) : []);
     return (
       <div key={task} className="rounded border border-line bg-canvas/30 p-2">
         <div className="flex items-center justify-between">
@@ -88,11 +122,13 @@ export function AiSettings() {
             className="h-7 w-full flex-1 text-xs sm:w-auto"
           >
             <option value="">auto</option>
-            {PROVIDERS.filter((provider) => provider.id !== "demo").map((provider) => (
-              <option key={provider.id} value={provider.id}>
-                {provider.label}
-              </option>
-            ))}
+            {allProviders
+              .filter((provider) => provider.id !== "demo")
+              .map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.label}
+                </option>
+              ))}
           </Select>
           <Select
             aria-label={`Model for ${AI_TASK_LABEL[task]}`}
@@ -114,48 +150,74 @@ export function AiSettings() {
       </div>
     );
   };
+
   return (
     <div className="space-y-3">
-      <Callout tone="accent" title="Keys stay on the server" icon={<ShieldCheck className="h-4 w-4" />}>
-        FaceLab writes credentials to <code className="text-ink">.facelab/keys.json</code> (mode 0600, outside git) on
-        the machine running the FaceLab API (<code>apps/api</code>), or reads them from environment variables such as{" "}
-        <code>FACELAB_OPENAI_KEY</code>. The browser only learns a masked hint and whether a provider is configured.
-      </Callout>
+      {serverMode ? (
+        <Callout tone="accent" title="Keys stay on the server" icon={<ShieldCheck className="h-4 w-4" />}>
+          FaceLab writes credentials to <code className="text-ink">.facelab/keys.json</code> (mode 0600, outside git) on
+          the machine running the FaceLab API (<code>apps/api</code>), or reads them from environment variables such as{" "}
+          <code>FACELAB_OPENAI_KEY</code>. The browser only learns a masked hint and whether a provider is configured.
+        </Callout>
+      ) : (
+        <Callout tone="good" title="Direct browser mode" icon={<ShieldCheck className="h-4 w-4" />}>
+          No backend proxy is required on this deployment. API keys you save here stay strictly in this browser and
+          connect directly to the provider you choose — never uploaded to FaceLab servers.
+        </Callout>
+      )}
 
-      <Panel>
-        <PanelHeader
-          title="AI server password"
-          subtitle="Only if the FaceLab API runs with FACELAB_API_PASSWORD. Remembered in this browser, never exported."
-          dense
-        />
-        <form
-          className="flex flex-wrap items-center gap-2 p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const remembered = writeApiPassword(apiPassword.trim());
-            if (!apiPassword.trim()) toast.success("Password removed");
-            else if (remembered) toast.success("Password saved in this browser");
-            else
-              toast.warn(
-                "Not saved in this browser",
-                "Storage is blocked, so the password lasts until you close this page.",
-              );
-            void refreshProviders();
-          }}
-        >
-          <Input
-            type="password"
-            autoComplete="current-password"
-            aria-label="AI server password"
-            className="w-72"
-            value={apiPassword}
-            onChange={(event) => setApiPassword(event.target.value)}
-            placeholder="FACELAB_API_PASSWORD"
+      {serverMode && (
+        <Panel>
+          <PanelHeader
+            title="AI server password"
+            subtitle="Only if the FaceLab API runs with FACELAB_API_PASSWORD. Remembered in this browser, never exported."
+            dense
           />
-          <Button type="submit" size="sm">
-            Save
-          </Button>
-        </form>
+          <form
+            className="flex flex-wrap items-center gap-2 p-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const remembered = writeApiPassword(apiPassword.trim());
+              if (!apiPassword.trim()) toast.success("Password removed");
+              else if (remembered) toast.success("Password saved in this browser");
+              else
+                toast.warn(
+                  "Not saved in this browser",
+                  "Storage is blocked, so the password lasts until you close this page.",
+                );
+              void refreshProviders();
+            }}
+          >
+            <Input
+              type="password"
+              autoComplete="current-password"
+              aria-label="AI server password"
+              className="w-72"
+              value={apiPassword}
+              onChange={(event) => setApiPassword(event.target.value)}
+              placeholder="FACELAB_API_PASSWORD"
+            />
+            <Button type="submit" size="sm">
+              Save
+            </Button>
+          </form>
+        </Panel>
+      )}
+
+      <Panel className="p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Cpu className="h-4 w-4 text-accent" aria-hidden />
+            <span className="text-sm font-medium text-ink">Chrome Built-in AI (LanguageModel)</span>
+          </div>
+          <Badge tone={chromeAi.available ? "good" : "neutral"}>
+            {chromeAi.available ? "Detected" : "Unavailable"}
+          </Badge>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-faint">
+          On-device browser inference using explicit supported output languages (en, es, ja, de, fr). Polish requests
+          automatically fall back to English or the grounded offline engine.
+        </p>
       </Panel>
 
       {providersError && !loadingProviders && (
@@ -171,11 +233,12 @@ export function AiSettings() {
       )}
 
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-        {PROVIDERS.map((definition) => (
+        {allProviders.map((definition) => (
           <ProviderCard
             key={definition.id}
             definition={definition}
             status={providers.find((provider) => provider.id === definition.id)}
+            serverMode={serverMode}
             onRefresh={refreshProviders}
           />
         ))}

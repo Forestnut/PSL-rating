@@ -1,8 +1,9 @@
 import * as React from "react";
 import { useSettingsStore } from "@/store/settings";
-import { PROVIDER_BY_ID, AI_TASK_LABEL, type AITask, type ProviderStatus } from "@facelab/ai/catalog";
+import { AI_TASK_LABEL, PROVIDER_BY_ID, type AITask, type ProviderStatus } from "@facelab/ai/catalog";
 import { resolveTaskBinding } from "@/lib/settings";
-import { fetchProviders, AIError } from "@/ai/client";
+import { fetchProviders, AIError, isAiServerConfigured } from "@/ai/client";
+import { getProviderCatalogMeta } from "@/ai/browserDirect";
 
 export interface ResolvedBinding {
   providerId: string;
@@ -12,14 +13,15 @@ export interface ResolvedBinding {
 }
 
 /**
- * Server-side provider status + per-task model resolution.
+ * Server-side or browser-direct provider status + per-task model resolution.
  *
- * Resolution order: explicit task binding from settings → first configured provider. A binding with no
- * model falls back to the provider's first suggested model, which keeps a task usable as soon as a
- * provider is configured.
+ * Resolution order: explicit task binding from settings → first configured provider. On static
+ * deployments without an API backend, unconfigured local runtimes and the offline demo entry do not
+ * count as active external bindings so the consumer chat remains cleanly focused.
  */
 export const useAI = () => {
   const settings = useSettingsStore((s) => s.settings);
+  const serverConfigured = isAiServerConfigured();
   const [providers, setProviders] = React.useState<ProviderStatus[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -42,38 +44,47 @@ export const useAI = () => {
   }, [refresh]);
 
   const toBinding = React.useCallback((providerId: string, model: string | undefined): ResolvedBinding | null => {
-    const definition = PROVIDER_BY_ID[providerId];
-    if (!definition) return null;
+    const meta = getProviderCatalogMeta(providerId);
+    if (!meta) return null;
     return {
       providerId,
-      model: model?.trim() || definition.suggestedModels[0] || "",
-      label: definition.label,
-      local: definition.local,
+      model: model?.trim() || meta.suggestedModels[0] || "",
+      label: meta.label,
+      local: meta.local,
     };
   }, []);
+
+  const usableProviders = React.useMemo(
+    () => (serverConfigured ? providers : providers.filter((p) => p.hasKey || (p.configured && p.id !== "demo"))),
+    [providers, serverConfigured],
+  );
 
   const bindingFor = React.useCallback(
     (task: AITask): ResolvedBinding | null => {
       const explicit = settings.ai.taskBindings[task];
       if (explicit) {
-        const status = providers.find((p) => p.id === explicit.providerId);
-        const definition = PROVIDER_BY_ID[explicit.providerId];
-        const usable = definition && (!definition.requiresKey || status?.hasKey);
+        const status = usableProviders.find((p) => p.id === explicit.providerId);
+        const meta = getProviderCatalogMeta(explicit.providerId);
+        const usable = Boolean(
+          meta && status && (status.hasKey || (!meta.requiresKey && (serverConfigured || status.configured))),
+        );
         if (usable) return toBinding(explicit.providerId, explicit.model);
       }
       const fallback = resolveTaskBinding(
         settings,
         task,
-        providers.map((p) => ({ providerId: p.id, hasKey: p.hasKey, kind: p.kind })),
+        usableProviders.map((p) => ({ providerId: p.id, hasKey: p.hasKey, kind: p.kind })),
       );
       if (!fallback) return null;
       return toBinding(fallback.providerId, fallback.model);
     },
-    [providers, settings, toBinding],
+    [usableProviders, serverConfigured, settings, toBinding],
   );
 
   const taskLabel = (task: AITask) => AI_TASK_LABEL[task];
-  const configuredCount = providers.filter((p) => p.hasKey || PROVIDER_BY_ID[p.id]?.requiresKey === false).length;
+  const configuredCount = serverConfigured
+    ? providers.filter((p) => p.hasKey || PROVIDER_BY_ID[p.id]?.requiresKey === false).length
+    : usableProviders.length;
 
-  return { providers, loading, error, refresh, bindingFor, taskLabel, configuredCount, settings };
+  return { providers, loading, error, refresh, bindingFor, taskLabel, configuredCount, settings, serverConfigured };
 };
