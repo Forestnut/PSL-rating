@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AccountStatus, AppRole } from "@/store/auth";
 import type {
+  AdminAuditLogRow,
   AdminDashboardStats,
   AdminUserListRow,
   ModerationContentAction,
@@ -147,4 +148,21 @@ export async function adminListUsers(
   });
   if (res.error) throw res.error;
   return (res.data ?? []) as AdminUserListRow[];
+}
+
+const AUDIT_LOG_SELECT = "id,actor_id,action,target_type,target_id,reason,metadata,created_at";
+
+export async function listAdminAuditLogs(
+  client: SupabaseClient,
+  options: { limit?: number } = {},
+): Promise<AdminAuditLogRow[]> {
+  const limit = Math.min(Math.max(Math.round(options.limit ?? 50), 1), 200);
+  const res = await client
+    .from("admin_audit_logs")
+    .select(AUDIT_LOG_SELECT)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (res.error) throw res.error;
+  return (res.data ?? []) as AdminAuditLogRow[];
 }
