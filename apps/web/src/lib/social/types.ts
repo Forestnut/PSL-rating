@@ -167,6 +167,17 @@ export interface AdminUserListRow {
   created_at: string;
 }
 
+export interface AdminAuditLogRow {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  reason: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
 export type ModerationContentAction = "hide" | "unhide" | "delete";
 
 export interface InvitePreviewInvalid {

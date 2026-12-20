@@ -79,6 +79,7 @@ export const routes: RouteObject[] = [
               { path: "rate", ...page(() => import("@/pages/Rate")) },
               { path: "account", ...page(() => import("@/pages/Account")) },
               { path: "auth", ...page(() => import("@/pages/Account")) },
+              { path: "admin", ...page(() => import("@/pages/Admin")) },
               { path: "settings", ...page(() => import("@/pages/Settings")) },
               { path: "privacy", ...page(() => import("@/pages/Privacy")) },
               { path: "terms", ...page(() => import("@/pages/Terms")) },

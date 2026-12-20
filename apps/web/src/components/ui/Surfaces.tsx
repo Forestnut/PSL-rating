@@ -7,16 +7,13 @@ export const Panel = ({
   children,
   as = "section",
   id,
-}: {
-  className?: string;
-  children: React.ReactNode;
+  ...rest
+}: React.HTMLAttributes<HTMLElement> & {
   as?: "section" | "div" | "article" | "aside";
-  /** So a link or a button elsewhere on the page can bring it into view. */
-  id?: string;
 }) => {
   const Component = as;
   return (
-    <Component className={cn("panel", className)} id={id}>
+    <Component className={cn("panel", className)} id={id} {...rest}>
       {children}
     </Component>
   );
