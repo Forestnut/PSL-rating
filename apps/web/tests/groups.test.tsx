@@ -322,7 +322,7 @@ describe("GroupsPage SSR", () => {
     expect(html).toContain("Leave anytime");
   });
 
-  it("renders migration setup state cleanly with 20261206000000_shared_sets.sql instructions", () => {
+  it("renders a plain-language setup notice without raw SQL instructions when schema is missing", () => {
     const fakeSession = {
       user: { id: "user-1", email: "friend@example.com" },
     } as Session;
@@ -340,8 +340,9 @@ describe("GroupsPage SSR", () => {
       ),
     );
     expect(html).toContain('data-testid="groups-schema-missing"');
-    expect(html).toContain("supabase/migrations/20261206000000_shared_sets.sql");
-    expect(html).toContain("SQL Editor → Run");
+    expect(html).toContain("Friend Groups is still being set up");
+    expect(html).not.toContain("SQL Editor");
+    expect(html).not.toContain("supabase/migrations/");
   });
 
   it("renders signed-in group workspace for owner and member (invites, share photo consent, ranking, leave)", () => {
@@ -436,6 +437,10 @@ describe("GroupsPage SSR", () => {
     expect(ownerHtml).toContain("Gym Circle");
     expect(ownerHtml).toContain("Create 7-day invite code");
     expect(ownerHtml).toContain("A7K9M2P4");
+    expect(ownerHtml).toContain('data-testid="share-invite-A7K9M2P4"');
+    expect(ownerHtml).toContain('data-testid="group-members-panel"');
+    expect(ownerHtml).toContain('data-testid="kick-member-user-2"');
+    expect(ownerHtml).not.toContain('data-testid="kick-member-user-1"');
     expect(ownerHtml).toContain("Share photo to group");
     expect(ownerHtml).toContain("Ranking");
     expect(ownerHtml).toContain("Delete group");
@@ -466,6 +471,8 @@ describe("GroupsPage SSR", () => {
       ),
     );
     expect(memberHtml).toContain("Leave group");
+    expect(memberHtml).toContain('data-testid="group-members-panel"');
     expect(memberHtml).not.toContain("Create 7-day invite code");
+    expect(memberHtml).not.toContain('data-testid="kick-member-user-1"');
   });
 });
