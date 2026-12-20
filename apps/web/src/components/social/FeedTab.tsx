@@ -173,13 +173,15 @@ export function FeedTab() {
     if (composerMode !== "scan") return null;
     const match = analyses.find((a) => a.id === selectedAnalysisId) ?? analyses[0];
     if (!match) return null;
-    const snap = match.snapshot;
+    const summary = match.snapshot?.summary;
+    const overall10 = typeof summary?.overall === "number" ? summary.overall / 10 : 7.0;
+    const pillars = summary?.pillars;
     return {
       profileName: match.profile?.name || match.name || "FaceLab Scan",
-      overallScore: typeof snap?.overall10 === "number" ? snap.overall10 : 7.0,
-      harmonyScore: typeof snap?.pillars?.harmony === "number" ? snap.pillars.harmony : undefined,
-      angularityScore: typeof snap?.pillars?.angularity === "number" ? snap.pillars.angularity : undefined,
-      dimorphismScore: typeof snap?.pillars?.dimorphism === "number" ? snap.pillars.dimorphism : undefined,
+      overallScore: overall10,
+      harmonyScore: typeof pillars?.harmony === "number" ? pillars.harmony : undefined,
+      angularityScore: typeof pillars?.angularity === "number" ? pillars.angularity : undefined,
+      dimorphismScore: typeof pillars?.dimorphism === "number" ? pillars.dimorphism : undefined,
     };
   }, [composerMode, analyses, selectedAnalysisId]);
 
@@ -191,9 +193,9 @@ export function FeedTab() {
     });
   }, []);
 
-  const handleFileChange = (files: FileList | null) => {
+  const handleFileChange = (files: File[]) => {
     setUploadError(null);
-    const file = files?.[0] ?? null;
+    const file = files[0] ?? null;
     if (!file) {
       setUploadFile(null);
       return;

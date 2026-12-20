@@ -165,9 +165,9 @@ export function ReelsTab() {
 
   const parsedPreview = React.useMemo(() => parseReelMedia(embedUrl), [embedUrl]);
 
-  const handleVideoFile = (files: FileList | null) => {
+  const handleVideoFile = (files: File[]) => {
     setUploadError(null);
-    const file = files?.[0] ?? null;
+    const file = files[0] ?? null;
     if (!file) {
       setVideoFile(null);
       return;
