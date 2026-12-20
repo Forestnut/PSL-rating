@@ -9,7 +9,7 @@
     "build": "vite build",
     "start": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --reporter=default --reporter=github-actions",
+    "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "vite build && vitest run --config e2e/vitest.config.ts",
     "test:e2e:run": "vitest run --config e2e/vitest.config.ts",

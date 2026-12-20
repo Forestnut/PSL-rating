@@ -32,7 +32,8 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests
-        run: pnpm test
+        run: |
+          pnpm test > /tmp/o.txt 2>&1 || { grep -aE 'FAIL|Error|×|AssertionError|Expected|Received|Unhandled' /tmp/o.txt | head -40 | while IFS= read -r l; do echo "::error::$(echo "$l" | cut -c1-300)"; done; exit 1; }
       - name: Build
         run: pnpm build
 
