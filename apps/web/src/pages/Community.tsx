@@ -28,7 +28,7 @@ import { ReelsTab } from "@/components/social/ReelsTab";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Controls";
 import { Badge, type Tone } from "@/components/ui/Indicators";
-import { Callout, Panel, PanelHeader, SectionHeader } from "@/components/ui/Surfaces";
+import { Callout, Panel, SectionHeader } from "@/components/ui/Surfaces";
 import { pickLocale, useLocale, useLocaleStore } from "@/lib/i18n";
 import { buildShareUrl, type ShareCardPayload } from "@/lib/shareLink";
 import { cn } from "@/lib/utils";
