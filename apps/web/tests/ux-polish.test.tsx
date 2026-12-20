@@ -15,7 +15,10 @@ import { frontSet, sideSet } from "@facelab/domain/testing/fixtures";
 const mockState = vi.hoisted(() => ({
   analysis: null as Analysis | null,
   profiles: [] as ScoringProfile[],
+  expert: false,
 }));
+
+vi.mock("@/hooks/useExpertMode", () => ({ useExpertMode: () => mockState.expert }));
 
 vi.mock("@/components/analysis/AnalysisGuard", () => ({
   AnalysisGuard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -271,6 +274,7 @@ describe("Wave 3 pages SSR smoke and offline helpers", () => {
   afterEach(() => {
     mockState.analysis = null;
     mockState.profiles = [];
+    mockState.expert = false;
     useSettingsStore.getState().reset();
   });
 
@@ -310,9 +314,7 @@ describe("Wave 3 pages SSR smoke and offline helpers", () => {
   });
 
   it("shows scoring exports and report technical methodology when expertMode is enabled", () => {
-    useSettingsStore.getState().update((draft) => {
-      draft.ui.expertMode = true;
-    });
+    mockState.expert = true;
 
     const scoringHtml = renderRoute("/analysis/a1/scoring", "/analysis/:id/scoring", <ScoringPage />);
     expect(scoringHtml).toContain('data-testid="scoring-exports"');
