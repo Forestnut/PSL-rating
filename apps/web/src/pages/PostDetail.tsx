@@ -175,11 +175,7 @@ export default function PostDetailPage({ postIdOverride }: PostDetailPageProps =
   const currentUserId = usingCloud && user ? user.id : LOCAL_USER_ID;
   const liked = usingCloud ? cloudLiked : sandbox.likedPostIds.includes(postId);
   const bookmarked = usingCloud ? cloudBookmarked : sandbox.bookmarkedPostIds.includes(postId);
-  const following = post
-    ? usingCloud
-      ? cloudFollowing
-      : sandbox.followingUserIds.includes(post.author_id)
-    : false;
+  const following = post ? (usingCloud ? cloudFollowing : sandbox.followingUserIds.includes(post.author_id)) : false;
 
   const rootComments = React.useMemo(() => comments.filter((c) => !c.parent_id), [comments]);
   const repliesByParent = React.useMemo(() => {

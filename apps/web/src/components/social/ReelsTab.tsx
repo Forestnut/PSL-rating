@@ -228,13 +228,14 @@ export function ReelsTab() {
         }
         await loadCloudReels();
       } else {
-        updateSandbox((prev) =>
-          createSandboxPost(prev, {
-            kind: "reel",
-            body: caption.trim() || L("Shared reel clip", "Udostępniona rolka"),
-            embedUrl: parsedPreview?.sourceUrl ?? embedUrl.trim(),
-            hashtags: ["reel"],
-          }).state,
+        updateSandbox(
+          (prev) =>
+            createSandboxPost(prev, {
+              kind: "reel",
+              body: caption.trim() || L("Shared reel clip", "Udostępniona rolka"),
+              embedUrl: parsedPreview?.sourceUrl ?? embedUrl.trim(),
+              hashtags: ["reel"],
+            }).state,
         );
       }
 

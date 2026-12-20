@@ -266,9 +266,7 @@ export function FeedTab() {
           );
         }
         if (scanShare) {
-          composedParts.push(
-            `[Scan Share · ${scanShare.profileName}] Overall ${scanShare.overallScore.toFixed(1)}/10`,
-          );
+          composedParts.push(`[Scan Share · ${scanShare.profileName}] Overall ${scanShare.overallScore.toFixed(1)}/10`);
         }
 
         await createSocialPost(client, {
@@ -285,14 +283,15 @@ export function FeedTab() {
         });
         await loadCloudFeed();
       } else {
-        updateSandbox((prev) =>
-          createSandboxPost(prev, {
-            kind: "post",
-            body,
-            hashtags: extraTags,
-            beforeAfter,
-            scanShare,
-          }).state,
+        updateSandbox(
+          (prev) =>
+            createSandboxPost(prev, {
+              kind: "post",
+              body,
+              hashtags: extraTags,
+              beforeAfter,
+              scanShare,
+            }).state,
         );
       }
 
