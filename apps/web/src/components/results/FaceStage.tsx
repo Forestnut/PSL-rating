@@ -18,12 +18,17 @@ import { LANDMARK_BY_ID } from "@facelab/domain/landmarks/catalog";
 import { has3dPreview } from "@facelab/domain/geometry/mesh3d";
 import { FaceMesh3D } from "./FaceMesh3D";
 import { focusOf, frameFor } from "./model";
+import { pickLocale, useLocale } from "@/lib/i18n";
 
 /** A score colour that reads on a dark gradient (the page colours are tuned for light panels). */
 const bright = (score: number): string =>
   score >= 90 ? "#6ee7b0" : score >= 70 ? "#7dd3fc" : score >= 45 ? "#fcd34d" : "#fca5a5";
 
-const VIEW_NAME: Record<ViewType, string> = { front: "front", threeQuarter: "three-quarter", side: "profile" };
+const VIEW_NAME: Record<ViewType, { en: string; pl: string }> = {
+  front: { en: "front", pl: "przód" },
+  threeQuarter: { en: "three-quarter", pl: "półprofil" },
+  side: { en: "profile", pl: "profil" },
+};
 
 const MIN_USER_ZOOM = 1;
 const MAX_USER_ZOOM = 3;
@@ -97,6 +102,9 @@ export const FaceStage = ({
   overview?: MetricOverlay | null;
 }) => {
   const reduced = useReducedMotion();
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
+  const viewLabel = pickLocale(locale, VIEW_NAME[view]);
   const [showAll, setShowAll] = React.useState(false);
   const [zoom, setZoom] = React.useState(true);
   const [userZoom, setUserZoom] = React.useState(MIN_USER_ZOOM);
@@ -134,7 +142,6 @@ export const FaceStage = ({
     [selected?.metricId],
   );
 
-  // A photograph turned a quarter in the editor is shown turned: the stage takes its turned shape.
   const quarterTurn = !!image && Math.abs(Math.round(image.rotation / 90)) % 2 === 1;
   const frame = React.useMemo<StageFrame>(() => {
     if (!image || !zoom || quarterTurn || overviewOn) return { scale: 1, x: 0, y: 0 };
@@ -211,9 +218,14 @@ export const FaceStage = ({
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent/10 text-accent">
           <ImagePlus className="h-5 w-5" />
         </span>
-        <div className="text-md font-medium text-ink">Add a {VIEW_NAME[view]} photo</div>
+        <div className="text-md font-medium text-ink">
+          {L(`Add a ${viewLabel} photo`, `Dodaj zdjęcie: ${viewLabel}`)}
+        </div>
         <p className="max-w-xs text-sm leading-relaxed text-muted">
-          These measurements need a {VIEW_NAME[view]} photograph. Once it is added, each one is drawn on the face here.
+          {L(
+            `These measurements need a ${viewLabel} photograph. Once it is added, each one is drawn on the face here.`,
+            `Te pomiary wymagają zdjęcia (${viewLabel}). Po dodaniu każda linia pojawi się bezpośrednio na twarzy.`,
+          )}
         </p>
         <ImageActions view={view} />
       </Glass>
@@ -240,7 +252,7 @@ export const FaceStage = ({
         <>
           <div
             ref={stageRef}
-            className="relative mx-auto overflow-hidden rounded-xl bg-canvas [--stage-h:36svh] lg:[--stage-h:calc(100svh-22rem)]"
+            className="relative mx-auto overflow-hidden rounded-xl bg-canvas [--stage-h:38svh] lg:[--stage-h:calc(100svh-22rem)]"
             style={{ aspectRatio: String(aspect), width: `min(100%, calc(var(--stage-h) * ${aspect}))` }}
             data-testid="face-stage"
           >
@@ -308,7 +320,7 @@ export const FaceStage = ({
                     primitives={primitives}
                     points={allPoints}
                     className="h-full w-full"
-                    alt={`${title}, ${VIEW_NAME[view]} photograph`}
+                    alt={`${title}, ${viewLabel}`}
                   />
                 </div>
               </motion.div>
@@ -317,18 +329,18 @@ export const FaceStage = ({
               className="absolute left-2.5 top-2.5 z-10 flex flex-col items-start gap-1.5"
               onPointerDown={(event) => event.stopPropagation()}
             >
-              <span className="lg lg-pill inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium text-ink">
-                <Camera className="h-3.5 w-3.5 text-muted" /> {VIEW_NAME[view]}
+              <span className="lg lg-pill inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium capitalize text-ink">
+                <Camera className="h-3.5 w-3.5 text-muted" /> {viewLabel}
               </span>
               <div
                 className="lg lg-pill inline-flex items-center gap-0.5 p-0.5"
                 role="group"
-                aria-label="Zoom controls"
+                aria-label={L("Zoom controls", "Sterowanie powiększeniem")}
               >
                 <button
                   type="button"
-                  aria-label="Zoom out"
-                  title="Zoom out"
+                  aria-label={L("Zoom out", "Pomniejsz")}
+                  title={L("Zoom out", "Pomniejsz")}
                   disabled={userZoom <= MIN_USER_ZOOM}
                   onClick={() => applyZoomAt(userZoom - ZOOM_STEP)}
                   className="focusring flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted"
@@ -342,8 +354,8 @@ export const FaceStage = ({
                 )}
                 <button
                   type="button"
-                  aria-label="Zoom in"
-                  title="Zoom in"
+                  aria-label={L("Zoom in", "Powiększ")}
+                  title={L("Zoom in", "Powiększ")}
                   disabled={userZoom >= MAX_USER_ZOOM}
                   onClick={() => applyZoomAt(userZoom + ZOOM_STEP)}
                   className="focusring flex h-8 w-8 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted"
@@ -353,8 +365,8 @@ export const FaceStage = ({
                 {zoomedIn && (
                   <button
                     type="button"
-                    aria-label="Reset zoom"
-                    title="Reset zoom"
+                    aria-label={L("Reset zoom", "Resetuj powiększenie")}
+                    title={L("Reset zoom", "Resetuj powiększenie")}
                     onClick={() => {
                       setUserZoom(MIN_USER_ZOOM);
                       setPan({ x: 0, y: 0 });
@@ -374,21 +386,26 @@ export const FaceStage = ({
                 <button
                   type="button"
                   aria-pressed={show3d}
-                  aria-label="3D preview (visual only)"
-                  title="3D preview (visual only)"
+                  aria-label={L("3D preview (visual only)", "Podgląd 3D")}
+                  title={L("3D preview (visual only)", "Podgląd 3D")}
                   onClick={() => setShow3d(true)}
                   data-testid="stage-3d-toggle"
-                  className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
+                  className="focusring inline-flex h-9 items-center gap-1.5 rounded-full border border-transparent bg-ink px-3 text-xs font-semibold text-canvas shadow-md transition-transform hover:scale-[1.03]"
                 >
-                  <Box className="h-4 w-4" />
+                  <Box className="h-3.5 w-3.5" />
+                  <span>3D</span>
                 </button>
               )}
               {overview && (
                 <button
                   type="button"
                   aria-pressed={showOverview}
-                  aria-label="Show the key lines together"
-                  title={showOverview ? "Showing the key lines together" : "Show the key lines together"}
+                  aria-label={L("Show the key lines together", "Pokaż główne linie")}
+                  title={
+                    showOverview
+                      ? L("Showing the key lines together", "Główne linie włączone")
+                      : L("Show the key lines together", "Pokaż główne linie")
+                  }
                   onClick={() => setShowOverview((v) => !v)}
                   data-testid="stage-overview"
                   className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
@@ -399,8 +416,8 @@ export const FaceStage = ({
               <button
                 type="button"
                 aria-pressed={showAll}
-                aria-label="Show all landmarks"
-                title="Show all landmarks"
+                aria-label={L("Show all landmarks", "Pokaż wszystkie punkty")}
+                title={L("Show all landmarks", "Pokaż wszystkie punkty")}
                 onClick={() => setShowAll((v) => !v)}
                 className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
               >
@@ -409,11 +426,11 @@ export const FaceStage = ({
               <button
                 type="button"
                 aria-pressed={zoom}
-                aria-label="Follow the selected measurement"
+                aria-label={L("Follow the selected measurement", "Przybliżaj wybrany pomiar")}
                 title={
                   zoom
-                    ? "Following the measurement. Click to show the whole face"
-                    : "Showing the whole face. Click to follow"
+                    ? L("Following the measurement. Click to show the whole face", "Przybliżanie włączone")
+                    : L("Showing the whole face. Click to follow", "Cała twarz")
                 }
                 onClick={() => setZoom((v) => !v)}
                 className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
@@ -422,7 +439,7 @@ export const FaceStage = ({
               </button>
             </div>
             {selected && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/70 via-black/35 to-transparent p-4 pt-12 text-white">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-4 pt-12 text-white">
                 <div className="min-w-0">
                   <div className="truncate text-[17px] font-semibold leading-tight">{selected.label}</div>
                   <div className="mt-0.5 truncate text-[13px] text-white/75">

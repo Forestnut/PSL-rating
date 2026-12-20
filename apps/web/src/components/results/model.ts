@@ -6,6 +6,7 @@ import type { LandmarkResolver } from "@facelab/domain/landmarks/resolver";
 import type { MetricOverlay, OverlayPrimitive } from "@facelab/domain/metrics/overlay";
 import type { Point } from "@facelab/domain/geometry";
 import { LANDMARK_BY_ID } from "@facelab/domain/landmarks/catalog";
+import { pickLocale, type Locale } from "@/lib/i18n";
 
 export type StudioTab = "front" | "side" | "angularity" | "dimorphism" | "symmetry";
 
@@ -53,6 +54,26 @@ export const STUDIO_TABS: readonly {
     hint: "Left–right balance",
   },
 ];
+
+const STUDIO_TAB_PL: Record<StudioTab, { label: string; hint: string }> = {
+  front: { label: "Przód", hint: "Proporcje na zdjęciu z przodu" },
+  side: { label: "Profil", hint: "Kąty i relacje warg oraz brody w profilu" },
+  angularity: { label: "Struktura", hint: "Geometria żuchwy, brody i kości policzkowych" },
+  dimorphism: { label: "Dymorfizm", hint: "Cechy typowe dla płci" },
+  symmetry: { label: "Symetria", hint: "Balans lewa–prawa strona" },
+};
+
+export const studioTabLabel = (tab: StudioTab, locale: Locale): string => {
+  const entry = STUDIO_TABS.find((t) => t.id === tab);
+  if (!entry) return tab;
+  return locale === "pl" ? STUDIO_TAB_PL[tab].label : entry.label;
+};
+
+export const studioTabHint = (tab: StudioTab, locale: Locale): string => {
+  const entry = STUDIO_TABS.find((t) => t.id === tab);
+  if (!entry) return "";
+  return pickLocale(locale, { en: entry.hint, pl: STUDIO_TAB_PL[tab].hint });
+};
 
 export const isStudioTab = (value: string | null): value is StudioTab => STUDIO_TABS.some((t) => t.id === value);
 

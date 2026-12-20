@@ -138,13 +138,17 @@ describe("Wave 5 commercial landing, legal pages, navigation & i18n wiring", () 
     }
   });
 
-  it("keeps WORKSPACE_NAV at 4 items, adds Guides & Friend groups to CONFIG_NAV, and registers all NAV_ICONS", () => {
-    expect(WORKSPACE_NAV).toHaveLength(4);
-    expect(WORKSPACE_NAV.map((item) => item.label)).toEqual(["Dashboard", "History", "Compare", "FaceGPT"]);
+  it("keeps WORKSPACE_NAV at 5 items, moves secondary tools to CONFIG_NAV, and registers all NAV_ICONS", () => {
+    expect(WORKSPACE_NAV).toHaveLength(5);
+    expect(WORKSPACE_NAV.map((item) => item.label)).toEqual(["Home", "Scan", "AI", "Community", "Account"]);
 
     const configHrefs = CONFIG_NAV.map((item) => item.href);
     expect(configHrefs).toContain("/guides");
     expect(configHrefs).toContain("/groups");
+    expect(configHrefs).toContain("/history");
+    expect(configHrefs).toContain("/compare");
+    expect(configHrefs).toContain("/progress");
+    expect(configHrefs).toContain("/settings");
 
     for (const requiredIcon of ["BookOpen", "Users", "Shield", "Globe", "TrendingUp", "Flame"]) {
       expect(Object.prototype.hasOwnProperty.call(NAV_ICONS, requiredIcon), `Missing NAV_ICONS.${requiredIcon}`).toBe(

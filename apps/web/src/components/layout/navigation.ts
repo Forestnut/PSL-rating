@@ -10,10 +10,11 @@ export interface NavItem {
 }
 
 export const WORKSPACE_NAV: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: "LayoutDashboard", description: "Library overview and recent activity" },
-  { href: "/history", label: "History", icon: "History", description: "Every stored analysis snapshot" },
-  { href: "/compare", label: "Compare", icon: "GitCompareArrows", description: "Side-by-side analysis comparison" },
-  { href: "/facegpt", label: "FaceGPT", icon: "MessageSquare", description: "Context-aware assistant" },
+  { href: "/", label: "Home", icon: "LayoutDashboard", description: "Your analyses and recent progress" },
+  { href: "/new", label: "Scan", icon: "ScanFace", description: "Live 3D face scan or photo upload" },
+  { href: "/facegpt", label: "AI", icon: "Sparkles", description: "Personal AI coach and analysis chat" },
+  { href: "/community", label: "Community", icon: "Flame", description: "Feed, reels, forum, guides and products" },
+  { href: "/account", label: "Account", icon: "UserRound", description: "Profile, cloud sync and privacy" },
 ];
 
 export const analysisNav = (id: string): NavItem[] => [
@@ -55,7 +56,7 @@ export const analysisSecondaryNav = (id: string): NavItem[] => [
     href: `/analysis/${id}/scoring`,
     label: "Scoring",
     icon: "SlidersHorizontal",
-    description: "PSL model, regions and profiles",
+    description: "Model, regions and profiles",
   },
   {
     href: `/analysis/${id}/simulate`,
@@ -74,6 +75,7 @@ export const analysisSecondaryNav = (id: string): NavItem[] => [
 export const isNavItemActive = (item: NavItem, pathname: string, siblings: readonly NavItem[] = []): boolean => {
   if (pathname === item.href) return true;
   if (item.href === "/") return false;
+  if (item.href === "/facegpt" && pathname === "/ai") return true;
   const deeper = siblings.some(
     (other) =>
       other.href.length > item.href.length && (pathname === other.href || pathname.startsWith(`${other.href}/`)),
@@ -81,21 +83,21 @@ export const isNavItemActive = (item: NavItem, pathname: string, siblings: reado
   return pathname.startsWith(`${item.href}/`) && !deeper;
 };
 
-export const CONFIG_NAV: NavItem[] = [
-  { href: "/guides", label: "Guides", icon: "BookOpen", description: "Beginner & Pro glossary and photo protocol" },
+export const SECONDARY_QUICK_NAV: NavItem[] = [
+  { href: "/history", label: "History", icon: "History", description: "Every stored analysis snapshot" },
+  { href: "/compare", label: "Compare", icon: "GitCompareArrows", description: "Side-by-side analysis comparison" },
   {
     href: "/progress",
     label: "Progress",
     icon: "TrendingUp",
     description: "Glow-up habits, streaks and score trends",
   },
-  {
-    href: "/community",
-    label: "Community",
-    icon: "Flame",
-    description: "Soft-maxing guides, creator protocols and forum roadmap",
-  },
   { href: "/groups", label: "Friend groups", icon: "Users", description: "Private invite-only comparisons" },
+  { href: "/guides", label: "Guides", icon: "BookOpen", description: "Glossary and photo protocol" },
+  { href: "/settings", label: "Settings", icon: "Settings", description: "Appearance, AI and privacy" },
+];
+
+export const ADVANCED_NAV: NavItem[] = [
   { href: "/profiles", label: "Scoring Profiles", icon: "SlidersVertical", description: "Weights, curves and scales" },
   {
     href: "/library",
@@ -104,29 +106,38 @@ export const CONFIG_NAV: NavItem[] = [
     description: "Custom metrics, reference lines, prompts",
   },
   { href: "/rate", label: "Rate faces", icon: "UsersRound", description: "Pick the better face in pairs" },
-  { href: "/account", label: "Account", icon: "UserRound", description: "Sign in to use the cloud" },
-  { href: "/settings", label: "Settings", icon: "Settings", description: "AI providers, privacy and data" },
 ];
+
+export const ADMIN_NAV_ITEM: NavItem = {
+  href: "/admin",
+  label: "Admin",
+  icon: "Shield",
+  description: "Moderation queue, users and audit log",
+};
+
+export const CONFIG_NAV: NavItem[] = [...SECONDARY_QUICK_NAV, ...ADVANCED_NAV];
 
 export const ALL_NAV = [...WORKSPACE_NAV, ...CONFIG_NAV];
 
 const STATIC_NAV_KEYS: Record<string, I18nKey> = {
-  "/": "nav.dashboard",
+  "/": "nav.home",
+  "/app": "nav.home",
+  "/new": "nav.scan",
   "/history": "nav.history",
   "/compare": "nav.compare",
-  "/facegpt": "nav.facegpt",
+  "/facegpt": "nav.ai",
+  "/ai": "nav.ai",
   "/guides": "nav.guides",
+  "/progress": "nav.progress",
+  "/community": "nav.community",
   "/groups": "nav.groups",
   "/profiles": "nav.profiles",
   "/library": "nav.library",
   "/rate": "nav.rate",
   "/account": "nav.account",
+  "/auth": "nav.account",
+  "/admin": "nav.admin",
   "/settings": "nav.settings",
-};
-
-const STATIC_NAV_LABELS: Record<string, { en: string; pl: string }> = {
-  "/progress": { en: "Progress", pl: "Postępy" },
-  "/community": { en: "Community", pl: "Społeczność" },
 };
 
 const ANALYSIS_SUFFIX_LABELS: Record<string, { en: string; pl: string }> = {
@@ -142,28 +153,33 @@ const ANALYSIS_SUFFIX_LABELS: Record<string, { en: string; pl: string }> = {
 };
 
 const STATIC_NAV_DESCRIPTIONS: Record<string, { en: string; pl: string }> = {
-  "/": { en: "Library overview and recent activity", pl: "Przegląd biblioteki i ostatnie analizy" },
+  "/": { en: "Your analyses and recent progress", pl: "Twoje analizy i ostatnie postępy" },
+  "/app": { en: "Your analyses and recent progress", pl: "Twoje analizy i ostatnie postępy" },
+  "/new": { en: "Live 3D face scan or photo upload", pl: "Skan twarzy 3D na żywo lub zdjęcia" },
   "/history": { en: "Every stored analysis snapshot", pl: "Wszystkie zapisane migawki analiz" },
   "/compare": { en: "Side-by-side analysis comparison", pl: "Porównanie analiz obok siebie" },
-  "/facegpt": { en: "Context-aware assistant", pl: "Asystent osadzony w analizie" },
+  "/facegpt": { en: "Personal AI coach and analysis chat", pl: "Osobisty asystent i trener AI" },
+  "/ai": { en: "Personal AI coach and analysis chat", pl: "Osobisty asystent i trener AI" },
   "/guides": {
-    en: "Beginner & Pro glossary and photo protocol",
-    pl: "Słownik Beginner i Pro oraz protokół zdjęć",
+    en: "Glossary and photo protocol",
+    pl: "Słownik pojęć i protokół zdjęć",
   },
   "/progress": {
     en: "Glow-up habits, streaks and score trends",
     pl: "Nawyki glow-up, serie i trendy wyników",
   },
   "/community": {
-    en: "Soft-maxing guides, creator protocols and forum roadmap",
-    pl: "Poradniki soft-maxingu, protokoły twórców i plan forum",
+    en: "Feed, reels, forum, guides and products",
+    pl: "Tablica, rolki, forum, poradniki i produkty",
   },
   "/groups": { en: "Private invite-only comparisons", pl: "Prywatne porównania na zaproszenie" },
   "/profiles": { en: "Weights, curves and scales", pl: "Wagi, krzywe i skale oceny" },
   "/library": { en: "Custom metrics, reference lines, prompts", pl: "Własne metryki, linie i prompty" },
   "/rate": { en: "Pick the better face in pairs", pl: "Wybieraj lepszą twarz w parach" },
-  "/account": { en: "Sign in to use the cloud", pl: "Zaloguj się do funkcji chmury" },
-  "/settings": { en: "AI providers, privacy and data", pl: "Dostawcy AI, prywatność i dane" },
+  "/account": { en: "Profile, cloud sync and privacy", pl: "Profil, synchronizacja i prywatność" },
+  "/auth": { en: "Sign in or create an account", pl: "Zaloguj się lub utwórz konto" },
+  "/admin": { en: "Moderation queue, users and audit log", pl: "Zgłoszenia, użytkownicy i dziennik" },
+  "/settings": { en: "Appearance, AI and privacy", pl: "Wygląd, AI i prywatność" },
 };
 
 const ANALYSIS_SUFFIX_DESCRIPTIONS: Record<string, { en: string; pl: string }> = {
@@ -173,7 +189,7 @@ const ANALYSIS_SUFFIX_DESCRIPTIONS: Record<string, { en: string; pl: string }> =
   "/plan": { en: "What is worth working on, and what it is worth", pl: "Co warto poprawić i ile to daje" },
   "/report": { en: "A printable report", pl: "Raport gotowy do wydruku lub eksportu" },
   "/summary": { en: "Coverage, snapshots and next steps", pl: "Pokrycie modelu, migawki i kolejne kroki" },
-  "/scoring": { en: "PSL model, regions and profiles", pl: "Model PSL, obszary i profile" },
+  "/scoring": { en: "Model, regions and profiles", pl: "Model oceny, obszary i profile" },
   "/simulate": { en: "Try values and watch the score respond", pl: "Testuj wartości i sprawdzaj zmianę wyniku" },
   "/ai": { en: "Optional interpretation and recommendations", pl: "Opcjonalna interpretacja i wskazówki" },
 };
@@ -182,8 +198,6 @@ export const localizedNavLabel = (href: string, fallbackLabel: string, locale: L
   if (locale === "en") return fallbackLabel;
   const staticKey = STATIC_NAV_KEYS[href];
   if (staticKey) return t(staticKey, locale);
-  const staticLabel = STATIC_NAV_LABELS[href];
-  if (staticLabel) return pickLocale(locale, staticLabel);
   const analysisMatch = href.match(/^\/analysis\/[^/]+(\/.*)?$/);
   if (analysisMatch) {
     const suffix = analysisMatch[1] ?? "";

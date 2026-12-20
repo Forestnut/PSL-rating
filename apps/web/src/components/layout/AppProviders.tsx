@@ -8,8 +8,10 @@ import { Toaster } from "@/components/ui/Overlay";
 import { CommandPalette } from "./CommandPalette";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { MetricDetailDrawer } from "./MetricDetailDrawer";
-import { AmbientBackdrop, LiquidGlassDefs } from "@/components/ui/Glass";
+import { LiquidGlassDefs } from "@/components/ui/Glass";
 import { supportsRefraction } from "@/lib/liquidGlass";
+import { useLocaleStore } from "@/lib/i18n";
+import { useAuthStore } from "@/store/auth";
 
 export const AppProviders = ({ children }: { children: React.ReactNode }) => {
   const hydrateSettings = useSettingsStore((s) => s.hydrate);
@@ -39,9 +41,26 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
   React.useEffect(() => installAutosaveGuards(), []);
 
   React.useEffect(() => {
+    useLocaleStore.getState().hydrate();
     hydrateSettings();
     void hydrateAnalysis();
   }, [hydrateSettings, hydrateAnalysis]);
+
+  React.useEffect(() => {
+    let active = true;
+    let cleanup: (() => void) | undefined;
+    void useAuthStore
+      .getState()
+      .initialize()
+      .then((fn) => {
+        if (active) cleanup = fn;
+        else fn();
+      });
+    return () => {
+      active = false;
+      cleanup?.();
+    };
+  }, []);
 
   // Say so when a change that had not reached the store was found in the journal and stored now: the
   // page that made it is gone (closed, crashed, discarded) before it could save. A change that belongs
@@ -118,7 +137,6 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <>
-      <AmbientBackdrop />
       <LiquidGlassDefs />
       {children}
       <Toaster />

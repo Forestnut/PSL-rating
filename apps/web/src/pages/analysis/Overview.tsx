@@ -24,8 +24,11 @@ import { GrowingField } from "@/components/ui/Controls";
 import { toast } from "@/store/ui";
 import type { ViewType } from "@facelab/domain/landmarks/types";
 import { Page } from "@/components/layout/Page";
+import { pickLocale, useLocale } from "@/lib/i18n";
 
 const ImageCard = ({ view }: { view: ViewType }) => {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const analysis = useActiveAnalysis();
   const image = analysis?.images.find((i) => i.role === view);
   const url = useImageUrl(image?.blobId);
@@ -33,16 +36,27 @@ const ImageCard = ({ view }: { view: ViewType }) => {
   const core = CORE_LANDMARKS_BY_VIEW[view];
   const placed = set ? core.filter((id) => isCorePlaced(view, set.points, id)).length : 0;
   const coverage = core.length ? placed / core.length : 0;
+  const viewName =
+    view === "threeQuarter"
+      ? L("Three-quarter", "Półprofil")
+      : view === "side"
+        ? L("Side", "Profil")
+        : L("Front", "Przód");
 
   if (!image) {
     return (
-      <div className="flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-panel/40 p-3.5 text-center sm:min-h-[210px] sm:p-4">
+      <div className="flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-panel/60 p-3.5 text-center sm:min-h-[210px] sm:p-4">
         <ImagePlus className="h-5 w-5 text-faint" />
-        <div className="text-base text-muted">No {view === "threeQuarter" ? "three-quarter" : view} view</div>
+        <div className="text-sm font-medium text-muted">
+          {L(`No ${view === "threeQuarter" ? "three-quarter" : view} view`, `Brak zdjęcia: ${viewName}`)}
+        </div>
         <p className="max-w-[200px] text-xs leading-snug text-faint">
           {view === "side"
-            ? "A true profile unlocks convexity, gonial angle, E-line and submental metrics."
-            : "Add this view to broaden metric coverage."}
+            ? L(
+                "A true profile unlocks convexity, gonial angle, E-line and submental metrics.",
+                "Profil boczny odblokowuje pomiar kąta żuchwy, wypukłości i linii E.",
+              )
+            : L("Add this view to broaden metric coverage.", "Dodaj ten kąt, aby uzupełnić pomiary.")}
         </p>
         <ImageActions view={view} />
       </div>
@@ -50,7 +64,7 @@ const ImageCard = ({ view }: { view: ViewType }) => {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-panel">
+    <div className="overflow-hidden rounded-2xl border border-line bg-panel">
       <div className="relative">
         {url ? (
           <img
@@ -66,21 +80,21 @@ const ImageCard = ({ view }: { view: ViewType }) => {
         )}
         <div className="absolute left-2 top-2 flex flex-wrap gap-1">
           <Badge tone="neutral" className="border-white/20 bg-black/75 text-white backdrop-blur">
-            {view === "threeQuarter" ? "Three-quarter" : view}
+            {viewName}
           </Badge>
           {image.quality && (
             <Badge
               tone={image.quality.overall >= 70 ? "good" : image.quality.overall >= 45 ? "warn" : "bad"}
               className="bg-black/75 backdrop-blur"
             >
-              quality {image.quality.overall}
+              {L("quality", "jakość")} {image.quality.overall}
             </Badge>
           )}
         </div>
       </div>
       <div className="space-y-2 p-2.5">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-faint">Core landmarks</span>
+          <span className="text-faint">{L("Core landmarks", "Punkty bazowe")}</span>
           <span className="numeric text-muted">
             {placed}/{core.length}
           </span>
@@ -89,7 +103,7 @@ const ImageCard = ({ view }: { view: ViewType }) => {
         <div className="flex flex-wrap gap-1">
           <Link to={`/analysis/${analysis!.id}/editor?view=${view}`} className="flex-1">
             <Button size="xs" variant="secondary" className="w-full" leadingIcon={<Crosshair className="h-3 w-3" />}>
-              Landmarks
+              {L("Landmarks", "Punkty")}
             </Button>
           </Link>
           <ImageActions view={view} />
@@ -100,6 +114,8 @@ const ImageCard = ({ view }: { view: ViewType }) => {
 };
 
 const OverviewContent = ({ id }: { id: string }) => {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const navigate = useNavigate();
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
@@ -122,8 +138,6 @@ const OverviewContent = ({ id }: { id: string }) => {
     (r) => r.value !== null && r.reliability < LOW_RELIABILITY_THRESHOLD,
   ).length;
   const needsSide = !analysis.images.some((i) => i.role === "side");
-  // The inputs that wait for a side photograph, as the score report counts them. (Counting results
-  // filed under the side view gave 0 here: without a side photograph there are no such results.)
   const sideMetrics =
     (scores.gaps ?? []).find((gap) => gap.state === "no-view" && gap.views?.join() === "side")?.count ?? 0;
   const snapshot = newestScoredSnapshot(analysis);
@@ -133,7 +147,6 @@ const OverviewContent = ({ id }: { id: string }) => {
       snapshot.profile.id !== analysis.profile.id ||
       snapshot.profile.version !== analysis.profile.version);
 
-  // Only for the exact profile the model was fitted on, and not when a person has overridden scores.
   const estimate =
     isCalibratedProfile(analysis.profile) &&
     Object.keys(analysis.regionOverrides).length === 0 &&
@@ -158,41 +171,48 @@ const OverviewContent = ({ id }: { id: string }) => {
   const changeName = () => {
     if (name.trim() && name.trim() !== analysis.name) {
       rename(name.trim());
-      toast.success("Renamed");
+      toast.success(L("Renamed", "Zmieniono nazwę"));
     }
   };
 
   const takeSnapshot = () => {
     fetchSnapshot();
-    toast.success("Snapshot stored", "Scores are now frozen with this scoring profile.");
+    toast.success(
+      L("Snapshot stored", "Zapisano migawkę"),
+      L("Scores are now frozen with this scoring profile.", "Wynik został zapisany z bieżącym profilem."),
+    );
   };
 
   return (
     <Page>
-      <h1 className="sr-only">Summary</h1>
-      {/* The name keeps a usable width: when the actions do not fit beside it they go underneath. With
-          `min-w-0` alone the name field was 10 px wide on a 320 px screen, under the buttons. */}
+      <h1 className="sr-only">{L("Summary", "Podsumowanie")}</h1>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-[min(100%,16rem)] flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-1.5">
-            <Badge tone={analysis.status === "ready" ? "good" : "warn"}>{analysis.status}</Badge>
+            <Badge tone={analysis.status === "ready" ? "good" : "warn"}>
+              {analysis.status === "ready" ? L("ready", "gotowe") : analysis.status}
+            </Badge>
             <Badge tone="neutral">{analysis.profile.name}</Badge>
-            {analysis.settings.targetSex && <Badge tone="neutral">{analysis.settings.targetSex} reference</Badge>}
-            <span className="text-xs text-faint">updated {formatRelative(analysis.updatedAt)}</span>
+            {analysis.settings.targetSex && (
+              <Badge tone="neutral">
+                {analysis.settings.targetSex} {L("reference", "ref.")}
+              </Badge>
+            )}
+            <span className="text-xs text-faint">
+              {L("updated", "zaktualizowano")} {formatRelative(analysis.updatedAt)}
+            </span>
           </div>
-          {/* The name is the title of this page, so it is shown whole: it wraps. As a single-line field
-              it showed a third of a long name on a phone, and the rest only by moving the caret. */}
           <GrowingField
             value={name}
             onChange={(event) => setName(event.target.value.replace(/[\r\n]+/g, " "))}
             onBlur={changeName}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
-              event.preventDefault(); // a name is one line; Enter finishes it
+              event.preventDefault();
               event.currentTarget.blur();
             }}
             className="-ml-1 w-full max-w-md rounded border border-transparent bg-transparent px-1 py-0.5 text-xl font-medium leading-snug tracking-tight text-ink outline-none hover:border-line focus:border-accent/50"
-            aria-label="Analysis name"
+            aria-label={L("Analysis name", "Nazwa analizy")}
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -202,35 +222,49 @@ const OverviewContent = ({ id }: { id: string }) => {
             leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
             onClick={takeSnapshot}
           >
-            Take snapshot
+            {L("Take snapshot", "Zapisz migawkę")}
           </Button>
           <Link to={`/analysis/${id}/report`}>
             <Button size="sm" variant="outline" leadingIcon={<FileText className="h-3.5 w-3.5" />}>
-              Report
+              {L("Report", "Raport")}
             </Button>
           </Link>
-          <IconButton label="Delete analysis" size="sm" variant="ghost" onClick={() => setDeleteOpen(true)}>
+          <IconButton
+            label={L("Delete analysis", "Usuń analizę")}
+            size="sm"
+            variant="ghost"
+            onClick={() => setDeleteOpen(true)}
+          >
             <Trash2 className="h-3.5 w-3.5" />
           </IconButton>
         </div>
       </div>
 
       {analysis.images.length === 0 && (
-        <Callout tone="warn" title="No images yet" icon={<AlertTriangle className="h-4 w-4" />}>
-          Add a front view to start measuring.{" "}
+        <Callout tone="warn" title={L("No images yet", "Brak zdjęć")} icon={<AlertTriangle className="h-4 w-4" />}>
+          {L("Add a front view to start measuring.", "Dodaj zdjęcie z przodu, aby rozpocząć pomiary.")}{" "}
           <Link to="/new" className="text-accent hover:underline">
-            Create an analysis with images
+            {L("Create an analysis with images", "Utwórz analizę ze zdjęciami")}
           </Link>
           .
         </Callout>
       )}
 
       {stale && (
-        <Callout tone="warn" title="Snapshot is behind your edits" icon={<History className="h-4 w-4" />}>
+        <Callout
+          tone="warn"
+          title={L("Snapshot is behind your edits", "Migawka nie zawiera ostatnich zmian")}
+          icon={<History className="h-4 w-4" />}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Landmarks, ratings or the scoring profile changed after the last snapshot.</span>
+            <span>
+              {L(
+                "Landmarks, ratings or the scoring profile changed after the last snapshot.",
+                "Punkty, oceny lub profil zmieniły się od ostatniej migawki.",
+              )}
+            </span>
             <Button size="xs" variant="secondary" onClick={takeSnapshot}>
-              Update snapshot
+              {L("Update snapshot", "Zaktualizuj migawkę")}
             </Button>
           </div>
         </Callout>
@@ -239,26 +273,31 @@ const OverviewContent = ({ id }: { id: string }) => {
       {needsSide && analysis.images.length > 0 && (
         <Callout
           tone="accent"
-          title="Profile metrics are waiting for a side view"
+          title={L("Profile metrics are waiting for a side view", "Pomiary profilu czekają na zdjęcie boczne")}
           icon={<Camera className="h-4 w-4" />}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span data-testid="side-view-waiting" data-count={sideMetrics}>
                 {sideMetrics > 0
-                  ? `${sideMetrics} side-view metrics cannot be evaluated.`
-                  : "Side-view metrics cannot be evaluated."}
+                  ? L(
+                      `${sideMetrics} side-view metrics cannot be evaluated.`,
+                      `${sideMetrics} pomiarów bocznych czeka na zdjęcie.`,
+                    )
+                  : L("Side-view metrics cannot be evaluated.", "Pomiary boczne nie mogą być ocenione.")}
               </span>{" "}
-              Gonial angle, facial convexity, E-line and submental analysis require a true profile.
+              {L(
+                "Gonial angle, facial convexity, E-line and submental analysis require a true profile.",
+                "Kąt żuchwy, wypukłość twarzy i linia E wymagają prawdziwego profilu.",
+              )}
             </div>
-            {/* Adding it here, not in another analysis: the whole point of the profile is to be measured together with the front view. */}
             <Button
               size="xs"
               variant="secondary"
               data-testid="add-side-photo"
               onClick={() => document.querySelector<HTMLInputElement>('[data-testid="image-input-side"]')?.click()}
             >
-              Add a profile photograph
+              {L("Add a profile photograph", "Dodaj zdjęcie profilu")}
             </Button>
           </div>
         </Callout>
@@ -274,11 +313,14 @@ const OverviewContent = ({ id }: { id: string }) => {
 
           <Panel>
             <PanelHeader
-              title="Key measurements"
-              subtitle="Strongest results and the values furthest from their reference range."
+              title={L("Key measurements", "Najważniejsze pomiary")}
+              subtitle={L(
+                "Strongest results and the values furthest from their reference range.",
+                "Najmocniejsze cechy oraz wartości najbardziej oddalone od normy.",
+              )}
               action={
                 <Link to={`/analysis/${id}/harmony`} className="tap-link text-sm text-accent hover:underline">
-                  All metrics
+                  {L("All metrics", "Wszystkie metryki")}
                 </Link>
               }
             />
@@ -289,8 +331,11 @@ const OverviewContent = ({ id }: { id: string }) => {
 
           <Panel>
             <PanelHeader
-              title="Coverage & provenance"
-              subtitle="How much of the model has data, and where it came from."
+              title={L("Coverage & provenance", "Pokrycie i źródło danych")}
+              subtitle={L(
+                "How much of the model has data, and where it came from.",
+                "Ile danych zawiera model i z czego pochodzą.",
+              )}
             />
             <div className="space-y-4 p-3 sm:p-4">
               <div
@@ -302,9 +347,12 @@ const OverviewContent = ({ id }: { id: string }) => {
                 <div className="space-y-1.5">
                   <div
                     className="flex items-center justify-between text-sm"
-                    title="How much of the scoring model was evaluated at all."
+                    title={L(
+                      "How much of the scoring model was evaluated at all.",
+                      "Jaka część całego modelu oceny została obliczona.",
+                    )}
                   >
-                    <span className="text-muted">Model coverage</span>
+                    <span className="text-muted">{L("Model coverage", "Pokrycie modelu")}</span>
                     <span className="numeric font-medium text-ink">{Math.round(scores.coverage * 100)}%</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-line">
@@ -316,9 +364,12 @@ const OverviewContent = ({ id }: { id: string }) => {
                   <div className="space-y-1.5">
                     <div
                       className="flex items-center justify-between text-sm"
-                      title="How much of what the supplied photographs allow is done."
+                      title={L(
+                        "How much of what the supplied photographs allow is done.",
+                        "Ile z możliwych pomiarów na dodanych zdjęciach zostało wykonanych.",
+                      )}
                     >
-                      <span className="text-muted">Photo coverage</span>
+                      <span className="text-muted">{L("Photo coverage", "Pokrycie zdjęć")}</span>
                       <span className="numeric font-medium text-ink">{Math.round(scores.photoCoverage * 100)}%</span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-line">
@@ -346,20 +397,33 @@ const OverviewContent = ({ id }: { id: string }) => {
                   </div>
                 </div>
               ) : (
-                <p className="text-sm text-faint">No contributions yet — place landmarks to begin.</p>
+                <p className="text-sm text-faint">
+                  {L("No contributions yet — place landmarks to begin.", "Brak danych — ustaw punkty, aby rozpocząć.")}
+                </p>
               )}
 
               <AdvancedSection
-                title="Telemetry & missing inputs"
-                hint={`${scoredCount} scored · ${lowConfidence} low conf. · ${scores.missing.length} missing`}
+                title={L("Telemetry & missing inputs", "Szczegóły techniczne i braki")}
+                hint={L(
+                  `${scoredCount} scored · ${lowConfidence} low conf. · ${scores.missing.length} missing`,
+                  `${scoredCount} ocenionych · ${lowConfidence} niska pewność · ${scores.missing.length} braków`,
+                )}
                 className="border-line/60 bg-canvas/40"
               >
                 <div className="grid grid-cols-2 gap-3">
-                  <Stat label="Scored metrics" value={`${scoredCount}`} hint={`${scoringResults.length} evaluated`} />
                   <Stat
-                    label="Low confidence"
+                    label={L("Scored metrics", "Ocenione metryki")}
+                    value={`${scoredCount}`}
+                    hint={L(`${scoringResults.length} evaluated`, `${scoringResults.length} obliczonych`)}
+                  />
+                  <Stat
+                    label={L("Low confidence", "Niska pewność")}
                     value={`${lowConfidence}`}
-                    hint={lowConfidence > 0 ? "Check landmark placement" : "All values well-supported"}
+                    hint={
+                      lowConfidence > 0
+                        ? L("Check landmark placement", "Sprawdź pozycję punktów")
+                        : L("All values well-supported", "Wszystkie wartości stabilne")
+                    }
                   />
                 </div>
 
@@ -369,7 +433,7 @@ const OverviewContent = ({ id }: { id: string }) => {
 
                 {(scores.gaps ?? []).length > 0 && (
                   <div className="space-y-1">
-                    <div className="micro-label">What completes the model</div>
+                    <div className="micro-label">{L("What completes the model", "Co uzupełni model")}</div>
                     <ul
                       className="list-disc space-y-0.5 pl-4 text-xs leading-snug text-muted"
                       data-testid="coverage-actions"
@@ -383,7 +447,9 @@ const OverviewContent = ({ id }: { id: string }) => {
 
                 {scores.missing.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="micro-label">{scores.missing.length} inputs missing</div>
+                    <div className="micro-label">
+                      {L(`${scores.missing.length} inputs missing`, `Brakuje ${scores.missing.length} danych`)}
+                    </div>
                     <ul className="space-y-1">
                       {scores.missing.slice(0, 10).map((item) => (
                         <li
@@ -406,9 +472,9 @@ const OverviewContent = ({ id }: { id: string }) => {
                       ))}
                       {scores.missing.length > 10 && (
                         <li className="text-xs text-faint">
-                          +{scores.missing.length - 10} more —{" "}
+                          {L(`+${scores.missing.length - 10} more — `, `+${scores.missing.length - 10} więcej — `)}
                           <Link to={`/analysis/${id}/scoring`} className="text-accent hover:underline">
-                            full list in Scoring
+                            {L("full list in Scoring", "pełna lista w Ocenie")}
                           </Link>
                         </li>
                       )}
@@ -438,7 +504,14 @@ const OverviewContent = ({ id }: { id: string }) => {
                 <Link to={`/analysis/${id}/scoring`} className="tap-link text-sm text-accent hover:underline">
                   {analysis.profile.name}
                 </Link>
-                {snapshot && <Badge tone="neutral">snapshot {formatRelative(snapshot.createdAt)}</Badge>}
+                {snapshot && (
+                  <Badge tone="neutral">
+                    {L(
+                      `snapshot ${formatRelative(snapshot.createdAt)}`,
+                      `migawka ${formatRelative(snapshot.createdAt)}`,
+                    )}
+                  </Badge>
+                )}
               </div>
             </div>
 
@@ -447,17 +520,23 @@ const OverviewContent = ({ id }: { id: string }) => {
                 className="rounded-xl border border-line/70 bg-canvas/50 p-3 text-center"
                 data-testid="calibrated-estimate"
               >
-                <div className="text-xs uppercase tracking-wide text-faint">Estimated rating by people</div>
+                <div className="text-xs uppercase tracking-wide text-faint">
+                  {L("Estimated rating by people", "Szacowana ocena odbioru")}
+                </div>
                 <div className="numeric mt-1 text-2xl font-medium text-ink">
                   {estimate.rating.toFixed(1)} <span className="text-sm text-faint">/ 7</span>
                 </div>
                 <div className="numeric text-xs text-muted">
-                  likely {estimate.low.toFixed(1)}–{estimate.high.toFixed(1)} · about the{" "}
-                  {Math.round(estimate.percentile)}th percentile for your sex
+                  {L(
+                    `likely ${estimate.low.toFixed(1)}–${estimate.high.toFixed(1)} · about the ${Math.round(estimate.percentile)}th percentile for your sex`,
+                    `zakres ${estimate.low.toFixed(1)}–${estimate.high.toFixed(1)} · ok. ${Math.round(estimate.percentile)}. percentyl dla płci`,
+                  )}
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-faint">
-                  Rough guide, not a verdict. Fitted on {LONDON_MODEL.n} photographs (r≈{LONDON_MODEL.cvR.toFixed(2)} on
-                  unseen faces), so the range is wide.
+                  {L(
+                    `Rough guide, not a verdict. Fitted on ${LONDON_MODEL.n} photographs (r≈${LONDON_MODEL.cvR.toFixed(2)} on unseen faces), so the range is wide.`,
+                    `Orientacyjny szacunek, nie wyrok. Model dopasowany na ${LONDON_MODEL.n} zdjęciach (r≈${LONDON_MODEL.cvR.toFixed(2)}), więc przedział jest szeroki.`,
+                  )}
                 </p>
               </div>
             )}
@@ -470,7 +549,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                   <div className="flex items-center justify-between gap-2 text-sm">
                     <span className="min-w-0 truncate text-muted">{pillar.label}</span>
                     <span className="flex shrink-0 items-center gap-1.5">
-                      {pillar.manualOverride && <Badge tone="manual">manual</Badge>}
+                      {pillar.manualOverride && <Badge tone="manual">{L("manual", "ręczne")}</Badge>}
                       <span className="numeric font-medium text-ink">
                         {pillar.score === null ? "—" : pillar.score.toFixed(0)}
                       </span>
@@ -498,30 +577,38 @@ const OverviewContent = ({ id }: { id: string }) => {
 
           {pillarItems.some((p) => p.value !== null) && (
             <Panel className="flex flex-col items-center p-3">
-              <div className="micro-label mb-1 self-start">Pillar profile</div>
+              <div className="micro-label mb-1 self-start">{L("Pillar profile", "Profil filarów")}</div>
               <RadarChart items={pillarItems} size={248} />
             </Panel>
           )}
 
           <Panel>
-            <PanelHeader title="Next steps" dense />
+            <PanelHeader title={L("Next steps", "Kolejne kroki")} dense />
             <div className="space-y-1 p-2.5">
               {[
                 {
                   done: scoringResults.filter((r) => r.value !== null).length > 20,
-                  label: "Complete the landmark set",
+                  label: L("Complete the landmark set", "Uzupełnij punkty na twarzy"),
                   href: `/analysis/${id}/editor`,
                 },
-                { done: !needsSide, label: "Add a true profile view", href: `/analysis/${id}/editor?view=side` },
+                {
+                  done: !needsSide,
+                  label: L("Add a true profile view", "Dodaj zdjęcie profilu"),
+                  href: `/analysis/${id}/editor?view=side`,
+                },
                 {
                   done: analysis.featureRatings.length >= 10,
-                  label: "Rate visible features",
+                  label: L("Rate visible features", "Oceń widoczne cechy"),
                   href: `/analysis/${id}/features`,
                 },
-                { done: !!snapshot, label: "Take a snapshot", href: `/analysis/${id}/scoring` },
+                {
+                  done: !!snapshot,
+                  label: L("Take a snapshot", "Zapisz migawkę wyniku"),
+                  href: `/analysis/${id}/scoring`,
+                },
               ].map((step) => (
                 <Link
-                  key={step.label}
+                  key={step.href}
                   to={step.href}
                   className="tap-row flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted transition-colors hover:bg-raised/60 hover:text-ink"
                 >
@@ -541,11 +628,14 @@ const OverviewContent = ({ id }: { id: string }) => {
 
           <Panel>
             <PanelHeader
-              title="Snapshots & trend"
+              title={L("Snapshots & trend", "Migawki i trend")}
               subtitle={
                 analysis.snapshots.length > 0
-                  ? `${analysis.snapshots.length} stored in this analysis`
-                  : "Frozen checkpoints for compare & progress"
+                  ? L(
+                      `${analysis.snapshots.length} stored in this analysis`,
+                      `${analysis.snapshots.length} zapisanych w tej analizie`,
+                    )
+                  : L("Frozen checkpoints for compare & progress", "Punkty kontrolne do porównań i śledzenia postępów")
               }
               dense
             />
@@ -555,7 +645,7 @@ const OverviewContent = ({ id }: { id: string }) => {
                   series={[
                     {
                       id: "overall",
-                      label: "Overall",
+                      label: L("Overall", "Wynik ogólny"),
                       color: "rgb(var(--measured))",
                       points: [...analysis.snapshots]
                         .sort((a, b) => a.createdAt - b.createdAt)
@@ -568,7 +658,10 @@ const OverviewContent = ({ id }: { id: string }) => {
               )}
               {analysis.snapshots.length === 0 ? (
                 <p className="text-sm leading-snug text-faint">
-                  Snapshots freeze metric values and the scoring profile. They power history, compare and trend charts.
+                  {L(
+                    "Snapshots freeze metric values and the scoring profile. They power history, compare and trend charts.",
+                    "Migawki zapisują aktualne pomiary i profil oceny. Zasilają historię, porównania oraz wykresy trendów.",
+                  )}
                 </p>
               ) : (
                 <div className="space-y-1.5">
@@ -579,7 +672,12 @@ const OverviewContent = ({ id }: { id: string }) => {
                     >
                       <span className="min-w-0 truncate text-muted">{formatRelative(s.createdAt)}</span>
                       <span className="flex shrink-0 items-center gap-2">
-                        <span className="numeric text-faint">cov {Math.round(s.summary.coverage * 100)}%</span>
+                        <span className="numeric text-faint">
+                          {L(
+                            `cov ${Math.round(s.summary.coverage * 100)}%`,
+                            `pokr. ${Math.round(s.summary.coverage * 100)}%`,
+                          )}
+                        </span>
                         <ScorePill score={s.summary.overall} />
                       </span>
                     </div>
@@ -594,32 +692,36 @@ const OverviewContent = ({ id }: { id: string }) => {
       <Modal
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
-        title="Delete this analysis?"
-        description="The analysis, its snapshots and its stored images will be removed from this browser. This cannot be undone."
+        title={L("Delete this analysis?", "Usunąć tę analizę?")}
+        description={L(
+          "The analysis, its snapshots and its stored images will be removed from this browser. This cannot be undone.",
+          "Analiza, jej migawki i zapisane zdjęcia zostaną usunięte z tej przeglądarki. Tej operacji nie można cofnąć.",
+        )}
         footer={
           <>
             <Button size="sm" variant="ghost" onClick={() => setDeleteOpen(false)}>
-              Cancel
+              {L("Cancel", "Anuluj")}
             </Button>
             <Button
               size="sm"
               variant="danger"
               onClick={async () => {
                 await removeAnalysis(id);
-                toast.success("Analysis deleted");
+                toast.success(L("Analysis deleted", "Analiza usunięta"));
                 navigate("/");
               }}
             >
-              Delete permanently
+              {L("Delete permanently", "Usuń trwale")}
             </Button>
           </>
         }
       >
         <div className="flex items-center gap-2 text-base text-muted">
           <AlertTriangle className="h-4 w-4 text-warn" />
-          {analysis.images.length} image{analysis.images.length === 1 ? "" : "s"} and {analysis.snapshots.length}{" "}
-          snapshot
-          {analysis.snapshots.length === 1 ? "" : "s"} will be deleted.
+          {L(
+            `${analysis.images.length} image${analysis.images.length === 1 ? "" : "s"} and ${analysis.snapshots.length} snapshot${analysis.snapshots.length === 1 ? "" : "s"} will be deleted.`,
+            `Zostanie usuniętych: ${analysis.images.length} zdjęć i ${analysis.snapshots.length} migawek.`,
+          )}
         </div>
       </Modal>
     </Page>
