@@ -84,13 +84,13 @@ jobs:
         run: supabase link --project-ref "$PROJECT_ID" --password "$DB_PASSWORD"
       - name: Repair legacy migration history
         if: steps.credentials.outputs.configured == 'true' && github.event_name == 'workflow_dispatch' && inputs.repair_legacy
-        run: supabase migration repair --status applied 20261205000000 20261206000000 20261207000000
+        run: supabase migration repair --remote --status applied 20261205000000 20261206000000 20261207000000
       - name: Preview migrations
         if: steps.credentials.outputs.configured == 'true' && (github.event_name == 'push' || inputs.dry_run)
-        run: supabase db push --dry-run
+        run: supabase db push --remote --dry-run
       - name: Apply migrations
         if: steps.credentials.outputs.configured == 'true' && github.event_name == 'push'
-        run: supabase db push
+        run: supabase db push --remote
       - name: Apply migrations from manual run
         if: steps.credentials.outputs.configured == 'true' && github.event_name == 'workflow_dispatch' && !inputs.dry_run
-        run: supabase db push
+        run: supabase db push --remote
