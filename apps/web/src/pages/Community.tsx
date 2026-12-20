@@ -23,6 +23,9 @@ import {
 } from "lucide-react";
 import { Page } from "@/components/layout/Page";
 import { FeedTab } from "@/components/social/FeedTab";
+import { ForumTab } from "@/components/social/ForumTab";
+import { GuidesTab } from "@/components/social/GuidesTab";
+import { ProductsTab } from "@/components/social/ProductsTab";
 import { ReelsTab } from "@/components/social/ReelsTab";
 import { Button } from "@/components/ui/Button";
 import { Input, SegmentedControl, type SegmentOption } from "@/components/ui/Controls";
@@ -35,7 +38,7 @@ import { cn } from "@/lib/utils";
 
 export const BOOKMARKS_KEY = "facelab.community.bookmarks.v1";
 
-export type CommunityTab = "feed" | "reels" | "guides" | "creators" | "roadmap";
+export type CommunityTab = "feed" | "reels" | "forum" | "guides" | "products" | "creators" | "roadmap";
 export type CommunityGuideTag = "soft-maxing" | "structural" | "photo-craft";
 export type CommunityGuideFilter = "all" | CommunityGuideTag | "saved";
 
@@ -814,7 +817,15 @@ export interface CommunityPageProps {
   initialTab?: CommunityTab;
 }
 
-const VALID_COMMUNITY_TABS = new Set<CommunityTab>(["feed", "reels", "guides", "creators", "roadmap"]);
+const VALID_COMMUNITY_TABS = new Set<CommunityTab>([
+  "feed",
+  "reels",
+  "forum",
+  "guides",
+  "products",
+  "creators",
+  "roadmap",
+]);
 
 function resolveInitialTab(searchParams: URLSearchParams, fallback: CommunityTab): CommunityTab {
   const fromQuery = searchParams.get("tab") as CommunityTab | null;
@@ -890,11 +901,27 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
       }),
     },
     {
+      value: "forum",
+      label: L({ en: "Forum", pl: "Forum" }),
+      hint: L({
+        en: "7 Q&A categories, search, upvotes & accepted solutions",
+        pl: "7 kategorii Q&A, wyszukiwanie, głosy i rozwiązania",
+      }),
+    },
+    {
       value: "guides",
       label: L({ en: "Soft-Maxing Guides", pl: "Poradniki Soft-Maxing" }),
       hint: L({
-        en: "Actionable routines vs. honest skeletal boundaries",
-        pl: "Praktyczne nawyki vs. uczciwe granice anatomii",
+        en: "Actionable routines, checklists vs. honest skeletal boundaries",
+        pl: "Praktyczne nawyki, checklisty vs. uczciwe granice anatomii",
+      }),
+    },
+    {
+      value: "products",
+      label: L({ en: "Products", pl: "Produkty" }),
+      hint: L({
+        en: "Curated basics by budget ($0 / low / moderate) & reviews",
+        pl: "Sprawdzone podstawy wg budżetu (0 zł / niski / średni) i recenzje",
       }),
     },
     {
@@ -951,8 +978,8 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
             </h1>
             <p className="text-md leading-relaxed text-muted">
               {L({
-                en: "Share lighting-matched progress updates, watch embed-first reels, and bookmark realistic skin, grooming, posture, and photo-craft playbooks — offline in Local Sandbox or synced via Cloud.",
-                pl: "Udostępniaj postępy w spójnym świetle, oglądaj rolki embed-first i zapisuj sprawdzone poradniki o cerze, pielęgnacji, postawie i fotografii — offline w Lokalnym Sandboxie lub w trybie Chmury.",
+                en: "Share lighting-matched progress updates, watch embed-first reels, ask the forum, and explore bilingual guides and budget-filtered essentials — offline in Local Sandbox or synced via Cloud.",
+                pl: "Udostępniaj postępy w spójnym świetle, oglądaj rolki embed-first, pytaj na forum i korzystaj z dwujęzycznych poradników oraz katalogu produktów — offline lub w trybie Chmury.",
               })}
             </p>
           </div>
@@ -1010,6 +1037,28 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
         <ReelsTab />
       </section>
 
+      {/* Tab: Forum */}
+      <section
+        role="tabpanel"
+        aria-label={L({ en: "Forum", pl: "Forum" })}
+        hidden={tab !== "forum"}
+        className={cn("space-y-5", tab !== "forum" && "hidden")}
+        data-testid="community-panel-forum"
+      >
+        <ForumTab />
+      </section>
+
+      {/* Tab: Curated Products */}
+      <section
+        role="tabpanel"
+        aria-label={L({ en: "Products", pl: "Produkty" })}
+        hidden={tab !== "products"}
+        className={cn("space-y-5", tab !== "products" && "hidden")}
+        data-testid="community-panel-products"
+      >
+        <ProductsTab />
+      </section>
+
       {/* Tab: Soft-Maxing Guides */}
       <section
         role="tabpanel"
@@ -1018,6 +1067,7 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
         className={cn("space-y-5", tab !== "guides" && "hidden")}
         data-testid="community-panel-guides"
       >
+        <GuidesTab />
         <Panel className="space-y-3 p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="relative w-full md:max-w-sm">

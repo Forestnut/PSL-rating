@@ -113,4 +113,18 @@ describe("GuidesPage SSR", () => {
     expect(html).toContain("condylion");
     expect(html).toContain("Ricketts");
   });
+
+  it("renders bilingual action checklists alongside glossary on /guides", () => {
+    const html = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={["/guides"]}>
+          <GuidesPage />
+        </MemoryRouter>,
+      ),
+    );
+
+    expect(html).toContain('data-testid="guides-curated-checklists"');
+    expect(html).toContain('data-testid="curated-guides-checklists"');
+    expect(html).toContain('data-testid="curated-guide-skin-barrier-spf-foundation"');
+  });
 });
