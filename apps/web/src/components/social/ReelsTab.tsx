@@ -347,7 +347,7 @@ export function ReelsTab() {
   const client = usingCloud ? supabase() : null;
 
   return (
-    <div className="space-y-4" data-testid="community-reels-tab">
+    <div className="mx-auto max-w-4xl space-y-4" data-testid="community-reels-tab">
       {notice ? (
         <Callout tone="warn" title={L("Notice", "Informacja")}>
           {notice}
@@ -355,15 +355,18 @@ export function ReelsTab() {
       ) : null}
 
       <div data-testid="reels-composer">
-        <Panel className="space-y-4 p-4 sm:p-5">
-          <div className="flex items-center gap-2">
-            <Film className="h-4 w-4 text-accent" aria-hidden />
-            <h2 className="text-sm font-semibold text-ink">
+        <details className="group rounded-2xl border border-line/85 bg-panel shadow-panel">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-ink">
+            <span className="flex items-center gap-2">
+              <Film className="h-4 w-4 text-accent" aria-hidden />
               {L("Share a Reel (embed-first, $0 hosting)", "Udostępnij Rolkę (embed-first, 0 zł hostingu)")}
-            </h2>
-          </div>
+            </span>
+            <span className="rounded-full bg-raised px-2.5 py-0.5 text-xs font-medium text-muted group-open:bg-ink group-open:text-canvas">
+              {L("+ Add clip", "+ Dodaj klip")}
+            </span>
+          </summary>
 
-          <form onSubmit={(e) => void handlePublishReel(e)} className="space-y-3">
+          <form onSubmit={(e) => void handlePublishReel(e)} className="space-y-3 border-t border-line/80 p-4 sm:p-5">
             <Field
               label={L(
                 "Video URL (YouTube Shorts, TikTok, Vimeo, or MP4/WebM)",
@@ -425,7 +428,7 @@ export function ReelsTab() {
               </Button>
             </div>
           </form>
-        </Panel>
+        </details>
       </div>
 
       {loadingCloud ? (

@@ -275,6 +275,8 @@ describe("CommunityPage SSR", () => {
     expect(html).toContain('data-testid="community-feed-tab"');
     expect(html).toContain('data-testid="feed-composer"');
     expect(html).toContain('data-testid="before-after-seed-post-before-after"');
+    expect(html).toContain('data-testid="before-after-slider"');
+    expect(html).toContain("+0.6");
     expect(html).toContain('data-testid="scan-share-seed-post-scan-share"');
     expect(html).toContain('data-testid="community-reels-tab"');
     expect(html).toContain('data-testid="reels-composer"');

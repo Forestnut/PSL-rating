@@ -34,6 +34,13 @@ export interface BeforeAfterMeta {
   timeframe: string;
   beforeNote: string;
   afterNote: string;
+  beforeImage?: string | null;
+  afterImage?: string | null;
+  beforeScanId?: string | null;
+  afterScanId?: string | null;
+  beforeScore?: number | null;
+  afterScore?: number | null;
+  scoreScale?: string | null;
 }
 
 export interface SandboxPost extends SocialPostRow {
@@ -225,6 +232,9 @@ export function createSeedSocialSandbox(): SocialSandboxState {
         timeframe: "12 weeks",
         beforeNote: "Dryness around nasolabial area, uneven morning redness, inconsistent SPF.",
         afterNote: "Calmer skin tone, smoother cheek texture, steady 2m diffused daylight baseline.",
+        beforeScore: 6.4,
+        afterScore: 7.0,
+        scoreScale: "PSL",
       },
       scanShare: null,
       embedUrl: null,

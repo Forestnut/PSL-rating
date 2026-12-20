@@ -1,11 +1,58 @@
 import * as React from "react";
 import { Link } from "react-router";
-import { ArrowUpRight, Cpu, Globe, KeyRound, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowUpRight, Check, Cpu, Globe, KeyRound, ShieldCheck, Sparkles } from "lucide-react";
 import { AI_TIERS, FREE_BYOK_PRESETS, type AITierId } from "@facelab/ai/catalog";
 import { Badge } from "@/components/ui/Indicators";
-import { Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { useAppMode } from "@/store/auth";
 import { cn } from "@/lib/utils";
+
+export const AI_TIER_STORAGE_KEY = "facelab.ai.tier.v1";
+
+export interface SavedAITierPref {
+  tier: AITierId;
+  presetId: string | null;
+}
+
+const DEFAULT_PREF: SavedAITierPref = { tier: "tier0-builtin", presetId: null };
+const VALID_TIERS = new Set<string>(AI_TIERS.map((t) => t.id));
+
+type StorageLike = Pick<Storage, "getItem" | "setItem">;
+
+function getStorage(override?: StorageLike | null): StorageLike | null {
+  if (override !== undefined) return override;
+  try {
+    return typeof window !== "undefined" ? (window.localStorage ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** SSR-safe reader for the active AI Studio engine & BYOK preset. */
+export function readSavedAITier(store?: StorageLike | null): SavedAITierPref {
+  const storage = getStorage(store);
+  if (!storage) return DEFAULT_PREF;
+  try {
+    const raw = storage.getItem(AI_TIER_STORAGE_KEY);
+    if (!raw) return DEFAULT_PREF;
+    const parsed = JSON.parse(raw) as Partial<SavedAITierPref> | null;
+    if (!parsed || typeof parsed.tier !== "string" || !VALID_TIERS.has(parsed.tier)) return DEFAULT_PREF;
+    const presetId = typeof parsed.presetId === "string" && parsed.presetId.trim() ? parsed.presetId.trim() : null;
+    return { tier: parsed.tier as AITierId, presetId };
+  } catch {
+    return DEFAULT_PREF;
+  }
+}
+
+/** SSR-safe writer persisting the selected AI Studio engine & BYOK preset. */
+export function writeSavedAITier(pref: SavedAITierPref, store?: StorageLike | null): void {
+  const storage = getStorage(store);
+  if (!storage) return;
+  try {
+    storage.setItem(AI_TIER_STORAGE_KEY, JSON.stringify({ tier: pref.tier, presetId: pref.presetId ?? null }));
+  } catch {
+    // Private mode or full storage: keep active selection in memory.
+  }
+}
 
 export interface ChromeBuiltinAIStatus {
   available: boolean;
@@ -31,13 +78,21 @@ export interface FreeAITiersBarProps {
   activeTier: AITierId;
   onSelectTier: (tier: AITierId) => void;
   locale: "en" | "pl";
+  activePresetId?: string | null;
+  onSelectPreset?: (presetId: string) => void;
 }
 
-export function FreeAITiersBar({ activeTier, onSelectTier, locale }: FreeAITiersBarProps) {
+export function FreeAITiersBar({
+  activeTier,
+  onSelectTier,
+  locale,
+  activePresetId = null,
+  onSelectPreset,
+}: FreeAITiersBarProps) {
   const appMode = useAppMode();
   const [chromeAi, setChromeAi] = React.useState<ChromeBuiltinAIStatus>(() => ({
     available: false,
-    label: "Checking…",
+    label: locale === "pl" ? "Sprawdzanie…" : "Checking…",
   }));
 
   React.useEffect(() => {
@@ -45,129 +100,151 @@ export function FreeAITiersBar({ activeTier, onSelectTier, locale }: FreeAITiers
   }, []);
 
   const tierIcon = (id: AITierId) => {
-    if (id === "tier0-builtin") return <Sparkles className="h-4 w-4 text-accent" />;
-    if (id === "tier1-local") return <Cpu className="h-4 w-4 text-good" />;
-    return <KeyRound className="h-4 w-4 text-muted" />;
+    if (id === "tier0-builtin") return <Sparkles className="h-3.5 w-3.5" aria-hidden />;
+    if (id === "tier1-local") return <Cpu className="h-3.5 w-3.5" aria-hidden />;
+    return <KeyRound className="h-3.5 w-3.5" aria-hidden />;
+  };
+
+  const tierShortLabel = (id: AITierId): string => {
+    if (id === "tier0-builtin") {
+      return locale === "pl" ? "Tier 0 · Asystent Offline" : "Tier 0 · Offline Assistant";
+    }
+    if (id === "tier1-local") {
+      return locale === "pl" ? "Tier 1 · Przeglądarka / Lokalny" : "Tier 1 · Browser / Local";
+    }
+    return locale === "pl" ? "Tier 2 · Własny klucz (BYOK)" : "Tier 2 · Your Key (BYOK)";
   };
 
   return (
-    <div data-testid="free-ai-tiers">
-      <Panel>
-        <PanelHeader
-          title={locale === "pl" ? "3-poziomowe darmowe AI Studio ($0)" : "3-Tier Free AI Studio ($0)"}
-          subtitle={
-            locale === "pl"
-              ? "Tier 0 działa od razu offline za $0. Tier 1 i Tier 2 są w pełni opcjonalne."
-              : "Tier 0 works immediately offline for $0. Tier 1 and Tier 2 are 100% optional."
-          }
-          action={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone="good">$0 free</Badge>
-              <span data-testid="ai-studio-app-mode">
-                <Badge tone={appMode.mode === "cloud" ? "accent" : "neutral"}>
-                  {appMode.mode === "cloud" ? "Cloud mode" : "Local offline mode"}
-                </Badge>
+    <div
+      data-testid="free-ai-tiers"
+      className="space-y-2.5 rounded-2xl border border-line/85 bg-panel px-3 py-2.5 shadow-panel"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="no-scrollbar flex max-w-full flex-wrap items-center gap-1.5"
+          role="radiogroup"
+          aria-label={locale === "pl" ? "Silnik AI Studio" : "AI Studio engine"}
+        >
+          {AI_TIERS.map((tier) => {
+            const selected = activeTier === tier.id;
+            return (
+              <button
+                key={tier.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                data-testid={`ai-tier-${tier.id}`}
+                onClick={() => onSelectTier(tier.id)}
+                className={cn(
+                  "focusring inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  selected
+                    ? "border-ink bg-ink text-canvas"
+                    : "border-line bg-canvas text-muted hover:border-faint/60 hover:text-ink",
+                )}
+              >
+                {tierIcon(tier.id)}
+                <span>{tierShortLabel(tier.id)}</span>
+                {selected && <Check className="h-3 w-3 shrink-0" aria-hidden />}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Badge tone="good">$0 free</Badge>
+          <span data-testid="ai-studio-app-mode">
+            <Badge tone={appMode.mode === "cloud" ? "accent" : "neutral"}>
+              {appMode.mode === "cloud"
+                ? locale === "pl"
+                  ? "Chmura"
+                  : "Cloud mode"
+                : locale === "pl"
+                  ? "Offline"
+                  : "Local offline"}
+            </Badge>
+          </span>
+        </div>
+      </div>
+
+      {activeTier === "tier1-local" && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-raised/60 px-3 py-2 text-xs"
+          data-testid="ai-tier1-panel"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-good" aria-hidden />
+            <span className="font-medium text-ink">
+              {locale === "pl"
+                ? chromeAi.available
+                  ? "Wykryto lokalne AI przeglądarki (Prompt API)"
+                  : "Brak wbudowanego Chrome AI w tej przeglądarce — odpowiedzi wrócą do Tier 0"
+                : chromeAi.label}
+            </span>
+            <Badge tone={chromeAi.available ? "good" : "neutral"}>
+              {chromeAi.available
+                ? locale === "pl"
+                  ? "Gotowy"
+                  : "Ready"
+                : locale === "pl"
+                  ? "Opcjonalny"
+                  : "Optional"}
+            </Badge>
+          </div>
+          <Link
+            to="/settings#ai"
+            className="inline-flex shrink-0 items-center gap-1 font-medium text-accent hover:underline"
+          >
+            {locale === "pl" ? "Skonfiguruj lokalny model" : "Configure local runtime"}
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
+        </div>
+      )}
+
+      {activeTier === "tier2-free-byok" && (
+        <div
+          className="space-y-2 rounded-xl border border-line bg-raised/60 px-3 py-2.5"
+          data-testid="ai-tier2-presets"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="flex items-center gap-1.5 font-medium text-ink">
+              <Globe className="h-3.5 w-3.5 text-accent" aria-hidden />
+              <span>
+                {locale === "pl" ? "Wybierz preset z darmowym limitem ($0)" : "Choose a $0 free-tier provider preset"}
               </span>
-            </div>
-          }
-          dense
-        />
-        <div className="space-y-3 p-4">
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3" role="radiogroup" aria-label="AI Studio tier">
-            {AI_TIERS.map((tier) => {
-              const selected = activeTier === tier.id;
+            </span>
+            <Link to="/settings#ai" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+              {locale === "pl" ? "Dodaj klucz API" : "Open AI provider settings"}
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {FREE_BYOK_PRESETS.map((preset) => {
+              const chosen = activePresetId === preset.id;
               return (
                 <button
-                  key={tier.id}
+                  key={preset.id}
                   type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  data-testid={`ai-tier-${tier.id}`}
-                  onClick={() => onSelectTier(tier.id)}
+                  aria-pressed={chosen}
+                  data-testid={`ai-preset-${preset.id}`}
+                  onClick={() => onSelectPreset?.(preset.id)}
                   className={cn(
-                    "focusring flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-colors",
-                    selected
-                      ? "border-accent bg-accent/[0.08]"
-                      : "border-line bg-raised/40 hover:border-faint/60 hover:bg-raised/70",
+                    "focusring inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                    chosen
+                      ? "border-accent bg-accent/15 font-semibold text-ink"
+                      : "border-line bg-panel text-muted hover:border-faint/60 hover:text-ink",
                   )}
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
-                      {tierIcon(tier.id)}
-                      <span>
-                        {tier.id === "tier0-builtin" ? "Tier 0" : tier.id === "tier1-local" ? "Tier 1" : "Tier 2"}
-                      </span>
-                    </span>
-                    <Badge tone={selected ? "accent" : "neutral"}>{tier.costLabel}</Badge>
-                  </div>
-                  <div className="text-xs font-medium text-ink">{tier.label.replace(/^Tier \d — /, "")}</div>
-                  <p className="text-xs leading-snug text-muted">{tier.description}</p>
-                  <span className="mt-auto pt-1 text-xs text-faint">{tier.privacyLabel}</span>
+                  <span>{preset.label}</span>
+                  <span className="text-[11px] text-faint">
+                    {preset.local ? (locale === "pl" ? "Lokalny" : "Local") : "$0"}
+                  </span>
                 </button>
               );
             })}
           </div>
-
-          {activeTier === "tier1-local" && (
-            <div
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/50 p-3 text-xs"
-              data-testid="ai-tier1-panel"
-            >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 font-medium text-ink">
-                  <ShieldCheck className="h-4 w-4 text-good" />
-                  <span>{chromeAi.label}</span>
-                  <Badge tone={chromeAi.available ? "good" : "neutral"}>
-                    {chromeAi.available ? "Ready" : "Optional"}
-                  </Badge>
-                </div>
-                <p className="leading-relaxed text-muted">
-                  {chromeAi.available
-                    ? "Your browser exposes the local Prompt API. Tier 0 deterministic coaching remains active as your grounded baseline."
-                    : "Chrome Built-in AI is not enabled in this browser. You can still run local Ollama or LM Studio privately on your machine, or use Tier 0 offline right below."}
-                </p>
-              </div>
-              <Link
-                to="/settings#ai"
-                className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
-              >
-                Configure local runtime <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          )}
-
-          {activeTier === "tier2-free-byok" && (
-            <div className="space-y-2.5 rounded-xl border border-line bg-raised/50 p-3" data-testid="ai-tier2-presets">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 font-medium text-ink">
-                  <Globe className="h-3.5 w-3.5 text-accent" />
-                  <span>Curated $0 free-tier BYOK presets</span>
-                </span>
-                <Link
-                  to="/settings#ai"
-                  className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
-                >
-                  Open AI provider settings <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {FREE_BYOK_PRESETS.map((preset) => (
-                  <div key={preset.id} className="rounded-lg border border-line bg-panel p-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-medium text-ink">{preset.label}</span>
-                      <Badge tone={preset.local ? "good" : "neutral"}>{preset.local ? "Local" : "Free quota"}</Badge>
-                    </div>
-                    <p className="mt-1 leading-snug text-muted">{preset.freeQuotaNote}</p>
-                    <div className="mt-1.5 truncate text-faint">
-                      {`Models: ${preset.suggestedModels.slice(0, 2).join(", ")}`}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
-      </Panel>
+      )}
     </div>
   );
 }

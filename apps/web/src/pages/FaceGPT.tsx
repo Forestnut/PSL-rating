@@ -46,6 +46,7 @@ import { Page } from "@/components/layout/Page";
 import { AIOffCard } from "@/components/analysis/AIOffCard";
 import { AdvancedSection } from "@/components/analysis/AdvancedSection";
 import { AIStudioPanel } from "@/components/ai/AIStudioPanel";
+import { pickLocale, useLocale } from "@/lib/i18n";
 
 const VIEWS: readonly ViewType[] = ["front", "threeQuarter", "side"];
 
@@ -454,6 +455,8 @@ const MessageBubble = ({ message }: { message: ChatMessageRecord }) => {
 };
 
 export default function FaceGPTPage() {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const library = useAnalysisLibrary();
   const settings = useSettingsStore((s) => s.settings);
   const ai = useAI();
@@ -743,28 +746,42 @@ export default function FaceGPTPage() {
       <Page width="form" data-testid="facegpt-ai-off">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">FaceGPT</h1>
-            <p className="mt-1 max-w-2xl break-words text-[15px] leading-relaxed text-muted">
-              Ask about your measurements across analyses — or use the free offline Q&amp;A and prompt helper below with
-              zero setup.
+            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              {L("FaceLab AI", "FaceLab AI")}
+            </h1>
+            <p className="mt-1 max-w-2xl break-words text-sm leading-relaxed text-muted">
+              {L(
+                "Chat directly about your facial proportions, strengths, and glow-up plan — free offline or with your own key.",
+                "Rozmawiaj o proporcjach, mocnych stronach i planie glow-up — za darmo offline lub z własnym kluczem.",
+              )}
             </p>
           </div>
           {library.length > 0 && <div className="w-full min-w-0 sm:w-auto">{analysisSelector}</div>}
         </div>
 
-        <ModeClarifier activeAnalysis={activeAnalysis} />
-
         <AIStudioPanel analysis={activeAnalysis} computation={computation} />
 
-        <div className="min-w-0" data-testid="ai-off-card">
-          <AIOffCard id={activeAnalysis?.id} unreachable={Boolean(ai.error)} />
-        </div>
+        <details className="group rounded-2xl border border-line/80 bg-panel/60 p-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-muted hover:text-ink">
+            <span>
+              {L("Tools, provider setup & offline prompt helper", "Narzędzia, konfiguracja dostawcy i eksport promptu")}
+            </span>
+            <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <div className="space-y-4 pt-4">
+            <ModeClarifier activeAnalysis={activeAnalysis} />
 
-        <OfflinePromptHelper analysis={activeAnalysis} computation={computation} grounding={grounding} />
+            <div className="min-w-0" data-testid="ai-off-card">
+              <AIOffCard id={activeAnalysis?.id} unreachable={Boolean(ai.error)} />
+            </div>
+
+            <OfflinePromptHelper analysis={activeAnalysis} computation={computation} grounding={grounding} />
+          </div>
+        </details>
 
         {chats.length > 0 && (
           <Panel className="min-w-0 overflow-hidden">
-            <PanelHeader title="Saved conversations" dense />
+            <PanelHeader title={L("Saved conversations", "Zapisane rozmowy")} dense />
             <div className="divide-y divide-line/60">
               {chats.map((chat) => (
                 <div key={chat.id} className="min-w-0 px-3 py-2 text-sm text-muted">
@@ -787,7 +804,10 @@ export default function FaceGPTPage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold tracking-tight text-ink">FaceGPT</h1>
           <p className="mt-1 max-w-2xl break-words text-[15px] leading-relaxed text-muted">
-            Ask about your measurements across analyses. It sees only numeric summaries and never changes scores.
+            {L(
+              "Ask about your measurements across analyses. It sees only numeric summaries and never changes scores.",
+              "Zapytaj o swoje pomiary między analizami. Model widzi tylko liczby i nigdy nie zmienia wyników.",
+            )}
           </p>
         </div>
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">

@@ -38,11 +38,35 @@ import {
   type SocialSandboxState,
 } from "@/lib/social/sandbox";
 import type { PublicProfileSummary, ReportReason, ReportTargetType } from "@/lib/social/types";
+import { getImage } from "@/lib/persistence";
 import { supabase } from "@/lib/supabase";
 import { useAnalysisLibrary } from "@/store/analysis";
 import { useAppCapabilities, useAuthStore } from "@/store/auth";
+import { BeforeAfterSlider } from "./BeforeAfterSlider";
 import { PostCard } from "./PostCard";
 import { ReportModal } from "./ReportModal";
+
+async function downscaleBlobToDataUrl(blob: Blob, maxSide = 480, quality = 0.78): Promise<string | null> {
+  if (typeof document === "undefined" || typeof createImageBitmap === "undefined") return null;
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(blob);
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    return canvas.toDataURL("image/jpeg", quality);
+  } catch {
+    return null;
+  } finally {
+    bitmap?.close?.();
+  }
+}
 
 type FeedFilter = "all" | "following" | "beforeafter" | "scans" | "saved";
 type ComposerMode = "post" | "beforeafter" | "scan";
@@ -72,6 +96,12 @@ export function FeedTab() {
   const [timeframe, setTimeframe] = React.useState("8 weeks");
   const [beforeNote, setBeforeNote] = React.useState("");
   const [afterNote, setAfterNote] = React.useState("");
+  const [beforeScanId, setBeforeScanId] = React.useState("");
+  const [afterScanId, setAfterScanId] = React.useState("");
+  const [beforeImage, setBeforeImage] = React.useState<string | null>(null);
+  const [afterImage, setAfterImage] = React.useState<string | null>(null);
+  const [beforeScore, setBeforeScore] = React.useState<number | null>(null);
+  const [afterScore, setAfterScore] = React.useState<number | null>(null);
   const [selectedAnalysisId, setSelectedAnalysisId] = React.useState("");
   const [uploadFile, setUploadFile] = React.useState<File | null>(null);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
@@ -208,6 +238,53 @@ export function FeedTab() {
     setUploadFile(file);
   };
 
+  const handleSelectBeforeAfterScan = async (side: "before" | "after", id: string) => {
+    if (side === "before") setBeforeScanId(id);
+    else setAfterScanId(id);
+
+    const match = analyses.find((a) => a.id === id);
+    if (!match) {
+      if (side === "before") {
+        setBeforeImage(null);
+        setBeforeScore(null);
+      } else {
+        setAfterImage(null);
+        setAfterScore(null);
+      }
+      return;
+    }
+
+    const overall = match.snapshot?.summary?.overall;
+    const score = typeof overall === "number" ? Number((overall / 10).toFixed(1)) : null;
+    if (side === "before") setBeforeScore(score);
+    else setAfterScore(score);
+
+    const frontImg = match.images.find((im) => im.role === "front") ?? match.images[0];
+    if (frontImg) {
+      const stored = await getImage(frontImg.blobId).catch(() => null);
+      const dataUrl = stored ? await downscaleBlobToDataUrl(stored.blob) : null;
+      if (side === "before") setBeforeImage(dataUrl);
+      else setAfterImage(dataUrl);
+    } else if (side === "before") {
+      setBeforeImage(null);
+    } else {
+      setAfterImage(null);
+    }
+  };
+
+  const handleCustomBeforeAfterPhoto = async (side: "before" | "after", files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    if (file.size > SOCIAL_MEDIA_MAX_BYTES) {
+      setNotice(L("Image must be 8 MB or smaller.", "Zdjęcie może mieć maksymalnie 8 MB."));
+      return;
+    }
+    const dataUrl = await downscaleBlobToDataUrl(file);
+    if (!dataUrl) return;
+    if (side === "before") setBeforeImage(dataUrl);
+    else setAfterImage(dataUrl);
+  };
+
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
@@ -219,14 +296,29 @@ export function FeedTab() {
 
     let beforeAfter: BeforeAfterMeta | null = null;
     if (composerMode === "beforeafter") {
-      if (!beforeNote.trim() || !afterNote.trim()) {
-        setNotice(L("Add both Before and After notes.", "Uzupełnij opisy Przed i Po."));
+      const hasNotes = Boolean(beforeNote.trim() && afterNote.trim());
+      const hasImages = Boolean(beforeImage && afterImage);
+      const hasScans = Boolean(beforeScanId && afterScanId);
+      if (!hasNotes && !hasImages && !hasScans) {
+        setNotice(
+          L(
+            "Select two scans, upload Before/After photos, or add both notes.",
+            "Wybierz dwa skany, wgraj zdjęcia Przed/Po albo uzupełnij oba opisy.",
+          ),
+        );
         return;
       }
       beforeAfter = {
         timeframe: timeframe.trim() || "8 weeks",
-        beforeNote: beforeNote.trim(),
-        afterNote: afterNote.trim(),
+        beforeNote: beforeNote.trim() || L("Baseline check-in", "Skan bazowy"),
+        afterNote: afterNote.trim() || L("Follow-up check-in", "Skan kontrolny"),
+        beforeImage,
+        afterImage,
+        beforeScanId: beforeScanId || null,
+        afterScanId: afterScanId || null,
+        beforeScore,
+        afterScore,
+        scoreScale: beforeScore !== null && afterScore !== null ? "PSL" : null,
       };
     }
 
@@ -301,6 +393,12 @@ export function FeedTab() {
       setHashtagsInput("");
       setBeforeNote("");
       setAfterNote("");
+      setBeforeScanId("");
+      setAfterScanId("");
+      setBeforeImage(null);
+      setAfterImage(null);
+      setBeforeScore(null);
+      setAfterScore(null);
       setUploadFile(null);
       setComposerMode("post");
     } catch (err) {
@@ -416,7 +514,7 @@ export function FeedTab() {
   ];
 
   return (
-    <div className="space-y-4" data-testid="community-feed-tab">
+    <div className="mx-auto max-w-2xl space-y-4" data-testid="community-feed-tab">
       {!usingCloud ? (
         <Callout tone="neutral" title={L("Local Sandbox active", "Aktywny Lokalny Sandbox")}>
           {L(
@@ -483,35 +581,97 @@ export function FeedTab() {
             />
 
             {composerMode === "beforeafter" ? (
-              <div className="grid gap-3 rounded-xl border border-line bg-raised p-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <Field label={L("Timeframe", "Przedział czasu")}>
-                    <Input
-                      value={timeframe}
-                      onChange={(e) => setTimeframe(e.target.value)}
-                      placeholder={L("e.g. 12 weeks", "np. 12 tygodni")}
+              <div className="space-y-3 rounded-2xl border border-line bg-raised p-3.5">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label={L("Before scan (optional)", "Skan Przed (opcjonalnie)")}>
+                    <Select
+                      aria-label={L("Before scan", "Skan Przed")}
+                      value={beforeScanId}
+                      onChange={(e) => void handleSelectBeforeAfterScan("before", e.target.value)}
+                    >
+                      <option value="">{L("Choose saved scan…", "Wybierz zapisany skan…")}</option>
+                      {analyses.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name || a.id}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label={L("After scan (optional)", "Skan Po (opcjonalnie)")}>
+                    <Select
+                      aria-label={L("After scan", "Skan Po")}
+                      value={afterScanId}
+                      onChange={(e) => void handleSelectBeforeAfterScan("after", e.target.value)}
+                    >
+                      <option value="">{L("Choose saved scan…", "Wybierz zapisany skan…")}</option>
+                      {analyses.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name || a.id}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <FileInput
+                    variant="button"
+                    accept="image/jpeg,image/png,image/webp"
+                    label={L("Upload Before photo", "Wgraj zdjęcie Przed")}
+                    onFiles={(files) => void handleCustomBeforeAfterPhoto("before", files)}
+                  />
+                  <FileInput
+                    variant="button"
+                    accept="image/jpeg,image/png,image/webp"
+                    label={L("Upload After photo", "Wgraj zdjęcie Po")}
+                    onFiles={(files) => void handleCustomBeforeAfterPhoto("after", files)}
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <Field label={L("Timeframe", "Przedział czasu")}>
+                      <Input
+                        value={timeframe}
+                        onChange={(e) => setTimeframe(e.target.value)}
+                        placeholder={L("e.g. 12 weeks", "np. 12 tygodni")}
+                      />
+                    </Field>
+                  </div>
+                  <Field label={L("Before note", "Opis Przed")}>
+                    <Textarea
+                      rows={2}
+                      value={beforeNote}
+                      onChange={(e) => setBeforeNote(e.target.value)}
+                      placeholder={L("Lighting, posture, skin baseline…", "Światło, postawa, stan skóry…")}
+                    />
+                  </Field>
+                  <Field label={L("After note", "Opis Po")}>
+                    <Textarea
+                      rows={2}
+                      value={afterNote}
+                      onChange={(e) => setAfterNote(e.target.value)}
+                      placeholder={L(
+                        "Observable changes under the same lighting…",
+                        "Widoczne zmiany w tym samym świetle…",
+                      )}
                     />
                   </Field>
                 </div>
-                <Field label={L("Before baseline", "Stan początkowy (Przed)")}>
-                  <Textarea
-                    rows={2}
-                    value={beforeNote}
-                    onChange={(e) => setBeforeNote(e.target.value)}
-                    placeholder={L("Lighting, posture, skin baseline…", "Światło, postawa, stan skóry…")}
+
+                {(beforeImage || afterImage || beforeNote.trim() || afterNote.trim()) && (
+                  <BeforeAfterSlider
+                    beforeImage={beforeImage}
+                    afterImage={afterImage}
+                    beforeNote={beforeNote.trim() || undefined}
+                    afterNote={afterNote.trim() || undefined}
+                    timeframe={timeframe.trim() || undefined}
+                    beforeScore={beforeScore}
+                    afterScore={afterScore}
+                    scoreScale={beforeScore !== null && afterScore !== null ? "PSL" : null}
+                    testId="composer-before-after-preview"
                   />
-                </Field>
-                <Field label={L("After result", "Rezultat (Po)")}>
-                  <Textarea
-                    rows={2}
-                    value={afterNote}
-                    onChange={(e) => setAfterNote(e.target.value)}
-                    placeholder={L(
-                      "Observable changes under the same lighting…",
-                      "Widoczne zmiany w tym samym świetle…",
-                    )}
-                  />
-                </Field>
+                )}
               </div>
             ) : null}
 

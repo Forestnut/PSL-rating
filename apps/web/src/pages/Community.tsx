@@ -29,7 +29,6 @@ import { ProductsTab } from "@/components/social/ProductsTab";
 import { ReelsTab } from "@/components/social/ReelsTab";
 import { Button } from "@/components/ui/Button";
 import { Input, SegmentedControl, type SegmentOption } from "@/components/ui/Controls";
-import { Glass } from "@/components/ui/Glass";
 import { Badge, type Tone } from "@/components/ui/Indicators";
 import { Callout, Panel, PanelHeader, SectionHeader } from "@/components/ui/Surfaces";
 import { pickLocale, useLocale, useLocaleStore } from "@/lib/i18n";
@@ -957,63 +956,50 @@ export default function CommunityPage({ initialTab = "feed" }: CommunityPageProp
   ];
 
   return (
-    <Page className="gap-6 pb-16" data-testid="community-page">
-      <Glass className="p-5 sm:p-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="accent">
-                <Flame className="h-3 w-3" aria-hidden />
-                {L({ en: "Community & Soft-Maxing Hub", pl: "Centrum Społeczności i Soft-Maxingu" })}
-              </Badge>
-              <Badge tone="good">
-                {L({ en: "Honest · Zero fake posts", pl: "Uczciwie · Zero fałszywych postów" })}
-              </Badge>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-              {L({
-                en: "Actionable routines, creator workflows & transparent roadmap",
-                pl: "Praktyczne nawyki, protokoły twórców i przejrzysty plan rozwoju",
-              })}
+    <Page className="gap-5 pb-16" data-testid="community-page">
+      <div className="space-y-4 border-b border-line/80 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              <Flame className="h-6 w-6 shrink-0 text-accent" aria-hidden />
+              <span>{L({ en: "Community", pl: "Społeczność" })}</span>
             </h1>
-            <p className="text-md leading-relaxed text-muted">
+            <p className="mt-1 max-w-2xl text-sm text-muted">
               {L({
-                en: "Share lighting-matched progress updates, watch embed-first reels, ask the forum, and explore bilingual guides and budget-filtered essentials — offline in Local Sandbox or synced via Cloud.",
-                pl: "Udostępniaj postępy w spójnym świetle, oglądaj rolki embed-first, pytaj na forum i korzystaj z dwujęzycznych poradników oraz katalogu produktów — offline lub w trybie Chmury.",
+                en: "Progress check-ins, short clips, Q&A, evidence-based guides, and essentials.",
+                pl: "Postępy Przed/Po, krótkie rolki, forum Q&A, poradniki i sprawdzone podstawy.",
               })}
             </p>
           </div>
-
-          <div className="flex flex-col gap-3 lg:items-end">
-            <div data-testid="community-tabs" className="max-w-full">
-              <SegmentedControl value={tab} onChange={handleTabChange} wrap options={tabOptions} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                to="/progress"
-                className="focusring inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-3 text-sm font-medium text-ink transition-colors hover:border-faint/60"
-              >
-                <TrendingUp className="h-3.5 w-3.5 text-accent" aria-hidden />
-                {L({ en: "Habit tracker", pl: "Tracker nawyków" })}
-              </Link>
-              <Link
-                to="/guides"
-                className="focusring inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-3 text-sm font-medium text-ink transition-colors hover:border-faint/60"
-              >
-                <BookOpen className="h-3.5 w-3.5 text-muted" aria-hidden />
-                {L({ en: "Glossary & photo rules", pl: "Słownik i protokół" })}
-              </Link>
-              <Link
-                to="/new"
-                className="focusring inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-sm font-medium text-canvas transition-colors hover:bg-ink/85"
-              >
-                {L({ en: "Start analysis", pl: "Nowa analiza" })}
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-              </Link>
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/progress"
+              className="focusring inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-panel px-3.5 text-xs font-medium text-ink transition-colors hover:bg-raised"
+            >
+              <TrendingUp className="h-3.5 w-3.5 text-accent" aria-hidden />
+              {L({ en: "Habit tracker", pl: "Tracker nawyków" })}
+            </Link>
+            <Link
+              to="/guides"
+              className="focusring inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-panel px-3.5 text-xs font-medium text-ink transition-colors hover:bg-raised"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-muted" aria-hidden />
+              {L({ en: "Glossary & photo rules", pl: "Słownik i protokół" })}
+            </Link>
+            <Link
+              to="/new"
+              className="focusring inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-xs font-semibold text-canvas transition-colors hover:bg-ink/85"
+            >
+              {L({ en: "Start analysis", pl: "Nowa analiza" })}
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
           </div>
         </div>
-      </Glass>
+
+        <div data-testid="community-tabs" className="no-scrollbar max-w-full overflow-x-auto">
+          <SegmentedControl value={tab} onChange={handleTabChange} wrap options={tabOptions} size="sm" />
+        </div>
+      </div>
 
       {/* Tab: Live Feed */}
       <section
