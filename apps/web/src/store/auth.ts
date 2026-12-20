@@ -114,6 +114,31 @@ export function sanitizeProfileUpdate(input: ProfileUpdateInput): ProfileUpdateI
   return clean as ProfileUpdateInput;
 }
 
+const PENDING_AGE_KEY = "facelab.pendingAge18";
+
+/** Remembers an 18+ confirmation made at sign-up, to be saved once the account has a session (e-mail confirmation flow). */
+export function rememberPendingAgeConfirmation(): void {
+  try {
+    window.localStorage.setItem(PENDING_AGE_KEY, "1");
+  } catch {
+    /* storage unavailable */
+  }
+}
+const takePendingAge = (): boolean => {
+  try {
+    return window.localStorage.getItem(PENDING_AGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const clearPendingAge = () => {
+  try {
+    window.localStorage.removeItem(PENDING_AGE_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+};
+
 export interface AuthStoreDeps {
   getClient: () => SupabaseClient | null;
   getCloudConfig: () => CloudConfig;
@@ -359,7 +384,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return null;
     }
 
-    const profile = res.data as ProfileRow;
+    let profile = res.data as ProfileRow;
+    // 18+ ticked while creating the account: save it as soon as the account has a session.
+    if (!profile.age_confirmed_18_plus && takePendingAge()) {
+      const saved = await client
+        .from("profiles")
+        .update({ age_confirmed_18_plus: true })
+        .eq("id", user.id)
+        .select(PROFILE_SELECT_COLUMNS)
+        .single();
+      if (!saved.error) {
+        profile = saved.data as ProfileRow;
+        clearPendingAge();
+      }
+    } else if (profile.age_confirmed_18_plus) {
+      clearPendingAge();
+    }
     set({
       profile,
       ...computeDerived(resolved.getCloudConfig(), user, profile, get().online, get().preferLocal),
@@ -380,6 +420,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     if (res.error) throw res.error;
     const profile = res.data as ProfileRow;
+    if (
+      payload.age_confirmed_18_plus !== undefined &&
+      profile.age_confirmed_18_plus !== payload.age_confirmed_18_plus
+    ) {
+      // The write was accepted but is not what the server now holds: trust the server, never local state.
+      await get().refreshProfile(deps);
+      throw new Error("The 18+ confirmation could not be saved. Reload the page and try again.");
+    }
     set({
       profile,
       error: null,

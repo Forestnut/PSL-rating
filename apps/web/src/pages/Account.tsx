@@ -32,6 +32,7 @@ import { AVATARS_BUCKET, AVATAR_MAX_BYTES, describeSocialError, getPublicAvatarU
 import { cloudConfig, googleEnabled, supabase } from "@/lib/supabase";
 import { useAnalysisLibrary } from "@/store/analysis";
 import {
+  rememberPendingAgeConfirmation,
   useAuthStore,
   useIsAdmin,
   useIsStaff,
@@ -254,12 +255,13 @@ export default function AccountPage() {
 
   // Auth / recovery state
   const [recovering, setRecovering] = React.useState(false);
-  const [mode, setMode] = React.useState<Mode>("in");
+  const [mode, setMode] = React.useState<Mode>(searchParams.get("mode") === "up" ? "up" : "in");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [repeat, setRepeat] = React.useState("");
   const [touched, setTouched] = React.useState({ email: false, password: false, repeat: false });
   const [sent, setSent] = React.useState<Sent | null>(null);
+  const [signupAge18, setSignupAge18] = React.useState(false);
   const [wait, setWait] = React.useState(0);
   const [newPassword, setNewPassword] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -306,10 +308,12 @@ export default function AccountPage() {
     return () => data.subscription.unsubscribe();
   }, [client]);
 
+  const refreshProfile = useAuthStore((s) => s.refreshProfile);
   React.useEffect(() => {
     if (!user || !client) return;
     void loadConsents().catch(() => undefined);
-  }, [user, client, loadConsents]);
+    void refreshProfile().catch(() => undefined);
+  }, [user, client, loadConsents, refreshProfile]);
 
   React.useEffect(() => {
     if (user && !recovering && nextPath) {
@@ -341,6 +345,17 @@ export default function AccountPage() {
     if (!client) return;
     setTouched({ email: true, password: true, repeat: true });
     if (problem) return;
+    if (mode === "up" && !signupAge18) {
+      setMessage({
+        tone: "bad",
+        text: pickLocale(locale, {
+          en: "Confirm that you are 18 or older to create an account.",
+          pl: "Potwierdź, że masz ukończone 18 lat, aby założyć konto.",
+        }),
+      });
+      return;
+    }
+    if (mode === "up") rememberPendingAgeConfirmation();
     setBusy(true);
     setMessage(null);
     const result =
@@ -349,7 +364,10 @@ export default function AccountPage() {
         : await client.auth.signUp({
             email: email.trim(),
             password,
-            options: { emailRedirectTo: `${window.location.origin}/account` },
+            options: {
+              emailRedirectTo: `${window.location.origin}/account`,
+              data: { age_confirmed_18_plus: true },
+            },
           });
     setBusy(false);
     if (result.error) return fail(result.error);
@@ -498,6 +516,29 @@ export default function AccountPage() {
     }
   };
 
+  /** 18+ is saved the moment it is toggled (no separate Save step) and the store is refreshed from the server. */
+  const handleToggleAge = async (next: boolean) => {
+    const previous = ageConfirmedDraft;
+    setAgeConfirmedDraft(next);
+    setProfileMessage(null);
+    try {
+      await updateProfile({ age_confirmed_18_plus: next });
+      setProfileMessage({
+        tone: "good",
+        text: pickLocale(locale, {
+          en: next ? "18+ confirmation saved." : "18+ confirmation removed.",
+          pl: next ? "Potwierdzenie 18+ zapisane." : "Potwierdzenie 18+ usunięte.",
+        }),
+      });
+    } catch (error) {
+      setAgeConfirmedDraft(previous);
+      setProfileMessage({
+        tone: "bad",
+        text: describeSocialError(error as { code?: string; message?: string }, locale),
+      });
+    }
+  };
+
   const handleSaveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
     setProfileMessage(null);
@@ -581,6 +622,8 @@ export default function AccountPage() {
         text: pickLocale(locale, { en: "Consent recorded.", pl: "Zgoda została zapisana." }),
       });
     } catch (error) {
+      // Local state can be stale (another tab, a retry): re-read what the server actually holds.
+      void loadConsents().catch(() => undefined);
       setConsentMessage({
         tone: "bad",
         text: describeSocialError(error as { code?: string; message?: string }, locale),
@@ -911,7 +954,7 @@ export default function AccountPage() {
                   <Switch
                     id="profile-age-18"
                     checked={ageConfirmedDraft}
-                    onChange={setAgeConfirmedDraft}
+                    onChange={(next) => void handleToggleAge(next)}
                     label={pickLocale(locale, {
                       en: "I confirm I am 18 or older",
                       pl: "Potwierdzam, że mam ukończone 18 lat",
@@ -1393,6 +1436,18 @@ export default function AccountPage() {
                         autoComplete="new-password"
                         error={touched.repeat ? repeatError : null}
                         locale={locale}
+                      />
+                    )}
+                    {mode === "up" && (
+                      <Switch
+                        id="signup-age-18"
+                        checked={signupAge18}
+                        onChange={setSignupAge18}
+                        label={pickLocale(locale, { en: "I am 18 or older", pl: "Mam ukończone 18 lat" })}
+                        description={pickLocale(locale, {
+                          en: "FaceLab is for adults only. Required to create an account.",
+                          pl: "FaceLab jest tylko dla osób pełnoletnich. Wymagane do założenia konta.",
+                        })}
                       />
                     )}
                     {message && (

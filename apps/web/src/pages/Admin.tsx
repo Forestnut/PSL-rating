@@ -78,6 +78,27 @@ export default function AdminPage() {
   const isAdmin = useIsAdmin();
 
   const [tab, setTab] = React.useState<AdminTab>("reports");
+  const refreshProfile = useAuthStore((s) => s.refreshProfile);
+  const updateProfile = useAuthStore((s) => s.updateProfile);
+  const [activating, setActivating] = React.useState(false);
+  const [activationError, setActivationError] = React.useState<string | null>(null);
+
+  // The staff check mirrors the server, so re-read the profile instead of trusting a stale copy.
+  React.useEffect(() => {
+    if (user) void refreshProfile().catch(() => undefined);
+  }, [user, refreshProfile]);
+
+  const confirmAge = async () => {
+    setActivating(true);
+    setActivationError(null);
+    try {
+      await updateProfile({ age_confirmed_18_plus: true });
+    } catch (error) {
+      setActivationError((error as { message?: string }).message ?? "Error");
+    } finally {
+      setActivating(false);
+    }
+  };
   const [refreshTick, setRefreshTick] = React.useState(0);
   const [stats, setStats] = React.useState<AdminDashboardStats | null>(null);
   const [globalError, setGlobalError] = React.useState<string | null>(null);
@@ -222,6 +243,24 @@ export default function AdminPage() {
                   pl: "Panel administracji i moderacji jest dostępny wyłącznie dla aktywnych moderatorów i administratorów.",
                 })}
           </p>
+          {missingActivation && (
+            <div className="mt-4">
+              <button
+                type="button"
+                disabled={activating}
+                onClick={() => void confirmAge()}
+                className="focusring inline-flex h-10 items-center rounded-full bg-accent px-4 text-sm font-medium text-canvas"
+                data-testid="admin-confirm-age"
+              >
+                {pickLocale(locale, { en: "I confirm I am 18 or older", pl: "Potwierdzam, że mam 18 lat" })}
+              </button>
+              {activationError && (
+                <p role="alert" className="mt-2 text-sm text-bad">
+                  {activationError}
+                </p>
+              )}
+            </div>
+          )}
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <Link
               to="/account"
