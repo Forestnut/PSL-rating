@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowRight, Camera, Check, RefreshCw, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, RefreshCw, SkipForward, SlidersHorizontal, X } from "lucide-react";
 import { Modal } from "@/components/ui/Overlay";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
@@ -8,11 +8,16 @@ import { detectLandmarks } from "@/lib/detection";
 import { createVideoLandmarkerSession, type VideoLandmarkerSession } from "@/lib/videoDetection";
 import {
   AUTO_CAPTURE_STABLE_FRAMES,
+  SWEEP_STEPS,
+  SWEEP_STEP_SPECS,
   evaluateGuidedFrame,
+  evaluateSweepFrame,
   faceBoxFromPoints,
   nextStableCount,
   type CaptureMode,
   type GuidedEvaluation,
+  type SweepStepId,
+  type TurnDirection,
 } from "@/lib/guidedCapture";
 import { canvasToBlob, pixelStats } from "@/lib/image";
 import { pickLocale, useLocale, type Locale } from "@/lib/i18n";
@@ -29,7 +34,10 @@ const RING_TICKS = 60;
 export interface GuidedCaptureItem {
   file: File;
   mode: CaptureMode;
+  step?: SweepStepId;
+  pose?: HeadPose | null;
   stabilizedSet?: LandmarkSet;
+  stabilizedFrames?: number;
 }
 
 function getErrorName(error: unknown): string {
@@ -97,17 +105,19 @@ export function describeCameraError(
   }
 }
 
-/** 60-tick radial Apple FaceID-style progress ring rendered over the portrait viewfinder. */
+/** 60-tick radial Apple FaceID-style progress ring with directional head-turn arc cue. */
 function FaceIdRing({
   progress,
   ready,
   captured,
   mode,
+  direction = "center",
 }: {
   progress: number;
   ready: boolean;
   captured: boolean;
   mode: CaptureMode;
+  direction?: TurnDirection;
 }) {
   const clamped = Math.max(0, Math.min(1, progress));
   const litTicks = captured ? RING_TICKS : Math.round(clamped * RING_TICKS);
@@ -118,6 +128,7 @@ function FaceIdRing({
       className="pointer-events-none absolute inset-0 m-auto h-[84%] w-[84%] max-w-[320px]"
       data-testid="faceid-ring"
       data-progress={clamped.toFixed(2)}
+      data-direction={direction}
       aria-hidden
     >
       <circle cx="160" cy="160" r="144" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
@@ -132,6 +143,17 @@ function FaceIdRing({
         strokeDasharray={ready || captured ? undefined : "5 7"}
         className="transition-colors duration-300"
       />
+      {direction !== "center" && !captured && (
+        <path
+          d={direction === "left" ? "M 160 36 A 124 124 0 0 0 56 154" : "M 160 36 A 124 124 0 0 1 264 154"}
+          fill="none"
+          stroke={ready ? "#34d399" : "#38bdf8"}
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray="12 10"
+          className="animate-pulse"
+        />
+      )}
       {Array.from({ length: RING_TICKS }, (_, idx) => {
         const angle = (idx / RING_TICKS) * Math.PI * 2 - Math.PI / 2;
         const inner = idx < litTicks ? 129 : 133;
@@ -172,7 +194,7 @@ export function GuidedCamera({
   initialMode?: CaptureMode;
   /** Renders inline inside the Live Scan stage instead of inside a modal dialog. */
   inline?: boolean;
-  /** Auto-advances from Front capture to Side profile capture like FaceID enrollment. */
+  /** Auto-advances through the 5-step multi-angle sweep: Front → 3/4 L → 3/4 R → Profile L → Profile R. */
   sweep?: boolean;
   onCancel: () => void;
   onCapture: (file: File, mode: CaptureMode, stabilizedSet?: LandmarkSet) => void | Promise<void>;
@@ -186,14 +208,16 @@ export function GuidedCamera({
   const streamRef = React.useRef<MediaStream | null>(null);
   const videoSessionRef = React.useRef<VideoLandmarkerSession | null>(null);
   const frameBufferRef = React.useRef<LandmarkFrameInput[]>([]);
+  const recentYawRef = React.useRef<number | null>(null);
   const busyCheckRef = React.useRef(false);
   const requestIdRef = React.useRef(0);
   const openRef = React.useRef(open);
   openRef.current = open;
 
   const [mode, setMode] = React.useState<CaptureMode>(initialMode);
+  const [sweepStepIndex, setSweepStepIndex] = React.useState(0);
   const [facing, setFacing] = React.useState<"user" | "environment">("user");
-  const [autoCapture, setAutoCapture] = React.useState(initialMode === "front");
+  const [autoCapture, setAutoCapture] = React.useState(sweep || initialMode === "front");
   const [cameraError, setCameraError] = React.useState<string | null>(null);
   const [cameraReady, setCameraReady] = React.useState(false);
   const [startingCamera, setStartingCamera] = React.useState(false);
@@ -206,6 +230,11 @@ export function GuidedCamera({
   const [showAngles, setShowAngles] = React.useState(false);
   const [sweepCaptures, setSweepCaptures] = React.useState<GuidedCaptureItem[]>([]);
   const [flashDone, setFlashDone] = React.useState(false);
+
+  const activeStep: SweepStepId = SWEEP_STEPS[sweepStepIndex] ?? "front";
+  const activeSpec = SWEEP_STEP_SPECS[activeStep];
+  const effectiveMode: CaptureMode = sweep ? activeSpec.mode : mode;
+  const activeDirection: TurnDirection = sweep ? activeSpec.direction : mode === "side" ? "right" : "center";
 
   const modeOptions = React.useMemo(
     () => [
@@ -310,16 +339,20 @@ export function GuidedCamera({
       setCameraError(null);
       setStartingCamera(false);
       setSweepCaptures([]);
+      setSweepStepIndex(0);
       setFlashDone(false);
+      recentYawRef.current = null;
       return;
     }
     setMode(initialMode);
-    setAutoCapture(initialMode === "front");
+    setSweepStepIndex(0);
+    setAutoCapture(sweep || initialMode === "front");
     setEvaluation(null);
     setStableCount(0);
     setSweepCaptures([]);
     setFlashDone(false);
-  }, [open, initialMode, stopStream]);
+    recentYawRef.current = null;
+  }, [open, initialMode, sweep, stopStream]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -353,6 +386,37 @@ export function GuidedCamera({
     [onCancel, onCapture, onSweepComplete, stopStream],
   );
 
+  const resetStepBuffer = React.useCallback(() => {
+    setStableCount(0);
+    setEvaluation(null);
+    setLivePose(null);
+    setExpressionIssues([]);
+    frameBufferRef.current = [];
+    recentYawRef.current = null;
+    setBufferedFrames(0);
+  }, []);
+
+  const advanceSweepStep = React.useCallback(
+    (nextIndex: number) => {
+      resetStepBuffer();
+      const target = SWEEP_STEPS[nextIndex];
+      if (target) {
+        setSweepStepIndex(nextIndex);
+        setMode(SWEEP_STEP_SPECS[target].mode);
+      }
+    },
+    [resetStepBuffer],
+  );
+
+  const skipStep = React.useCallback(() => {
+    if (!sweep || capturing) return;
+    if (sweepStepIndex >= SWEEP_STEPS.length - 1) {
+      if (sweepCaptures.length > 0) void finishSweep(sweepCaptures);
+      return;
+    }
+    advanceSweepStep(sweepStepIndex + 1);
+  }, [sweep, capturing, sweepStepIndex, sweepCaptures, finishSweep, advanceSweepStep]);
+
   const handleFallbackFiles = React.useCallback(
     async (files: File[]) => {
       const file = files[0];
@@ -360,7 +424,7 @@ export function GuidedCamera({
       setCapturing(true);
       try {
         stopStream();
-        await onCapture(file, mode);
+        await onCapture(file, effectiveMode);
         onCancel();
       } catch (error) {
         setCameraError(
@@ -370,7 +434,7 @@ export function GuidedCamera({
         setCapturing(false);
       }
     },
-    [capturing, mode, onCancel, onCapture, stopStream, L],
+    [capturing, effectiveMode, onCancel, onCapture, stopStream, L],
   );
 
   const captureFrame = React.useCallback(async () => {
@@ -385,14 +449,18 @@ export function GuidedCamera({
       if (!ctx) throw new Error("Canvas 2D context is unavailable");
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
-      const file = new File([blob], `guided-${mode}-${Date.now()}.jpg`, { type: "image/jpeg" });
+      const nameTag = sweep ? activeStep : effectiveMode;
+      const file = new File([blob], `guided-${nameTag}-${Date.now()}.jpg`, { type: "image/jpeg" });
 
+      const targetView = sweep ? activeSpec.targetView : effectiveMode;
       let stabilizedSet: LandmarkSet | undefined;
-      if (mode === "front" && frameBufferRef.current.length >= 2) {
-        const stabilized = stabilizeLandmarkFrames(frameBufferRef.current, { view: "front" });
+      let stabilizedFrames = 0;
+      if (frameBufferRef.current.length >= 2) {
+        const stabilized = stabilizeLandmarkFrames(frameBufferRef.current, { view: targetView });
         if (Object.keys(stabilized.points).length > 0) {
+          stabilizedFrames = stabilized.usedFrameCount;
           stabilizedSet = {
-            view: "front",
+            view: targetView,
             points: stabilized.points,
             customDefs: [],
             ...(stabilized.pose ? { pose: stabilized.pose } : {}),
@@ -401,35 +469,53 @@ export function GuidedCamera({
             detection: { provider: "mediapipe", at: Date.now() },
           };
         }
+      } else if (frameBufferRef.current.length === 1) {
+        const single = frameBufferRef.current[0]!;
+        if (Object.keys(single.points).length > 0) {
+          stabilizedFrames = 1;
+          stabilizedSet = {
+            view: targetView,
+            points: { ...single.points },
+            customDefs: [],
+            ...(single.pose ? { pose: single.pose } : {}),
+            ...(single.blendshapes ? { blendshapes: single.blendshapes } : {}),
+            ...(single.mesh3d
+              ? { mesh3d: single.mesh3d.map(([x, y, z]) => [x, y, z] as [number, number, number]) }
+              : {}),
+            detection: { provider: "mediapipe", at: Date.now() },
+          };
+        }
       }
 
-      const item: GuidedCaptureItem = { file, mode, stabilizedSet };
+      const item: GuidedCaptureItem = {
+        file,
+        mode: effectiveMode,
+        step: sweep ? activeStep : undefined,
+        pose: livePose,
+        stabilizedSet,
+        stabilizedFrames,
+      };
 
-      if (sweep && mode === "front") {
-        const nextList = [...sweepCaptures, item];
+      if (sweep) {
+        const nextList = [...sweepCaptures.filter((c) => c.step !== activeStep), item];
         setSweepCaptures(nextList);
+        const isLast = sweepStepIndex >= SWEEP_STEPS.length - 1;
+        if (isLast) {
+          await finishSweep(nextList);
+          return;
+        }
         setFlashDone(true);
-        setStableCount(0);
-        setEvaluation(null);
-        setLivePose(null);
-        setExpressionIssues([]);
-        frameBufferRef.current = [];
-        setBufferedFrames(0);
-        setAutoCapture(false);
+        resetStepBuffer();
+        const nextIdx = sweepStepIndex + 1;
         window.setTimeout(() => {
           setFlashDone(false);
-          setMode("side");
-        }, 650);
-        return;
-      }
-
-      if (sweep && sweepCaptures.length > 0) {
-        await finishSweep([...sweepCaptures, item]);
+          advanceSweepStep(nextIdx);
+        }, 520);
         return;
       }
 
       stopStream();
-      await onCapture(file, mode, stabilizedSet);
+      await onCapture(file, effectiveMode, stabilizedSet);
       onCancel();
     } catch (error) {
       setCameraError(
@@ -440,7 +526,23 @@ export function GuidedCamera({
     } finally {
       setCapturing(false);
     }
-  }, [capturing, mode, onCancel, onCapture, stopStream, sweep, sweepCaptures, finishSweep, L]);
+  }, [
+    capturing,
+    sweep,
+    activeStep,
+    activeSpec.targetView,
+    effectiveMode,
+    livePose,
+    sweepCaptures,
+    sweepStepIndex,
+    finishSweep,
+    resetStepBuffer,
+    advanceSweepStep,
+    stopStream,
+    onCapture,
+    onCancel,
+    L,
+  ]);
 
   const detectConfig = React.useMemo(
     () => ({
@@ -455,6 +557,7 @@ export function GuidedCamera({
     let active = true;
     let sessionFailed = false;
     frameBufferRef.current = [];
+    recentYawRef.current = null;
     setBufferedFrames(0);
     setLivePose(null);
     setExpressionIssues([]);
@@ -476,6 +579,25 @@ export function GuidedCamera({
       }
     };
 
+    const normalizeMirrorPose = (pose: HeadPose | null): HeadPose | null => {
+      if (!pose) return null;
+      // Front-facing preview is mirrored (-scale-x-100); invert yaw so screen-left turns read negative.
+      return facing === "user" ? { ...pose, yaw: -pose.yaw } : pose;
+    };
+
+    const pushBuffer = (frame: {
+      points: LandmarkSet["points"];
+      pose: HeadPose | null;
+      blendshapes?: Record<string, number>;
+      mesh3d?: [number, number, number][];
+      timestampMs: number;
+    }) => {
+      const buf = frameBufferRef.current;
+      buf.push(frame);
+      if (buf.length > STABILIZE_BUFFER_MAX) buf.shift();
+      setBufferedFrames(buf.length);
+    };
+
     const inspect = async () => {
       const video = videoRef.current;
       if (!video || video.videoWidth <= 0 || video.videoHeight <= 0 || busyCheckRef.current) return;
@@ -484,8 +606,10 @@ export function GuidedCamera({
       try {
         bitmap = await createImageBitmap(video);
         const stats = pixelStats(bitmap);
-        if (mode === "side") {
-          const next = evaluateGuidedFrame({ mode, faceCount: 0, box: null, pose: null, stats });
+
+        // Single-shot side mode stays manual so existing modal behavior is unchanged.
+        if (!sweep && effectiveMode === "side") {
+          const next = evaluateGuidedFrame({ mode: "side", faceCount: 0, box: null, pose: null, stats });
           if (active) {
             setEvaluation(next);
             setStableCount(0);
@@ -495,84 +619,135 @@ export function GuidedCamera({
           return;
         }
 
+        const targetView = sweep ? activeSpec.targetView : "front";
         const session = await ensureVideoSession();
         if (session && active) {
-          const frame = session.detectFrame(video, performance.now(), "front");
+          const frame = session.detectFrame(video, performance.now(), targetView);
           if (frame) {
             const box = faceBoxFromPoints(Object.values(frame.points), frame.width, frame.height);
-            const next = evaluateGuidedFrame({
-              mode,
-              faceCount: frame.faceCount,
-              box,
-              pose: frame.pose,
-              stats,
-              detectorAvailable: true,
-            });
-            const neutralOk = frame.assessment.neutralExpression;
+            const displayPose = normalizeMirrorPose(frame.pose);
+            if (displayPose && Number.isFinite(displayPose.yaw)) {
+              recentYawRef.current = displayPose.yaw;
+            }
+            const next = sweep
+              ? evaluateSweepFrame(activeStep, {
+                  faceCount: frame.faceCount,
+                  box,
+                  pose: displayPose,
+                  stats,
+                  detectorAvailable: true,
+                  recentYawDeg: recentYawRef.current,
+                  locale,
+                })
+              : evaluateGuidedFrame({
+                  mode: effectiveMode,
+                  faceCount: frame.faceCount,
+                  box,
+                  pose: displayPose,
+                  stats,
+                  detectorAvailable: true,
+                });
+            const neutralOk = activeStep === "front" || !sweep ? frame.assessment.neutralExpression : true;
             const ready = next.ready && neutralOk;
-            if (ready) {
-              const buf = frameBufferRef.current;
-              buf.push({
+            // Buffer frames when ready, or whenever a valid face is tracked in 3/4/side sweep steps.
+            if (ready || (sweep && frame.faceCount === 1 && Object.keys(frame.points).length > 10)) {
+              pushBuffer({
                 points: frame.points,
                 pose: frame.pose,
                 blendshapes: frame.blendshapes,
                 mesh3d: frame.mesh3d,
                 timestampMs: frame.timestampMs,
               });
-              if (buf.length > STABILIZE_BUFFER_MAX) buf.shift();
-              setBufferedFrames(buf.length);
             }
-            setLivePose(frame.pose);
-            setExpressionIssues(frame.assessment.expressionIssues);
+            setLivePose(displayPose);
+            setExpressionIssues(activeStep === "front" || !sweep ? frame.assessment.expressionIssues : []);
             setEvaluation({ ...next, ready });
             setStableCount((current) => nextStableCount(current, ready));
+            return;
+          }
+          if (sweep) {
+            // No face in this frame — allow profile-lock assist when the user already rotated past ±38°.
+            const next = evaluateSweepFrame(activeStep, {
+              faceCount: 0,
+              box: null,
+              pose: null,
+              stats,
+              detectorAvailable: true,
+              recentYawDeg: recentYawRef.current,
+              locale,
+            });
+            setLivePose(null);
+            setExpressionIssues([]);
+            setEvaluation(next);
+            setStableCount((current) => nextStableCount(current, next.ready));
             return;
           }
         }
 
         try {
-          const result = await detectLandmarks(bitmap, "front", detectConfig);
+          const result = await detectLandmarks(bitmap, targetView, detectConfig);
           const box = faceBoxFromPoints(Object.values(result.points), bitmap.width, bitmap.height);
-          const next = evaluateGuidedFrame({
-            mode,
-            faceCount: result.faceCount ?? (Object.keys(result.points).length > 0 ? 1 : 0),
-            box,
-            pose: result.pose,
-            stats,
-            detectorAvailable: true,
-          });
+          const displayPose = normalizeMirrorPose(result.pose);
+          if (displayPose && Number.isFinite(displayPose.yaw)) {
+            recentYawRef.current = displayPose.yaw;
+          }
+          const next = sweep
+            ? evaluateSweepFrame(activeStep, {
+                faceCount: result.faceCount ?? (Object.keys(result.points).length > 0 ? 1 : 0),
+                box,
+                pose: displayPose,
+                stats,
+                detectorAvailable: true,
+                recentYawDeg: recentYawRef.current,
+                locale,
+              })
+            : evaluateGuidedFrame({
+                mode: effectiveMode,
+                faceCount: result.faceCount ?? (Object.keys(result.points).length > 0 ? 1 : 0),
+                box,
+                pose: displayPose,
+                stats,
+                detectorAvailable: true,
+              });
           if (!active) return;
-          if (next.ready) {
-            const buf = frameBufferRef.current;
-            buf.push({
+          if (next.ready || (sweep && Object.keys(result.points).length > 10)) {
+            pushBuffer({
               points: result.points,
               pose: result.pose,
               blendshapes: result.blendshapes,
               mesh3d: result.mesh3d,
               timestampMs: performance.now(),
             });
-            if (buf.length > STABILIZE_BUFFER_MAX) buf.shift();
-            setBufferedFrames(buf.length);
           }
-          setLivePose(result.pose);
+          setLivePose(displayPose);
           setExpressionIssues([]);
           setEvaluation(next);
           setStableCount((current) => nextStableCount(current, next.ready));
         } catch (error: unknown) {
           if (!active) return;
           const noFace = Boolean(error && typeof error === "object" && (error as { code?: string }).code === "no-face");
-          const next = evaluateGuidedFrame({
-            mode,
-            faceCount: 0,
-            box: null,
-            pose: null,
-            stats,
-            detectorAvailable: noFace,
-          });
+          const next = sweep
+            ? evaluateSweepFrame(activeStep, {
+                faceCount: 0,
+                box: null,
+                pose: null,
+                stats,
+                detectorAvailable: noFace,
+                recentYawDeg: recentYawRef.current,
+                locale,
+              })
+            : evaluateGuidedFrame({
+                mode: effectiveMode,
+                faceCount: 0,
+                box: null,
+                pose: null,
+                stats,
+                detectorAvailable: noFace,
+              });
           setLivePose(null);
           setExpressionIssues([]);
           setEvaluation(next);
-          setStableCount(0);
+          setStableCount((current) => (sweep && next.ready ? nextStableCount(current, true) : 0));
         }
       } catch {
         // Ignore transient frame decode failures while camera settles.
@@ -582,58 +757,80 @@ export function GuidedCamera({
       }
     };
 
-    const timer = window.setInterval(() => void inspect(), 380);
+    const timer = window.setInterval(() => void inspect(), 340);
     return () => {
       active = false;
       window.clearInterval(timer);
       videoSessionRef.current?.dispose();
       videoSessionRef.current = null;
     };
-  }, [open, cameraReady, cameraError, capturing, mode, detectConfig]);
+  }, [
+    open,
+    cameraReady,
+    cameraError,
+    capturing,
+    effectiveMode,
+    sweep,
+    activeStep,
+    activeSpec.targetView,
+    facing,
+    locale,
+    detectConfig,
+  ]);
 
   React.useEffect(() => {
-    if (open && mode === "front" && autoCapture && stableCount >= AUTO_CAPTURE_STABLE_FRAMES && !capturing) {
+    const allowAuto = sweep || effectiveMode === "front";
+    if (open && allowAuto && autoCapture && stableCount >= AUTO_CAPTURE_STABLE_FRAMES && !capturing) {
       void captureFrame();
     }
-  }, [open, mode, autoCapture, stableCount, capturing, captureFrame]);
+  }, [open, sweep, effectiveMode, autoCapture, stableCount, capturing, captureFrame]);
 
   const changeMode = (nextMode: CaptureMode) => {
     setMode(nextMode);
     setAutoCapture(nextMode === "front");
-    setStableCount(0);
-    setEvaluation(null);
-    setLivePose(null);
-    setExpressionIssues([]);
-    frameBufferRef.current = [];
-    setBufferedFrames(0);
+    resetStepBuffer();
   };
 
   if (!open) return null;
 
-  const frontDone = sweepCaptures.some((c) => c.mode === "front");
-  const ringProgress =
-    mode === "front"
-      ? Math.max(evaluation?.ready ? 0.25 : 0.06, stableCount / AUTO_CAPTURE_STABLE_FRAMES)
-      : cameraReady
-        ? 0.55
-        : 0;
+  const frontDone = sweepCaptures.some((c) => c.step === "front" || c.mode === "front");
+  const canAutoCapture = sweep || effectiveMode === "front";
+  const ringProgress = canAutoCapture
+    ? Math.max(evaluation?.ready ? 0.25 : 0.06, stableCount / AUTO_CAPTURE_STABLE_FRAMES)
+    : cameraReady
+      ? 0.55
+      : 0;
 
+  const nextSpec = sweepStepIndex < SWEEP_STEPS.length - 1 ? SWEEP_STEP_SPECS[SWEEP_STEPS[sweepStepIndex + 1]!] : null;
   const statusPrompt = flashDone
-    ? L("Front captured! Now turn slowly to profile", "Przód zapisany! Teraz powoli obróć głowę bokiem")
+    ? nextSpec
+      ? L(`Saved! Now turn gently to ${nextSpec.labelEn}`, `Zapisano! Teraz obróć głowę: ${nextSpec.labelPl}`)
+      : L("Scan complete!", "Skan zakończony!")
     : expressionIssues.length > 0
       ? L(`Relax your expression (${expressionIssues.join(", ")})`, `Rozluźnij twarz (${expressionIssues.join(", ")})`)
       : evaluation
         ? evaluation.prompt
-        : mode === "front"
-          ? L("Center your face in the ring", "Ustaw twarz w środku pierścienia")
-          : L("Turn gently 90° to the side and tap capture", "Obróć głowę o 90° bokiem i zrób zdjęcie");
+        : sweep
+          ? L(`Align your face for ${activeSpec.labelEn}`, `Ustaw twarz: ${activeSpec.labelPl}`)
+          : effectiveMode === "front"
+            ? L("Center your face in the ring", "Ustaw twarz w środku pierścienia")
+            : L("Turn gently 90° to the side and tap capture", "Obróć głowę o 90° bokiem i zrób zdjęcie");
 
   const body = (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SegmentedControl value={mode} options={modeOptions} onChange={changeMode} size="sm" />
+        {!sweep ? (
+          <SegmentedControl value={mode} options={modeOptions} onChange={changeMode} size="sm" />
+        ) : (
+          <span className="text-xs font-medium text-muted">
+            {L(
+              `Step ${sweepStepIndex + 1} of ${SWEEP_STEPS.length} · ${activeSpec.labelEn}`,
+              `Krok ${sweepStepIndex + 1} z ${SWEEP_STEPS.length} · ${activeSpec.labelPl}`,
+            )}
+          </span>
+        )}
         <div className="flex flex-wrap items-center gap-2">
-          {mode === "front" && (
+          {canAutoCapture && (
             <Switch
               checked={autoCapture}
               onChange={setAutoCapture}
@@ -660,26 +857,29 @@ export function GuidedCamera({
       </div>
 
       {sweep && (
-        <div className="flex items-center justify-center gap-2 text-xs font-medium" data-testid="sweep-steps">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
-              frontDone ? "bg-good/15 text-good" : mode === "front" ? "bg-ink text-canvas" : "bg-raised text-muted",
-            )}
-          >
-            {frontDone ? <Check className="h-3.5 w-3.5" aria-hidden /> : <span>1</span>}
-            {L("Front", "Przód")}
-          </span>
-          <ArrowRight className="h-3.5 w-3.5 text-faint" aria-hidden />
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
-              mode === "side" ? "bg-ink text-canvas" : "bg-raised text-muted",
-            )}
-          >
-            <span>2</span>
-            {L("Side profile", "Profil boczny")}
-          </span>
+        <div
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-medium sm:justify-center"
+          data-testid="sweep-steps"
+        >
+          {SWEEP_STEPS.map((stepId, idx) => {
+            const spec = SWEEP_STEP_SPECS[stepId];
+            const done = sweepCaptures.some((c) => c.step === stepId);
+            const isCurrent = idx === sweepStepIndex;
+            return (
+              <React.Fragment key={stepId}>
+                <span
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5",
+                    done ? "bg-good/15 text-good" : isCurrent ? "bg-ink text-canvas" : "bg-raised text-muted",
+                  )}
+                >
+                  {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : <span>{idx + 1}</span>}
+                  {L(spec.labelEn, spec.labelPl)}
+                </span>
+                {idx < SWEEP_STEPS.length - 1 && <ArrowRight className="h-3 w-3 shrink-0 text-faint" aria-hidden />}
+              </React.Fragment>
+            );
+          })}
         </div>
       )}
 
@@ -724,10 +924,24 @@ export function GuidedCamera({
               className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_44%,rgba(7,8,12,0.72)_100%)]"
             />
 
-            <FaceIdRing progress={ringProgress} ready={Boolean(evaluation?.ready)} captured={flashDone} mode={mode} />
+            <FaceIdRing
+              progress={ringProgress}
+              ready={Boolean(evaluation?.ready)}
+              captured={flashDone}
+              mode={effectiveMode}
+              direction={activeDirection}
+            />
 
-            {cameraReady && mode === "side" && (
-              <div className="pointer-events-none absolute inset-y-0 right-5 flex items-center" aria-hidden>
+            {cameraReady && activeDirection === "left" && (
+              <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center" aria-hidden>
+                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
+                  <ArrowLeft className="h-5 w-5 animate-pulse" />
+                </span>
+              </div>
+            )}
+
+            {cameraReady && activeDirection === "right" && (
+              <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center" aria-hidden>
                 <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
                   <ArrowRight className="h-5 w-5 animate-pulse" />
                 </span>
@@ -779,7 +993,7 @@ export function GuidedCamera({
             {cameraReady && (
               <div className="absolute inset-x-3 bottom-3 rounded-2xl border border-white/15 bg-black/70 px-3.5 py-2.5 text-center text-sm font-medium text-white backdrop-blur-md">
                 <span>{statusPrompt}</span>
-                {mode === "front" && autoCapture && stableCount > 0 && stableCount < AUTO_CAPTURE_STABLE_FRAMES && (
+                {canAutoCapture && autoCapture && stableCount > 0 && stableCount < AUTO_CAPTURE_STABLE_FRAMES && (
                   <span className="ml-2 text-xs text-emerald-300">{`(${stableCount}/${AUTO_CAPTURE_STABLE_FRAMES})`}</span>
                 )}
               </div>
@@ -821,25 +1035,43 @@ export function GuidedCamera({
     <>
       <Button
         variant="ghost"
+        className="min-h-[44px] sm:min-h-0"
         onClick={onCancel}
         disabled={capturing}
         leadingIcon={inline ? <X className="h-4 w-4" /> : undefined}
       >
         {L("Cancel", "Anuluj")}
       </Button>
+      {sweep && frontDone && sweepStepIndex < SWEEP_STEPS.length - 1 && (
+        <Button
+          variant="ghost"
+          className="min-h-[44px] sm:min-h-0"
+          onClick={skipStep}
+          disabled={capturing}
+          leadingIcon={<SkipForward className="h-4 w-4" />}
+        >
+          {L("Skip angle", "Pomiń kąt")}
+        </Button>
+      )}
       {sweep && frontDone && (
-        <Button variant="secondary" onClick={() => void finishSweep(sweepCaptures)} disabled={capturing}>
-          {L("Finish with Front only", "Zakończ tylko z przodem")}
+        <Button
+          variant="secondary"
+          className="min-h-[44px] sm:min-h-0"
+          onClick={() => void finishSweep(sweepCaptures)}
+          disabled={capturing}
+        >
+          {L(`Finish (${sweepCaptures.length})`, `Zakończ (${sweepCaptures.length})`)}
         </Button>
       )}
       <Button
         variant="primary"
+        className="min-h-[44px] sm:min-h-0"
         onClick={() => void captureFrame()}
         disabled={!cameraReady || Boolean(cameraError) || capturing}
         loading={capturing}
         leadingIcon={<Camera className="h-4 w-4" />}
       >
-        {mode === "side" && sweep ? L("Capture side profile", "Zapisz profil boczny") : L("Take photo", "Zrób zdjęcie")}
+        {sweep ? L(`Capture ${activeSpec.labelEn}`, `Zapisz: ${activeSpec.labelPl}`) : L("Take photo", "Zrób zdjęcie")}
       </Button>
     </>
   );

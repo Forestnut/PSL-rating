@@ -2,7 +2,7 @@ import { afterCorrection } from "@facelab/domain/landmarks/correction";
 import * as React from "react";
 import { Link } from "react-router";
 import { useParams } from "react-router";
-import { Command, Layers, Wand2 } from "lucide-react";
+import { AlertTriangle, Command, Layers, RefreshCw, Wand2 } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { EditorCanvas, type DragPreview } from "@/components/editor/EditorCanvas";
 import { LandmarkPanel } from "@/components/editor/LandmarkPanel";
@@ -49,15 +49,18 @@ import type { OverlayPrimitive } from "@facelab/domain/metrics/overlay";
 import { ALL_METRICS, METRIC_BY_ID } from "@facelab/domain/metrics/registry";
 import {
   DetectionError,
+  clearDetectionCaches,
   detectLandmarks,
   detectionStillApplies,
   formatDetectionReport,
   mergeDetection,
+  resetLandmarker,
   runDetectionSelfTest,
   type DetectionSelfTest,
 } from "@/lib/detection";
 import { getImage } from "@/lib/persistence";
 import { decodeBlob, pixelStats } from "@/lib/image";
+import { pickLocale, useLocale } from "@/lib/i18n";
 import { cn, uid } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { StatusDot } from "@/components/ui/Indicators";
@@ -72,6 +75,8 @@ const landmarkName = (id: string, set: LandmarkSet | null) =>
 const SNAP_SCREEN_PX = 7;
 
 const EditorContent = () => {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
   const settings = useSettingsStore((s) => s.settings);
@@ -471,7 +476,7 @@ const EditorContent = () => {
   };
 
   const runDetection = React.useCallback(
-    async (silent = false) => {
+    async (silent = false, forceReset = false) => {
       if (!image || detectingRef.current) return;
       const startedOn = { analysisId: useAnalysisStore.getState().active?.id, imageId: image.id, view };
       detectingRef.current = true;
@@ -482,6 +487,10 @@ const EditorContent = () => {
       setDetectKind(null);
       let bitmap: ImageBitmap | null = null;
       try {
+        if (forceReset) {
+          clearDetectionCaches();
+          await resetLandmarker();
+        }
         const record = await getImage(image.blobId);
         if (!record) throw new Error("The stored image could not be read. Re-import it from the library.");
         bitmap = await decodeBlob(record.blob);
@@ -954,6 +963,32 @@ const EditorContent = () => {
           onClear={() => setFocusedMetricId(null)}
           onOpenDetail={() => openMetricDetail(focusDef.id, view)}
         />
+      )}
+
+      {detectError && (
+        <div
+          role="alert"
+          data-testid="editor-detection-error"
+          className="mx-2 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/40 bg-warn/[0.08] px-3 py-2 text-xs text-ink"
+        >
+          <div className="flex min-w-0 items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />
+            <div className="min-w-0">
+              <p className="font-medium text-ink">{detectError}</p>
+              {detectHint && <p className="mt-0.5 text-muted">{detectHint}</p>}
+            </div>
+          </div>
+          <Button
+            size="xs"
+            variant="secondary"
+            disabled={detecting}
+            loading={detecting}
+            onClick={() => void runDetection(false, true)}
+            leadingIcon={!detecting ? <RefreshCw className="h-3.5 w-3.5" /> : undefined}
+          >
+            {L("Retry detection", "Ponów detekcję")}
+          </Button>
+        </div>
       )}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_340px]">

@@ -4,11 +4,14 @@ import {
   clearDetectionCaches,
   collectEnvironment,
   formatDetectionReport,
+  hasZipHeader,
   hintForFailure,
+  isInvalidModelContentType,
   poseFromMatrix,
   prepareDetectionInput,
   probeModelAsset,
   probeModelUrl,
+  resolveValidatedModelAsset,
   runDetectionSelfTest,
   mapMeshToLandmarks,
 } from "../src/lib/detection";
@@ -214,14 +217,58 @@ describe("model asset probing", () => {
   });
 
   it("rejects an HTML error page served with status 200", async () => {
-    // The probe itself reports what the server said; diagnostics is what turns `text/html` into a failure.
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(new Response(null, { status: 200, headers: { "content-type": "text/html" } })),
     );
     await clearDetectionCaches();
     const probe = await probeModelAsset("/models/probe-html.task");
-    expect(probe.status).toBe("available");
+    expect(probe.status).toBe("missing");
     expect(probe.contentType).toContain("text/html");
+  });
+
+  it("validates content types, ZIP magic headers, and single-fetch model payloads", async () => {
+    expect(isInvalidModelContentType("text/html; charset=utf-8")).toBe(true);
+    expect(isInvalidModelContentType("application/json")).toBe(true);
+    expect(isInvalidModelContentType("application/octet-stream")).toBe(false);
+    expect(isInvalidModelContentType(null)).toBe(false);
+
+    expect(hasZipHeader(new Uint8Array([0x50, 0x4b, 0x03, 0x04]))).toBe(true);
+    expect(hasZipHeader(new Uint8Array([0x3c, 0x21, 0x44, 0x4f]))).toBe(false); // "<!DO"
+    expect(hasZipHeader(new Uint8Array([0x50, 0x4b]))).toBe(false);
+
+    expect(hintForFailure(new Error("Unable to open zip archive [MediaPipeTasksStatus='104']"))).toContain(".task");
+
+    await clearDetectionCaches();
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } }))
+        .mockResolvedValueOnce(
+          new Response(new Uint8Array([0x00, 0x01, 0x02, 0x03]), {
+            status: 200,
+            headers: { "content-type": "application/octet-stream" },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]), {
+            status: 200,
+            headers: { "content-type": "application/octet-stream" },
+          }),
+        ),
+    );
+
+    const htmlRes = await resolveValidatedModelAsset("/models/html.task");
+    expect(htmlRes.probe.status).toBe("missing");
+    expect(htmlRes.buffer).toBeNull();
+
+    const badZipRes = await resolveValidatedModelAsset("/models/bad.task");
+    expect(badZipRes.probe.status).toBe("missing");
+    expect(badZipRes.buffer).toBeNull();
+
+    const okZipRes = await resolveValidatedModelAsset("/models/ok.task");
+    expect(okZipRes.probe.status).toBe("available");
+    expect(okZipRes.buffer).toBeInstanceOf(Uint8Array);
   });
 });

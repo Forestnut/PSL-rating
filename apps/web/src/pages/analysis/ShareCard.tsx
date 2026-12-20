@@ -12,6 +12,7 @@ import { Callout } from "@/components/ui/Surfaces";
 import { useActiveAnalysis, useAnalysisComputation } from "@/hooks/useAnalysisData";
 import { copyText } from "@/lib/clipboard";
 import { downloadBlob, downloadText } from "@/lib/export";
+import { faceCutoutClipPath, renderFaceCutoutDataUrl } from "@/lib/faceCutout";
 import { getImageUrl } from "@/lib/imageCache";
 import { shareCardPng, shareCardSvg } from "@/lib/shareCard";
 import { buildShareUrl, scoreReportToSharePayload, type ShareCardTheme } from "@/lib/shareLink";
@@ -36,16 +37,32 @@ const ShareCardContent = () => {
   const [theme, setTheme] = React.useState<ShareCardTheme>("glass");
   const [withName, setWithName] = React.useState(false);
   const [showLocalPhoto, setShowLocalPhoto] = React.useState(false);
+  const [isolateFace, setIsolateFace] = React.useState(false);
   const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const [manualCopyUrl, setManualCopyUrl] = React.useState<string | null>(null);
   const [localPhotoUrl, setLocalPhotoUrl] = React.useState<string | null>(null);
+  const [cutoutDataUrl, setCutoutDataUrl] = React.useState<string | null>(null);
 
   const previewImage = React.useMemo(() => {
     if (!analysis || analysis.images.length === 0) return null;
     return analysis.images.find((img) => img.role === "front") ?? analysis.images[0] ?? null;
   }, [analysis]);
+
+  const previewLandmarkSet = React.useMemo(() => {
+    if (!analysis || !previewImage) return null;
+    return analysis.landmarkSets[previewImage.role] ?? analysis.landmarkSets.front ?? null;
+  }, [analysis, previewImage]);
+
+  const cutoutClipPath = React.useMemo(() => {
+    if (!previewImage || !previewLandmarkSet) return null;
+    return faceCutoutClipPath(previewLandmarkSet, {
+      width: previewImage.width,
+      height: previewImage.height,
+      rotationDeg: previewImage.transform.rotation,
+    });
+  }, [previewImage, previewLandmarkSet]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -60,6 +77,25 @@ const ShareCardContent = () => {
       cancelled = true;
     };
   }, [showLocalPhoto, previewImage?.blobId]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    if (!showLocalPhoto || !isolateFace || !localPhotoUrl || !previewLandmarkSet || !previewImage) {
+      setCutoutDataUrl(null);
+      return;
+    }
+    void renderFaceCutoutDataUrl(localPhotoUrl, previewLandmarkSet, {
+      width: previewImage.width,
+      height: previewImage.height,
+      size: 192,
+      featherPx: 3,
+    }).then((url) => {
+      if (!cancelled) setCutoutDataUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showLocalPhoto, isolateFace, localPhotoUrl, previewLandmarkSet, previewImage]);
 
   const payload = React.useMemo(() => {
     if (!computation || !analysis) return null;
@@ -152,6 +188,15 @@ const ShareCardContent = () => {
             }
           />
 
+          {showLocalPhoto && cutoutClipPath && (
+            <Switch
+              checked={isolateFace}
+              onChange={setIsolateFace}
+              label="Isolate face background"
+              description="Cuts out the background locally around your face oval for the preview only."
+            />
+          )}
+
           <Field
             label="Optional caption / note"
             hint={`${note.length}/80 characters · encoded in interactive links only.`}
@@ -214,7 +259,11 @@ const ShareCardContent = () => {
 
         <div className="min-w-0 space-y-4">
           <Glass className="flex flex-col items-center justify-center p-5 sm:p-8" data-testid="share-card-preview">
-            <InteractiveResultCard payload={payload} photoUrl={showLocalPhoto ? localPhotoUrl : null} />
+            <InteractiveResultCard
+              payload={payload}
+              photoUrl={showLocalPhoto ? (isolateFace && cutoutDataUrl ? cutoutDataUrl : localPhotoUrl) : null}
+              cutoutClipPath={showLocalPhoto && isolateFace && !cutoutDataUrl ? cutoutClipPath : null}
+            />
           </Glass>
 
           <AdvancedSection

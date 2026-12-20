@@ -1,11 +1,24 @@
 import * as React from "react";
 import { motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { Box, Camera, Crosshair, Eye, EyeOff, ImagePlus, Layers, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  Box,
+  Camera,
+  Crosshair,
+  Eye,
+  EyeOff,
+  ImagePlus,
+  Layers,
+  RotateCcw,
+  Scissors,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { ImageWithOverlay, type OverlayPoint } from "@/components/analysis/ImageWithOverlay";
 import { ImageActions } from "@/components/analysis/ImageActions";
 import { Glass } from "@/components/ui/Glass";
 import { motionReduced } from "@/lib/liquidGlass";
+import { faceCutoutClipPath } from "@/lib/faceCutout";
 import { cn } from "@/lib/utils";
 import type { MetricOverlay } from "@facelab/domain/metrics/overlay";
 import type { MetricResult } from "@facelab/domain/metrics/types";
@@ -112,6 +125,7 @@ export const FaceStage = ({
   const [isDragging, setIsDragging] = React.useState(false);
   const [showOverview, setShowOverview] = React.useState(false);
   const [show3d, setShow3d] = React.useState(false);
+  const [isolateFace, setIsolateFace] = React.useState(false);
   const stageRef = React.useRef<HTMLDivElement>(null);
   const dragRef = React.useRef<{ pointerId: number; clientX: number; clientY: number; startPan: PanOffset } | null>(
     null,
@@ -119,15 +133,29 @@ export const FaceStage = ({
   const overviewOn = showOverview && !!overview;
   const canShow3d = view === "front" && has3dPreview(landmarkSet);
 
+  const cutoutClipPath = React.useMemo(() => {
+    if (view !== "front" || !image || !landmarkSet) return null;
+    return faceCutoutClipPath(landmarkSet, {
+      width: image.width,
+      height: image.height,
+      rotationDeg: image.rotation,
+    });
+  }, [view, image, landmarkSet]);
+
   React.useEffect(() => {
     if (!canShow3d) setShow3d(false);
   }, [canShow3d]);
+
+  React.useEffect(() => {
+    if (!cutoutClipPath) setIsolateFace(false);
+  }, [cutoutClipPath]);
 
   React.useEffect(() => {
     setUserZoom(MIN_USER_ZOOM);
     setPan({ x: 0, y: 0 });
     dragRef.current = null;
     setIsDragging(false);
+    setIsolateFace(false);
   }, [view, imageUrl]);
 
   React.useEffect(() => {
@@ -307,21 +335,48 @@ export const FaceStage = ({
               >
                 <div
                   className={
-                    quarterTurn ? "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" : "h-full w-full"
+                    quarterTurn
+                      ? "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+                      : "relative h-full w-full"
                   }
                   style={quarterTurn ? { width: `${(1 / aspect) * 100}%`, height: `${aspect * 100}%` } : undefined}
                 >
-                  <ImageWithOverlay
-                    src={imageUrl}
-                    width={image.width}
-                    height={image.height}
-                    rotation={image.rotation}
-                    viewportScale={composed.scale}
-                    primitives={primitives}
-                    points={allPoints}
-                    className="h-full w-full"
-                    alt={`${title}, ${viewLabel}`}
-                  />
+                  {isolateFace && cutoutClipPath && imageUrl && (
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute inset-0 overflow-hidden bg-[#0a0c12]"
+                      data-testid="stage-cutout-backdrop"
+                    >
+                      <img
+                        src={imageUrl}
+                        alt=""
+                        className="h-full w-full scale-110 object-cover blur-2xl brightness-[0.28] saturate-50"
+                      />
+                    </div>
+                  )}
+                  <div
+                    className="relative h-full w-full transition-[clip-path] duration-300"
+                    style={
+                      isolateFace && cutoutClipPath
+                        ? {
+                            clipPath: cutoutClipPath,
+                            filter: "drop-shadow(0 18px 34px rgba(0, 0, 0, 0.45))",
+                          }
+                        : undefined
+                    }
+                  >
+                    <ImageWithOverlay
+                      src={imageUrl}
+                      width={image.width}
+                      height={image.height}
+                      rotation={image.rotation}
+                      viewportScale={composed.scale}
+                      primitives={primitives}
+                      points={allPoints}
+                      className="h-full w-full"
+                      alt={`${title}, ${viewLabel}`}
+                    />
+                  </div>
                 </div>
               </motion.div>
             </div>
@@ -390,10 +445,26 @@ export const FaceStage = ({
                   title={L("3D preview (visual only)", "Podgląd 3D")}
                   onClick={() => setShow3d(true)}
                   data-testid="stage-3d-toggle"
-                  className="focusring inline-flex h-9 items-center gap-1.5 rounded-full border border-transparent bg-ink px-3 text-xs font-semibold text-canvas shadow-md transition-transform hover:scale-[1.03]"
+                  className="focusring inline-flex h-10 items-center gap-1.5 rounded-full border border-transparent bg-ink px-3.5 text-xs font-semibold text-canvas shadow-md transition-transform hover:scale-[1.03] sm:h-9 sm:px-3"
                 >
                   <Box className="h-3.5 w-3.5" />
                   <span>3D</span>
+                </button>
+              )}
+              {view === "front" && cutoutClipPath && imageUrl && (
+                <button
+                  type="button"
+                  aria-pressed={isolateFace}
+                  aria-label={L("Isolate face", "Wytnij tło")}
+                  title={L("Isolate face from background", "Wytnij tło wokół twarzy")}
+                  onClick={() => setIsolateFace((v) => !v)}
+                  data-testid="stage-cutout-toggle"
+                  className={cn(
+                    "lg lg-pill focusring flex h-10 w-10 items-center justify-center text-ink transition-colors sm:h-9 sm:w-9",
+                    isolateFace && "border-accent/60 bg-accent/20 text-accent",
+                  )}
+                >
+                  <Scissors className="h-4 w-4" />
                 </button>
               )}
               {overview && (
@@ -408,7 +479,7 @@ export const FaceStage = ({
                   }
                   onClick={() => setShowOverview((v) => !v)}
                   data-testid="stage-overview"
-                  className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
+                  className="lg lg-pill focusring flex h-10 w-10 items-center justify-center text-ink sm:h-9 sm:w-9"
                 >
                   <Layers className={showOverview ? "h-4 w-4 text-accent" : "h-4 w-4"} />
                 </button>
@@ -419,7 +490,7 @@ export const FaceStage = ({
                 aria-label={L("Show all landmarks", "Pokaż wszystkie punkty")}
                 title={L("Show all landmarks", "Pokaż wszystkie punkty")}
                 onClick={() => setShowAll((v) => !v)}
-                className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
+                className="lg lg-pill focusring flex h-10 w-10 items-center justify-center text-ink sm:h-9 sm:w-9"
               >
                 {showAll ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
               </button>
@@ -433,7 +504,7 @@ export const FaceStage = ({
                     : L("Showing the whole face. Click to follow", "Cała twarz")
                 }
                 onClick={() => setZoom((v) => !v)}
-                className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink"
+                className="lg lg-pill focusring flex h-10 w-10 items-center justify-center text-ink sm:h-9 sm:w-9"
               >
                 <Crosshair className="h-4 w-4" />
               </button>

@@ -1,11 +1,31 @@
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { useNavigate } from "react-router";
-import { Camera, Check, ChevronDown, Crop, Film, ImagePlus, Loader2, ScanFace, Trash2, Upload } from "lucide-react";
+import {
+  Camera,
+  Check,
+  ChevronDown,
+  Crop,
+  Film,
+  ImagePlus,
+  Loader2,
+  RefreshCw,
+  ScanFace,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { decodeBlobImage, decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
-import { detectLandmarks, mergeDetection, retargetDetectionRole, type DetectionResult } from "@/lib/detection";
+import {
+  clearDetectionCaches,
+  detectLandmarks,
+  mergeDetection,
+  resetLandmarker,
+  retargetDetectionRole,
+  type DetectionResult,
+} from "@/lib/detection";
+import { fuseMultiAngleMesh3d } from "@/lib/guidedCapture";
 import { classifyFaceCheck, classifyFaceCheckError } from "@/lib/photoCheck";
 import { classifyViewFromPose } from "@/lib/viewClassify";
 import { pickLocale, useLocale } from "@/lib/i18n";
@@ -36,6 +56,8 @@ interface Staged {
   /** Result of the face check; a profile without a detected frontal face is marked skipped. */
   face: FaceStatus | "skipped";
   faceWarnings: string[];
+  /** Actionable failure detail when still-photo detection did not produce landmarks. */
+  faceError?: string;
   cachedDetection?: DetectionResult;
   stabilizedSet?: LandmarkSet;
   stabilizedFrames?: number;
@@ -172,6 +194,7 @@ export default function NewAnalysisPage() {
 
         let nextFace: FaceStatus | "skipped";
         let nextWarnings: string[] = [];
+        let nextFaceError: string | undefined;
         if (retargetedResult) {
           const check = faceCheckForRole(retargetedResult, nextRole);
           nextFace = check.face;
@@ -179,6 +202,14 @@ export default function NewAnalysisPage() {
         } else {
           const errStatus = classifyFaceCheckError(error);
           nextFace = nextRole === "side" && errStatus === "none" ? "skipped" : errStatus;
+          if (nextFace === "none" || nextFace === "unavailable") {
+            const rawMsg = error instanceof Error ? error.message : "";
+            nextFaceError =
+              rawMsg.trim() ||
+              (nextFace === "none"
+                ? "No face landmarks were found on this photo."
+                : "Automatic detection could not load the landmark model.");
+          }
         }
 
         const updated = current.map((entry) =>
@@ -188,6 +219,7 @@ export default function NewAnalysisPage() {
                 role: nextRole,
                 face: nextFace,
                 faceWarnings: nextWarnings,
+                faceError: nextFaceError,
                 cachedDetection: retargetedResult ?? undefined,
               }
             : entry,
@@ -234,7 +266,12 @@ export default function NewAnalysisPage() {
       .catch((error: unknown) => applyDetection(null, error));
   }, [staged, detectConfig]);
 
-  const addFiles = async (files: FileList | File[], preferredRole?: ImageRole, precomputedSet?: LandmarkSet) => {
+  const addFiles = async (
+    files: FileList | File[],
+    preferredRole?: ImageRole,
+    precomputedSet?: LandmarkSet,
+    precomputedFrames?: number,
+  ) => {
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (list.length === 0) {
       toast.warn("No images found", "Supported formats: JPEG, PNG, WebP, HEIC (if your browser decodes it).");
@@ -270,7 +307,9 @@ export default function NewAnalysisPage() {
               quality,
               face: usePrecomputed ? "found" : "checking",
               faceWarnings: [],
-              ...(usePrecomputed && precomputedSet ? { stabilizedSet: precomputedSet, stabilizedFrames: 2 } : {}),
+              ...(usePrecomputed && precomputedSet
+                ? { stabilizedSet: precomputedSet, stabilizedFrames: precomputedFrames ?? 2 }
+                : {}),
             },
           ];
         });
@@ -607,9 +646,63 @@ export default function NewAnalysisPage() {
     }
   };
 
+  const retryDetection = React.useCallback(async (key: string) => {
+    clearDetectionCaches();
+    await resetLandmarker();
+    checkedRef.current.delete(key);
+    setStaged((current) =>
+      current.map((entry) =>
+        entry.key === key
+          ? {
+              ...entry,
+              face: "checking",
+              faceWarnings: [],
+              faceError: undefined,
+              cachedDetection: undefined,
+            }
+          : entry,
+      ),
+    );
+  }, []);
+
+  const scoreCapture = (item: GuidedCaptureItem): number => {
+    const pts = item.stabilizedSet ? Object.values(item.stabilizedSet.points) : [];
+    if (pts.length === 0) return 0;
+    const avgConf = pts.reduce((sum, p) => sum + (p.confidence ?? 0), 0) / pts.length;
+    return pts.length * 2 + avgConf * 20 + (item.stabilizedFrames ?? 0) * 3;
+  };
+
   const handleGuidedSweep = async (captures: GuidedCaptureItem[]) => {
-    for (const item of captures) {
-      await addFiles([item.file], item.mode, item.stabilizedSet);
+    const front = captures.find((c) => c.step === "front" || c.mode === "front");
+    const threeQuarters = captures.filter((c) => c.step === "threeQuarterLeft" || c.step === "threeQuarterRight");
+    const sides = captures.filter(
+      (c) => c.step === "sideLeft" || c.step === "sideRight" || (!c.step && c.mode === "side"),
+    );
+
+    const bestThreeQuarter = threeQuarters.sort((a, b) => scoreCapture(b) - scoreCapture(a))[0];
+    const bestSide = sides.sort((a, b) => scoreCapture(b) - scoreCapture(a))[0];
+
+    const extraSets = [...threeQuarters, ...sides]
+      .map((c) => c.stabilizedSet)
+      .filter((s): s is LandmarkSet => Boolean(s));
+
+    if (front) {
+      const fusedFront =
+        front.stabilizedSet && extraSets.length > 0
+          ? fuseMultiAngleMesh3d(front.stabilizedSet, extraSets)
+          : front.stabilizedSet;
+      await addFiles([front.file], "front", fusedFront, front.stabilizedFrames);
+    }
+    if (bestThreeQuarter) {
+      await addFiles(
+        [bestThreeQuarter.file],
+        "threeQuarter",
+        bestThreeQuarter.stabilizedSet,
+        bestThreeQuarter.stabilizedFrames,
+      );
+    }
+    if (bestSide) {
+      await addFiles([bestSide.file], "side", bestSide.stabilizedSet, bestSide.stabilizedFrames);
     }
   };
 
@@ -621,8 +714,8 @@ export default function NewAnalysisPage() {
         </h1>
         <p className="mt-1.5 max-w-xl text-[15px] leading-relaxed text-muted">
           {L(
-            "Start a quick live camera scan — Front first, then an optional Side profile. Everything stays private on your device.",
-            "Uruchom szybki skan kamerą na żywo — najpierw przód, potem opcjonalny profil. Wszystko zostaje prywatnie na Twoim urządzeniu.",
+            "Start a quick multi-angle live scan (Front → 3/4 → Profile). Everything stays private on your device.",
+            "Uruchom szybki wielokątowy skan na żywo (Przód → 3/4 → Profil). Wszystko zostaje prywatnie na Twoim urządzeniu.",
           )}
         </p>
       </div>
@@ -899,6 +992,26 @@ export default function NewAnalysisPage() {
                             <li key={idx}>{warning}</li>
                           ))}
                         </ul>
+                      )}
+                      {(entry.face === "none" || entry.face === "unavailable") && (
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/35 bg-warn/[0.06] px-2.5 py-2 text-xs">
+                          <span className="min-w-0 text-muted">
+                            {entry.faceError ??
+                              L(
+                                "Automatic detection did not finish cleanly. Retry or place points manually in the editor.",
+                                "Automatyczna detekcja nie powiodła się. Spróbuj ponownie lub ustaw punkty ręcznie w edytorze.",
+                              )}
+                          </span>
+                          <Button
+                            size="xs"
+                            variant="secondary"
+                            data-testid="retry-detection"
+                            onClick={() => void retryDetection(entry.key)}
+                            leadingIcon={<RefreshCw className="h-3 w-3" />}
+                          >
+                            {L("Retry detection", "Ponów detekcję")}
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </div>

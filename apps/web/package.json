@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/sync-mediapipe.mjs",
     "build": "vite build",
     "start": "vite preview",
     "typecheck": "tsc --noEmit",
