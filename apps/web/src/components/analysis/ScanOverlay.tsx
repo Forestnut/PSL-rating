@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { ScanFace } from "lucide-react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { pickLocale, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface ScanOverlayProps {
@@ -18,15 +19,18 @@ export interface ScanOverlayProps {
  * Full-screen dark-glass scanning overlay shown while creating an analysis and running local
  * multi-view landmark detection.
  */
-export function ScanOverlay({
-  open,
-  step = "Scanning face geometry…",
-  viewLabel,
-  progress = 0,
-  detail = "Everything runs locally in your browser. Nothing is uploaded.",
-  previewUrl,
-}: ScanOverlayProps) {
+export function ScanOverlay({ open, step, viewLabel, progress = 0, detail, previewUrl }: ScanOverlayProps) {
   const reduced = useReducedMotion();
+  const locale = useLocale();
+  const L = (en: string, pl: string) => pickLocale(locale, { en, pl });
+  const resolvedStep = step ?? L("Scanning face geometry…", "Skanowanie geometrii twarzy…");
+  const resolvedDetail =
+    detail ??
+    L(
+      "Everything runs locally in your browser. Nothing is uploaded.",
+      "Wszystko działa lokalnie w przeglądarce. Nic nie jest wysyłane.",
+    );
+  const resolvedViewLabel = viewLabel ?? L("Local scan", "Skan lokalny");
   const [portalTarget, setPortalTarget] = React.useState<HTMLElement | null>(null);
 
   React.useEffect(() => {
@@ -51,7 +55,7 @@ export function ScanOverlay({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
-      aria-label="Scanning photographs"
+      aria-label={L("Scanning photographs", "Skanowanie zdjęć")}
       data-testid="scan-overlay"
       data-reduced-motion={reduced ? "true" : "false"}
     >
@@ -65,7 +69,7 @@ export function ScanOverlay({
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-[0.1em] text-cyan-300">
             <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full bg-cyan-300", !reduced && "animate-pulse")} />
-            {viewLabel ?? "Local scan"}
+            {resolvedViewLabel}
           </span>
           <span className="numeric text-xs text-slate-400" data-testid="scan-percent">
             {`${pct}%`}
@@ -129,9 +133,9 @@ export function ScanOverlay({
 
         <div className="mt-5 text-center">
           <div className="text-base font-medium text-slate-100" role="status" aria-live="polite">
-            {step}
+            {resolvedStep}
           </div>
-          {detail && <p className="mt-1 text-xs leading-relaxed text-slate-400">{detail}</p>}
+          {resolvedDetail && <p className="mt-1 text-xs leading-relaxed text-slate-400">{resolvedDetail}</p>}
         </div>
 
         <div className="mt-5 space-y-1.5">
@@ -140,7 +144,7 @@ export function ScanOverlay({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={pct}
-            aria-label={step}
+            aria-label={resolvedStep}
             className="h-2 w-full overflow-hidden rounded-full bg-white/10"
           >
             <div

@@ -1,14 +1,15 @@
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { useNavigate } from "react-router";
-import { Camera, Check, Crop, Film, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Camera, Check, ChevronDown, Crop, Film, ImagePlus, Loader2, ScanFace, Trash2, Upload } from "lucide-react";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
 import { decodeBlobImage, decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
 import { detectLandmarks, mergeDetection, retargetDetectionRole, type DetectionResult } from "@/lib/detection";
 import { classifyFaceCheck, classifyFaceCheckError } from "@/lib/photoCheck";
 import { classifyViewFromPose } from "@/lib/viewClassify";
-import { GuidedCamera } from "@/components/analysis/GuidedCamera";
+import { pickLocale, useLocale } from "@/lib/i18n";
+import { GuidedCamera, type GuidedCaptureItem } from "@/components/analysis/GuidedCamera";
 import { PhotoPrep, type FaceStatus } from "@/components/analysis/PhotoPrep";
 import { ScanOverlay } from "@/components/analysis/ScanOverlay";
 import { SexChoice } from "@/components/analysis/SexChoice";
@@ -73,13 +74,9 @@ const scaleDetectionToDimensions = (
   return { ...detection, points };
 };
 
-const ROLE_OPTIONS = [
-  { value: "front" as const, label: "Front" },
-  { value: "threeQuarter" as const, label: "Three-quarter" },
-  { value: "side" as const, label: "Side" },
-];
-
 export default function NewAnalysisPage() {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const navigate = useNavigate();
   const createAnalysis = useAnalysisStore((s) => s.createAnalysis);
   const patch = useAnalysisStore((s) => s.patch);
@@ -88,6 +85,15 @@ export default function NewAnalysisPage() {
   const profiles = useProfiles();
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.update);
+
+  const roleOptions = React.useMemo(
+    () => [
+      { value: "front" as const, label: locale === "pl" ? "Przód" : "Front" },
+      { value: "threeQuarter" as const, label: locale === "pl" ? "3/4" : "Three-quarter" },
+      { value: "side" as const, label: locale === "pl" ? "Profil" : "Side" },
+    ],
+    [locale],
+  );
 
   const [staged, setStaged] = React.useState<Staged[]>([]);
   const [dragging, setDragging] = React.useState(false);
@@ -601,78 +607,173 @@ export default function NewAnalysisPage() {
     }
   };
 
+  const handleGuidedSweep = async (captures: GuidedCaptureItem[]) => {
+    for (const item of captures) {
+      await addFiles([item.file], item.mode, item.stabilizedSet);
+    }
+  };
+
   return (
     <Page width="form">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">New analysis</h1>
-        <p className="mt-1 max-w-xl text-[15px] leading-relaxed text-muted">
-          Add a straight-on front photo and, if you have one, a true profile. Everything stays on this device.
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          {L("Scan your face", "Zeskanuj swoją twarz")}
+        </h1>
+        <p className="mt-1.5 max-w-xl text-[15px] leading-relaxed text-muted">
+          {L(
+            "Start a quick live camera scan — Front first, then an optional Side profile. Everything stays private on your device.",
+            "Uruchom szybki skan kamerą na żywo — najpierw przód, potem opcjonalny profil. Wszystko zostaje prywatnie na Twoim urządzeniu.",
+          )}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
-        <div className="space-y-3">
-          <div
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-              event.preventDefault();
-              setDragging(false);
-              void addFiles(event.dataTransfer.files);
-            }}
-            className={cn(
-              "flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-6 py-16 text-center transition-colors",
-              dragging ? "border-accent/60 bg-accent/[0.04]" : "border-line bg-panel/40 hover:border-faint/50",
-            )}
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-raised text-muted">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.55fr_1fr]">
+        <div className="space-y-4">
+          {cameraOpen ? (
+            <GuidedCamera
+              open={cameraOpen}
+              inline
+              sweep
+              onCancel={() => setCameraOpen(false)}
+              onCapture={(file, mode, stabilized) => addFiles([file], mode, stabilized)}
+              onSweepComplete={handleGuidedSweep}
+            />
+          ) : (
+            <div
+              data-testid="live-scan-hero"
+              className="relative overflow-hidden rounded-3xl border border-line/85 bg-[#090b10] p-6 text-slate-100 shadow-pop sm:p-8"
+            >
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -right-14 -top-14 h-56 w-56 rounded-full bg-cyan-500/15 blur-3xl"
+              />
+              <div className="relative flex flex-col items-center gap-5 text-center sm:flex-row sm:items-center sm:text-left">
+                <div className="relative flex h-28 w-28 shrink-0 items-center justify-center rounded-full border border-cyan-400/35 bg-cyan-400/10">
+                  <div
+                    aria-hidden
+                    className="absolute inset-1.5 rounded-full border border-dashed border-cyan-300/45"
+                  />
+                  <ScanFace className="h-12 w-12 text-cyan-200" aria-hidden />
+                </div>
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+                    {L("Recommended · FaceID-style sweep", "Zalecane · skan w stylu FaceID")}
+                  </div>
+                  <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+                    {L("Live guided face scan", "Skan twarzy na żywo")}
+                  </h2>
+                  <p className="max-w-md text-sm leading-relaxed text-slate-300">
+                    {L(
+                      "Auto-checks framing, angle, and lighting with a guided ring: look straight ahead, then turn gently to profile.",
+                      "Pierścień prowadzący sam sprawdzi kadr, kąt i światło: spójrz prosto, potem delikatnie obróć głowę bokiem.",
+                    )}
+                  </p>
+                  <div className="pt-1">
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      onClick={() => setCameraOpen(true)}
+                      leadingIcon={<Camera className="h-4 w-4" />}
+                      data-testid="start-live-scan"
+                    >
+                      {L("Start Live Scan", "Rozpocznij skan na żywo")}
+                    </Button>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="text-[17px] font-semibold text-ink">Drop images here</div>
-            <div className="text-[14px] text-muted">or choose files from your device. JPEG, PNG or WebP.</div>
-            <div className="flex flex-wrap justify-center gap-2">
+          )}
+
+          {/* Secondary options: Gallery upload & short video clip */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragging(false);
+                void addFiles(event.dataTransfer.files);
+              }}
+              className={cn(
+                "flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-colors",
+                dragging ? "border-accent bg-accent/10" : "border-line/85 bg-panel hover:border-faint/60",
+              )}
+            >
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                  ) : (
+                    <Upload className="h-4 w-4 text-accent" />
+                  )}
+                  <span>{L("Upload from gallery", "Dodaj zdjęcia z galerii")}</span>
+                </div>
+                <p className="text-xs leading-relaxed text-muted">
+                  {L(
+                    "Drop photos here or choose JPEG, PNG or WebP files.",
+                    "Upuść zdjęcia tutaj lub wybierz pliki JPEG, PNG, WebP.",
+                  )}
+                </p>
+              </div>
               <Button
-                variant="primary"
+                variant="secondary"
+                size="sm"
                 onClick={() => inputRef.current?.click()}
                 leadingIcon={<ImagePlus className="h-4 w-4" />}
               >
-                Choose files
+                {L("Choose files", "Wybierz zdjęcia")}
               </Button>
+            </div>
+
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-line/85 bg-panel p-4 transition-colors hover:border-faint/60">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <Film className="h-4 w-4 text-accent" />
+                  <span>{L("Scan a short video", "Zeskanuj krótki film")}</span>
+                </div>
+                <p className="text-xs leading-relaxed text-muted">
+                  {L(
+                    "Extract stabilized Front, 3/4 and Side frames from a 3–15s clip.",
+                    "Wyciągnij ustabilizowane klatki z krótkiego nagrania 3–15 s.",
+                  )}
+                </p>
+              </div>
               <Button
                 variant="secondary"
-                onClick={() => setCameraOpen(true)}
-                leadingIcon={<Camera className="h-4 w-4" />}
-              >
-                Take a guided photo
-              </Button>
-              <Button
-                variant="secondary"
+                size="sm"
                 onClick={() => setVideoScanOpen(true)}
                 leadingIcon={<Film className="h-4 w-4" />}
                 data-testid="open-video-scan"
               >
-                Scan a short video
+                {L("Select video clip", "Wybierz wideo")}
               </Button>
             </div>
-            <FileInput
-              ref={inputRef}
-              variant="hidden"
-              accept="image/*"
-              multiple
-              ariaLabel="Choose photographs"
-              onFiles={(files) => void addFiles(files)}
-            />
-            {progress && <div className="text-xs text-accent">{progress}</div>}
           </div>
+
+          <FileInput
+            ref={inputRef}
+            variant="hidden"
+            accept="image/*"
+            multiple
+            ariaLabel={L("Choose photographs", "Wybierz zdjęcia")}
+            onFiles={(files) => void addFiles(files)}
+          />
+          {progress && <div className="text-xs text-accent">{progress}</div>}
 
           {staged.length > 0 && (
             <Panel>
               <PanelHeader
-                title={`${staged.length} image${staged.length === 1 ? "" : "s"} staged`}
-                subtitle="Assign one role per image. Role decides which metrics are evaluated."
+                title={L(
+                  `${staged.length} image${staged.length === 1 ? "" : "s"} staged`,
+                  `Gotowe zdjęcia: ${staged.length}`,
+                )}
+                subtitle={L(
+                  "Assign one role per image. Role decides which metrics are evaluated.",
+                  "Przypisz jedną rolę do każdego zdjęcia.",
+                )}
                 dense
               />
               <div className="divide-y divide-line">
@@ -692,17 +793,27 @@ export default function NewAnalysisPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="truncate text-base text-ink">{entry.decoded.fileName ?? "Image"}</div>
+                          <div className="truncate text-base text-ink">
+                            {entry.decoded.fileName ?? L("Image", "Zdjęcie")}
+                          </div>
                           <div className="text-xs text-faint">
                             {entry.decoded.width} × {entry.decoded.height} · {formatBytes(entry.decoded.sizeBytes)} ·{" "}
                             {entry.decoded.mimeType.replace("image/", "").toUpperCase()}
                           </div>
                         </div>
                         <div className="flex shrink-0 gap-1">
-                          <IconButton label="Crop and rotate" size="xs" onClick={() => setPrepKey(entry.key)}>
+                          <IconButton
+                            label={L("Crop and rotate", "Przytnij i obróć")}
+                            size="xs"
+                            onClick={() => setPrepKey(entry.key)}
+                          >
                             <Crop className="h-3.5 w-3.5" />
                           </IconButton>
-                          <IconButton label="Remove image" size="xs" onClick={() => removeStaged(entry.key)}>
+                          <IconButton
+                            label={L("Remove image", "Usuń zdjęcie")}
+                            size="xs"
+                            onClick={() => removeStaged(entry.key)}
+                          >
                             <Trash2 className="h-3.5 w-3.5" />
                           </IconButton>
                         </div>
@@ -711,12 +822,12 @@ export default function NewAnalysisPage() {
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <SegmentedControl
                           value={entry.role}
-                          options={ROLE_OPTIONS}
+                          options={roleOptions}
                           onChange={(role) => updateRole(entry.key, role)}
                           size="sm"
                         />
                         <span className="flex items-center gap-1.5 text-xs text-faint">
-                          quality <ConfidenceBar value={entry.quality.overall / 100} showLabel />
+                          {L("quality", "jakość")} <ConfidenceBar value={entry.quality.overall / 100} showLabel />
                         </span>
                       </div>
 
@@ -730,35 +841,56 @@ export default function NewAnalysisPage() {
                             {issue.message}
                           </Badge>
                         ))}
-                        {entry.face === "checking" && <Badge tone="neutral">checking face…</Badge>}
-                        {entry.face === "found" && <Badge tone="good">face found</Badge>}
-                        {entry.stabilizedFrames && entry.stabilizedFrames >= 2 && (
-                          <Badge tone="measured">{`stabilized · ${entry.stabilizedFrames} frames`}</Badge>
+                        {entry.face === "checking" && (
+                          <Badge tone="neutral">{L("checking face…", "sprawdzanie twarzy…")}</Badge>
                         )}
-                        {entry.face === "multiple" && <Badge tone="warn">more than one face</Badge>}
+                        {entry.face === "found" && <Badge tone="good">{L("face found", "twarz wykryta")}</Badge>}
+                        {entry.stabilizedFrames && entry.stabilizedFrames >= 2 && (
+                          <Badge tone="measured">
+                            {L(
+                              `stabilized · ${entry.stabilizedFrames} frames`,
+                              `ustabilizowane · ${entry.stabilizedFrames} klatek`,
+                            )}
+                          </Badge>
+                        )}
+                        {entry.face === "multiple" && (
+                          <Badge tone="warn">{L("more than one face", "więcej niż 1 twarz")}</Badge>
+                        )}
                         {entry.face === "none" && (
-                          <Badge tone="warn" title="You can still place the points by hand in the editor.">
-                            no face found
+                          <Badge
+                            tone="warn"
+                            title={L(
+                              "You can still place the points by hand in the editor.",
+                              "Możesz ustawić punkty ręcznie w edytorze.",
+                            )}
+                          >
+                            {L("no face found", "nie wykryto twarzy")}
                           </Badge>
                         )}
                         {entry.face === "skipped" && (
                           <Badge
                             tone="accent"
-                            title="Frontal detection could not lock onto this profile. You can place profile landmarks manually in the editor."
+                            title={L(
+                              "Frontal detection could not lock onto this profile. You can place profile landmarks manually in the editor.",
+                              "Możesz ustawić punkty profilu ręcznie w edytorze.",
+                            )}
                           >
-                            side profile · manual points available
+                            {L("side profile · manual points available", "profil · tryb ręczny dostępny")}
                           </Badge>
                         )}
                         {entry.face === "unavailable" && (
                           <Badge
                             tone="neutral"
-                            title="Automatic detection could not run in this environment; manual placement still works."
+                            title={L(
+                              "Automatic detection could not run in this environment; manual placement still works.",
+                              "Detekcja automatyczna niedostępna — możesz ustawić punkty ręcznie.",
+                            )}
                           >
-                            detector unavailable
+                            {L("detector unavailable", "detektor niedostępny")}
                           </Badge>
                         )}
                         {entry.quality.issues.length === 0 && entry.faceWarnings.length === 0 && (
-                          <Badge tone="good">no issues detected</Badge>
+                          <Badge tone="good">{L("no issues detected", "bez zastrzeżeń")}</Badge>
                         )}
                       </div>
                       {entry.faceWarnings.length > 0 && (
@@ -778,26 +910,20 @@ export default function NewAnalysisPage() {
 
         <div className="space-y-3">
           <Panel>
-            <PanelHeader title="Analysis setup" dense />
-            <div className="space-y-3 p-3">
-              <Field label="Name" hint="Used in history, compare and reports.">
+            <PanelHeader title={L("Analysis setup", "Ustawienia analizy")} dense />
+            <div className="space-y-3.5 p-4">
+              <Field
+                label={L("Name", "Nazwa")}
+                hint={L("Used in history, compare and reports.", "Widoczna w historii, porównaniach i raportach.")}
+              >
                 <Input
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder={`Analysis ${new Date().toLocaleDateString()}`}
+                  placeholder={L(
+                    `Analysis ${new Date().toLocaleDateString()}`,
+                    `Analiza ${new Date().toLocaleDateString()}`,
+                  )}
                 />
-              </Field>
-              <Field
-                label="Scoring profile"
-                hint="The profile is snapshotted into the analysis; editing it later will not rewrite this record."
-              >
-                <Select value={profileId} onChange={(event) => setProfileId(event.target.value)}>
-                  {profiles.map((profile) => (
-                    <option key={profile.id} value={profile.id}>
-                      {profile.name}
-                    </option>
-                  ))}
-                </Select>
               </Field>
               <SexChoice
                 value={targetSex}
@@ -812,6 +938,29 @@ export default function NewAnalysisPage() {
                   setSexSkipped(true);
                 }}
               />
+              <details className="group rounded-xl border border-line/80 bg-canvas/50 px-3 py-2">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-muted hover:text-ink">
+                  <span>{L("Advanced · Scoring profile", "Zaawansowane · profil oceny")}</span>
+                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden />
+                </summary>
+                <div className="pt-3">
+                  <Field
+                    label={L("Scoring profile", "Profil oceny")}
+                    hint={L(
+                      "The profile is snapshotted into the analysis; editing it later will not rewrite this record.",
+                      "Profil zostaje zapisany w tej analizie na stałe.",
+                    )}
+                  >
+                    <Select value={profileId} onChange={(event) => setProfileId(event.target.value)}>
+                      {profiles.map((profile) => (
+                        <option key={profile.id} value={profile.id}>
+                          {profile.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+              </details>
               <Button
                 variant="primary"
                 className="w-full"
@@ -820,41 +969,50 @@ export default function NewAnalysisPage() {
                 onClick={() => void handleCreate()}
                 leadingIcon={!busy ? <Check className="h-4 w-4" /> : undefined}
               >
-                Create analysis
+                {L("Create analysis", "Utwórz analizę")}
               </Button>
               {!sexAnswered && staged.length > 0 && (
-                <p className="text-sm text-faint">Choose one above (or “Prefer not to say”) to continue.</p>
+                <p className="text-sm text-faint">
+                  {L(
+                    "Choose one above (or “Prefer not to say”) to continue.",
+                    "Wybierz jedną z opcji powyżej (lub „Wolę nie podawać”), aby kontynuować.",
+                  )}
+                </p>
               )}
               {duplicateRole && (
-                <p className="text-sm text-warn">Each role can only be used once — remove or re-assign a duplicate.</p>
+                <p className="text-sm text-warn">
+                  {L(
+                    "Each role can only be used once — remove or re-assign a duplicate.",
+                    "Każdą rolę można przypisać tylko raz — usuń duplikat.",
+                  )}
+                </p>
               )}
               {!hasFront && staged.length > 0 && (
                 <p className="text-sm text-faint">
-                  No front view assigned: front metrics will be unavailable, but profile metrics still work.
+                  {L(
+                    "No front view assigned: front metrics will be unavailable, but profile metrics still work.",
+                    "Brak zdjęcia z przodu: metryki profilu nadal będą działać.",
+                  )}
                 </p>
               )}
             </div>
           </Panel>
 
           <p className="text-[13px] leading-relaxed text-muted">
-            Tip: shoot with the rear camera at arm&apos;s length, level with the face, in soft light. A close selfie
-            widens the nose and skews width ratios, and head rotation inflates asymmetry. Detection runs in your
-            browser; if it is unavailable the editor switches to guided manual placement.
+            {L(
+              "Tip: hold your phone at arm's length at eye level in soft, even light. Everything runs privately inside your browser.",
+              "Wskazówka: trzymaj telefon na długość ręki, na wysokości oczu, w równym świetle. Wszystko działa lokalnie w przeglądarce.",
+            )}
           </p>
         </div>
       </div>
       <PhotoPrep
         open={prepKey !== null}
         image={staged.find((entry) => entry.key === prepKey)?.decoded ?? null}
-        title="Crop and rotate"
-        confirmLabel="Apply"
+        title={L("Crop and rotate", "Przytnij i obróć")}
+        confirmLabel={L("Apply", "Zastosuj")}
         onCancel={() => setPrepKey(null)}
         onConfirm={({ blob }) => (prepKey ? applyPrep(prepKey, blob) : undefined)}
-      />
-      <GuidedCamera
-        open={cameraOpen}
-        onCancel={() => setCameraOpen(false)}
-        onCapture={(file, mode, stabilized) => addFiles([file], mode, stabilized)}
       />
       <VideoScanImport
         open={videoScanOpen}

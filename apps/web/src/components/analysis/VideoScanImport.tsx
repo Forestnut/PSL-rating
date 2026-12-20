@@ -10,6 +10,7 @@ import {
   type UploadedVideoScanResult,
   type VideoScanProgress,
 } from "@/lib/videoScanner";
+import { pickLocale, useLocale } from "@/lib/i18n";
 import { useSettingsStore } from "@/store/settings";
 import { VIEW_LABEL, type ViewType } from "@facelab/domain/landmarks/types";
 import { formatBytes } from "@/lib/utils";
@@ -20,18 +21,20 @@ export interface VideoScanImportProps {
   onComplete: (result: UploadedVideoScanResult, fileName: string) => void | Promise<void>;
 }
 
-const STAGE_LABEL: Record<VideoScanProgress["stage"], string> = {
-  loading: "Loading local MediaPipe video detector…",
-  sampling: "Sampling frames & checking pose/sharpness…",
-  stabilizing: "Running multi-frame landmark stabilization…",
-  done: "Stabilized scan ready",
-};
-
 const VIEW_ORDER: readonly ViewType[] = ["front", "threeQuarter", "side"];
 
 export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportProps) {
+  const locale = useLocale();
+  const L = (en: string, pl: string) => pickLocale(locale, { en, pl });
   const detection = useSettingsStore((s) => s.settings.detection);
   const abortRef = React.useRef<AbortController | null>(null);
+
+  const stageLabel: Record<VideoScanProgress["stage"], string> = {
+    loading: L("Loading local MediaPipe video detector…", "Ładowanie lokalnego detektora wideo…"),
+    sampling: L("Sampling frames & checking pose/sharpness…", "Wybieranie klatek i sprawdzanie ostrości…"),
+    stabilizing: L("Running multi-frame landmark stabilization…", "Stabilizacja punktów z wielu klatek…"),
+    done: L("Stabilized scan ready", "Ustabilizowany skan gotowy"),
+  };
 
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -65,7 +68,7 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
 
     const check = isSupportedVideoFile(file);
     if (!check.ok) {
-      setError(check.reason ?? "Unsupported video file.");
+      setError(check.reason ?? L("Unsupported video file.", "Nieobsługiwany format wideo."));
       setSelectedFile(null);
       setResult(null);
       return;
@@ -91,12 +94,15 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
       setResult(scanned);
       if (scanned.report.coveredViews.length === 0) {
         setError(
-          "No clear face frames were detected in this clip. Try a well-lit 3–10 second clip pausing briefly facing forward.",
+          L(
+            "No clear face frames were detected in this clip. Try a well-lit 3–10 second clip pausing briefly facing forward.",
+            "Nie wykryto wyraźnych klatek twarzy. Nagraj dobrze oświetlony klip 3–10 s z krótką pauzą przodem.",
+          ),
         );
       }
     } catch (err: unknown) {
       if (controller.signal.aborted) return;
-      setError(err instanceof Error ? err.message : "Could not scan the uploaded video.");
+      setError(err instanceof Error ? err.message : L("Could not scan the uploaded video.", "Błąd analizy wideo."));
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -119,7 +125,7 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
       await onComplete(result, selectedFile?.name ?? "video-scan.mp4");
       onClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not stage extracted frames.");
+      setError(err instanceof Error ? err.message : L("Could not stage extracted frames.", "Błąd dodawania klatek."));
     } finally {
       setApplying(false);
     }
@@ -135,8 +141,11 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
         onClose();
       }}
       size="lg"
-      title="Scan a short video"
-      description="Extract and stabilize Front, 3/4, and Side frames from a short .mp4, .webm, or .mov clip."
+      title={L("Scan a short video", "Zeskanuj krótki klip wideo")}
+      description={L(
+        "Extract and stabilize Front, 3/4, and Side frames from a short .mp4, .webm, or .mov clip.",
+        "Wyciągnij i ustabilizuj klatki Przód, 3/4 i Profil z krótkiego nagrania .mp4, .webm lub .mov.",
+      )}
       footer={
         <>
           <Button
@@ -147,7 +156,7 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
             }}
             disabled={applying}
           >
-            Cancel
+            {L("Cancel", "Anuluj")}
           </Button>
           {result && result.report.coveredViews.length > 0 && (
             <Button
@@ -157,7 +166,7 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
               leadingIcon={<CheckCircle2 className="h-4 w-4" />}
               data-testid="video-scan-apply"
             >
-              Stage stabilized frames
+              {L("Stage stabilized frames", "Użyj wykrytych klatek")}
             </Button>
           )}
         </>
@@ -169,16 +178,21 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-sm font-medium text-ink">
                 <Film className="h-4 w-4 text-accent" />
-                <span>Choose a 3–15 second clip</span>
+                <span>{L("Choose a 3–15 second clip", "Wybierz klip 3–15 sekund")}</span>
               </div>
               <p className="text-xs leading-relaxed text-muted">
-                Pause 1 second looking straight ahead, then turn gently to 3/4 and profile in soft, even lighting.
+                {L(
+                  "Pause 1 second looking straight ahead, then turn gently to 3/4 and profile in soft, even lighting.",
+                  "Zatrzymaj się na sekundę przodem, a następnie delikatnie obróć do 3/4 i profilu w równym świetle.",
+                )}
               </p>
             </div>
             <FileInput
               variant="button"
               accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
-              label={selectedFile ? "Choose another clip" : "Select video clip"}
+              label={
+                selectedFile ? L("Choose another clip", "Wybierz inny klip") : L("Select video clip", "Wybierz wideo")
+              }
               icon={<Film className="h-4 w-4" />}
               disabled={scanning || applying}
               onFiles={(files) => void handleFiles(files)}
@@ -198,7 +212,7 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="flex items-center gap-2 font-medium text-ink">
                 <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                {STAGE_LABEL[progress.stage]}
+                {stageLabel[progress.stage]}
               </span>
               <span className="numeric text-xs text-muted">{`${pct}%`}</span>
             </div>
@@ -212,9 +226,11 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
               <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
             </div>
             <div className="flex items-center justify-between text-xs text-muted">
-              <span>{`Frame ${progress.current} of ${progress.total}`}</span>
+              <span>
+                {L(`Frame ${progress.current} of ${progress.total}`, `Klatka ${progress.current} z ${progress.total}`)}
+              </span>
               <Button size="xs" variant="ghost" onClick={handleCancelScan} leadingIcon={<X className="h-3 w-3" />}>
-                Stop scan
+                {L("Stop scan", "Zatrzymaj")}
               </Button>
             </div>
           </div>
@@ -232,9 +248,14 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-medium text-ink">
                 <Sparkles className="h-4 w-4 text-accent" />
-                <span>Multi-frame stabilization summary</span>
+                <span>{L("Multi-frame stabilization summary", "Podsumowanie stabilizacji klatek")}</span>
               </div>
-              <Badge tone="neutral">{`${result.report.usableFrames} / ${result.report.totalFrames} usable frames`}</Badge>
+              <Badge tone="neutral">
+                {L(
+                  `${result.report.usableFrames} / ${result.report.totalFrames} usable frames`,
+                  `${result.report.usableFrames} / ${result.report.totalFrames} dobrych klatek`,
+                )}
+              </Badge>
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -244,7 +265,7 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
                   return (
                     <div key={view} className="rounded-lg border border-line/70 bg-canvas/50 p-3 text-xs">
                       <div className="font-medium text-muted">{VIEW_LABEL[view]}</div>
-                      <div className="mt-1 text-faint">Not captured in clip</div>
+                      <div className="mt-1 text-faint">{L("Not captured in clip", "Brak ujęcia w klipie")}</div>
                     </div>
                   );
                 }
@@ -253,10 +274,15 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
                   <div key={view} className="rounded-lg border border-line bg-raised/60 p-3 text-xs">
                     <div className="flex items-center justify-between gap-1">
                       <span className="font-medium text-ink">{VIEW_LABEL[view]}</span>
-                      <Badge tone={stabilityPct >= 65 ? "good" : "warn"}>{`${stabilityPct}% stable`}</Badge>
+                      <Badge tone={stabilityPct >= 65 ? "good" : "warn"}>
+                        {L(`${stabilityPct}% stable`, `${stabilityPct}% stabilne`)}
+                      </Badge>
                     </div>
                     <div className="mt-1.5 text-muted">
-                      {`${scan.candidateCount} frame${scan.candidateCount === 1 ? "" : "s"} fused · quality ${Math.round(scan.bestScore)}/100`}
+                      {L(
+                        `${scan.candidateCount} frame${scan.candidateCount === 1 ? "" : "s"} fused · quality ${Math.round(scan.bestScore)}/100`,
+                        `${scan.candidateCount} klatek · jakość ${Math.round(scan.bestScore)}/100`,
+                      )}
                     </div>
                   </div>
                 );
@@ -276,8 +302,10 @@ export function VideoScanImport({ open, onClose, onComplete }: VideoScanImportPr
         <div className="flex items-start gap-2 text-xs leading-relaxed text-muted">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" />
           <span>
-            100% local in-browser processing — your video never leaves this device. Even lighting and minimal motion
-            give the cleanest landmark stabilization.
+            {L(
+              "100% local in-browser processing — your video never leaves this device. Even lighting and minimal motion give the cleanest landmark stabilization.",
+              "100% lokalne przetwarzanie w przeglądarce — wideo nigdy nie opuszcza urządzenia.",
+            )}
           </span>
         </div>
       </div>
