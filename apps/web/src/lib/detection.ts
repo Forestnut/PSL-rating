@@ -93,6 +93,7 @@ export const DEFAULT_MODEL_URLS = [
 ];
 
 export const DEFAULT_WASM_BASE = "/mediapipe/wasm";
+export const DEFAULT_WASM_FALLBACK_BASE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
 
 /** Upper bound for the detection texture; landmarks are normalised, so no precision is lost. */
 export const DETECTION_MAX_EDGE = 1024;
@@ -245,6 +246,9 @@ export const hintForFailure = (error: unknown): string => {
   if (/webgl|gpu|texture|texImage2D/i.test(message)) {
     return "The GPU delegate failed while processing the image. FaceLab retries on the CPU automatically; if this persists, switch the delegate back to CPU (the default) in Settings → Detection.";
   }
+  if (/(zip archive|MediaPipeTasksStatus\s*=?\s*['"]?104|not a valid.*model)/i.test(message)) {
+    return "The downloaded landmark model was not a valid .task archive (often caused by a missing file rewritten to an HTML page). Place face_landmarker.task in public/models/ or allow the CDN download, then retry.";
+  }
   if (/(wasm|abort|compile|instantiate)/i.test(message)) {
     return "The WebAssembly runtime could not start. Make sure the files in /mediapipe/wasm are served (application/wasm), that the page is not blocking WASM, and disable extensions that interfere with WebAssembly.";
   }
@@ -257,8 +261,8 @@ export const hintForFailure = (error: unknown): string => {
 // ------------------------------------------------------------------------------------- model URLs
 
 /**
- * `available` — reachable and readable (CORS included).
- * `missing` — the server answered 404/410.
+ * `available` — reachable and readable (CORS included), and not an HTML/text SPA fallback.
+ * `missing` — the server answered 404/410, or returned HTML/non-ZIP content for a `.task` archive.
  * `blocked` — reachable, but unreadable cross-origin: MediaPipe cannot download it either.
  * `unknown` — the probe itself failed; let MediaPipe try anyway.
  */
@@ -270,20 +274,38 @@ export interface ModelProbe {
   status: ProbeStatus;
   httpStatus: number | null;
   contentType: string | null;
-  method: "HEAD" | "no-cors" | "none";
+  method: "HEAD" | "GET" | "no-cors" | "none";
 }
 
+export interface ValidatedModelAsset {
+  probe: ModelProbe;
+  /** Validated `.task` ZIP bytes when fetched via GET; `null` when unavailable (e.g. stand-in mocks). */
+  buffer: Uint8Array | null;
+}
+
+const INVALID_MODEL_CONTENT_TYPE_RE = /^(text\/(html|plain)|application\/(xhtml\+xml|json|xml))/i;
+
+/** Returns true when a server responded with HTML/plain text/JSON instead of a binary `.task` archive. */
+export const isInvalidModelContentType = (contentType: string | null): boolean =>
+  Boolean(contentType && INVALID_MODEL_CONTENT_TYPE_RE.test(contentType.trim()));
+
+/** Verifies the PK ZIP magic header required by MediaPipe `.task` archives. */
+export const hasZipHeader = (bytes: Uint8Array): boolean =>
+  bytes.byteLength >= 4 &&
+  bytes[0] === 0x50 &&
+  bytes[1] === 0x4b &&
+  (bytes[2] === 0x03 || bytes[2] === 0x05 || bytes[2] === 0x07);
+
 const probeCache = new Map<string, { promise: Promise<ModelProbe>; at: number }>();
+const modelBufferCache = new Map<string, Promise<Uint8Array>>();
 /** Negative results expire: a user can add the model file while the app is open. */
 const PROBE_TTL_MS = 30_000;
 
 /**
  * Probes a model URL without downloading the model.
  *
- * `HEAD` is cheap and tells us the status plus the content type — which is what distinguishes "the
- * file is there" from "a 200 HTML error page is there". A CORS/network failure falls back to an opaque
- * `no-cors` request: if that succeeds the asset is reachable but unreadable, which MediaPipe cannot
- * use either (`blocked`), and if both fail the probe is inconclusive.
+ * `HEAD` is cheap and tells us the status plus the content type — an HTTP 200 carrying `text/html`
+ * (SPA fallback rewrite) is classified as `missing` so MediaPipe never receives `index.html`.
  */
 export const probeModelAsset = (url: string): Promise<ModelProbe> => {
   if (typeof fetch === "undefined") {
@@ -296,7 +318,12 @@ export const probeModelAsset = (url: string): Promise<ModelProbe> => {
     try {
       const response = await fetch(url, { method: "HEAD", cache: "no-store" });
       const contentType = response.headers?.get?.("content-type") ?? null;
-      if (response.ok) return { url, status: "available", httpStatus: response.status, contentType, method: "HEAD" };
+      if (response.ok) {
+        if (isInvalidModelContentType(contentType)) {
+          return { url, status: "missing", httpStatus: response.status, contentType, method: "HEAD" };
+        }
+        return { url, status: "available", httpStatus: response.status, contentType, method: "HEAD" };
+      }
       if (response.status === 404 || response.status === 410) {
         return { url, status: "missing", httpStatus: response.status, contentType, method: "HEAD" };
       }
@@ -317,12 +344,96 @@ export const probeModelAsset = (url: string): Promise<ModelProbe> => {
   return probe;
 };
 
+/**
+ * Fetches and validates a `.task` archive in a SINGLE request (no separate HEAD round-trip).
+ * Rejects SPA HTML fallbacks and non-ZIP payloads before MediaPipe ever tries to open them.
+ */
+export const resolveValidatedModelAsset = async (url: string): Promise<ValidatedModelAsset> => {
+  if (typeof fetch === "undefined") {
+    return {
+      probe: { url, status: "unknown", httpStatus: null, contentType: null, method: "none" },
+      buffer: null,
+    };
+  }
+
+  const cachedBytes = modelBufferCache.get(url);
+  if (cachedBytes) {
+    try {
+      const bytes = await cachedBytes;
+      return {
+        probe: { url, status: "available", httpStatus: 200, contentType: "application/octet-stream", method: "GET" },
+        buffer: bytes,
+      };
+    } catch {
+      modelBufferCache.delete(url);
+    }
+  }
+
+  try {
+    const response = await fetch(url, { cache: "default" });
+    const contentType = response.headers?.get?.("content-type") ?? null;
+    if (!response.ok) {
+      const status: ProbeStatus =
+        response.status === 404 || response.status === 410
+          ? "missing"
+          : response.status === 403 || response.status === 405
+            ? "blocked"
+            : "unknown";
+      return { probe: { url, status, httpStatus: response.status, contentType, method: "GET" }, buffer: null };
+    }
+    if (isInvalidModelContentType(contentType)) {
+      return {
+        probe: { url, status: "missing", httpStatus: response.status, contentType, method: "GET" },
+        buffer: null,
+      };
+    }
+
+    if (typeof response.arrayBuffer === "function") {
+      const bufferPromise = response.arrayBuffer().then((raw) => {
+        const bytes = new Uint8Array(raw);
+        if (!hasZipHeader(bytes)) {
+          throw new Error("Invalid .task archive: missing ZIP header");
+        }
+        return bytes;
+      });
+      try {
+        const bytes = await bufferPromise;
+        modelBufferCache.set(url, Promise.resolve(bytes));
+        return {
+          probe: { url, status: "available", httpStatus: response.status, contentType, method: "GET" },
+          buffer: bytes,
+        };
+      } catch {
+        return {
+          probe: {
+            url,
+            status: "missing",
+            httpStatus: response.status,
+            contentType: contentType ? `${contentType} (invalid zip)` : "invalid zip",
+            method: "GET",
+          },
+          buffer: null,
+        };
+      }
+    }
+
+    // Minimal mocked Response stand-ins without `.arrayBuffer` fall back to `modelAssetPath`.
+    return {
+      probe: { url, status: "available", httpStatus: response.status, contentType, method: "GET" },
+      buffer: null,
+    };
+  } catch {
+    return { probe: { url, status: "unknown", httpStatus: null, contentType: null, method: "none" }, buffer: null };
+  }
+};
+
 /** Convenience wrapper used by callers that only need the verdict. */
 export const probeModelUrl = async (url: string): Promise<ProbeStatus> => (await probeModelAsset(url)).status;
 
-/** Clears the probe cache (used after the user changes model settings). */
+/** Clears the probe and validated model buffer caches (used after changing settings or retrying). */
 export const clearDetectionCaches = () => {
   probeCache.clear();
+  modelBufferCache.clear();
   gpuRejected.clear();
   void disposeLandmarker();
 };
@@ -524,32 +635,48 @@ const createLandmarker = async (config: DetectorConfig, delegate: DetectionDeleg
   try {
     fileset = await mod.FilesetResolver.forVisionTasks(wasmBase);
   } catch (error) {
-    throw new DetectionError(
-      "wasm-load",
-      `The MediaPipe WASM files under ${wasmBase} could not be initialised.`,
-      { stage: "load", wasmBase, delegate, environment, cause: describeCause(error) },
-      hintForFailure(error),
-    );
+    if (wasmBase === DEFAULT_WASM_BASE) {
+      try {
+        fileset = await mod.FilesetResolver.forVisionTasks(DEFAULT_WASM_FALLBACK_BASE);
+      } catch {
+        throw new DetectionError(
+          "wasm-load",
+          `The MediaPipe WASM files under ${wasmBase} could not be initialised.`,
+          { stage: "load", wasmBase, delegate, environment, cause: describeCause(error) },
+          hintForFailure(error),
+        );
+      }
+    } else {
+      throw new DetectionError(
+        "wasm-load",
+        `The MediaPipe WASM files under ${wasmBase} could not be initialised.`,
+        { stage: "load", wasmBase, delegate, environment, cause: describeCause(error) },
+        hintForFailure(error),
+      );
+    }
   }
 
-  // URLs are tried in order, and the next one is only contacted when the previous one is missing or
-  // fails to load. Probing all of them up front sent a request to the CDN for every detection even
-  // when the local model was used.
+  // URLs are tried in order, and the next one is only contacted when the previous one is missing,
+  // serves HTML/non-ZIP content, or fails to load.
   const probes: ModelProbe[] = [];
   let attemptedUrl: string | null = null;
   let lastError: unknown = null;
   const logMark = nativeLogMark();
   for (const url of urls) {
-    const candidate = await probeModelAsset(url);
+    const resolved = await resolveValidatedModelAsset(url);
+    const candidate = resolved.probe;
     probes.push(candidate);
     if (candidate.status === "missing") continue;
     attemptedUrl ??= candidate.url;
     try {
+      const baseOptions = resolved.buffer
+        ? { modelAssetBuffer: resolved.buffer.slice(), delegate }
+        : { modelAssetPath: candidate.url, delegate };
       // The WASM module binds its stderr while it is being created, so the routing has to be in place now.
       const instance = await withNativeLogRouting(() =>
         withTimeout(
           mod.FaceLandmarker.createFromOptions(fileset, {
-            baseOptions: { modelAssetPath: candidate.url, delegate },
+            baseOptions,
             runningMode: "IMAGE",
             numFaces: 2,
             outputFaceBlendshapes: true,

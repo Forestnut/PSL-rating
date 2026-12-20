@@ -9,6 +9,8 @@ export interface InteractiveResultCardProps {
   payload: ShareCardPayload;
   /** Local-only object URL (never encoded in share links or exported images). */
   photoUrl?: string | null;
+  /** Optional CSS clip-path isolating the detected face oval (local-only). */
+  cutoutClipPath?: string | null;
   className?: string;
   testId?: string;
 }
@@ -124,7 +126,13 @@ const barFillColor = (score: number, theme: ShareCardTheme): string => {
 
 const RESTING_TILT = { rx: 0, ry: 0, gx: 50, gy: 24, active: false };
 
-export const InteractiveResultCard = ({ payload, photoUrl, className, testId }: InteractiveResultCardProps) => {
+export const InteractiveResultCard = ({
+  payload,
+  photoUrl,
+  cutoutClipPath,
+  className,
+  testId,
+}: InteractiveResultCardProps) => {
   const reduced = useReducedMotion();
   const rawGradientId = React.useId();
   const gradientId = `irc-ring-${rawGradientId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -229,11 +237,20 @@ export const InteractiveResultCard = ({ payload, photoUrl, className, testId }: 
             data-testid="share-card-local-photo"
             className={cn("flex items-center gap-3 rounded-2xl border px-3 py-2.5", tokens.previewBox)}
           >
-            <img
-              src={photoUrl}
-              alt="Device-only local preview"
-              className={cn("h-12 w-12 shrink-0 rounded-xl object-cover ring-1", tokens.avatarRing)}
-            />
+            <div
+              className={cn(
+                "relative h-12 w-12 shrink-0 overflow-hidden rounded-xl ring-1",
+                cutoutClipPath ? "bg-slate-900/90" : "",
+                tokens.avatarRing,
+              )}
+            >
+              <img
+                src={photoUrl}
+                alt="Device-only local preview"
+                style={cutoutClipPath ? { clipPath: cutoutClipPath } : undefined}
+                className={cn("h-full w-full object-cover", cutoutClipPath && "scale-125")}
+              />
+            </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-medium">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />

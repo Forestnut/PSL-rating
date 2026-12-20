@@ -13,14 +13,15 @@ import {
   DEFAULT_DELEGATE,
   DEFAULT_MODEL_URLS,
   DEFAULT_WASM_BASE,
+  DEFAULT_WASM_FALLBACK_BASE,
   DetectionError,
   hintForFailure,
   mapMeshToLandmarks,
   poseFromMatrix,
-  probeModelAsset,
+  resolveValidatedModelAsset,
   type DetectionDelegate,
   type DetectorConfig,
-  type ModelProbe,
+  type ValidatedModelAsset,
 } from "./detection";
 import { withNativeLogRouting, withNativeLogRoutingSync } from "./detectionLog";
 import { largestFaceIndex, meshBox, type MeshBox } from "./detectionQuality";
@@ -223,35 +224,61 @@ export async function createVideoLandmarkerSession(config: DetectorConfig = {}):
   try {
     fileset = await mod.FilesetResolver.forVisionTasks(wasmBase);
   } catch (error) {
-    throw new DetectionError(
-      "wasm-load",
-      `The MediaPipe WASM files under ${wasmBase} could not be initialised.`,
-      {
-        stage: "load",
-        wasmBase,
-        delegate: requestedDelegate,
-        environment,
-        cause: { name: "Error", message: String(error) },
-      },
-      hintForFailure(error),
-    );
+    if (wasmBase === DEFAULT_WASM_BASE) {
+      try {
+        fileset = await mod.FilesetResolver.forVisionTasks(DEFAULT_WASM_FALLBACK_BASE);
+      } catch {
+        throw new DetectionError(
+          "wasm-load",
+          `The MediaPipe WASM files under ${wasmBase} could not be initialised.`,
+          {
+            stage: "load",
+            wasmBase,
+            delegate: requestedDelegate,
+            environment,
+            cause: { name: "Error", message: String(error) },
+          },
+          hintForFailure(error),
+        );
+      }
+    } else {
+      throw new DetectionError(
+        "wasm-load",
+        `The MediaPipe WASM files under ${wasmBase} could not be initialised.`,
+        {
+          stage: "load",
+          wasmBase,
+          delegate: requestedDelegate,
+          environment,
+          cause: { name: "Error", message: String(error) },
+        },
+        hintForFailure(error),
+      );
+    }
   }
 
   const chain: DetectionDelegate[] = requestedDelegate === "GPU" ? ["GPU", "CPU"] : ["CPU"];
-  const probes: ModelProbe[] = [];
+  const assets: ValidatedModelAsset[] = [];
   let selectedUrl: string | null = null;
   let lastError: unknown = null;
 
   for (const delegate of chain) {
     for (const url of urls) {
-      const probe = probes.find((p) => p.url === url) ?? (await probeModelAsset(url));
-      if (!probes.some((p) => p.url === url)) probes.push(probe);
+      let resolved = assets.find((entry) => entry.probe.url === url);
+      if (!resolved) {
+        resolved = await resolveValidatedModelAsset(url);
+        assets.push(resolved);
+      }
+      const probe = resolved.probe;
       if (probe.status === "missing") continue;
       selectedUrl ??= probe.url;
       try {
+        const baseOptions = resolved.buffer
+          ? { modelAssetBuffer: resolved.buffer.slice(), delegate }
+          : { modelAssetPath: probe.url, delegate };
         const instance = await withNativeLogRouting(() =>
           mod.FaceLandmarker.createFromOptions(fileset, {
-            baseOptions: { modelAssetPath: probe.url, delegate },
+            baseOptions,
             runningMode: "VIDEO",
             numFaces: 1,
             outputFaceBlendshapes: true,

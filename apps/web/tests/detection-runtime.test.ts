@@ -323,6 +323,42 @@ describe("detection with the runtime stand-in", () => {
     expect(runtime.create).not.toHaveBeenCalled();
   });
 
+  it("skips a 200 HTML SPA fallback on the local model and falls through to the CDN", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/models/")
+          ? { ok: true, status: 200, headers: { get: () => "text/html; charset=utf-8" } }
+          : { ok: true, status: 200, headers: { get: () => "application/octet-stream" } },
+      ),
+    );
+    runtime.create.mockImplementation(async () => wasmInstance(detected));
+    const result = await detectLandmarks(source, "front", { delegate: "CPU" });
+    expect(result.modelUrl).toContain("storage.googleapis.com");
+    expect(runtime.create).toHaveBeenCalledTimes(1);
+    const baseOpts = (runtime.create.mock.calls[0]?.[1] as { baseOptions: { modelAssetPath?: string } }).baseOptions;
+    expect(baseOpts.modelAssetPath).toContain("storage.googleapis.com");
+  });
+
+  it("passes a copied modelAssetBuffer when fetch returns a validated ZIP archive", async () => {
+    const zipBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/octet-stream" },
+        arrayBuffer: async () => zipBytes.buffer.slice(0),
+      })),
+    );
+    runtime.create.mockImplementation(async () => wasmInstance(detected));
+    await detectLandmarks(source, "front", { delegate: "CPU" });
+    const baseOpts = (runtime.create.mock.calls[0]?.[1] as { baseOptions: { modelAssetBuffer?: Uint8Array } })
+      .baseOptions;
+    expect(baseOpts.modelAssetBuffer).toBeInstanceOf(Uint8Array);
+    expect(Array.from(baseOpts.modelAssetBuffer!.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+  });
+
   it("uses only the CPU when the user asked for it", async () => {
     runtime.create.mockImplementation(async () => wasmInstance(detected));
     await detectLandmarks(source, "front", { delegate: "CPU" });

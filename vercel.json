@@ -5,7 +5,7 @@
   "outputDirectory": "apps/web/dist",
   "rewrites": [
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|mediapipe/|models/|assets/).*)",
       "destination": "/index.html"
     }
   ],
