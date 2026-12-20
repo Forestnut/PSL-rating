@@ -354,77 +354,79 @@ export function ReelsTab() {
         </Callout>
       ) : null}
 
-      <Panel className="space-y-4 p-4 sm:p-5" data-testid="reels-composer">
-        <div className="flex items-center gap-2">
-          <Film className="h-4 w-4 text-accent" aria-hidden />
-          <h2 className="text-sm font-semibold text-ink">
-            {L("Share a Reel (embed-first, $0 hosting)", "Udostępnij Rolkę (embed-first, 0 zł hostingu)")}
-          </h2>
-        </div>
-
-        <form onSubmit={(e) => void handlePublishReel(e)} className="space-y-3">
-          <Field
-            label={L(
-              "Video URL (YouTube Shorts, TikTok, Vimeo, or MP4/WebM)",
-              "Link do wideo (YouTube Shorts, TikTok, Vimeo lub MP4/WebM)",
-            )}
-            hint={
-              parsedPreview
-                ? L(`Detected: ${parsedPreview.label}`, `Wykryto: ${parsedPreview.label}`)
-                : L("External embeds load only on click", "Zewnętrzne osadzenia ładują się dopiero po kliknięciu")
-            }
-          >
-            <Input
-              value={embedUrl}
-              onChange={(e) => setEmbedUrl(e.target.value)}
-              placeholder="https://www.youtube.com/shorts/..."
-              aria-label={L("Reel video URL", "Adres URL rolki")}
-            />
-          </Field>
-
-          <Field label={L("Caption & hashtags", "Opis i hashtagi")}>
-            <Textarea
-              rows={2}
-              maxLength={MAX_POST_BODY_LENGTH}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder={L(
-                "Explain the lighting setup, posture cue, or routine takeaway… #photocraft #posture",
-                "Opisz ustawienie światła, postawę lub wniosek z rutyny… #photocraft #postawa",
-              )}
-            />
-          </Field>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {usingCloud && capabilities.writeSocial ? (
-              <FileInput
-                accept="video/mp4,video/webm"
-                label={L("Or upload short clip (≤8 MB)", "Lub wgraj krótki klip (≤8 MB)")}
-                fileName={videoFile?.name}
-                error={uploadError ?? undefined}
-                onFiles={handleVideoFile}
-              />
-            ) : (
-              <p className="text-xs text-muted">
-                {L(
-                  "Embed-first links work offline in Local Sandbox; short video uploads require Cloud sign-in.",
-                  "Linki embed-first działają offline w Lokalnym Sandboxie; wgrywanie plików wymaga trybu Chmury.",
-                )}
-              </p>
-            )}
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              loading={posting}
-              leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
-            >
-              {L("Share reel", "Udostępnij rolkę")}
-            </Button>
+      <div data-testid="reels-composer">
+        <Panel className="space-y-4 p-4 sm:p-5">
+          <div className="flex items-center gap-2">
+            <Film className="h-4 w-4 text-accent" aria-hidden />
+            <h2 className="text-sm font-semibold text-ink">
+              {L("Share a Reel (embed-first, $0 hosting)", "Udostępnij Rolkę (embed-first, 0 zł hostingu)")}
+            </h2>
           </div>
-        </form>
-      </Panel>
+
+          <form onSubmit={(e) => void handlePublishReel(e)} className="space-y-3">
+            <Field
+              label={L(
+                "Video URL (YouTube Shorts, TikTok, Vimeo, or MP4/WebM)",
+                "Link do wideo (YouTube Shorts, TikTok, Vimeo lub MP4/WebM)",
+              )}
+              hint={
+                parsedPreview
+                  ? L(`Detected: ${parsedPreview.label}`, `Wykryto: ${parsedPreview.label}`)
+                  : L("External embeds load only on click", "Zewnętrzne osadzenia ładują się dopiero po kliknięciu")
+              }
+            >
+              <Input
+                value={embedUrl}
+                onChange={(e) => setEmbedUrl(e.target.value)}
+                placeholder="https://www.youtube.com/shorts/..."
+                aria-label={L("Reel video URL", "Adres URL rolki")}
+              />
+            </Field>
+
+            <Field label={L("Caption & hashtags", "Opis i hashtagi")}>
+              <Textarea
+                rows={2}
+                maxLength={MAX_POST_BODY_LENGTH}
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                placeholder={L(
+                  "Explain the lighting setup, posture cue, or routine takeaway… #photocraft #posture",
+                  "Opisz ustawienie światła, postawę lub wniosek z rutyny… #photocraft #postawa",
+                )}
+              />
+            </Field>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {usingCloud && capabilities.writeSocial ? (
+                <FileInput
+                  accept="video/mp4,video/webm"
+                  label={L("Or upload short clip (≤8 MB)", "Lub wgraj krótki klip (≤8 MB)")}
+                  fileName={videoFile?.name}
+                  error={uploadError ?? undefined}
+                  onFiles={handleVideoFile}
+                />
+              ) : (
+                <p className="text-xs text-muted">
+                  {L(
+                    "Embed-first links work offline in Local Sandbox; short video uploads require Cloud sign-in.",
+                    "Linki embed-first działają offline w Lokalnym Sandboxie; wgrywanie plików wymaga trybu Chmury.",
+                  )}
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                loading={posting}
+                leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
+              >
+                {L("Share reel", "Udostępnij rolkę")}
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      </div>
 
       {loadingCloud ? (
         <Panel className="p-6 text-center text-sm text-muted">{L("Loading reels…", "Ładowanie rolek…")}</Panel>

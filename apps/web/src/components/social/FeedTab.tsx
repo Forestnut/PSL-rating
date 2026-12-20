@@ -433,148 +433,153 @@ export function FeedTab() {
       ) : null}
 
       {/* Composer */}
-      <Panel className="space-y-4 p-4 sm:p-5" data-testid="feed-composer">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink">
-            {L("Share a progress update", "Udostępnij aktualizację postępów")}
-          </h2>
-          <div className="flex flex-wrap gap-1.5">
-            <Button
-              type="button"
-              size="xs"
-              variant={composerMode === "post" ? "primary" : "outline"}
-              onClick={() => setComposerMode("post")}
-            >
-              {L("Standard post", "Zwykły post")}
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={composerMode === "beforeafter" ? "primary" : "outline"}
-              onClick={() => setComposerMode("beforeafter")}
-              leadingIcon={<GitCompareArrows className="h-3.5 w-3.5" aria-hidden />}
-            >
-              {L("Before / After", "Przed / Po")}
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={composerMode === "scan" ? "primary" : "outline"}
-              onClick={() => setComposerMode("scan")}
-              leadingIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden />}
-            >
-              {L("Scan share", "Udostępnij skan")}
-            </Button>
+      <div data-testid="feed-composer">
+        <Panel className="space-y-4 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-ink">
+              {L("Share a progress update", "Udostępnij aktualizację postępów")}
+            </h2>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                type="button"
+                size="xs"
+                variant={composerMode === "post" ? "primary" : "outline"}
+                onClick={() => setComposerMode("post")}
+              >
+                {L("Standard post", "Zwykły post")}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={composerMode === "beforeafter" ? "primary" : "outline"}
+                onClick={() => setComposerMode("beforeafter")}
+                leadingIcon={<GitCompareArrows className="h-3.5 w-3.5" aria-hidden />}
+              >
+                {L("Before / After", "Przed / Po")}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={composerMode === "scan" ? "primary" : "outline"}
+                onClick={() => setComposerMode("scan")}
+                leadingIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden />}
+              >
+                {L("Scan share", "Udostępnij skan")}
+              </Button>
+            </div>
           </div>
-        </div>
 
-        <form onSubmit={(e) => void handleCreatePost(e)} className="space-y-3">
-          <Textarea
-            rows={3}
-            maxLength={MAX_POST_BODY_LENGTH}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder={L(
-              "Share a skincare routine tweak, lighting tip, or measurable progress update… (use #tags)",
-              "Podziel się zmianą w pielęgnacji, wskazówką oświetleniową lub mierzalnym postępem… (użyj #tagów)",
-            )}
-            aria-label={L("Post body", "Treść posta")}
-          />
+          <form onSubmit={(e) => void handleCreatePost(e)} className="space-y-3">
+            <Textarea
+              rows={3}
+              maxLength={MAX_POST_BODY_LENGTH}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder={L(
+                "Share a skincare routine tweak, lighting tip, or measurable progress update… (use #tags)",
+                "Podziel się zmianą w pielęgnacji, wskazówką oświetleniową lub mierzalnym postępem… (użyj #tagów)",
+              )}
+              aria-label={L("Post body", "Treść posta")}
+            />
 
-          {composerMode === "beforeafter" ? (
-            <div className="grid gap-3 rounded-xl border border-line bg-raised p-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <Field label={L("Timeframe", "Przedział czasu")}>
-                  <Input
-                    value={timeframe}
-                    onChange={(e) => setTimeframe(e.target.value)}
-                    placeholder={L("e.g. 12 weeks", "np. 12 tygodni")}
+            {composerMode === "beforeafter" ? (
+              <div className="grid gap-3 rounded-xl border border-line bg-raised p-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Field label={L("Timeframe", "Przedział czasu")}>
+                    <Input
+                      value={timeframe}
+                      onChange={(e) => setTimeframe(e.target.value)}
+                      placeholder={L("e.g. 12 weeks", "np. 12 tygodni")}
+                    />
+                  </Field>
+                </div>
+                <Field label={L("Before baseline", "Stan początkowy (Przed)")}>
+                  <Textarea
+                    rows={2}
+                    value={beforeNote}
+                    onChange={(e) => setBeforeNote(e.target.value)}
+                    placeholder={L("Lighting, posture, skin baseline…", "Światło, postawa, stan skóry…")}
+                  />
+                </Field>
+                <Field label={L("After result", "Rezultat (Po)")}>
+                  <Textarea
+                    rows={2}
+                    value={afterNote}
+                    onChange={(e) => setAfterNote(e.target.value)}
+                    placeholder={L(
+                      "Observable changes under the same lighting…",
+                      "Widoczne zmiany w tym samym świetle…",
+                    )}
                   />
                 </Field>
               </div>
-              <Field label={L("Before baseline", "Stan początkowy (Przed)")}>
-                <Textarea
-                  rows={2}
-                  value={beforeNote}
-                  onChange={(e) => setBeforeNote(e.target.value)}
-                  placeholder={L("Lighting, posture, skin baseline…", "Światło, postawa, stan skóry…")}
-                />
-              </Field>
-              <Field label={L("After result", "Rezultat (Po)")}>
-                <Textarea
-                  rows={2}
-                  value={afterNote}
-                  onChange={(e) => setAfterNote(e.target.value)}
-                  placeholder={L("Observable changes under the same lighting…", "Widoczne zmiany w tym samym świetle…")}
-                />
-              </Field>
-            </div>
-          ) : null}
+            ) : null}
 
-          {composerMode === "scan" ? (
-            <div className="space-y-2 rounded-xl border border-line bg-raised p-3">
-              {analyses.length > 0 ? (
-                <Field label={L("Attach zero-photo scan summary", "Dołącz podsumowanie skanu (bez zdjęcia)")}>
-                  <Select
-                    aria-label={L("Choose analysis", "Wybierz analizę")}
-                    value={selectedAnalysisId || analyses[0].id}
-                    onChange={(e) => setSelectedAnalysisId(e.target.value)}
-                  >
-                    {analyses.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name || a.id}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              ) : (
-                <p className="text-xs text-muted">
-                  {L(
-                    "No local scans saved yet. Run a scan in New Analysis to attach a zero-photo score card.",
-                    "Brak zapisanych lokalnych skanów. Wykonaj skan w Nowej Analizie, aby dołączyć kartę wyników.",
-                  )}
-                </p>
-              )}
-            </div>
-          ) : null}
+            {composerMode === "scan" ? (
+              <div className="space-y-2 rounded-xl border border-line bg-raised p-3">
+                {analyses.length > 0 ? (
+                  <Field label={L("Attach zero-photo scan summary", "Dołącz podsumowanie skanu (bez zdjęcia)")}>
+                    <Select
+                      aria-label={L("Choose analysis", "Wybierz analizę")}
+                      value={selectedAnalysisId || analyses[0].id}
+                      onChange={(e) => setSelectedAnalysisId(e.target.value)}
+                    >
+                      {analyses.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name || a.id}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                ) : (
+                  <p className="text-xs text-muted">
+                    {L(
+                      "No local scans saved yet. Run a scan in New Analysis to attach a zero-photo score card.",
+                      "Brak zapisanych lokalnych skanów. Wykonaj skan w Nowej Analizie, aby dołączyć kartę wyników.",
+                    )}
+                  </p>
+                )}
+              </div>
+            ) : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-1 flex-wrap items-center gap-2">
-              <Input
-                className="max-w-xs"
-                value={hashtagsInput}
-                onChange={(e) => setHashtagsInput(e.target.value)}
-                placeholder={L("Hashtags: skincare, posture", "Tagi: skincare, postawa")}
-                aria-label={L("Hashtags", "Hashtagi")}
-              />
-              {usingCloud && capabilities.writeSocial ? (
-                <FileInput
-                  accept="image/jpeg,image/png,image/webp"
-                  label={L("Attach photo", "Dodaj zdjęcie")}
-                  fileName={uploadFile?.name}
-                  error={uploadError ?? undefined}
-                  onFiles={handleFileChange}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-1 flex-wrap items-center gap-2">
+                <Input
+                  className="max-w-xs"
+                  value={hashtagsInput}
+                  onChange={(e) => setHashtagsInput(e.target.value)}
+                  placeholder={L("Hashtags: skincare, posture", "Tagi: skincare, postawa")}
+                  aria-label={L("Hashtags", "Hashtagi")}
                 />
-              ) : (
-                <span className="inline-flex items-center gap-1 text-xs text-muted">
-                  <ImageIcon className="h-3.5 w-3.5" aria-hidden />
-                  {L("Photo uploads require Cloud sign-in", "Wgrywanie zdjęć wymaga trybu Chmury")}
-                </span>
-              )}
-            </div>
+                {usingCloud && capabilities.writeSocial ? (
+                  <FileInput
+                    accept="image/jpeg,image/png,image/webp"
+                    label={L("Attach photo", "Dodaj zdjęcie")}
+                    fileName={uploadFile?.name}
+                    error={uploadError ?? undefined}
+                    onFiles={handleFileChange}
+                  />
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-xs text-muted">
+                    <ImageIcon className="h-3.5 w-3.5" aria-hidden />
+                    {L("Photo uploads require Cloud sign-in", "Wgrywanie zdjęć wymaga trybu Chmury")}
+                  </span>
+                )}
+              </div>
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              loading={posting}
-              leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
-            >
-              {L("Publish", "Opublikuj")}
-            </Button>
-          </div>
-        </form>
-      </Panel>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                loading={posting}
+                leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
+              >
+                {L("Publish", "Opublikuj")}
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      </div>
 
       {/* Filter bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">

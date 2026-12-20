@@ -367,46 +367,48 @@ export default function PostDetailPage({ postIdOverride }: PostDetailPageProps =
           />
 
           {/* Comment composer */}
-          <Panel className="space-y-3 p-4 sm:p-5" data-testid="comment-composer">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-                <MessageSquare className="h-4 w-4 text-accent" aria-hidden />
-                {L(`Comments (${comments.length})`, `Komentarze (${comments.length})`)}
-              </h2>
-              {replyToId ? (
-                <Button type="button" size="xs" variant="ghost" onClick={() => setReplyToId(null)}>
-                  {L("Cancel reply", "Anuluj odpowiedź")}
-                </Button>
-              ) : null}
-            </div>
-
-            <form onSubmit={(e) => void handleAddComment(e)} className="space-y-2.5">
-              <Textarea
-                rows={2}
-                maxLength={MAX_COMMENT_BODY_LENGTH}
-                value={commentBody}
-                onChange={(e) => setCommentBody(e.target.value)}
-                placeholder={
-                  replyToId
-                    ? L("Write a reply…", "Napisz odpowiedź…")
-                    : L("Add a constructive comment…", "Dodaj konstruktywny komentarz…")
-                }
-                aria-label={L("Comment body", "Treść komentarza")}
-              />
-              <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="primary"
-                  loading={submitting}
-                  disabled={!commentBody.trim()}
-                  leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
-                >
-                  {replyToId ? L("Post reply", "Wyślij odpowiedź") : L("Post comment", "Dodaj komentarz")}
-                </Button>
+          <div data-testid="comment-composer">
+            <Panel className="space-y-3 p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+                  <MessageSquare className="h-4 w-4 text-accent" aria-hidden />
+                  {L(`Comments (${comments.length})`, `Komentarze (${comments.length})`)}
+                </h2>
+                {replyToId ? (
+                  <Button type="button" size="xs" variant="ghost" onClick={() => setReplyToId(null)}>
+                    {L("Cancel reply", "Anuluj odpowiedź")}
+                  </Button>
+                ) : null}
               </div>
-            </form>
-          </Panel>
+
+              <form onSubmit={(e) => void handleAddComment(e)} className="space-y-2.5">
+                <Textarea
+                  rows={2}
+                  maxLength={MAX_COMMENT_BODY_LENGTH}
+                  value={commentBody}
+                  onChange={(e) => setCommentBody(e.target.value)}
+                  placeholder={
+                    replyToId
+                      ? L("Write a reply…", "Napisz odpowiedź…")
+                      : L("Add a constructive comment…", "Dodaj konstruktywny komentarz…")
+                  }
+                  aria-label={L("Comment body", "Treść komentarza")}
+                />
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="primary"
+                    loading={submitting}
+                    disabled={!commentBody.trim()}
+                    leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
+                  >
+                    {replyToId ? L("Post reply", "Wyślij odpowiedź") : L("Post comment", "Dodaj komentarz")}
+                  </Button>
+                </div>
+              </form>
+            </Panel>
+          </div>
 
           {/* Threaded comments */}
           <div className="space-y-3" data-testid="post-comments-list">
