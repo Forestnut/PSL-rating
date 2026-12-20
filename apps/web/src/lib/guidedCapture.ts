@@ -1,4 +1,5 @@
 import { exposureScore, sharpnessScore, type PixelStats } from "@facelab/domain/analysis/quality";
+import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 import type { MeshPoint } from "@/lib/detectionQuality";
 
 export type CaptureMode = "front" | "side";
