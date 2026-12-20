@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/Indicators";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { pickLocale, useLocale, useLocaleStore } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { cloudConfig } from "@/lib/supabase";
 
 type Probe = {
   id: HeroProbeId;
@@ -281,6 +282,15 @@ export default function WelcomePage() {
                 <span>{pickLocale(locale, { en: "Start free analysis", pl: "Rozpocznij darmową analizę" })}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
+              {cloudConfig.ok && (
+                <Link
+                  to="/account?mode=up"
+                  data-testid="welcome-create-account"
+                  className="focusring tap-link inline-flex h-12 items-center gap-2 rounded-full border border-line bg-panel px-5 text-sm font-medium text-ink transition-colors hover:bg-raised"
+                >
+                  <span>{pickLocale(locale, { en: "Create account (18+)", pl: "Załóż konto (18+)" })}</span>
+                </Link>
+              )}
               <Link
                 to="/guides"
                 className="focusring tap-link inline-flex h-12 items-center gap-2 rounded-full border border-line bg-panel px-5 text-sm font-medium text-ink transition-colors hover:bg-raised"

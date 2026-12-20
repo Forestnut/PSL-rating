@@ -236,6 +236,8 @@ describe("model asset probing", () => {
     expect(hasZipHeader(new Uint8Array([0x50, 0x4b, 0x03, 0x04]))).toBe(true);
     expect(hasZipHeader(new Uint8Array([0x3c, 0x21, 0x44, 0x4f]))).toBe(false); // "<!DO"
     expect(hasZipHeader(new Uint8Array([0x50, 0x4b]))).toBe(false);
+    // The official Google-hosted face_landmarker.task has two leading zero bytes before the PK signature.
+    expect(hasZipHeader(new Uint8Array([0x00, 0x00, 0x50, 0x4b, 0x03, 0x04]))).toBe(true);
 
     expect(hintForFailure(new Error("Unable to open zip archive [MediaPipeTasksStatus='104']"))).toContain(".task");
 

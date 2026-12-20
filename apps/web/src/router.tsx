@@ -5,7 +5,6 @@ import { createBrowserRouter, Navigate, Outlet, useParams, type RouteObject } fr
 import { AppProviders } from "@/components/layout/AppProviders";
 import { AppShell } from "@/components/layout/AppShell";
 import { cloudConfig } from "@/lib/supabase";
-import { useAnalysisStore } from "@/store/analysis";
 import { useAuthStore } from "@/store/auth";
 import DashboardPage from "@/pages/Dashboard";
 import WelcomePage from "@/pages/Welcome";
@@ -35,12 +34,13 @@ const WorkspaceLayout = () => (
   </AppShell>
 );
 
-/** Shows the consumer landing page only when cloud is active, signed out, and there are no local scans yet. */
+/** `/` always opens the landing page for visitors who are not signed in; the app itself lives under `/app`. */
 const HomeEntry = () => {
   const user = useAuthStore((s) => s.user);
-  const libraryCount = useAnalysisStore((s) => s.library.length);
-  const showLanding = cloudConfig.ok && !user && libraryCount === 0;
-  if (showLanding) return <WelcomePage />;
+  const initialized = useAuthStore((s) => s.initialized);
+  // While a saved cloud session is being restored, do not flash the landing page at a signed-in person.
+  if (cloudConfig.ok && !initialized) return null;
+  if (!user) return <WelcomePage />;
   return (
     <AppShell>
       <DashboardPage />

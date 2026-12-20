@@ -289,12 +289,25 @@ const INVALID_MODEL_CONTENT_TYPE_RE = /^(text\/(html|plain)|application\/(xhtml\
 export const isInvalidModelContentType = (contentType: string | null): boolean =>
   Boolean(contentType && INVALID_MODEL_CONTENT_TYPE_RE.test(contentType.trim()));
 
-/** Verifies the PK ZIP magic header required by MediaPipe `.task` archives. */
-export const hasZipHeader = (bytes: Uint8Array): boolean =>
-  bytes.byteLength >= 4 &&
-  bytes[0] === 0x50 &&
-  bytes[1] === 0x4b &&
-  (bytes[2] === 0x03 || bytes[2] === 0x05 || bytes[2] === 0x07);
+/**
+ * Verifies that bytes look like a MediaPipe `.task` ZIP archive. The official Google-hosted
+ * `face_landmarker.task` starts with two zero bytes BEFORE the `PK\x03\x04` signature, so a strict
+ * offset-0 check wrongly rejected a valid HTTP 200 download. The signature is searched near the start.
+ */
+const ZIP_SIGNATURE_SCAN_BYTES = 1024;
+export const hasZipHeader = (bytes: Uint8Array): boolean => {
+  const limit = Math.min(bytes.byteLength - 3, ZIP_SIGNATURE_SCAN_BYTES);
+  for (let i = 0; i < limit; i += 1) {
+    if (
+      bytes[i] === 0x50 &&
+      bytes[i + 1] === 0x4b &&
+      (bytes[i + 2] === 0x03 || bytes[i + 2] === 0x05 || bytes[i + 2] === 0x07)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const probeCache = new Map<string, { promise: Promise<ModelProbe>; at: number }>();
 const modelBufferCache = new Map<string, Promise<Uint8Array>>();

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useRouteError } from "react-router";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Surfaces";
+import { isChunkLoadError, reloadOnceForNewDeploy } from "@/lib/chunkReload";
 
 /**
  * What a person sees when a screen throws. The analyses are in IndexedDB and are not touched by a
@@ -19,10 +20,23 @@ export default function RouteError() {
   const location = useLocation();
   // Navigating to the same address clears the route's error boundary and draws the screen again.
   const reset = () => navigate(`${location.pathname}${location.search}`, { replace: true });
+  const [updating, setUpdating] = React.useState(() => isChunkLoadError(caught));
+  React.useEffect(() => {
+    // A stale chunk after a deploy is fixed by one guarded reload, not by an error screen.
+    if (isChunkLoadError(caught) && !reloadOnceForNewDeploy()) setUpdating(false);
+  }, [caught]);
   React.useEffect(() => {
     // The console is the only place a developer can look; nothing is sent anywhere.
     console.error("FaceLab screen error", error);
   }, [error]);
+
+  if (updating) {
+    return (
+      <div className="mx-auto max-w-xl p-6 text-center text-sm text-muted" role="status" data-testid="app-updating">
+        Updating FaceLab to the latest version…
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-xl p-4 lg:p-6" data-testid="app-error">
