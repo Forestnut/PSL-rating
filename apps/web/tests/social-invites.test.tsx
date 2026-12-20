@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import { InviteQrSvg, buildInviteQrMatrix } from "../src/components/social/InviteShareModal";
 import InvitePage from "../src/pages/Invite";
 import type { CloudConfig } from "../src/lib/cloud";
 
@@ -23,7 +24,7 @@ describe("/invite/:token page", () => {
     expect(html).toContain("Back to FaceLab (local mode)");
   });
 
-  it("renders privacy-safe group preview metadata for signed-out visitors", () => {
+  it("renders privacy-safe group preview metadata, QR trigger, and post-login ?next= redirect for signed-out visitors", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter initialEntries={["/invite/ABCD2345"]}>
         <InvitePage
@@ -47,9 +48,12 @@ describe("/invite/:token page", () => {
       </MemoryRouter>,
     );
     expect(html).toContain("Weekend Crew");
+    expect(html).toContain("@alice");
     expect(html).toContain("5 members");
     expect(html).toContain("3 uses left");
     expect(html).toContain("Sign in to join");
+    expect(html).toContain("/account?next=%2Finvite%2FABCD2345");
+    expect(html).toContain('data-testid="invite-share-open"');
     expect(html).toContain("never shown before you sign in and join");
   });
 
@@ -66,5 +70,17 @@ describe("/invite/:token page", () => {
       </MemoryRouter>,
     );
     expect(html).toContain("Invite expired or invalid");
+  });
+
+  it("generates a deterministic 21x21 inline SVG QR matrix with zero external dependencies", () => {
+    const a = buildInviteQrMatrix("https://facelab.app/invite/ABCD2345");
+    const b = buildInviteQrMatrix("https://facelab.app/invite/ABCD2345");
+    expect(a).toHaveLength(21);
+    expect(a[0]).toHaveLength(21);
+    expect(a).toEqual(b);
+
+    const svgHtml = renderToStaticMarkup(<InviteQrSvg value="https://facelab.app/invite/ABCD2345" label="Invite QR" />);
+    expect(svgHtml).toContain('data-testid="invite-qr-svg"');
+    expect(svgHtml).toContain("<rect");
   });
 });

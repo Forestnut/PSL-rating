@@ -8,15 +8,18 @@ import {
   ImagePlus,
   KeyRound,
   LogOut,
+  QrCode,
   RefreshCw,
   ShieldCheck,
   Trash2,
   Trophy,
+  UserMinus,
   UserPlus,
   Users,
 } from "lucide-react";
 import { nextPair } from "@facelab/domain/scoring/pairing";
 import { Page } from "@/components/layout/Page";
+import { InviteShareModal } from "@/components/social/InviteShareModal";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/Controls";
 import { Glass } from "@/components/ui/Glass";
@@ -26,6 +29,7 @@ import { copyText } from "@/lib/clipboard";
 import { CLOUD_PROBLEM, type CloudConfig } from "@/lib/cloud";
 import { pickLocale, useLocale } from "@/lib/i18n";
 import {
+  buildInviteUrl,
   castGroupVote,
   createGroup,
   createGroupInvite,
@@ -46,6 +50,7 @@ import {
   type GroupDetails,
   type GroupSummary,
 } from "@/lib/sharedSets";
+import type { PublicProfileSummary } from "@/lib/social/types";
 import { cloudConfig, supabase } from "@/lib/supabase";
 import { toast } from "@/store/ui";
 
@@ -102,6 +107,8 @@ export default function GroupsPage({
   const [shareConsent, setShareConsent] = React.useState(false);
   const [copiedCode, setCopiedCode] = React.useState<string | null>(null);
   const [manualCopyCode, setManualCopyCode] = React.useState<string | null>(null);
+  const [shareModalCode, setShareModalCode] = React.useState<string | null>(null);
+  const [memberProfiles, setMemberProfiles] = React.useState<Record<string, PublicProfileSummary>>({});
   const [confirmLeave, setConfirmLeave] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -343,18 +350,54 @@ export default function GroupsPage({
     });
   };
 
+  React.useEffect(() => {
+    if (!client || !details || details.members.length === 0) return;
+    const ids = Array.from(new Set(details.members.map((m) => m.user_id)));
+    let active = true;
+    void client
+      .from("profiles")
+      .select("id,username,display_name,avatar_url")
+      .in("id", ids)
+      .then((res) => {
+        if (!active || res.error || !res.data) return;
+        const map: Record<string, PublicProfileSummary> = {};
+        for (const p of res.data as PublicProfileSummary[]) {
+          map[p.id] = p;
+        }
+        setMemberProfiles(map);
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, details]);
+
   const handleCopyInvite = async (code: string) => {
-    const result = await copyText(code);
+    const shareUrl = buildInviteUrl(code);
+    const result = await copyText(shareUrl);
     if (result.ok) {
       setCopiedCode(code);
       setManualCopyCode(null);
-      toast.success(L("Copied invite code", "Skopiowano kod zaproszenia"), code);
+      toast.success(L("Copied invite link", "Skopiowano link zaproszenia"), shareUrl);
       if (typeof window !== "undefined") {
         window.setTimeout(() => setCopiedCode((curr) => (curr === code ? null : curr)), 2000);
       }
       return;
     }
-    setManualCopyCode(code);
+    setManualCopyCode(shareUrl);
+  };
+
+  const handleKickMember = (memberUserId: string) => {
+    if (!client || !details || !session || !details.isOwner || memberUserId === details.set.owner_id) return;
+    void guard(async () => {
+      const res = await client
+        .from("rating_set_members")
+        .delete()
+        .eq("set_id", details.set.id)
+        .eq("user_id", memberUserId);
+      if (res.error) throw res.error;
+      toast.success(L("Member removed from group", "Usunięto członka z grupy"));
+      await loadDetailsFor(details.set.id, session.user.id);
+    });
   };
 
   const handleSharePhoto = (event: React.FormEvent) => {
@@ -540,35 +583,14 @@ export default function GroupsPage({
           <Callout
             tone="warn"
             icon={<KeyRound className="h-4 w-4" />}
-            title={L(
-              "Shared-sets database migration has not been run yet",
-              "Migracja bazy danych dla Grup znajomych nie została jeszcze uruchomiona",
-            )}
+            title={L("Friend Groups is still being set up", "Grupy znajomych są w trakcie konfiguracji")}
           >
             <p>
               {L(
-                "Your Supabase project is connected, but the Friend Groups tables are missing. Apply the migration file once in your Supabase project:",
-                "Projekt Supabase jest podpięty, ale brakuje jeszcze tabel Grup znajomych. Uruchom jednorazowo plik migracji w swoim projekcie Supabase:",
+                "Cloud sync is connected, but Friend Groups has not been enabled on this workspace yet. Try again shortly, or continue using local face analysis offline on this device.",
+                "Połączenie z chmurą działa, ale moduł Grup znajomych nie został jeszcze aktywowany w tej przestrzeni. Spróbuj ponownie za chwilę lub korzystaj z lokalnej analizy offline.",
               )}
             </p>
-            <div className="mt-2 rounded-md border border-line bg-canvas/80 px-3 py-2 font-mono text-xs text-ink">
-              supabase/migrations/20261206000000_shared_sets.sql
-            </div>
-            <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-muted">
-              <li>{L("Open your Supabase Dashboard → SQL Editor.", "Otwórz panel Supabase → SQL Editor.")}</li>
-              <li>
-                {L(
-                  "Paste the contents of supabase/migrations/20261206000000_shared_sets.sql (after 20261205000000_comparisons.sql).",
-                  "Wklej zawartość pliku supabase/migrations/20261206000000_shared_sets.sql (po migracji 20261205000000_comparisons.sql).",
-                )}
-              </li>
-              <li>
-                {L(
-                  "Click SQL Editor → Run (only once; skip if GitHub migrations integration already handles it).",
-                  "Kliknij SQL Editor → Run (tylko raz; pomiń, jeśli integracja GitHub wykonuje migracje automatycznie).",
-                )}
-              </li>
-            </ol>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -947,7 +969,16 @@ export default function GroupsPage({
                                 }
                                 onClick={() => void handleCopyInvite(inv.code)}
                               >
-                                {copiedCode === inv.code ? L("Copied", "Skopiowano") : L("Copy", "Kopiuj")}
+                                {copiedCode === inv.code ? L("Copied", "Skopiowano") : L("Copy link", "Kopiuj link")}
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                data-testid={`share-invite-${inv.code}`}
+                                leadingIcon={<QrCode className="h-3 w-3" />}
+                                onClick={() => setShareModalCode(inv.code)}
+                              >
+                                {L("QR & Share", "QR i Link")}
                               </Button>
                               <Button
                                 size="xs"
@@ -1055,6 +1086,76 @@ export default function GroupsPage({
             </Panel>
           </div>
 
+          <div data-testid="group-members-panel">
+            <Panel>
+              <PanelHeader
+                title={L(`Members (${details.members.length})`, `Członkowie (${details.members.length})`)}
+                subtitle={L(
+                  "Member usernames and roles in this private group.",
+                  "Nazwy użytkowników i role w tej prywatnej grupie.",
+                )}
+                dense
+              />
+              <ul className="divide-y divide-line p-4">
+                {details.members.map((member) => {
+                  const prof = memberProfiles[member.user_id];
+                  const isGroupOwner = member.user_id === details.set.owner_id;
+                  const isYou = member.user_id === session.user.id;
+                  const label =
+                    prof?.display_name || (prof?.username ? `@${prof.username}` : member.user_id.slice(0, 8));
+                  const initial = label.replace(/^@/, "").slice(0, 1).toUpperCase() || "M";
+                  return (
+                    <li
+                      key={member.user_id}
+                      className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {prof?.avatar_url ? (
+                          <img
+                            src={prof.avatar_url}
+                            alt={label}
+                            className="h-8 w-8 shrink-0 rounded-full border border-line object-cover"
+                          />
+                        ) : (
+                          <div
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-raised text-xs font-semibold text-ink"
+                            aria-hidden
+                          >
+                            {initial}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-medium text-ink">{label}</span>
+                            {prof?.username ? <span className="text-xs text-muted">@{prof.username}</span> : null}
+                            {isGroupOwner ? <Badge tone="accent">{L("Owner", "Założyciel")}</Badge> : null}
+                            {isYou ? <Badge tone="neutral">{L("You", "Ty")}</Badge> : null}
+                          </div>
+                          <p className="text-xs text-faint">
+                            {L("Joined", "Dołączył(a)")} {formatShortDate(member.joined_at, locale)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {details.isOwner && !isGroupOwner ? (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          disabled={busy}
+                          data-testid={`kick-member-${member.user_id}`}
+                          leadingIcon={<UserMinus className="h-3.5 w-3.5 text-bad" aria-hidden />}
+                          onClick={() => handleKickMember(member.user_id)}
+                        >
+                          {L("Remove", "Usuń")}
+                        </Button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Panel>
+          </div>
+
           <Panel>
             <PanelHeader
               title={L("Photos in this group", "Zdjęcia w tej grupie")}
@@ -1097,6 +1198,14 @@ export default function GroupsPage({
           </Panel>
         </div>
       )}
+      {shareModalCode ? (
+        <InviteShareModal
+          open={Boolean(shareModalCode)}
+          onClose={() => setShareModalCode(null)}
+          code={shareModalCode}
+          groupName={details?.set.name}
+        />
+      ) : null}
     </Page>
   );
 }
