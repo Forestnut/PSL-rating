@@ -1,0 +1,657 @@
+import * as React from "react";
+import { GitCompareArrows, Image as ImageIcon, Send, Sparkles, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Field, FileInput, Input, Select, Textarea } from "@/components/ui/Controls";
+import { Badge } from "@/components/ui/Indicators";
+import { Callout, EmptyState, Panel } from "@/components/ui/Surfaces";
+import { pickLocale, useLocale } from "@/lib/i18n";
+import { describeSocialError, isSocialSchemaMissing } from "@/lib/social/errors";
+import {
+  MAX_POST_BODY_LENGTH,
+  SOCIAL_MEDIA_BUCKET,
+  SOCIAL_MEDIA_MAX_BYTES,
+  createSocialPost,
+  deleteSocialPost,
+  getPublicSocialMediaUrl,
+  listSocialPosts,
+  setFollowUser,
+  setPostBookmark,
+  setPostLike,
+} from "@/lib/social/feed";
+import { fileModerationReport } from "@/lib/social/moderation";
+import {
+  LOCAL_USER_ID,
+  createSandboxPost,
+  createSeedSocialSandbox,
+  deleteSandboxPost,
+  extractHashtagsFromText,
+  fileSandboxReport,
+  hydrateCloudPost,
+  readSocialSandbox,
+  toggleSandboxBookmark,
+  toggleSandboxFollow,
+  toggleSandboxLike,
+  writeSocialSandbox,
+  type BeforeAfterMeta,
+  type SandboxPost,
+  type ScanShareCardData,
+  type SocialSandboxState,
+} from "@/lib/social/sandbox";
+import type { PublicProfileSummary, ReportReason, ReportTargetType } from "@/lib/social/types";
+import { supabase } from "@/lib/supabase";
+import { useAnalysisLibrary } from "@/store/analysis";
+import { useAppCapabilities, useAuthStore } from "@/store/auth";
+import { PostCard } from "./PostCard";
+import { ReportModal } from "./ReportModal";
+
+type FeedFilter = "all" | "following" | "beforeafter" | "scans" | "saved";
+type ComposerMode = "post" | "beforeafter" | "scan";
+
+export function FeedTab() {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
+
+  const capabilities = useAppCapabilities();
+  const user = useAuthStore((s) => s.user);
+  const analyses = useAnalysisLibrary();
+
+  const [sandbox, setSandbox] = React.useState<SocialSandboxState>(() => createSeedSocialSandbox());
+  const [cloudPosts, setCloudPosts] = React.useState<SandboxPost[] | null>(null);
+  const [cloudLikedIds, setCloudLikedIds] = React.useState<string[]>([]);
+  const [cloudBookmarkedIds, setCloudBookmarkedIds] = React.useState<string[]>([]);
+  const [cloudFollowingIds, setCloudFollowingIds] = React.useState<string[]>([]);
+  const [usingCloud, setUsingCloud] = React.useState(false);
+  const [loadingCloud, setLoadingCloud] = React.useState(false);
+  const [notice, setNotice] = React.useState<string | null>(null);
+
+  const [filter, setFilter] = React.useState<FeedFilter>("all");
+  const [activeTag, setActiveTag] = React.useState<string | null>(null);
+  const [composerMode, setComposerMode] = React.useState<ComposerMode>("post");
+  const [body, setBody] = React.useState("");
+  const [hashtagsInput, setHashtagsInput] = React.useState("");
+  const [timeframe, setTimeframe] = React.useState("8 weeks");
+  const [beforeNote, setBeforeNote] = React.useState("");
+  const [afterNote, setAfterNote] = React.useState("");
+  const [selectedAnalysisId, setSelectedAnalysisId] = React.useState("");
+  const [uploadFile, setUploadFile] = React.useState<File | null>(null);
+  const [uploadError, setUploadError] = React.useState<string | null>(null);
+  const [posting, setPosting] = React.useState(false);
+  const [reportTargetId, setReportTargetId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setSandbox(readSocialSandbox());
+  }, []);
+
+  const loadCloudFeed = React.useCallback(async () => {
+    const client = capabilities.readSocial ? supabase() : null;
+    if (!client) {
+      setUsingCloud(false);
+      setCloudPosts(null);
+      return;
+    }
+
+    setLoadingCloud(true);
+    setNotice(null);
+    try {
+      const rows = await listSocialPosts(client, { kind: "post", limit: 30 });
+      const authorIds = Array.from(new Set(rows.map((r) => r.author_id)));
+      const [profilesRes, likesRes, bookmarksRes, followsRes] = await Promise.all([
+        authorIds.length > 0
+          ? client.from("profiles").select("id,username,display_name,avatar_url").in("id", authorIds)
+          : Promise.resolve({ data: [], error: null }),
+        user
+          ? client.from("social_likes").select("post_id").eq("user_id", user.id)
+          : Promise.resolve({ data: [], error: null }),
+        user
+          ? client.from("social_bookmarks").select("post_id").eq("user_id", user.id)
+          : Promise.resolve({ data: [], error: null }),
+        user
+          ? client.from("user_follows").select("followee_id").eq("follower_id", user.id)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+
+      const profileMap = new Map<string, PublicProfileSummary>();
+      for (const row of (profilesRes.data ?? []) as PublicProfileSummary[]) {
+        profileMap.set(row.id, row);
+      }
+
+      const hydrated = rows.filter((r) => !r.hashtags.includes("reel")).map((row) => hydrateCloudPost(row, profileMap));
+
+      setCloudPosts(hydrated);
+      setCloudLikedIds(((likesRes.data ?? []) as { post_id: string }[]).map((r) => r.post_id));
+      setCloudBookmarkedIds(((bookmarksRes.data ?? []) as { post_id: string }[]).map((r) => r.post_id));
+      setCloudFollowingIds(((followsRes.data ?? []) as { followee_id: string }[]).map((r) => r.followee_id));
+      setUsingCloud(true);
+    } catch (err) {
+      if (isSocialSchemaMissing(err as { code?: string; message?: string })) {
+        setUsingCloud(false);
+        setCloudPosts(null);
+      } else {
+        setNotice(describeSocialError(err as { code?: string; message?: string }, locale));
+        setUsingCloud(false);
+      }
+    } finally {
+      setLoadingCloud(false);
+    }
+  }, [capabilities.readSocial, locale, user]);
+
+  React.useEffect(() => {
+    void loadCloudFeed();
+  }, [loadCloudFeed]);
+
+  const currentUserId = usingCloud && user ? user.id : LOCAL_USER_ID;
+  const likedSet = React.useMemo(
+    () => new Set(usingCloud ? cloudLikedIds : sandbox.likedPostIds),
+    [usingCloud, cloudLikedIds, sandbox.likedPostIds],
+  );
+  const bookmarkedSet = React.useMemo(
+    () => new Set(usingCloud ? cloudBookmarkedIds : sandbox.bookmarkedPostIds),
+    [usingCloud, cloudBookmarkedIds, sandbox.bookmarkedPostIds],
+  );
+  const followingSet = React.useMemo(
+    () => new Set(usingCloud ? cloudFollowingIds : sandbox.followingUserIds),
+    [usingCloud, cloudFollowingIds, sandbox.followingUserIds],
+  );
+
+  const allFeedPosts = React.useMemo(() => {
+    if (usingCloud && cloudPosts) return cloudPosts;
+    return sandbox.posts.filter((p) => p.kind === "post");
+  }, [usingCloud, cloudPosts, sandbox.posts]);
+
+  const filteredPosts = React.useMemo(() => {
+    return allFeedPosts.filter((post) => {
+      if (activeTag && !post.hashtags.includes(activeTag)) return false;
+      if (filter === "following" && !followingSet.has(post.author_id)) return false;
+      if (filter === "beforeafter" && !post.beforeAfter && !post.hashtags.includes("beforeafter")) return false;
+      if (filter === "scans" && !post.scanShare && !post.hashtags.includes("scanshare")) return false;
+      if (filter === "saved" && !bookmarkedSet.has(post.id)) return false;
+      return true;
+    });
+  }, [allFeedPosts, activeTag, filter, followingSet, bookmarkedSet]);
+
+  const selectedScanSummary = React.useMemo<ScanShareCardData | null>(() => {
+    if (composerMode !== "scan") return null;
+    const match = analyses.find((a) => a.id === selectedAnalysisId) ?? analyses[0];
+    if (!match) return null;
+    const snap = match.snapshot;
+    return {
+      profileName: match.profile?.name || match.name || "FaceLab Scan",
+      overallScore: typeof snap?.overall10 === "number" ? snap.overall10 : 7.0,
+      harmonyScore: typeof snap?.pillars?.harmony === "number" ? snap.pillars.harmony : undefined,
+      angularityScore: typeof snap?.pillars?.angularity === "number" ? snap.pillars.angularity : undefined,
+      dimorphismScore: typeof snap?.pillars?.dimorphism === "number" ? snap.pillars.dimorphism : undefined,
+    };
+  }, [composerMode, analyses, selectedAnalysisId]);
+
+  const updateSandbox = React.useCallback((updater: (prev: SocialSandboxState) => SocialSandboxState) => {
+    setSandbox((prev) => {
+      const next = updater(prev);
+      writeSocialSandbox(next);
+      return next;
+    });
+  }, []);
+
+  const handleFileChange = (files: FileList | null) => {
+    setUploadError(null);
+    const file = files?.[0] ?? null;
+    if (!file) {
+      setUploadFile(null);
+      return;
+    }
+    if (file.size > SOCIAL_MEDIA_MAX_BYTES) {
+      setUploadError(L("Image must be 8 MB or smaller.", "Zdjęcie może mieć maksymalnie 8 MB."));
+      setUploadFile(null);
+      return;
+    }
+    setUploadFile(file);
+  };
+
+  const handleCreatePost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+
+    const extraTags = hashtagsInput
+      .split(/[\s,]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    let beforeAfter: BeforeAfterMeta | null = null;
+    if (composerMode === "beforeafter") {
+      if (!beforeNote.trim() || !afterNote.trim()) {
+        setNotice(L("Add both Before and After notes.", "Uzupełnij opisy Przed i Po."));
+        return;
+      }
+      beforeAfter = {
+        timeframe: timeframe.trim() || "8 weeks",
+        beforeNote: beforeNote.trim(),
+        afterNote: afterNote.trim(),
+      };
+    }
+
+    const scanShare = composerMode === "scan" ? selectedScanSummary : null;
+    if (composerMode === "scan" && !scanShare) {
+      setNotice(
+        L(
+          "Run a local face scan first to attach a zero-photo score card.",
+          "Wykonaj najpierw lokalny skan, aby dołączyć kartę wyników bez zdjęcia.",
+        ),
+      );
+      return;
+    }
+
+    setPosting(true);
+    try {
+      if (usingCloud && capabilities.writeSocial && user) {
+        const client = supabase();
+        if (!client) throw new Error("Cloud client unavailable.");
+
+        let mediaPath: string | null = null;
+        let mediaType: "image" | null = null;
+        if (uploadFile) {
+          const ext = (uploadFile.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+          const path = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext || "jpg"}`;
+          const uploadRes = await client.storage.from(SOCIAL_MEDIA_BUCKET).upload(path, uploadFile, {
+            contentType: uploadFile.type || "image/jpeg",
+            upsert: false,
+          });
+          if (uploadRes.error) throw uploadRes.error;
+          mediaPath = path;
+          mediaType = "image";
+        }
+
+        const composedParts = [body.trim()];
+        if (beforeAfter) {
+          composedParts.push(
+            `[Before/After · ${beforeAfter.timeframe}] Before: ${beforeAfter.beforeNote} | After: ${beforeAfter.afterNote}`,
+          );
+        }
+        if (scanShare) {
+          composedParts.push(
+            `[Scan Share · ${scanShare.profileName}] Overall ${scanShare.overallScore.toFixed(1)}/10`,
+          );
+        }
+
+        await createSocialPost(client, {
+          authorId: user.id,
+          kind: "post",
+          body: composedParts.filter(Boolean).join("\n\n").slice(0, MAX_POST_BODY_LENGTH),
+          mediaPath,
+          mediaType,
+          hashtags: extractHashtagsFromText(body, [
+            ...extraTags,
+            ...(beforeAfter ? ["beforeafter"] : []),
+            ...(scanShare ? ["scanshare"] : []),
+          ]),
+        });
+        await loadCloudFeed();
+      } else {
+        updateSandbox((prev) =>
+          createSandboxPost(prev, {
+            kind: "post",
+            body,
+            hashtags: extraTags,
+            beforeAfter,
+            scanShare,
+          }).state,
+        );
+      }
+
+      setBody("");
+      setHashtagsInput("");
+      setBeforeNote("");
+      setAfterNote("");
+      setUploadFile(null);
+      setComposerMode("post");
+    } catch (err) {
+      setNotice(describeSocialError(err as { code?: string; message?: string }, locale));
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const handleToggleLike = async (postId: string) => {
+    const nextLiked = !likedSet.has(postId);
+    if (usingCloud && capabilities.writeSocial && user) {
+      const client = supabase();
+      if (!client) return;
+      setCloudLikedIds((prev) => (nextLiked ? [...prev, postId] : prev.filter((id) => id !== postId)));
+      setCloudPosts((prev) =>
+        prev
+          ? prev.map((p) =>
+              p.id === postId ? { ...p, like_count: Math.max(0, p.like_count + (nextLiked ? 1 : -1)) } : p,
+            )
+          : prev,
+      );
+      try {
+        await setPostLike(client, postId, user.id, nextLiked);
+      } catch (err) {
+        setNotice(describeSocialError(err as { code?: string; message?: string }, locale));
+        await loadCloudFeed();
+      }
+    } else {
+      updateSandbox((prev) => toggleSandboxLike(prev, postId));
+    }
+  };
+
+  const handleToggleBookmark = async (postId: string) => {
+    const nextSaved = !bookmarkedSet.has(postId);
+    if (usingCloud && capabilities.writeSocial && user) {
+      const client = supabase();
+      if (!client) return;
+      setCloudBookmarkedIds((prev) => (nextSaved ? [...prev, postId] : prev.filter((id) => id !== postId)));
+      try {
+        await setPostBookmark(client, postId, user.id, nextSaved);
+      } catch (err) {
+        setNotice(describeSocialError(err as { code?: string; message?: string }, locale));
+        await loadCloudFeed();
+      }
+    } else {
+      updateSandbox((prev) => toggleSandboxBookmark(prev, postId));
+    }
+  };
+
+  const handleToggleFollow = async (authorId: string) => {
+    if (authorId === currentUserId) return;
+    const nextFollowing = !followingSet.has(authorId);
+    if (usingCloud && capabilities.writeSocial && user) {
+      const client = supabase();
+      if (!client) return;
+      setCloudFollowingIds((prev) => (nextFollowing ? [...prev, authorId] : prev.filter((id) => id !== authorId)));
+      try {
+        await setFollowUser(client, user.id, authorId, nextFollowing);
+      } catch (err) {
+        setNotice(describeSocialError(err as { code?: string; message?: string }, locale));
+        await loadCloudFeed();
+      }
+    } else {
+      updateSandbox((prev) => toggleSandboxFollow(prev, authorId));
+    }
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    if (usingCloud && capabilities.writeSocial && user) {
+      const client = supabase();
+      if (!client) return;
+      try {
+        await deleteSocialPost(client, postId);
+        setCloudPosts((prev) => (prev ? prev.filter((p) => p.id !== postId) : prev));
+      } catch (err) {
+        setNotice(describeSocialError(err as { code?: string; message?: string }, locale));
+      }
+    } else {
+      updateSandbox((prev) => deleteSandboxPost(prev, postId));
+    }
+  };
+
+  const handleReportSubmit = async (payload: {
+    targetType: ReportTargetType;
+    targetId: string;
+    reason: ReportReason;
+    details: string;
+  }) => {
+    if (usingCloud && capabilities.writeSocial && user) {
+      const client = supabase();
+      if (!client) throw new Error("Cloud client unavailable.");
+      await fileModerationReport(client, {
+        reporterId: user.id,
+        targetType: payload.targetType,
+        targetId: payload.targetId,
+        reason: payload.reason,
+        details: payload.details,
+      });
+    } else {
+      updateSandbox((prev) => fileSandboxReport(prev, payload));
+    }
+  };
+
+  const client = usingCloud ? supabase() : null;
+
+  const filterButtons: readonly { id: FeedFilter; label: string }[] = [
+    { id: "all", label: L("All posts", "Wszystkie") },
+    { id: "following", label: L("Following", "Obserwowani") },
+    { id: "beforeafter", label: L("Before / After", "Przed / Po") },
+    { id: "scans", label: L("Scan shares", "Skany") },
+    { id: "saved", label: L("Saved", "Zapisane") },
+  ];
+
+  return (
+    <div className="space-y-4" data-testid="community-feed-tab">
+      {!usingCloud ? (
+        <Callout tone="neutral" title={L("Local Sandbox active", "Aktywny Lokalny Sandbox")}>
+          {L(
+            "Posts, likes, bookmarks, and comments work 100% offline on this device. Sign in when Cloud mode is configured to sync with the live community.",
+            "Posty, polubienia, zakładki i komentarze działają w 100% offline na tym urządzeniu. Zaloguj się w trybie Chmury, aby zsynchronizować się ze społecznością.",
+          )}
+        </Callout>
+      ) : null}
+
+      {notice ? (
+        <Callout tone="warn" title={L("Notice", "Informacja")}>
+          {notice}
+        </Callout>
+      ) : null}
+
+      {/* Composer */}
+      <Panel className="space-y-4 p-4 sm:p-5" data-testid="feed-composer">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-ink">
+            {L("Share a progress update", "Udostępnij aktualizację postępów")}
+          </h2>
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant={composerMode === "post" ? "primary" : "outline"}
+              onClick={() => setComposerMode("post")}
+            >
+              {L("Standard post", "Zwykły post")}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={composerMode === "beforeafter" ? "primary" : "outline"}
+              onClick={() => setComposerMode("beforeafter")}
+              leadingIcon={<GitCompareArrows className="h-3.5 w-3.5" aria-hidden />}
+            >
+              {L("Before / After", "Przed / Po")}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={composerMode === "scan" ? "primary" : "outline"}
+              onClick={() => setComposerMode("scan")}
+              leadingIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden />}
+            >
+              {L("Scan share", "Udostępnij skan")}
+            </Button>
+          </div>
+        </div>
+
+        <form onSubmit={(e) => void handleCreatePost(e)} className="space-y-3">
+          <Textarea
+            rows={3}
+            maxLength={MAX_POST_BODY_LENGTH}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder={L(
+              "Share a skincare routine tweak, lighting tip, or measurable progress update… (use #tags)",
+              "Podziel się zmianą w pielęgnacji, wskazówką oświetleniową lub mierzalnym postępem… (użyj #tagów)",
+            )}
+            aria-label={L("Post body", "Treść posta")}
+          />
+
+          {composerMode === "beforeafter" ? (
+            <div className="grid gap-3 rounded-xl border border-line bg-raised p-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <Field label={L("Timeframe", "Przedział czasu")}>
+                  <Input
+                    value={timeframe}
+                    onChange={(e) => setTimeframe(e.target.value)}
+                    placeholder={L("e.g. 12 weeks", "np. 12 tygodni")}
+                  />
+                </Field>
+              </div>
+              <Field label={L("Before baseline", "Stan początkowy (Przed)")}>
+                <Textarea
+                  rows={2}
+                  value={beforeNote}
+                  onChange={(e) => setBeforeNote(e.target.value)}
+                  placeholder={L("Lighting, posture, skin baseline…", "Światło, postawa, stan skóry…")}
+                />
+              </Field>
+              <Field label={L("After result", "Rezultat (Po)")}>
+                <Textarea
+                  rows={2}
+                  value={afterNote}
+                  onChange={(e) => setAfterNote(e.target.value)}
+                  placeholder={L("Observable changes under the same lighting…", "Widoczne zmiany w tym samym świetle…")}
+                />
+              </Field>
+            </div>
+          ) : null}
+
+          {composerMode === "scan" ? (
+            <div className="space-y-2 rounded-xl border border-line bg-raised p-3">
+              {analyses.length > 0 ? (
+                <Field label={L("Attach zero-photo scan summary", "Dołącz podsumowanie skanu (bez zdjęcia)")}>
+                  <Select
+                    aria-label={L("Choose analysis", "Wybierz analizę")}
+                    value={selectedAnalysisId || analyses[0].id}
+                    onChange={(e) => setSelectedAnalysisId(e.target.value)}
+                  >
+                    {analyses.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name || a.id}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : (
+                <p className="text-xs text-muted">
+                  {L(
+                    "No local scans saved yet. Run a scan in New Analysis to attach a zero-photo score card.",
+                    "Brak zapisanych lokalnych skanów. Wykonaj skan w Nowej Analizie, aby dołączyć kartę wyników.",
+                  )}
+                </p>
+              )}
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              <Input
+                className="max-w-xs"
+                value={hashtagsInput}
+                onChange={(e) => setHashtagsInput(e.target.value)}
+                placeholder={L("Hashtags: skincare, posture", "Tagi: skincare, postawa")}
+                aria-label={L("Hashtags", "Hashtagi")}
+              />
+              {usingCloud && capabilities.writeSocial ? (
+                <FileInput
+                  accept="image/jpeg,image/png,image/webp"
+                  label={L("Attach photo", "Dodaj zdjęcie")}
+                  fileName={uploadFile?.name}
+                  error={uploadError ?? undefined}
+                  onFiles={handleFileChange}
+                />
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs text-muted">
+                  <ImageIcon className="h-3.5 w-3.5" aria-hidden />
+                  {L("Photo uploads require Cloud sign-in", "Wgrywanie zdjęć wymaga trybu Chmury")}
+                </span>
+              )}
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={posting}
+              leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
+            >
+              {L("Publish", "Opublikuj")}
+            </Button>
+          </div>
+        </form>
+      </Panel>
+
+      {/* Filter bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label={L("Feed filter", "Filtr tablicy")}
+        >
+          {filterButtons.map((btn) => (
+            <Button
+              key={btn.id}
+              type="button"
+              size="xs"
+              variant={filter === btn.id ? "primary" : "outline"}
+              onClick={() => setFilter(btn.id)}
+            >
+              {btn.label}
+            </Button>
+          ))}
+        </div>
+
+        {activeTag ? (
+          <Badge tone="accent" className="gap-1">
+            #{activeTag}
+            <button
+              type="button"
+              onClick={() => setActiveTag(null)}
+              aria-label={L("Clear hashtag filter", "Wyczyść filtr hashtagu")}
+              className="ml-1 inline-flex items-center"
+            >
+              <X className="h-3 w-3" aria-hidden />
+            </button>
+          </Badge>
+        ) : null}
+      </div>
+
+      {/* Feed list */}
+      {loadingCloud ? (
+        <Panel className="p-6 text-center text-sm text-muted">
+          {L("Loading community feed…", "Ładowanie tablicy społeczności…")}
+        </Panel>
+      ) : filteredPosts.length === 0 ? (
+        <EmptyState
+          title={L("No posts match this filter", "Brak postów pasujących do filtra")}
+          description={L(
+            "Publish your first update above or clear active filters to browse community posts.",
+            "Opublikuj swój pierwszy wpis powyżej lub wyczyść filtry, aby przeglądać posty.",
+          )}
+        />
+      ) : (
+        <div className="space-y-4">
+          {filteredPosts.map((post) => (
+            <PostCard
+              key={post.id}
+              post={post}
+              currentUserId={currentUserId}
+              liked={likedSet.has(post.id)}
+              bookmarked={bookmarkedSet.has(post.id)}
+              following={followingSet.has(post.author_id)}
+              mediaUrl={client && post.media_path ? getPublicSocialMediaUrl(client, post.media_path) : null}
+              onToggleLike={(id) => void handleToggleLike(id)}
+              onToggleBookmark={(id) => void handleToggleBookmark(id)}
+              onToggleFollow={(authorId) => void handleToggleFollow(authorId)}
+              onDelete={(id) => void handleDeletePost(id)}
+              onReport={(id) => setReportTargetId(id)}
+              onSelectHashtag={(tag) => setActiveTag(tag)}
+            />
+          ))}
+        </div>
+      )}
+
+      <ReportModal
+        open={Boolean(reportTargetId)}
+        onClose={() => setReportTargetId(null)}
+        targetType="post"
+        targetId={reportTargetId ?? ""}
+        onSubmit={handleReportSubmit}
+      />
+    </div>
+  );
+}

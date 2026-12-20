@@ -16,6 +16,19 @@ import CommunityPage, {
   saveBookmarks,
   toggleBookmark,
 } from "@/pages/Community";
+import PostDetailPage from "@/pages/PostDetail";
+import {
+  addSandboxComment,
+  createSandboxPost,
+  createSeedSocialSandbox,
+  deleteSandboxComment,
+  deleteSandboxPost,
+  fileSandboxReport,
+  parseReelMedia,
+  toggleSandboxBookmark,
+  toggleSandboxFollow,
+  toggleSandboxLike,
+} from "@/lib/social/sandbox";
 import { routes } from "@/router";
 
 const normalizeHtml = (html: string): string =>
@@ -231,5 +244,102 @@ describe("CommunityPage SSR", () => {
       ),
     );
     expect(roadmapHtml).toContain('data-testid="roadmap-columns"');
+  });
+
+  it("renders Feed, Reels, and /post/:postId detail cleanly in Local Sandbox SSR mode", () => {
+    const paths = new Set(collectPaths(routes));
+    expect(paths.has("/post/:postId")).toBe(true);
+
+    const html = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={["/community?tab=feed"]}>
+          <CommunityPage />
+        </MemoryRouter>,
+      ),
+    );
+    expect(html).toContain('data-testid="community-feed-tab"');
+    expect(html).toContain('data-testid="feed-composer"');
+    expect(html).toContain('data-testid="before-after-seed-post-before-after"');
+    expect(html).toContain('data-testid="scan-share-seed-post-scan-share"');
+    expect(html).toContain('data-testid="community-reels-tab"');
+    expect(html).toContain('data-testid="reels-composer"');
+    expect(html).toContain('data-testid="reel-player-seed-reel-lens-distortion"');
+
+    const detailHtml = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={["/post/seed-post-before-after"]}>
+          <PostDetailPage postIdOverride="seed-post-before-after" />
+        </MemoryRouter>,
+      ),
+    );
+    expect(detailHtml).toContain('data-testid="post-detail-page"');
+    expect(detailHtml).toContain('data-testid="comment-composer"');
+    expect(detailHtml).toContain('data-testid="post-comments-list"');
+    expect(detailHtml).toContain("Keeping lighting identical is huge.");
+  });
+});
+
+describe("Social Hub sandbox helpers and embed-first reel parser", () => {
+  it("parses safe YouTube Shorts, Vimeo, TikTok, and direct video URLs while rejecting unsafe schemes", () => {
+    const yt = parseReelMedia("https://www.youtube.com/shorts/dQw4w9WgXcQ");
+    expect(yt?.provider).toBe("youtube");
+    expect(yt?.embedUrl).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+
+    const vimeo = parseReelMedia("https://vimeo.com/76979871");
+    expect(vimeo?.provider).toBe("vimeo");
+    expect(vimeo?.embedUrl).toBe("https://player.vimeo.com/video/76979871");
+
+    const tiktok = parseReelMedia("https://www.tiktok.com/@creator/video/7312345678901234567");
+    expect(tiktok?.provider).toBe("tiktok");
+    expect(tiktok?.embedUrl).toBe("https://www.tiktok.com/embed/v2/7312345678901234567");
+
+    const mp4 = parseReelMedia("https://cdn.example.com/clip.mp4");
+    expect(mp4?.provider).toBe("direct");
+    expect(mp4?.videoUrl).toBe("https://cdn.example.com/clip.mp4");
+
+    expect(parseReelMedia("javascript:alert(1)")).toBeNull();
+    expect(parseReelMedia("data:text/html,<script>alert(1)</script>")).toBeNull();
+    expect(parseReelMedia("not-a-url")).toBeNull();
+  });
+
+  it("supports offline post creation, likes, bookmarks, follows, threaded comments, reports, and deletion", () => {
+    let state = createSeedSocialSandbox();
+    const created = createSandboxPost(state, {
+      kind: "post",
+      body: "Testing local check-in #skincare",
+      beforeAfter: { timeframe: "4 weeks", beforeNote: "Dry", afterNote: "Balanced" },
+    });
+    state = created.state;
+    expect(state.posts[0].id).toBe(created.post.id);
+    expect(state.posts[0].hashtags).toContain("skincare");
+    expect(state.posts[0].hashtags).toContain("beforeafter");
+
+    state = toggleSandboxLike(state, created.post.id);
+    expect(state.likedPostIds).toContain(created.post.id);
+    expect(state.posts[0].like_count).toBe(1);
+
+    state = toggleSandboxBookmark(state, created.post.id);
+    expect(state.bookmarkedPostIds).toContain(created.post.id);
+
+    state = toggleSandboxFollow(state, "seed-alex");
+    expect(state.followingUserIds).toContain("seed-alex");
+
+    const added = addSandboxComment(state, { postId: created.post.id, body: "Great lighting consistency!" });
+    state = added.state;
+    expect(state.posts[0].comment_count).toBe(1);
+
+    state = fileSandboxReport(state, {
+      targetType: "post",
+      targetId: created.post.id,
+      reason: "spam",
+      details: "Test report",
+    });
+    expect(state.reports).toHaveLength(1);
+
+    state = deleteSandboxComment(state, added.comment.id);
+    expect(state.posts[0].comment_count).toBe(0);
+
+    state = deleteSandboxPost(state, created.post.id);
+    expect(state.posts.some((p) => p.id === created.post.id)).toBe(false);
   });
 });
