@@ -16,7 +16,22 @@ import CommunityPage, {
   saveBookmarks,
   toggleBookmark,
 } from "@/pages/Community";
+import ForumThreadPage from "@/pages/ForumThread";
 import PostDetailPage from "@/pages/PostDetail";
+import {
+  FORUM_CATEGORIES,
+  SEED_CURATED_PRODUCTS,
+  addSandboxProductReview,
+  addSandboxReply,
+  createSandboxThread,
+  createSeedCatalogSandbox,
+  createSeedForumSandbox,
+  filterCuratedProducts,
+  markSandboxForumSolution,
+  searchForumThreads,
+  toggleSandboxGuideStep,
+  voteSandboxForumTarget,
+} from "@/lib/social/forumGuidesSandbox";
 import {
   addSandboxComment,
   createSandboxPost,
@@ -341,5 +356,84 @@ describe("Social Hub sandbox helpers and embed-first reel parser", () => {
 
     state = deleteSandboxPost(state, created.post.id);
     expect(state.posts.some((p) => p.id === created.post.id)).toBe(false);
+  });
+});
+
+describe("Forum, Bilingual Guides & Curated Products", () => {
+  it("supports all 7 forum categories, search, voting, replies, and mark_forum_solution", () => {
+    expect(FORUM_CATEGORIES).toHaveLength(7);
+
+    let state = createSeedForumSandbox();
+    const created = createSandboxThread(state, {
+      title: "How to standardize lighting for side profile?",
+      body: "Using a north-facing window at 2m.",
+      category: "feedback",
+      tags: ["lighting", "side"],
+    });
+    state = created.state;
+    expect(searchForumThreads(state.threads, { category: "feedback", query: "standardize" })).toHaveLength(1);
+
+    const reply = addSandboxReply(state, { threadId: created.thread.id, body: "Stand 90 degrees to the window." });
+    state = reply.state;
+    expect(state.threads.find((t) => t.id === created.thread.id)?.reply_count).toBe(1);
+
+    state = voteSandboxForumTarget(state, "reply", reply.reply.id, 1);
+    expect(state.replies.find((r) => r.id === reply.reply.id)?.vote_score).toBe(1);
+
+    state = markSandboxForumSolution(state, created.thread.id, reply.reply.id);
+    const solved = state.threads.find((t) => t.id === created.thread.id);
+    expect(solved?.is_solved).toBe(true);
+    expect(solved?.solution_reply_id).toBe(reply.reply.id);
+  });
+
+  it("filters curated products by $0 / low / moderate budget and persists reviews and guide checklists", () => {
+    const freeItems = filterCuratedProducts(SEED_CURATED_PRODUCTS, { budget: "free" });
+    const lowItems = filterCuratedProducts(SEED_CURATED_PRODUCTS, { budget: "low" });
+    const moderateItems = filterCuratedProducts(SEED_CURATED_PRODUCTS, { budget: "moderate" });
+    expect(freeItems.length).toBeGreaterThanOrEqual(1);
+    expect(lowItems.length).toBeGreaterThanOrEqual(2);
+    expect(moderateItems.length).toBeGreaterThanOrEqual(2);
+
+    let catalog = createSeedCatalogSandbox();
+    const rev = addSandboxProductReview(catalog, {
+      productId: lowItems[0].id,
+      rating: 5,
+      body: "Gentle and effective.",
+    });
+    catalog = rev.state;
+    expect(catalog.reviews[0].rating).toBe(5);
+
+    catalog = toggleSandboxGuideStep(catalog, "guide-spf-barrier", "cleanse", ["cleanse"]);
+    expect(catalog.completedGuideIds).toContain("guide-spf-barrier");
+  });
+
+  it("renders Forum, Products, and /forum/:threadId SSR cleanly", () => {
+    const paths = new Set(collectPaths(routes));
+    expect(paths.has("/forum/:threadId")).toBe(true);
+
+    const hubHtml = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={["/community?tab=forum"]}>
+          <CommunityPage />
+        </MemoryRouter>,
+      ),
+    );
+    expect(hubHtml).toContain('data-testid="community-forum-tab"');
+    expect(hubHtml).toContain('data-testid="forum-categories"');
+    expect(hubHtml).toContain('data-testid="community-products-tab"');
+    expect(hubHtml).toContain('data-testid="budget-filter-free"');
+    expect(hubHtml).toContain('data-testid="budget-filter-low"');
+    expect(hubHtml).toContain('data-testid="budget-filter-moderate"');
+
+    const threadHtml = normalizeHtml(
+      renderToString(
+        <MemoryRouter initialEntries={["/forum/seed-thread-lens"]}>
+          <ForumThreadPage threadIdOverride="seed-thread-lens" />
+        </MemoryRouter>,
+      ),
+    );
+    expect(threadHtml).toContain('data-testid="forum-thread-page"');
+    expect(threadHtml).toContain('data-testid="forum-replies-list"');
+    expect(threadHtml).toContain('data-testid="mark-solution-seed-reply-lens-1"');
   });
 });

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";
 import { Page } from "@/components/layout/Page";
+import { GuidesTab } from "@/components/social/GuidesTab";
 import { Glass } from "@/components/ui/Glass";
 import { Callout, Panel, SectionHeader } from "@/components/ui/Surfaces";
 import { Input, SegmentedControl } from "@/components/ui/Controls";
@@ -366,6 +367,10 @@ export default function GuidesPage({ initialLevel = "beginner" }: GuidesPageProp
             </Panel>
           ))}
         </div>
+      </section>
+
+      <section className="space-y-4" data-testid="guides-curated-checklists">
+        <GuidesTab compact />
       </section>
 
       <Glass className="flex flex-wrap items-center justify-between gap-4 p-5">

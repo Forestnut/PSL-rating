@@ -54,6 +54,7 @@ export const routes: RouteObject[] = [
               { path: "progress", ...page(() => import("@/pages/Progress")) },
               { path: "community", ...page(() => import("@/pages/Community")) },
               { path: "post/:postId", ...page(() => import("@/pages/PostDetail")) },
+              { path: "forum/:threadId", ...page(() => import("@/pages/ForumThread")) },
               { path: "groups", ...page(() => import("@/pages/Groups")) },
               { path: "rate", ...page(() => import("@/pages/Rate")) },
               { path: "account", ...page(() => import("@/pages/Account")) },
