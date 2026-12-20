@@ -3,6 +3,13 @@ import { Link } from "react-router";
 import { AlertTriangle, CheckCircle2, ChevronDown, Send, Sparkles, TrendingUp } from "lucide-react";
 import { FREE_BYOK_PRESETS, type AITierId } from "@facelab/ai/catalog";
 import {
+  DIRECT_PRESET_BY_ID,
+  callChromeBuiltinAI,
+  chatDirectBrowser,
+  getActiveBrowserByokProvider,
+  type DirectChatMessage,
+} from "@/ai/browserDirect";
+import {
   answerAnalysisQuestion,
   runAnalysisAssistant,
   type AssistantLocale,
@@ -24,6 +31,8 @@ export interface AnalysisAssistantTabProps {
   locale: AssistantLocale;
   activeTier?: AITierId;
   activePresetId?: string | null;
+  advanced?: boolean;
+  keysVersion?: number;
 }
 
 interface Turn {
@@ -31,35 +40,7 @@ interface Turn {
   question: string;
   reply: AssistantReply;
   runtimeNote?: string | null;
-}
-
-interface BrowserPromptSession {
-  prompt: (input: string) => Promise<string>;
-  destroy?: () => void;
-}
-
-interface BrowserPromptApi {
-  create?: (options?: { systemPrompt?: string }) => Promise<BrowserPromptSession>;
-}
-
-async function tryChromePromptApi(systemPrompt: string, question: string): Promise<string | null> {
-  if (typeof window === "undefined") return null;
-  const win = window as unknown as {
-    ai?: { languageModel?: BrowserPromptApi };
-    LanguageModel?: BrowserPromptApi;
-  };
-  const api = win.LanguageModel ?? win.ai?.languageModel;
-  if (!api?.create) return null;
-  let session: BrowserPromptSession | null = null;
-  try {
-    session = await api.create({ systemPrompt });
-    const text = await session.prompt(question);
-    return typeof text === "string" && text.trim() ? text.trim() : null;
-  } catch {
-    return null;
-  } finally {
-    session?.destroy?.();
-  }
+  liveAi?: boolean;
 }
 
 export function AnalysisAssistantTab({
@@ -69,6 +50,8 @@ export function AnalysisAssistantTab({
   locale,
   activeTier = "tier0-builtin",
   activePresetId = null,
+  advanced = false,
+  keysVersion = 0,
 }: AnalysisAssistantTabProps) {
   const [question, setQuestion] = React.useState("");
   const [turns, setTurns] = React.useState<Turn[]>([]);
@@ -88,23 +71,53 @@ export function AnalysisAssistantTab({
     setTurns([]);
   }, [analysis?.id, locale]);
 
+  const activeByok = React.useMemo(() => {
+    // Re-read whenever user saves/clears an inline key or switches preset.
+    void keysVersion;
+    return getActiveBrowserByokProvider(activePresetId);
+  }, [activePresetId, keysVersion]);
+
   const presetLabel = React.useMemo(() => {
     if (!activePresetId) return null;
-    return FREE_BYOK_PRESETS.find((p) => p.id === activePresetId)?.label ?? activePresetId;
+    return (
+      DIRECT_PRESET_BY_ID[activePresetId]?.label ??
+      FREE_BYOK_PRESETS.find((p) => p.id === activePresetId)?.label ??
+      activePresetId
+    );
   }, [activePresetId]);
 
-  const engineLabel =
-    activeTier === "tier0-builtin"
-      ? locale === "pl"
-        ? "Offline · Tier 0"
-        : "Offline · Tier 0"
-      : activeTier === "tier1-local"
-        ? locale === "pl"
-          ? "Chrome / Lokalny"
-          : "Browser / Local"
-        : presetLabel
-          ? `BYOK · ${presetLabel}`
-          : "BYOK";
+  const engineLabel = React.useMemo(() => {
+    if (!advanced) {
+      if (activeTier === "tier2-free-byok") {
+        return activeByok ? activeByok.label : locale === "pl" ? "Własny klucz" : "Own key";
+      }
+      return locale === "pl" ? "Darmowy" : "Free";
+    }
+    if (activeTier === "tier0-builtin") return "Offline · Tier 0";
+    if (activeTier === "tier1-local") return locale === "pl" ? "Chrome / Lokalny" : "Browser / Local";
+    return activeByok ? `${activeByok.label} · Live` : presetLabel ? `BYOK · ${presetLabel}` : "BYOK";
+  }, [advanced, activeTier, activeByok, presetLabel, locale]);
+
+  const groundingText = React.useMemo(() => {
+    if (!report) return "";
+    const halos = report.halos
+      .slice(0, 4)
+      .map((h) => `${h.label}: ${h.formatted} (${Math.round(h.score)}/100)`)
+      .join("; ");
+    const failos = report.failos
+      .slice(0, 4)
+      .map((f) => `${f.label}: ${Math.round(f.score)}/100`)
+      .join("; ");
+    return [
+      `Summary: ${report.summary}`,
+      `Face shape: ${report.faceShape.label} — ${report.faceShape.rationale}`,
+      halos ? `Strongest traits: ${halos}` : "",
+      failos ? `Focus areas: ${failos}` : "",
+      `Respond in ${locale === "pl" ? "Polish" : "English"}.`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }, [report, locale]);
 
   const ask = async (text: string) => {
     const trimmed = text.trim();
@@ -119,24 +132,93 @@ export function AnalysisAssistantTab({
       locale,
     });
 
+    if (activeTier === "tier2-free-byok") {
+      const target = getActiveBrowserByokProvider(activePresetId);
+      if (target) {
+        setBusy(true);
+        const history: DirectChatMessage[] = turns
+          .filter((t) => t.liveAi)
+          .flatMap((t) => [
+            { role: "user" as const, content: t.question },
+            { role: "assistant" as const, content: t.reply.answer },
+          ]);
+        try {
+          const result = await chatDirectBrowser({
+            providerId: target.providerId,
+            model: target.model,
+            grounding: groundingText,
+            messages: [...history, { role: "user", content: trimmed }],
+          });
+          setTurns((prev) => [
+            ...prev,
+            {
+              id: `${Date.now()}-${prev.length}`,
+              question: trimmed,
+              reply: { ...grounded, answer: result.text, bullets: [] },
+              liveAi: true,
+              runtimeNote: `${target.label} · ${result.model}`,
+            },
+          ]);
+          return;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Request failed";
+          setTurns((prev) => [
+            ...prev,
+            {
+              id: `${Date.now()}-${prev.length}`,
+              question: trimmed,
+              reply: grounded,
+              runtimeNote:
+                locale === "pl"
+                  ? `${message} — poniżej pokazano natychmiastową odpowiedź z Twoich pomiarów.`
+                  : `${message} — showing an instant grounded answer from your measurements instead.`,
+            },
+          ]);
+          return;
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      setTurns((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-${prev.length}`,
+          question: trimmed,
+          reply: grounded,
+          runtimeNote:
+            locale === "pl"
+              ? "Wklej swój klucz API powyżej, aby włączyć odpowiedzi na żywo. Tymczasem odpowiedział wbudowany asystent."
+              : "Paste your API key above to enable live replies. Showing an instant answer from your measurements.",
+        },
+      ]);
+      return;
+    }
+
     if (activeTier === "tier1-local") {
       setBusy(true);
-      const localText = await tryChromePromptApi(
-        `You are FaceLab AI. Answer concisely in ${locale === "pl" ? "Polish" : "English"} using only this summary: ${report.summary}`,
-        trimmed,
-      );
+      const localResult = await callChromeBuiltinAI({
+        systemPrompt: `You are FaceLab AI. Answer concisely using only this analysis summary:\n${groundingText}`,
+        question: trimmed,
+        locale,
+      });
       setBusy(false);
-      if (localText) {
+      if (localResult) {
+        const note = localResult.translatedFallback
+          ? locale === "pl"
+            ? "Chrome AI nie wspiera jeszcze języka polskiego — odpowiedź wygenerowano po angielsku."
+            : "Answered on-device via Chrome Built-in AI."
+          : locale === "pl"
+            ? "Odpowiedź wygenerowana lokalnie w przeglądarce (Chrome AI)."
+            : "Answered on-device via Chrome Built-in AI.";
         setTurns((prev) => [
           ...prev,
           {
             id: `${Date.now()}-${prev.length}`,
             question: trimmed,
-            reply: { ...grounded, answer: localText },
-            runtimeNote:
-              locale === "pl"
-                ? "Odpowiedź wygenerowana lokalnie w przeglądarce (Chrome AI)."
-                : "Answered on-device via Chrome Built-in AI.",
+            reply: { ...grounded, answer: localResult.text, bullets: [] },
+            runtimeNote: note,
+            liveAi: true,
           },
         ]);
         return;
@@ -149,24 +231,14 @@ export function AnalysisAssistantTab({
           reply: grounded,
           runtimeNote:
             locale === "pl"
-              ? "Chrome Built-in AI jest niedostępne w tej przeglądarce — użyto natychmiastowego silnika Offline (Tier 0)."
-              : "Chrome Built-in AI is unavailable in this browser — fell back to the instant Offline engine (Tier 0).",
+              ? "Chrome Built-in AI jest niedostępne w tej przeglądarce — użyto natychmiastowego silnika Offline."
+              : "Chrome Built-in AI is unavailable in this browser — fell back to the instant grounded engine.",
         },
       ]);
       return;
     }
 
-    const byokNote =
-      activeTier === "tier2-free-byok"
-        ? locale === "pl"
-          ? `Preset ${presetLabel ?? "BYOK"} wymaga klucza API w Ustawieniach → AI. Tymczasem odpowiedział silnik Offline (Tier 0).`
-          : `${presetLabel ?? "BYOK"} needs an API key in Settings → AI. Showing an instant Offline (Tier 0) answer.`
-        : null;
-
-    setTurns((prev) => [
-      ...prev,
-      { id: `${Date.now()}-${prev.length}`, question: trimmed, reply: grounded, runtimeNote: byokNote },
-    ]);
+    setTurns((prev) => [...prev, { id: `${Date.now()}-${prev.length}`, question: trimmed, reply: grounded }]);
   };
 
   if (!analysis || !report) {
@@ -176,8 +248,8 @@ export function AnalysisAssistantTab({
           title={locale === "pl" ? "Wybierz analizę, aby rozpocząć rozmowę" : "Select an analysis to start chatting"}
           description={
             locale === "pl"
-              ? "Czat działa od razu offline za 0 zł na podstawie Twoich pomiarów — bez wysyłania zdjęć."
-              : "Chat runs immediately offline for $0 on your measurements — without uploading photos."
+              ? "Czat działa od razu za darmo na podstawie Twoich pomiarów — bez wysyłania zdjęć."
+              : "Chat works immediately for free on your measurements — without uploading photos."
           }
         />
       </Panel>
@@ -187,8 +259,8 @@ export function AnalysisAssistantTab({
   return (
     <div className="space-y-4" data-testid="analysis-assistant-tab">
       {/* Chat-first hero card (ChatGPT / Perplexity style) */}
-      <div className="overflow-hidden rounded-3xl border border-line/85 bg-panel shadow-panel">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/80 px-4 py-3 sm:px-5">
+      <div className="overflow-hidden rounded-3xl border border-line/75 bg-panel shadow-panel">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 px-4 py-3 sm:px-5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/15 text-accent">
               <Sparkles className="h-4 w-4" aria-hidden />
@@ -200,7 +272,7 @@ export function AnalysisAssistantTab({
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone="neutral">{`${locale === "pl" ? "Kształt" : "Face shape"}: ${report.faceShape.label}`}</Badge>
-            <Badge tone={activeTier === "tier0-builtin" ? "good" : "accent"}>{engineLabel}</Badge>
+            <Badge tone={activeTier === "tier2-free-byok" && activeByok ? "accent" : "good"}>{engineLabel}</Badge>
           </div>
         </div>
 
@@ -221,7 +293,7 @@ export function AnalysisAssistantTab({
                     key={q}
                     type="button"
                     onClick={() => void ask(q)}
-                    className="focusring rounded-2xl border border-line/80 bg-canvas px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-accent/50 hover:bg-raised"
+                    className="focusring min-h-[44px] rounded-2xl border border-line/75 bg-canvas px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-accent/50 hover:bg-raised"
                   >
                     {q}
                   </button>
@@ -238,8 +310,8 @@ export function AnalysisAssistantTab({
                     </div>
                   </div>
                   <div className="flex justify-start">
-                    <div className="max-w-[92%] space-y-2 rounded-2xl rounded-tl-sm border border-line/80 bg-canvas px-4 py-3 text-sm">
-                      <p className="leading-relaxed text-ink">{turn.reply.answer}</p>
+                    <div className="max-w-[92%] space-y-2 rounded-2xl rounded-tl-sm border border-line/75 bg-canvas px-4 py-3 text-sm">
+                      <p className="whitespace-pre-wrap leading-relaxed text-ink">{turn.reply.answer}</p>
                       {turn.reply.bullets.length > 0 && (
                         <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-muted">
                           {turn.reply.bullets.map((b, i) => (
@@ -259,7 +331,7 @@ export function AnalysisAssistantTab({
                       {turn.runtimeNote && (
                         <div className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-2 text-xs text-muted">
                           <span>{turn.runtimeNote}</span>
-                          {activeTier === "tier2-free-byok" && (
+                          {advanced && activeTier === "tier2-free-byok" && !activeByok && (
                             <Link to="/settings#ai" className="font-medium text-accent hover:underline">
                               {locale === "pl" ? "Otwórz ustawienia" : "Open settings"}
                             </Link>

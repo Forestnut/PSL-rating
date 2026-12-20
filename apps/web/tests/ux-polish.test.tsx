@@ -56,6 +56,7 @@ vi.mock("@/hooks/useAI", async () => {
       taskLabel: (task: keyof typeof AI_TASK_LABEL) => AI_TASK_LABEL[task],
       configuredCount: 0,
       settings: DEFAULT_SETTINGS,
+      serverConfigured: false,
     }),
   };
 });

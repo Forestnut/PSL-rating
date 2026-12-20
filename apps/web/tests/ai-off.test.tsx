@@ -60,16 +60,27 @@ describe("AdvancedSection", () => {
   });
 });
 
-describe("3-Tier Free AI Studio SSR", () => {
-  it("renders Tier 0 Analysis Assistant chat-first offline with face shape and zero forbidden jargon", () => {
+describe("Consumer & Advanced AI Studio SSR", () => {
+  it("renders clean consumer AIStudioPanel without technical tier jargon", () => {
     const html = render(<AIStudioPanel analysis={sampleAnalysis()} defaultTab="assistant" />);
     expect(html).toContain('data-testid="ai-studio-panel"');
     expect(html).toContain('data-testid="free-ai-tiers"');
+    expect(html).toContain('data-testid="ai-mode-free"');
+    expect(html).toContain('data-testid="ai-mode-byok"');
     expect(html).toContain('data-testid="analysis-assistant-tab"');
-    expect(html).toContain("Tier 0");
-    expect(html).toContain("$0 free");
+    expect(html).toContain("FaceLab Assistant (Free)");
+    expect(html).toContain("Own key / Pro");
     expect(html).toContain("Face shape");
     expect(html).toContain("What would you like to know about your face?");
+    expect(html).not.toContain("Tier 0");
+    expect(html).not.toContain("Local loopback");
+    expect(html).not.toMatch(/FACELAB_|bearer|base URL/i);
+  });
+
+  it("renders full 3-tier AI Studio controls when advanced mode is enabled", () => {
+    const html = render(<AIStudioPanel analysis={sampleAnalysis()} defaultTab="assistant" advanced />);
+    expect(html).toContain("Tier 0");
+    expect(html).toContain("$0 free");
     expect(html).not.toMatch(/FACELAB_|bearer|base URL/i);
   });
 
@@ -84,18 +95,25 @@ describe("3-Tier Free AI Studio SSR", () => {
     expect(html).not.toMatch(/FACELAB_|bearer|base URL/i);
   });
 
-  it("renders Tier 1 Chrome Built-in AI SSR fallback and Tier 2 FREE_BYOK_PRESETS", () => {
+  it("renders Tier 1 Chrome Built-in AI SSR fallback and Tier 2 FREE_BYOK_PRESETS in advanced mode", () => {
     expect(detectChromeBuiltinAI().available).toBe(false);
 
-    const tier1Html = render(<FreeAITiersBar activeTier="tier1-local" onSelectTier={() => {}} locale="en" />);
+    const tier1Html = render(<FreeAITiersBar activeTier="tier1-local" onSelectTier={() => {}} locale="en" advanced />);
     expect(tier1Html).toContain('data-testid="ai-tier1-panel"');
     expect(tier1Html).toContain("/settings#ai");
 
     const tier2Html = render(
-      <FreeAITiersBar activeTier="tier2-free-byok" activePresetId="groq-free" onSelectTier={() => {}} locale="en" />,
+      <FreeAITiersBar
+        activeTier="tier2-free-byok"
+        activePresetId="groq-free"
+        onSelectTier={() => {}}
+        locale="en"
+        advanced
+      />,
     );
     expect(tier2Html).toContain('data-testid="ai-tier2-presets"');
     expect(tier2Html).toContain('data-testid="ai-preset-groq-free"');
+    expect(tier2Html).toContain('data-testid="ai-byok-inline"');
     expect(tier2Html).toContain("Google Gemini");
     expect(tier2Html).toContain("Groq");
     expect(tier2Html).toContain("OpenRouter");
