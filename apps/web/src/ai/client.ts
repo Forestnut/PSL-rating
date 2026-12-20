@@ -8,6 +8,19 @@
 import type { AITask, ModelInfo, ProviderStatus } from "@facelab/ai/catalog";
 import type { MetricPromptPayload } from "@facelab/ai/contracts";
 import { apiAuthHeaders } from "./apiPassword";
+import {
+  chatDirectBrowser,
+  clearBrowserProviderKey,
+  fetchDirectBrowserModels,
+  getAiServerBaseUrl,
+  interpretDirectBrowser,
+  isAiServerConfigured,
+  listBrowserProviderStatuses,
+  probeDirectBrowser,
+  saveBrowserProviderKey,
+} from "./browserDirect";
+
+export { isAiServerConfigured };
 
 export class AIError extends Error {
   readonly status: number;
@@ -24,9 +37,11 @@ export class AIError extends Error {
 }
 
 const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
+  const base = getAiServerBaseUrl();
+  const url = base ? `${base}${path}` : path;
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(url, {
       ...init,
       headers: { "content-type": "application/json", ...apiAuthHeaders(), ...(init?.headers ?? {}) },
     });
@@ -52,6 +67,9 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
 };
 
 export const fetchProviders = async (): Promise<ProviderStatus[]> => {
+  if (!isAiServerConfigured()) {
+    return listBrowserProviderStatuses();
+  }
   const response = await request<{ providers: ProviderStatus[] }>("/api/ai/providers", { cache: "no-store" });
   return response.providers ?? [];
 };
@@ -61,6 +79,9 @@ export const saveProviderCredentials = async (input: {
   apiKey?: string | null;
   baseUrl?: string | null;
 }): Promise<ProviderStatus[]> => {
+  if (!isAiServerConfigured()) {
+    return saveBrowserProviderKey(input);
+  }
   const response = await request<{ providers: ProviderStatus[] }>("/api/ai/keys", {
     method: "POST",
     body: JSON.stringify(input),
@@ -69,6 +90,9 @@ export const saveProviderCredentials = async (input: {
 };
 
 export const clearProviderKey = async (providerId: string): Promise<ProviderStatus[]> => {
+  if (!isAiServerConfigured()) {
+    return clearBrowserProviderKey(providerId);
+  }
   const response = await request<{ providers: ProviderStatus[] }>(
     `/api/ai/keys?providerId=${encodeURIComponent(providerId)}`,
     {
@@ -78,17 +102,25 @@ export const clearProviderKey = async (providerId: string): Promise<ProviderStat
   return response.providers ?? [];
 };
 
-export const probeProvider = async (providerId: string) =>
-  request<{ reachable: boolean; modelCount: number; modelSource: string; detail?: string; baseUrl?: string }>(
+export const probeProvider = async (providerId: string) => {
+  if (!isAiServerConfigured()) {
+    return probeDirectBrowser(providerId);
+  }
+  return request<{ reachable: boolean; modelCount: number; modelSource: string; detail?: string; baseUrl?: string }>(
     "/api/ai/providers",
     { method: "POST", body: JSON.stringify({ providerId }) },
   );
+};
 
-export const fetchModels = async (providerId: string) =>
-  request<{ models: ModelInfo[]; source: "api" | "catalogue"; detail?: string }>("/api/ai/models", {
+export const fetchModels = async (providerId: string) => {
+  if (!isAiServerConfigured()) {
+    return fetchDirectBrowserModels(providerId);
+  }
+  return request<{ models: ModelInfo[]; source: "api" | "catalogue"; detail?: string }>("/api/ai/models", {
     method: "POST",
     body: JSON.stringify({ providerId }),
   });
+};
 
 export interface ChatResponse {
   text: string;
@@ -107,8 +139,20 @@ export const chatWithFaceGPT = async (input: {
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
-}): Promise<ChatResponse> =>
-  request<ChatResponse>("/api/ai/chat", {
+}): Promise<ChatResponse> => {
+  if (!isAiServerConfigured()) {
+    try {
+      return await chatDirectBrowser(input);
+    } catch (error) {
+      throw new AIError(
+        error instanceof Error ? error.message : "Direct browser AI request failed",
+        0,
+        undefined,
+        input.providerId,
+      );
+    }
+  }
+  return request<ChatResponse>("/api/ai/chat", {
     method: "POST",
     body: JSON.stringify({
       providerId: input.providerId,
@@ -120,6 +164,7 @@ export const chatWithFaceGPT = async (input: {
       timeoutMs: input.timeoutMs,
     }),
   });
+};
 
 export interface InterpretationResponse extends ChatResponse {
   fingerprint: string;
@@ -140,11 +185,24 @@ export const interpretMetric = async (input: {
   image?: { mimeType: string; base64: string };
   /** Required by the server before an image may leave the machine for a remote provider. */
   consentExternalImages?: boolean;
-}): Promise<InterpretationResponse> =>
-  request<InterpretationResponse>("/api/ai/interpret", {
+}): Promise<InterpretationResponse> => {
+  if (!isAiServerConfigured()) {
+    try {
+      return await interpretDirectBrowser(input);
+    } catch (error) {
+      throw new AIError(
+        error instanceof Error ? error.message : "Direct browser AI interpretation failed",
+        0,
+        undefined,
+        input.providerId,
+      );
+    }
+  }
+  return request<InterpretationResponse>("/api/ai/interpret", {
     method: "POST",
     body: JSON.stringify({ ...input, temperature: input.temperature }),
   });
+};
 
 export interface FeatureAssessmentResponse extends ChatResponse {
   ratings: { featureId: string; value: number; confidence: number; rationale: string }[];
@@ -158,10 +216,14 @@ export const assessFeatures = async (input: {
   featureIds: string[];
   image: { mimeType: string; base64: string };
   consentExternalImages: boolean;
-}): Promise<FeatureAssessmentResponse> =>
-  request<FeatureAssessmentResponse>("/api/ai/features", {
+}): Promise<FeatureAssessmentResponse> => {
+  if (!isAiServerConfigured()) {
+    throw new AIError("Vision feature rating requires a connected AI backend or vision-capable provider.", 501);
+  }
+  return request<FeatureAssessmentResponse>("/api/ai/features", {
     method: "POST",
     body: JSON.stringify(input),
   });
+};
 
 export type { AITask, MetricPromptPayload };

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { KeyRound, RefreshCw } from "lucide-react";
 import { toast } from "@/store/ui";
-import { PROVIDERS, type ModelInfo, type ProviderStatus } from "@facelab/ai/catalog";
+import { type ModelInfo, type ProviderDefinition, type ProviderStatus } from "@facelab/ai/catalog";
 import { clearProviderKey, fetchModels, probeProvider, saveProviderCredentials, AIError } from "@/ai/client";
 import { cn, formatRelative } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
@@ -12,10 +12,12 @@ import { Field, Input } from "@/components/ui/Controls";
 export const ProviderCard = ({
   definition,
   status,
+  serverMode = true,
   onRefresh,
 }: {
-  definition: (typeof PROVIDERS)[number];
+  definition: ProviderDefinition;
   status?: ProviderStatus;
+  serverMode?: boolean;
   onRefresh: () => Promise<void>;
 }) => {
   const [apiKey, setApiKey] = React.useState("");
@@ -43,7 +45,9 @@ export const ProviderCard = ({
       await onRefresh();
       toast.success(
         `${definition.label} saved`,
-        "The key is stored on the server and never sent to the browser again.",
+        serverMode
+          ? "The key is stored on the server and never sent to the browser again."
+          : "Saved locally in this browser for direct access — never uploaded to FaceLab servers.",
       );
     } catch (error) {
       toast.error("Could not save credentials", error instanceof AIError ? error.message : "Unknown error");
@@ -88,22 +92,30 @@ export const ProviderCard = ({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-1.5">
-            <StatusDot tone={isDemo || status?.hasKey || !definition.requiresKey ? "good" : "neutral"} />
+            <StatusDot
+              tone={
+                isDemo || status?.hasKey || (serverMode ? !definition.requiresKey : Boolean(status?.configured))
+                  ? "good"
+                  : "neutral"
+              }
+            />
             <span className="text-base text-ink">{definition.label}</span>
             {definition.local && <Badge tone="good">local</Badge>}
             {status?.source === "environment" && <Badge tone="measured">env</Badge>}
-            {status?.source === "vault" && <Badge tone="manual">vault</Badge>}
+            {status?.source === "vault" && <Badge tone="manual">{serverMode ? "vault" : "browser"}</Badge>}
           </div>
           <p className="mt-0.5 max-w-lg text-xs leading-relaxed text-faint">{definition.notes}</p>
         </div>
-        <a
-          href={definition.docsUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="text-xs text-accent hover:underline tap-link"
-        >
-          docs
-        </a>
+        {definition.docsUrl && (
+          <a
+            href={definition.docsUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="tap-link text-xs text-accent hover:underline"
+          >
+            docs
+          </a>
+        )}
       </div>
 
       {!isDemo && (
@@ -118,7 +130,11 @@ export const ProviderCard = ({
           {definition.requiresKey && (
             <Field
               label={status?.hasKey ? `API key (stored ${status.keyHint ?? ""})` : "API key"}
-              hint="Sent once to the server; never persisted in the browser."
+              hint={
+                serverMode
+                  ? "Sent once to the server; never persisted in the browser."
+                  : "Stored locally in this browser; sent only to this provider."
+              }
             >
               <Input
                 type="password"

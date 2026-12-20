@@ -1,14 +1,14 @@
 import * as React from "react";
 import { Sparkles, UserCheck } from "lucide-react";
-import { FREE_BYOK_PRESETS, type AITierId } from "@facelab/ai/catalog";
+import { type AITierId } from "@facelab/ai/catalog";
 import { computeAnalysis, type AnalysisComputation } from "@facelab/domain/analysis/compute";
 import type { Analysis } from "@facelab/domain/analysis/types";
 import type { VisualCueReport } from "@facelab/domain/analysis/visualCues";
 import { runAnalysisAssistant, type AssistantLocale } from "@facelab/domain/assistant/analysisAssistant";
 import { SegmentedControl } from "@/components/ui/Controls";
 import { useLocale, useLocaleStore } from "@/lib/i18n";
+import { useIsStaff } from "@/store/auth";
 import { useCoachProfileStore } from "@/store/coachProfile";
-import { toast } from "@/store/ui";
 import { AnalysisAssistantTab } from "./AnalysisAssistantTab";
 import { AppearanceCoachTab } from "./AppearanceCoachTab";
 import { FreeAITiersBar, readSavedAITier, writeSavedAITier } from "./FreeAITiersBar";
@@ -20,6 +20,8 @@ export interface AIStudioPanelProps {
   computation?: AnalysisComputation | null;
   visualCues?: VisualCueReport | null;
   defaultTab?: AIStudioTab;
+  advanced?: boolean;
+  onKeysChanged?: () => void;
 }
 
 const LOCALE_OPTIONS: readonly { value: AssistantLocale; label: string }[] = [
@@ -32,7 +34,11 @@ export function AIStudioPanel({
   computation: providedComputation,
   visualCues = null,
   defaultTab = "assistant",
+  advanced,
+  onKeysChanged,
 }: AIStudioPanelProps) {
+  const isStaff = useIsStaff();
+  const isAdvanced = advanced ?? isStaff;
   const globalLocale = useLocale();
   const setGlobalLocale = useLocaleStore((s) => s.setLocale);
   const hydrateCoach = useCoachProfileStore((s) => s.hydrate);
@@ -41,6 +47,7 @@ export function AIStudioPanel({
   const [tab, setTab] = React.useState<AIStudioTab>(defaultTab);
   const [activeTier, setActiveTier] = React.useState<AITierId>("tier0-builtin");
   const [activePresetId, setActivePresetId] = React.useState<string | null>(null);
+  const [keysVersion, setKeysVersion] = React.useState(0);
 
   React.useEffect(() => {
     hydrateCoach();
@@ -53,29 +60,19 @@ export function AIStudioPanel({
 
   const handleSelectTier = (nextTier: AITierId) => {
     setActiveTier(nextTier);
-    const nextPreset =
-      nextTier === "tier2-free-byok" ? (activePresetId ?? FREE_BYOK_PRESETS[0]?.id ?? null) : activePresetId;
+    const nextPreset = nextTier === "tier2-free-byok" ? (activePresetId ?? "gemini-free") : activePresetId;
     setActivePresetId(nextPreset);
     writeSavedAITier({ tier: nextTier, presetId: nextPreset });
-    if (nextTier === "tier0-builtin") {
-      toast.info(locale === "pl" ? "Aktywny: Asystent Offline" : "Active: Built-in Offline Assistant");
-    } else if (nextTier === "tier1-local") {
-      toast.info(locale === "pl" ? "Wybrano: Lokalny model / Chrome AI" : "Selected: Browser / Local AI");
-    } else {
-      toast.info(locale === "pl" ? "Wybrano: Własny klucz API (BYOK)" : "Selected: BYOK Free-Tier Key");
-    }
   };
 
   const handleSelectPreset = (presetId: string) => {
     setActivePresetId(presetId);
     writeSavedAITier({ tier: activeTier, presetId });
-    const found = FREE_BYOK_PRESETS.find((p) => p.id === presetId);
-    if (found) {
-      toast.info(
-        locale === "pl" ? `Wybrano preset: ${found.label}` : `Preset selected: ${found.label}`,
-        locale === "pl" ? "Dodaj klucz w Ustawieniach → AI, aby wysyłać zapytania." : "Add your key in Settings → AI.",
-      );
-    }
+  };
+
+  const handleKeysChanged = () => {
+    setKeysVersion((v) => v + 1);
+    onKeysChanged?.();
   };
 
   const handleLocaleChange = (next: AssistantLocale) => {
@@ -128,6 +125,8 @@ export function AIStudioPanel({
         activePresetId={activePresetId}
         onSelectPreset={handleSelectPreset}
         locale={locale}
+        advanced={isAdvanced}
+        onKeysChanged={handleKeysChanged}
       />
 
       {tab === "assistant" ? (
@@ -138,6 +137,8 @@ export function AIStudioPanel({
           locale={locale}
           activeTier={activeTier}
           activePresetId={activePresetId}
+          advanced={isAdvanced}
+          keysVersion={keysVersion}
         />
       ) : (
         <AppearanceCoachTab

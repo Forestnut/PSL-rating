@@ -1,9 +1,20 @@
 import * as React from "react";
 import { Link } from "react-router";
-import { ArrowUpRight, Check, Cpu, Globe, KeyRound, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowUpRight, Check, Cpu, ExternalLink, Globe, KeyRound, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { AI_TIERS, FREE_BYOK_PRESETS, type AITierId } from "@facelab/ai/catalog";
+import {
+  CONSUMER_DIRECT_PRESETS,
+  DIRECT_PRESET_BY_ID,
+  clearBrowserProviderKey,
+  getBrowserKeyEntry,
+  maskKeyHint,
+  saveBrowserProviderKey,
+} from "@/ai/browserDirect";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Controls";
 import { Badge } from "@/components/ui/Indicators";
 import { useAppMode } from "@/store/auth";
+import { toast } from "@/store/ui";
 import { cn } from "@/lib/utils";
 
 export const AI_TIER_STORAGE_KEY = "facelab.ai.tier.v1";
@@ -59,7 +70,7 @@ export interface ChromeBuiltinAIStatus {
   label: string;
 }
 
-/** SSR-safe feature detection for Chrome's experimental on-device Prompt API (Tier 1). */
+/** SSR-safe feature detection for Chrome's experimental on-device Prompt API. */
 export function detectChromeBuiltinAI(): ChromeBuiltinAIStatus {
   if (typeof window === "undefined") {
     return { available: false, label: "Browser-only check" };
@@ -80,6 +91,192 @@ export interface FreeAITiersBarProps {
   locale: "en" | "pl";
   activePresetId?: string | null;
   onSelectPreset?: (presetId: string) => void;
+  advanced?: boolean;
+  onKeysChanged?: () => void;
+}
+
+function InlineBrowserKeyDrawer({
+  locale,
+  activePresetId,
+  onSelectPreset,
+  onKeysChanged,
+}: {
+  locale: "en" | "pl";
+  activePresetId: string | null;
+  onSelectPreset?: (presetId: string) => void;
+  onKeysChanged?: () => void;
+}) {
+  const selectedId =
+    activePresetId && DIRECT_PRESET_BY_ID[activePresetId]
+      ? activePresetId
+      : activePresetId === "ollama-local"
+        ? "ollama"
+        : (CONSUMER_DIRECT_PRESETS[0]?.id ?? "gemini-free");
+  const preset = DIRECT_PRESET_BY_ID[selectedId] ?? CONSUMER_DIRECT_PRESETS[0];
+
+  const [keyInput, setKeyInput] = React.useState("");
+  const [endpointInput, setEndpointInput] = React.useState("");
+  const [savedHint, setSavedHint] = React.useState<string | null>(null);
+  const [hasSavedEntry, setHasSavedEntry] = React.useState(false);
+
+  const syncFromStorage = React.useCallback((id: string) => {
+    const entry = getBrowserKeyEntry(id);
+    const presetMeta = DIRECT_PRESET_BY_ID[id];
+    setSavedHint(maskKeyHint(entry?.apiKey) ?? null);
+    setHasSavedEntry(Boolean(entry?.apiKey || entry?.baseUrl || entry?.model));
+    setEndpointInput(entry?.baseUrl ?? presetMeta?.baseUrl ?? "");
+    setKeyInput("");
+  }, []);
+
+  React.useEffect(() => {
+    syncFromStorage(preset.id);
+  }, [preset.id, syncFromStorage]);
+
+  const handleSave = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (preset.requiresKey) {
+      const trimmed = keyInput.trim();
+      if (!trimmed) {
+        toast.info(locale === "pl" ? "Wklej najpierw klucz API." : "Paste an API key first.");
+        return;
+      }
+      saveBrowserProviderKey({ providerId: preset.id, apiKey: trimmed, model: preset.defaultModel });
+      syncFromStorage(preset.id);
+      onKeysChanged?.();
+      toast.success(
+        locale === "pl" ? `Zapisano klucz: ${preset.label}` : `${preset.label} key saved`,
+        locale === "pl" ? "Klucz jest zapisany tylko w tej przeglądarce." : "Stored locally in this browser only.",
+      );
+      return;
+    }
+
+    const address = endpointInput.trim() || preset.baseUrl;
+    saveBrowserProviderKey({
+      providerId: preset.id,
+      baseUrl: address,
+      apiKey: keyInput.trim() || null,
+      model: preset.defaultModel,
+    });
+    syncFromStorage(preset.id);
+    onKeysChanged?.();
+    toast.success(
+      locale === "pl" ? `Połączenie ${preset.label} zapisane` : `${preset.label} saved`,
+      locale === "pl" ? "Ustawienia zapisane lokalnie w przeglądarce." : "Saved locally in this browser.",
+    );
+  };
+
+  const handleClear = () => {
+    clearBrowserProviderKey(preset.id);
+    syncFromStorage(preset.id);
+    onKeysChanged?.();
+    toast.info(locale === "pl" ? `Usunięto klucz ${preset.label}` : `${preset.label} key removed`);
+  };
+
+  return (
+    <div className="space-y-2.5 rounded-2xl border border-line/80 bg-canvas/70 p-3" data-testid="ai-byok-inline">
+      <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
+        {CONSUMER_DIRECT_PRESETS.map((item) => {
+          const isSelected = preset.id === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={isSelected}
+              data-testid={`ai-direct-preset-${item.id}`}
+              onClick={() => onSelectPreset?.(item.id)}
+              className={cn(
+                "focusring inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                isSelected ? "border-accent bg-accent/15 text-ink" : "border-line bg-panel text-muted hover:text-ink",
+              )}
+            >
+              <span>{item.label}</span>
+              {item.freeTier && !item.local && <span className="text-[11px] text-good">$0</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <form onSubmit={handleSave} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        {preset.requiresKey ? (
+          <Input
+            type="password"
+            value={keyInput}
+            onChange={(e) => setKeyInput(e.target.value)}
+            autoComplete="off"
+            aria-label={locale === "pl" ? `Klucz API dla ${preset.label}` : `${preset.label} API key`}
+            placeholder={
+              savedHint
+                ? locale === "pl"
+                  ? `Zapisany (${savedHint}) — wklej nowy, aby zamienić`
+                  : `Saved (${savedHint}) — paste to replace`
+                : locale === "pl"
+                  ? `Wklej klucz ${preset.label}…`
+                  : `Paste your ${preset.label} API key…`
+            }
+            className="min-h-[44px] flex-1 sm:min-h-[38px]"
+          />
+        ) : (
+          <Input
+            type="url"
+            value={endpointInput}
+            onChange={(e) => setEndpointInput(e.target.value)}
+            aria-label={locale === "pl" ? `Adres serwera ${preset.label}` : `${preset.label} server address`}
+            placeholder={preset.baseUrl}
+            className="min-h-[44px] flex-1 sm:min-h-[38px]"
+          />
+        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            type="submit"
+            size="sm"
+            variant="primary"
+            className="min-h-[44px] flex-1 sm:min-h-[38px] sm:flex-none"
+          >
+            <KeyRound className="h-3.5 w-3.5" aria-hidden />
+            {locale === "pl" ? "Zapisz" : "Save"}
+          </Button>
+          {hasSavedEntry && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={handleClear}
+              aria-label={locale === "pl" ? `Usuń klucz ${preset.label}` : `Remove ${preset.label} key`}
+              className="min-h-[44px] sm:min-h-[38px]"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden />
+              {locale === "pl" ? "Usuń" : "Remove"}
+            </Button>
+          )}
+        </div>
+      </form>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span className="flex items-center gap-1.5">
+          {hasSavedEntry ? (
+            <Badge tone="good">
+              {locale === "pl" ? `Gotowy · ${savedHint ?? preset.label}` : `Connected · ${savedHint ?? preset.label}`}
+            </Badge>
+          ) : (
+            <span>
+              {locale === "pl"
+                ? "Klucz zapisuje się wyłącznie lokalnie w tej przeglądarce i łączy bezpośrednio z wybranym dostawcą."
+                : "Saved only in this browser. Requests go straight to your chosen provider."}
+            </span>
+          )}
+        </span>
+        <a
+          href={preset.keyHintUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+        >
+          {locale === "pl" ? "Pobierz klucz" : "Get a key"}
+          <ExternalLink className="h-3 w-3" aria-hidden />
+        </a>
+      </div>
+    </div>
+  );
 }
 
 export function FreeAITiersBar({
@@ -88,6 +285,8 @@ export function FreeAITiersBar({
   locale,
   activePresetId = null,
   onSelectPreset,
+  advanced = false,
+  onKeysChanged,
 }: FreeAITiersBarProps) {
   const appMode = useAppMode();
   const [chromeAi, setChromeAi] = React.useState<ChromeBuiltinAIStatus>(() => ({
@@ -98,6 +297,60 @@ export function FreeAITiersBar({
   React.useEffect(() => {
     setChromeAi(detectChromeBuiltinAI());
   }, []);
+
+  // Consumer mode: simple 2-way ChatGPT/iOS pill selector, zero technical tier jargon.
+  if (!advanced) {
+    const isByok = activeTier === "tier2-free-byok";
+    return (
+      <div data-testid="free-ai-tiers" className="space-y-2.5 rounded-2xl border border-line/70 bg-panel p-2.5 sm:p-3">
+        <div
+          className="grid grid-cols-2 gap-1.5 rounded-full bg-canvas p-1"
+          role="radiogroup"
+          aria-label={locale === "pl" ? "Tryb asystenta" : "Assistant mode"}
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!isByok}
+            data-testid="ai-mode-free"
+            onClick={() => onSelectTier("tier0-builtin")}
+            className={cn(
+              "focusring inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:min-h-[38px] sm:text-sm",
+              !isByok ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
+            )}
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="truncate">
+              {locale === "pl" ? "Asystent FaceLab (Darmowy)" : "FaceLab Assistant (Free)"}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isByok}
+            data-testid="ai-mode-byok"
+            onClick={() => onSelectTier("tier2-free-byok")}
+            className={cn(
+              "focusring inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:min-h-[38px] sm:text-sm",
+              isByok ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
+            )}
+          >
+            <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{locale === "pl" ? "Własny klucz / Pro" : "Own key / Pro"}</span>
+          </button>
+        </div>
+
+        {isByok && (
+          <InlineBrowserKeyDrawer
+            locale={locale}
+            activePresetId={activePresetId}
+            onSelectPreset={onSelectPreset}
+            onKeysChanged={onKeysChanged}
+          />
+        )}
+      </div>
+    );
+  }
 
   const tierIcon = (id: AITierId) => {
     if (id === "tier0-builtin") return <Sparkles className="h-3.5 w-3.5" aria-hidden />;
@@ -214,7 +467,7 @@ export function FreeAITiersBar({
               </span>
             </span>
             <Link to="/settings#ai" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
-              {locale === "pl" ? "Dodaj klucz API" : "Open AI provider settings"}
+              {locale === "pl" ? "Pełna konfiguracja dostawców" : "Open AI provider settings"}
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
             </Link>
           </div>
@@ -243,6 +496,12 @@ export function FreeAITiersBar({
               );
             })}
           </div>
+          <InlineBrowserKeyDrawer
+            locale={locale}
+            activePresetId={activePresetId}
+            onSelectPreset={onSelectPreset}
+            onKeysChanged={onKeysChanged}
+          />
         </div>
       )}
     </div>
