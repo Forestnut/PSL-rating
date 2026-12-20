@@ -131,7 +131,7 @@ export function parseReelMedia(rawUrl: string | null | undefined): ParsedReelMed
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
 
   if (host === "youtube.com" || host === "m.youtube.com" || host === "youtu.be") {
-    let videoId = "";
+    let videoId: string;
     if (host === "youtu.be") {
       videoId = url.pathname.replace(/^\/+/, "").split("/")[0] ?? "";
     } else if (url.pathname.startsWith("/shorts/")) {
