@@ -15,7 +15,10 @@ import { frontSet, sideSet } from "@facelab/domain/testing/fixtures";
 const mockState = vi.hoisted(() => ({
   analysis: null as Analysis | null,
   profiles: [] as ScoringProfile[],
+  expert: false,
 }));
+
+vi.mock("@/hooks/useExpertMode", () => ({ useExpertMode: () => mockState.expert }));
 
 vi.mock("@/components/analysis/AnalysisGuard", () => ({
   AnalysisGuard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -79,6 +82,7 @@ import ScoringPage from "@/pages/analysis/Scoring";
 import ReportPage from "@/pages/analysis/Report";
 import AIPage, { buildOfflineInsights } from "@/pages/analysis/AI";
 import FaceGPTPage from "@/pages/FaceGPT";
+import { useSettingsStore } from "@/store/settings";
 
 const FORBIDDEN_JARGON = [/FACELAB_/, /base url/i, /\bbearer\b/i];
 
@@ -270,6 +274,8 @@ describe("Wave 3 pages SSR smoke and offline helpers", () => {
   afterEach(() => {
     mockState.analysis = null;
     mockState.profiles = [];
+    mockState.expert = false;
+    useSettingsStore.getState().reset();
   });
 
   it("renders Features, Simulate, Plan, Overview, Scoring, and Report cleanly without throwing", () => {
@@ -294,16 +300,27 @@ describe("Wave 3 pages SSR smoke and offline helpers", () => {
     const scoringHtml = renderRoute("/analysis/a1/scoring", "/analysis/:id/scoring", <ScoringPage />);
     expect(scoringHtml).toContain('data-testid="scoring-executive"');
     expect(scoringHtml).toContain('data-testid="scoring-summary"');
-    expect(scoringHtml).toContain('data-testid="scoring-exports"');
+    expect(scoringHtml).not.toContain('data-testid="scoring-exports"');
 
     const reportHtml = renderRoute("/analysis/a1/report", "/analysis/:id/report", <ReportPage />);
     expect(reportHtml).toContain('data-testid="report-row-reference"');
     expect(reportHtml).toContain("Editorial aesthetic dossier");
+    expect(reportHtml).not.toContain('data-testid="report-methodology"');
 
     for (const html of [featuresHtml, simulateHtml, planHtml, overviewHtml, scoringHtml, reportHtml]) {
       const text = visibleText(html);
       for (const pattern of FORBIDDEN_JARGON) expect(text).not.toMatch(pattern);
     }
+  });
+
+  it("shows scoring exports and report technical methodology when expertMode is enabled", () => {
+    mockState.expert = true;
+
+    const scoringHtml = renderRoute("/analysis/a1/scoring", "/analysis/:id/scoring", <ScoringPage />);
+    expect(scoringHtml).toContain('data-testid="scoring-exports"');
+
+    const reportHtml = renderRoute("/analysis/a1/report", "/analysis/:id/report", <ReportPage />);
+    expect(reportHtml).toContain('data-testid="report-methodology"');
   });
 
   it("renders AIPage with ai-off-card and offline helper prompts without forbidden jargon", () => {

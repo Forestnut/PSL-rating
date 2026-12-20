@@ -1,6 +1,7 @@
 import * as React from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { Link } from "react-router";
 import { ArrowUpRight, ChevronDown, Search } from "lucide-react";
 import type { MetricResult } from "@facelab/domain/metrics/types";
@@ -10,6 +11,7 @@ import { LOW_RELIABILITY_THRESHOLD } from "@facelab/domain/landmarks/correction"
 import { scoreColor } from "@/components/ui/DataViz";
 import { Select } from "@/components/ui/Controls";
 import { pickLocale, useLocale } from "@/lib/i18n";
+import { localizeMetricGroup, localizeMetricLabel } from "@/lib/metricLabels";
 import { cn } from "@/lib/utils";
 import { RangeMeter } from "./RangeMeter";
 import { needsAttention } from "./model";
@@ -31,10 +33,10 @@ const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => v
     aria-pressed={active}
     onClick={onClick}
     className={cn(
-      "focusring shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+      "focusring min-h-[38px] shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors sm:min-h-0 sm:px-3 sm:py-1",
       active
         ? "border-transparent bg-ink text-canvas"
-        : "border-line/80 bg-panel text-muted hover:bg-raised hover:text-ink",
+        : "border-line/70 bg-panel text-muted hover:bg-raised hover:text-ink",
     )}
   >
     {children}
@@ -59,6 +61,7 @@ export const ParameterList = ({
   header?: React.ReactNode;
 }) => {
   const reduced = useReducedMotion();
+  const expertMode = useExpertMode();
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const [query, setQuery] = React.useState("");
@@ -89,12 +92,20 @@ export const ParameterList = ({
     let list = results.filter((r) => {
       if (region !== "all" && r.group !== region) return false;
       if (onlyFlagged && !needsAttention(r)) return false;
-      return !q || r.label.toLowerCase().includes(q) || r.group.toLowerCase().includes(q);
+      if (!q) return true;
+      const locLabel = localizeMetricLabel(r.metricId, r.label, locale).toLowerCase();
+      const locGroup = localizeMetricGroup(r.group, locale).toLowerCase();
+      return (
+        r.label.toLowerCase().includes(q) ||
+        r.group.toLowerCase().includes(q) ||
+        locLabel.includes(q) ||
+        locGroup.includes(q)
+      );
     });
     if (sort === "worst") list = [...list].sort((a, b) => (a.score ?? 101) - (b.score ?? 101));
     if (sort === "best") list = [...list].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
     return list;
-  }, [results, query, region, sort, onlyFlagged]);
+  }, [results, query, region, sort, onlyFlagged, locale]);
 
   const listRef = React.useRef<HTMLDivElement>(null);
   const move = (event: React.KeyboardEvent, index: number) => {
@@ -107,8 +118,8 @@ export const ParameterList = ({
   };
 
   return (
-    <div className="panel flex flex-col overflow-hidden">
-      <div className="space-y-3 border-b border-line/70 p-3.5">
+    <div className="panel min-w-0 flex flex-col overflow-hidden border-line/70">
+      <div className="space-y-3 border-b border-line/70 p-3.5 sm:p-4">
         {header}
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[10rem] flex-1">
@@ -119,7 +130,7 @@ export const ParameterList = ({
               onChange={(e) => setQuery(e.target.value)}
               placeholder={L("Find a measurement", "Szukaj pomiaru")}
               aria-label={L("Find a measurement", "Szukaj pomiaru")}
-              className="focusring h-9 w-full rounded-full border border-line/80 bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-faint"
+              className="focusring h-11 w-full rounded-full border border-line/70 bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-faint sm:h-9"
             />
           </label>
           <Select
@@ -127,7 +138,7 @@ export const ParameterList = ({
             value={sort}
             onChange={(e) => setSort(e.target.value as Sort)}
             aria-label={L("Sort measurements", "Sortuj pomiary")}
-            className="h-9 w-auto text-xs"
+            className="h-11 w-auto text-xs sm:h-9"
           >
             {sorts.map((s) => (
               <option key={s.id} value={s.id}>
@@ -153,7 +164,7 @@ export const ParameterList = ({
             {regions.length > 1 &&
               regions.map(([name, count]) => (
                 <Chip key={name} active={region === name} onClick={() => setRegion(region === name ? "all" : name)}>
-                  {name} {count}
+                  {localizeMetricGroup(name, locale)} {count}
                 </Chip>
               ))}
           </div>
@@ -176,6 +187,8 @@ export const ParameterList = ({
               const selected = r.metricId === selectedId;
               const def = METRIC_BY_ID[r.metricId];
               const lowReliability = r.value !== null && r.reliability < LOW_RELIABILITY_THRESHOLD;
+              const displayLabel = localizeMetricLabel(r.metricId, r.label, locale);
+              const displayGroup = localizeMetricGroup(r.group, locale);
               return (
                 <div key={r.metricId} className="relative rounded-xl">
                   {selected && r.score !== null && (
@@ -199,11 +212,11 @@ export const ParameterList = ({
                     aria-pressed={selected}
                     onClick={() => onSelect(r.metricId)}
                     onKeyDown={(e) => move(e, index)}
-                    className="focusring relative grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 rounded-xl px-3.5 py-2.5 text-left sm:grid-cols-[minmax(0,1.25fr)_4.5rem_minmax(7rem,1fr)_2.5rem]"
+                    className="focusring relative grid min-h-[56px] w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 rounded-xl px-3.5 py-2.5 text-left sm:grid-cols-[minmax(0,1.25fr)_4.5rem_minmax(7rem,1fr)_2.5rem]"
                   >
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-ink">{r.label}</span>
-                      <span className="block truncate text-xs text-faint">{r.group}</span>
+                      <span className="block truncate text-sm font-semibold text-ink">{displayLabel}</span>
+                      <span className="block truncate text-xs text-faint">{displayGroup}</span>
                     </span>
                     <span className="numeric text-right text-xs text-muted sm:order-none">{r.formatted}</span>
                     <span className="order-last col-span-3 sm:order-none sm:col-span-1">
@@ -261,7 +274,7 @@ export const ParameterList = ({
                             </div>
                           </dl>
 
-                          {(def?.formula || def?.source || def?.evidence) && (
+                          {expertMode && (def?.formula || def?.source || def?.evidence) && (
                             <details className="group rounded-lg border border-line/70 bg-canvas/60 px-3 py-2">
                               <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-muted hover:text-ink">
                                 <span>{L("Methodology & formula", "Metodologia i wzór")}</span>
@@ -295,13 +308,13 @@ export const ParameterList = ({
                             <button
                               type="button"
                               onClick={() => onOpenDetail(r.metricId)}
-                              className="focusring inline-flex items-center gap-1 rounded-full bg-ink px-4 py-1.5 text-xs font-medium text-canvas transition-colors hover:bg-ink/85"
+                              className="focusring inline-flex min-h-[44px] items-center gap-1 rounded-full bg-ink px-4 py-1.5 text-xs font-medium text-canvas transition-colors hover:bg-ink/85 sm:min-h-0"
                             >
                               {L("Full details", "Szczegóły")} <ArrowUpRight className="h-3.5 w-3.5" />
                             </button>
                             <Link
                               to={editorHref(r)}
-                              className="focusring tap-link inline-flex items-center rounded-full border border-line bg-panel px-4 py-1.5 text-xs font-medium text-muted transition-colors hover:text-ink"
+                              className="focusring tap-link inline-flex min-h-[44px] items-center rounded-full border border-line/70 bg-panel px-4 py-1.5 text-xs font-medium text-muted transition-colors hover:text-ink sm:min-h-0"
                             >
                               {L("Check landmarks", "Sprawdź punkty")}
                             </Link>

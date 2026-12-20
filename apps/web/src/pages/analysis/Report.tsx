@@ -4,12 +4,15 @@ import { Download, FileJson, FileText, Printer } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { AdvancedSection } from "@/components/analysis/AdvancedSection";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { FEATURE_BY_ID } from "@facelab/domain/features/catalog";
 import { ENGINE_VERSION } from "@facelab/domain/analysis/types";
 import { METRIC_BY_ID, METRIC_COLLECTIONS } from "@facelab/domain/metrics/registry";
 import { EVIDENCE_HINT, EVIDENCE_LABEL, plainReference } from "@facelab/domain/metrics/reference";
 import { coverageLine } from "@facelab/domain/scoring/describe";
 import { analysisToMarkdown, downloadJson, downloadText, metricsToCsv, slugify } from "@/lib/export";
+import { pickLocale, useLocale } from "@/lib/i18n";
+import { localizeMetricLabel, localizePillarLabel } from "@/lib/metricLabels";
 import { formatRelative } from "@/lib/utils";
 import type { MetricResult } from "@facelab/domain/metrics/types";
 import { Button } from "@/components/ui/Button";
@@ -29,50 +32,62 @@ const Section = ({ title, subtitle, children }: { title: string; subtitle?: stri
   </section>
 );
 
-const MetricRows = ({ results }: { results: readonly MetricResult[] }) => (
-  <div className="overflow-x-auto">
-    <table className="w-full border-collapse text-left text-xs">
-      <thead>
-        <tr className="border-b border-line text-3xs uppercase tracking-wider text-faint">
-          <th className="py-1.5 pr-2 font-medium">Metric</th>
-          <th className="px-2 py-1.5 font-medium">Value</th>
-          <th className="px-2 py-1.5 font-medium">Reference</th>
-          <th className="px-2 py-1.5 text-right font-medium">Score</th>
-          <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">Evidence</th>
-          <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">Reliability</th>
-        </tr>
-      </thead>
-      <tbody>
-        {results.map((result) => (
-          <tr key={`${result.metricId}-${result.view}`} className="border-b border-line/40 last:border-0">
-            <td className="py-2 pr-2 text-ink">
-              <span className="break-words font-medium">{result.label}</span>
-              {/* Below `sm` the two right-hand columns do not fit; what they say moves under the name. */}
-              <span className="mt-0.5 block text-2xs text-faint sm:hidden" data-testid="report-row-evidence">
-                {result.reference?.evidence ?? "no reference"} · reliability {Math.round(result.reliability * 100)}%
-              </span>
-            </td>
-            <td className="numeric px-2 py-2 text-muted">{result.formatted}</td>
-            <td className="numeric px-2 py-2 text-faint" data-testid="report-row-reference">
-              {plainReference(result.reference)}
-            </td>
-            <td className="numeric px-2 py-2 text-right font-medium text-ink">
-              {result.score === null ? "—" : Math.round(result.score)}
-            </td>
-            <td className="hidden px-2 py-2 text-right sm:table-cell">
-              <span className="text-2xs text-faint">{result.reference?.evidence ?? "—"}</span>
-            </td>
-            <td className="numeric hidden px-2 py-2 text-right text-faint sm:table-cell">
-              {Math.round(result.reliability * 100)}%
-            </td>
+const MetricRows = ({ results }: { results: readonly MetricResult[] }) => {
+  const locale = useLocale();
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-left text-xs">
+        <thead>
+          <tr className="border-b border-line text-3xs uppercase tracking-wider text-faint">
+            <th className="py-1.5 pr-2 font-medium">{pickLocale(locale, { en: "Metric", pl: "Pomiar" })}</th>
+            <th className="px-2 py-1.5 font-medium">{pickLocale(locale, { en: "Value", pl: "Wartość" })}</th>
+            <th className="px-2 py-1.5 font-medium">{pickLocale(locale, { en: "Reference", pl: "Norma" })}</th>
+            <th className="px-2 py-1.5 text-right font-medium">{pickLocale(locale, { en: "Score", pl: "Wynik" })}</th>
+            <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">
+              {pickLocale(locale, { en: "Evidence", pl: "Źródło" })}
+            </th>
+            <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">
+              {pickLocale(locale, { en: "Reliability", pl: "Pewność" })}
+            </th>
           </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
-);
+        </thead>
+        <tbody>
+          {results.map((result) => (
+            <tr key={`${result.metricId}-${result.view}`} className="border-b border-line/40 last:border-0">
+              <td className="py-2 pr-2 text-ink">
+                <span className="break-words font-medium">
+                  {localizeMetricLabel(result.metricId, result.label, locale)}
+                </span>
+                {/* Below `sm` the two right-hand columns do not fit; what they say moves under the name. */}
+                <span className="mt-0.5 block text-2xs text-faint sm:hidden" data-testid="report-row-evidence">
+                  {result.reference?.evidence ?? "no reference"} · reliability {Math.round(result.reliability * 100)}%
+                </span>
+              </td>
+              <td className="numeric px-2 py-2 text-muted">{result.formatted}</td>
+              <td className="numeric px-2 py-2 text-faint" data-testid="report-row-reference">
+                {plainReference(result.reference)}
+              </td>
+              <td className="numeric px-2 py-2 text-right font-medium text-ink">
+                {result.score === null ? "—" : Math.round(result.score)}
+              </td>
+              <td className="hidden px-2 py-2 text-right sm:table-cell">
+                <span className="text-2xs text-faint">{result.reference?.evidence ?? "—"}</span>
+              </td>
+              <td className="numeric hidden px-2 py-2 text-right text-faint sm:table-cell">
+                {Math.round(result.reliability * 100)}%
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
 
 const ReportContent = ({ id }: { id: string }) => {
+  const expertMode = useExpertMode();
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
   const frontImage = analysis?.images.find((i) => i.role === "front");
@@ -144,48 +159,56 @@ const ReportContent = ({ id }: { id: string }) => {
           <Button
             size="sm"
             variant="primary"
+            className="min-h-[44px] sm:min-h-0"
             leadingIcon={<Printer className="h-3.5 w-3.5" />}
             onClick={() => window.print()}
           >
-            Save as PDF
+            {L("Save as PDF", "Zapisz jako PDF")}
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            leadingIcon={<FileText className="h-3.5 w-3.5" />}
-            onClick={() =>
-              downloadText(
-                analysisToMarkdown(analysis, computation),
-                `${slugify(analysis.name)}-report.md`,
-                "text/markdown",
-              )
-            }
-          >
-            Markdown
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            leadingIcon={<Download className="h-3.5 w-3.5" />}
-            onClick={() =>
-              downloadText(metricsToCsv(analysis, computation), `${slugify(analysis.name)}-metrics.csv`, "text/csv")
-            }
-          >
-            CSV
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            leadingIcon={<FileJson className="h-3.5 w-3.5" />}
-            onClick={() =>
-              downloadJson(
-                { engineVersion: ENGINE_VERSION, exportedAt: Date.now(), analysis },
-                `${slugify(analysis.name)}.json`,
-              )
-            }
-          >
-            JSON
-          </Button>
+          {expertMode && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-h-[44px] sm:min-h-0"
+                leadingIcon={<FileText className="h-3.5 w-3.5" />}
+                onClick={() =>
+                  downloadText(
+                    analysisToMarkdown(analysis, computation),
+                    `${slugify(analysis.name)}-report.md`,
+                    "text/markdown",
+                  )
+                }
+              >
+                Markdown
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-h-[44px] sm:min-h-0"
+                leadingIcon={<Download className="h-3.5 w-3.5" />}
+                onClick={() =>
+                  downloadText(metricsToCsv(analysis, computation), `${slugify(analysis.name)}-metrics.csv`, "text/csv")
+                }
+              >
+                CSV
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-h-[44px] sm:min-h-0"
+                leadingIcon={<FileJson className="h-3.5 w-3.5" />}
+                onClick={() =>
+                  downloadJson(
+                    { engineVersion: ENGINE_VERSION, exportedAt: Date.now(), analysis },
+                    `${slugify(analysis.name)}.json`,
+                  )
+                }
+              >
+                JSON
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -272,7 +295,9 @@ const ReportContent = ({ id }: { id: string }) => {
                 {strongestPillars.length > 0 ? (
                   strongestPillars.map((pillar) => (
                     <div key={pillar.id} className="flex items-center justify-between gap-2 text-sm">
-                      <span className="min-w-0 break-words font-medium text-ink">{pillar.label}</span>
+                      <span className="min-w-0 break-words font-medium text-ink">
+                        {localizePillarLabel(pillar.id, pillar.label, locale)}
+                      </span>
                       <ScorePill score={pillar.score} />
                     </div>
                   ))
@@ -286,7 +311,9 @@ const ReportContent = ({ id }: { id: string }) => {
                   <ul className="mt-1 space-y-1 text-xs text-muted">
                     {standoutMetrics.map((metric) => (
                       <li key={metric.metricId} className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 break-words">{metric.label}</span>
+                        <span className="min-w-0 break-words">
+                          {localizeMetricLabel(metric.metricId, metric.label, locale)}
+                        </span>
                         <span className="numeric shrink-0 text-good">{Math.round(metric.score ?? 0)}/100</span>
                       </li>
                     ))}
@@ -301,7 +328,9 @@ const ReportContent = ({ id }: { id: string }) => {
                 {weakestPillars.length > 0 ? (
                   weakestPillars.map((pillar) => (
                     <div key={pillar.id} className="flex items-center justify-between gap-2 text-sm">
-                      <span className="min-w-0 break-words font-medium text-ink">{pillar.label}</span>
+                      <span className="min-w-0 break-words font-medium text-ink">
+                        {localizePillarLabel(pillar.id, pillar.label, locale)}
+                      </span>
                       <ScorePill score={pillar.score} />
                     </div>
                   ))
@@ -315,7 +344,9 @@ const ReportContent = ({ id }: { id: string }) => {
                   <ul className="mt-1 space-y-1 text-xs text-muted">
                     {weakest.slice(0, 3).map((metric) => (
                       <li key={metric.metricId} className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 break-words">{metric.label}</span>
+                        <span className="min-w-0 break-words">
+                          {localizeMetricLabel(metric.metricId, metric.label, locale)}
+                        </span>
                         <span className="numeric shrink-0 text-ink">{Math.round(metric.score ?? 0)}/100</span>
                       </li>
                     ))}
@@ -352,7 +383,7 @@ const ReportContent = ({ id }: { id: string }) => {
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="min-w-0 break-words font-medium text-ink">
-                      {pillar.label}
+                      {localizePillarLabel(pillar.id, pillar.label, locale)}
                       {pillar.manualOverride && <span className="ml-1 text-manual">(manual)</span>}
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
@@ -473,7 +504,9 @@ const ReportContent = ({ id }: { id: string }) => {
               {Object.entries(analysis.interpretations).map(([key, entry]) => (
                 <div key={key} className="min-w-0 rounded-lg border border-line/70 px-3 py-2">
                   <div className="text-xs font-medium text-ink">
-                    {key === "overall" ? "Overall" : (METRIC_BY_ID[key]?.label ?? key)}
+                    {key === "overall"
+                      ? L("Overall", "Ogólny")
+                      : localizeMetricLabel(key, METRIC_BY_ID[key]?.label ?? key, locale)}
                   </div>
                   <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted">
                     {entry.text}
@@ -487,96 +520,100 @@ const ReportContent = ({ id }: { id: string }) => {
           </Section>
         )}
 
-        <AdvancedSection
-          title="Technical audit & methodology"
-          hint="engine metadata, provenance, evidence tags & raw JSON payload"
-          testId="report-methodology"
-          className="print:shadow-none"
-        >
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-line/70 bg-canvas/50 p-3 text-xs">
-                <div className="micro-label mb-1.5">Engine &amp; profile audit</div>
-                <dl className="space-y-1">
-                  {[
-                    ["Engine version", ENGINE_VERSION],
-                    ["Profile", `${scores.profileName} v${scores.profileVersion}`],
-                    ["Analysis ID", analysis.id],
-                    [
-                      "Missing-data policy",
-                      analysis.profile.missingData === "penalize"
-                        ? `penalty ${analysis.profile.missingPenalty}`
-                        : "renormalise",
-                    ],
-                    ["Aggregation", analysis.profile.aggregation],
-                    ["Curve", `${analysis.profile.curve.kind} (σ×${analysis.profile.curve.sigmaScale})`],
-                  ].map(([k, v]) => (
-                    <div key={k} className="flex justify-between gap-2">
-                      <dt className="text-faint">{k}</dt>
-                      <dd className="numeric break-all text-right text-muted">{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
+        {expertMode && (
+          <AdvancedSection
+            title="Technical audit & methodology"
+            hint="engine metadata, provenance, evidence tags & raw JSON payload"
+            testId="report-methodology"
+            className="print:shadow-none"
+          >
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-line/70 bg-canvas/50 p-3 text-xs">
+                  <div className="micro-label mb-1.5">Engine &amp; profile audit</div>
+                  <dl className="space-y-1">
+                    {[
+                      ["Engine version", ENGINE_VERSION],
+                      ["Profile", `${scores.profileName} v${scores.profileVersion}`],
+                      ["Analysis ID", analysis.id],
+                      [
+                        "Missing-data policy",
+                        analysis.profile.missingData === "penalize"
+                          ? `penalty ${analysis.profile.missingPenalty}`
+                          : "renormalise",
+                      ],
+                      ["Aggregation", analysis.profile.aggregation],
+                      ["Curve", `${analysis.profile.curve.kind} (σ×${analysis.profile.curve.sigmaScale})`],
+                    ].map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-2">
+                        <dt className="text-faint">{k}</dt>
+                        <dd className="numeric break-all text-right text-muted">{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
 
-              <div className="rounded-lg border border-line/70 bg-canvas/50 p-3 text-xs">
-                <div className="micro-label mb-1.5">How this was calculated</div>
-                <ul className="space-y-1 leading-relaxed text-faint">
-                  <li>· Landmarks were placed manually or detected locally via MediaPipe Face Landmarker.</li>
-                  <li>· Every ratio, angle, and distance is deterministic; no language model alters scores.</li>
-                  <li>· Metrics compare coordinates to reference bands using a {analysis.profile.curve.kind} curve.</li>
-                  <li>· Missing inputs either renormalise weights or apply the profile penalty.</li>
-                </ul>
-              </div>
-            </div>
-
-            <div>
-              <div className="micro-label mb-1.5">Evidence used</div>
-              <div className="flex flex-wrap gap-1.5">
-                {evidenceUsed.map((level) => (
-                  <span key={level} className="rounded border border-line px-2 py-1 text-2xs text-muted">
-                    <EvidenceBadge level={level as "established" | "contested" | "heuristic"} />{" "}
-                    <span className="text-faint">
-                      {EVIDENCE_LABEL[level as "established" | "contested" | "heuristic"]} —{" "}
-                      {EVIDENCE_HINT[level as "established" | "contested" | "heuristic"]}
-                    </span>
-                  </span>
-                ))}
-                {evidenceUsed.length === 0 && <span className="text-xs text-faint">No references evaluated.</span>}
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-line/70 bg-canvas/50 p-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="micro-label">Raw JSON payload</span>
-                <div className="no-print flex items-center gap-1.5">
-                  <CopyButton value={jsonPayload} label="Copy JSON" size="xs" />
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() =>
-                      downloadJson(
-                        { engineVersion: ENGINE_VERSION, exportedAt: Date.now(), analysis },
-                        `${slugify(analysis.name)}.json`,
-                      )
-                    }
-                  >
-                    Download JSON
-                  </Button>
+                <div className="rounded-lg border border-line/70 bg-canvas/50 p-3 text-xs">
+                  <div className="micro-label mb-1.5">How this was calculated</div>
+                  <ul className="space-y-1 leading-relaxed text-faint">
+                    <li>· Landmarks were placed manually or detected locally via MediaPipe Face Landmarker.</li>
+                    <li>· Every ratio, angle, and distance is deterministic; no language model alters scores.</li>
+                    <li>
+                      · Metrics compare coordinates to reference bands using a {analysis.profile.curve.kind} curve.
+                    </li>
+                    <li>· Missing inputs either renormalise weights or apply the profile penalty.</li>
+                  </ul>
                 </div>
               </div>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-canvas p-2.5 font-mono text-2xs leading-relaxed text-muted">
-                {jsonPayload}
-              </pre>
-            </div>
 
-            <footer className="border-t border-line pt-2 text-2xs leading-relaxed text-faint">
-              Generated by FaceLab {ENGINE_VERSION} from analysis {analysis.id}. Provenance tags: measured =
-              deterministic geometry, derived = score under a declared profile, manual = human input, ai = model output.
-              Files and measurements stay in this browser unless you export them. {scores.explanation.at(-1)}
-            </footer>
-          </div>
-        </AdvancedSection>
+              <div>
+                <div className="micro-label mb-1.5">Evidence used</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {evidenceUsed.map((level) => (
+                    <span key={level} className="rounded border border-line px-2 py-1 text-2xs text-muted">
+                      <EvidenceBadge level={level as "established" | "contested" | "heuristic"} />{" "}
+                      <span className="text-faint">
+                        {EVIDENCE_LABEL[level as "established" | "contested" | "heuristic"]} —{" "}
+                        {EVIDENCE_HINT[level as "established" | "contested" | "heuristic"]}
+                      </span>
+                    </span>
+                  ))}
+                  {evidenceUsed.length === 0 && <span className="text-xs text-faint">No references evaluated.</span>}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-line/70 bg-canvas/50 p-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="micro-label">Raw JSON payload</span>
+                  <div className="no-print flex items-center gap-1.5">
+                    <CopyButton value={jsonPayload} label="Copy JSON" size="xs" />
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() =>
+                        downloadJson(
+                          { engineVersion: ENGINE_VERSION, exportedAt: Date.now(), analysis },
+                          `${slugify(analysis.name)}.json`,
+                        )
+                      }
+                    >
+                      Download JSON
+                    </Button>
+                  </div>
+                </div>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-canvas p-2.5 font-mono text-2xs leading-relaxed text-muted">
+                  {jsonPayload}
+                </pre>
+              </div>
+
+              <footer className="border-t border-line pt-2 text-2xs leading-relaxed text-faint">
+                Generated by FaceLab {ENGINE_VERSION} from analysis {analysis.id}. Provenance tags: measured =
+                deterministic geometry, derived = score under a declared profile, manual = human input, ai = model
+                output. Files and measurements stay in this browser unless you export them. {scores.explanation.at(-1)}
+              </footer>
+            </div>
+          </AdvancedSection>
+        )}
       </article>
     </Page>
   );

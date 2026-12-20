@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useAnalysisStore, useProfiles } from "@/store/analysis";
 import { useSettingsStore } from "@/store/settings";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { decodeBlobImage, decodeFile, pixelStats, prepareStorageBlob, type DecodedImage } from "@/lib/image";
 import {
   clearDetectionCaches,
@@ -97,6 +98,7 @@ const scaleDetectionToDimensions = (
 };
 
 export default function NewAnalysisPage() {
+  const expertMode = useExpertMode();
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const navigate = useNavigate();
@@ -873,7 +875,7 @@ export default function NewAnalysisPage() {
                 {staged.map((entry) => (
                   <div
                     key={entry.key}
-                    className="flex gap-3 p-3"
+                    className="flex min-w-0 gap-3 p-3 sm:p-3.5"
                     data-testid="staged-image"
                     data-file={entry.decoded.fileName ?? ""}
                     data-role={entry.role}
@@ -881,7 +883,7 @@ export default function NewAnalysisPage() {
                     <img
                       src={entry.decoded.objectUrl}
                       alt=""
-                      className="h-[92px] w-[72px] shrink-0 rounded-md border border-line object-cover"
+                      className="h-[92px] w-[72px] shrink-0 rounded-lg border border-line/70 object-cover"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -897,14 +899,14 @@ export default function NewAnalysisPage() {
                         <div className="flex shrink-0 gap-1">
                           <IconButton
                             label={L("Crop and rotate", "Przytnij i obróć")}
-                            size="xs"
+                            size="sm"
                             onClick={() => setPrepKey(entry.key)}
                           >
                             <Crop className="h-3.5 w-3.5" />
                           </IconButton>
                           <IconButton
                             label={L("Remove image", "Usuń zdjęcie")}
-                            size="xs"
+                            size="sm"
                             onClick={() => removeStaged(entry.key)}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -912,7 +914,7 @@ export default function NewAnalysisPage() {
                         </div>
                       </div>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <div className="mt-2 flex max-w-full flex-wrap items-center gap-2 overflow-x-auto">
                         <SegmentedControl
                           value={entry.role}
                           options={roleOptions}
@@ -1051,32 +1053,34 @@ export default function NewAnalysisPage() {
                   setSexSkipped(true);
                 }}
               />
-              <details className="group rounded-xl border border-line/80 bg-canvas/50 px-3 py-2">
-                <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-muted hover:text-ink">
-                  <span>{L("Advanced · Scoring profile", "Zaawansowane · profil oceny")}</span>
-                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden />
-                </summary>
-                <div className="pt-3">
-                  <Field
-                    label={L("Scoring profile", "Profil oceny")}
-                    hint={L(
-                      "The profile is snapshotted into the analysis; editing it later will not rewrite this record.",
-                      "Profil zostaje zapisany w tej analizie na stałe.",
-                    )}
-                  >
-                    <Select value={profileId} onChange={(event) => setProfileId(event.target.value)}>
-                      {profiles.map((profile) => (
-                        <option key={profile.id} value={profile.id}>
-                          {profile.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-              </details>
+              {expertMode && (
+                <details className="group rounded-xl border border-line/70 bg-canvas/50 px-3 py-2">
+                  <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between text-xs font-medium text-muted hover:text-ink sm:min-h-0">
+                    <span>{L("Advanced · Scoring profile", "Zaawansowane · profil oceny")}</span>
+                    <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden />
+                  </summary>
+                  <div className="pt-3">
+                    <Field
+                      label={L("Scoring profile", "Profil oceny")}
+                      hint={L(
+                        "The profile is snapshotted into the analysis; editing it later will not rewrite this record.",
+                        "Profil zostaje zapisany w tej analizie na stałe.",
+                      )}
+                    >
+                      <Select value={profileId} onChange={(event) => setProfileId(event.target.value)}>
+                        {profiles.map((profile) => (
+                          <option key={profile.id} value={profile.id}>
+                            {profile.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  </div>
+                </details>
+              )}
               <Button
                 variant="primary"
-                className="w-full"
+                className="min-h-[44px] w-full"
                 disabled={!canCreate}
                 loading={busy}
                 onClick={() => void handleCreate()}

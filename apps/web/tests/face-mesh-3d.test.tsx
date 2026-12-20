@@ -29,6 +29,24 @@ const setWithMesh = (overrides: Partial<LandmarkSet> = {}): LandmarkSet => ({
 });
 
 describe("FaceMesh3D SSR and controls", () => {
+  it("hides technical diagnostics badges by default in consumer mode", () => {
+    const html = renderToString(
+      <FaceMesh3D
+        landmarkSet={setWithMesh()}
+        imageWidth={1000}
+        imageHeight={1200}
+        imageUrl="blob:front"
+        onBack={() => {}}
+      />,
+    );
+
+    expect(html).not.toContain("468-pt mesh");
+    expect(html).not.toContain("852 tris");
+    expect(html).not.toContain("0° · 0°");
+    expect(html).toContain("Face 3D");
+    expect(html).toContain("2D photo");
+  });
+
   it("renders visual-only disclaimer, angle presets, and layer toggles for dense 468-pt meshes", () => {
     const html = renderToString(
       <FaceMesh3D
@@ -36,6 +54,7 @@ describe("FaceMesh3D SSR and controls", () => {
         imageWidth={1000}
         imageHeight={1200}
         selectedLandmarkIds={["pronasale"]}
+        showDiagnostics
         onBack={() => {}}
       />,
     );
@@ -57,7 +76,7 @@ describe("FaceMesh3D SSR and controls", () => {
 
   it("places the badge overlay and 2D photo button outside the pointer-capturing canvas container", () => {
     const html = renderToString(
-      <FaceMesh3D landmarkSet={setWithMesh()} imageWidth={1000} imageHeight={1200} onBack={() => {}} />,
+      <FaceMesh3D landmarkSet={setWithMesh()} imageWidth={1000} imageHeight={1200} showDiagnostics onBack={() => {}} />,
     );
 
     const appStart = html.indexOf('role="application"');
@@ -84,6 +103,7 @@ describe("FaceMesh3D SSR and controls", () => {
         imageHeight={1200}
         imageUrl="blob:front"
         imageRotation={90}
+        showDiagnostics
         onBack={() => {}}
       />,
     );
@@ -126,7 +146,13 @@ describe("FaceMesh3D SSR and controls", () => {
   it("renders landmark depth fallback badge when dense mesh3d is absent and omits 2D photo without onBack", () => {
     const fallbackSet = setWithMesh({ mesh3d: undefined });
     const html = renderToString(
-      <FaceMesh3D landmarkSet={fallbackSet} imageWidth={1000} imageHeight={1200} imageUrl="blob:front" />,
+      <FaceMesh3D
+        landmarkSet={fallbackSet}
+        imageWidth={1000}
+        imageHeight={1200}
+        imageUrl="blob:front"
+        showDiagnostics
+      />,
     );
 
     expect(html).toContain("Landmark depth");
@@ -150,6 +176,7 @@ describe("FaceMesh3D SSR and controls", () => {
         landmarkSet={setWithMesh()}
         imageWidth={1000}
         imageHeight={1200}
+        showDiagnostics
         camera={{ yawDeg: -36, pitchDeg: 4, zoom: 1.15 }}
       />,
     );

@@ -113,6 +113,24 @@ export function AppearanceSettings() {
               label={pickLocale(locale, { en: "Reduce animations", pl: "Ogranicz animacje" })}
             />
           </Field>
+          <Field
+            label={pickLocale(locale, { en: "Expert mode", pl: "Tryb ekspercki" })}
+            hint={pickLocale(locale, {
+              en: "Off by default. Turn on to show technical diagnostics, detailed exports, and scoring profile tools.",
+              pl: "Domyślnie wyłączony. Włącz, aby pokazać diagnostykę techniczną, szczegółowe eksporty i zaawansowane profile ocen.",
+            })}
+          >
+            <div data-testid="settings-expert-mode">
+              <Switch
+                checked={settings.ui.expertMode}
+                onChange={(checked) => update((draft) => void (draft.ui.expertMode = checked))}
+                label={pickLocale(locale, {
+                  en: "Show expert diagnostics and exports",
+                  pl: "Pokazuj diagnostykę ekspercką i eksporty",
+                })}
+              />
+            </div>
+          </Field>
         </div>
       </Panel>
 

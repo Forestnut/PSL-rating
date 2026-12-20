@@ -27,7 +27,7 @@ import type { PillarScore, ScoreRequest } from "@facelab/domain/scoring/types";
 import { chatWithFaceGPT, fetchModels, AIError } from "@/ai/client";
 import { getProviderCatalogMeta } from "@/ai/browserDirect";
 import { type ModelInfo } from "@facelab/ai/catalog";
-import { useIsStaff } from "@/store/auth";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { copyText } from "@/lib/clipboard";
 import {
   deleteChat,
@@ -459,7 +459,7 @@ const MessageBubble = ({ message }: { message: ChatMessageRecord }) => {
 export default function FaceGPTPage() {
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
-  const isStaff = useIsStaff();
+  const expertMode = useExpertMode();
   const library = useAnalysisLibrary();
   const settings = useSettingsStore((s) => s.settings);
   const ai = useAI();
@@ -747,7 +747,7 @@ export default function FaceGPTPage() {
     ) : null;
 
   const hasUsableProvider = !ai.loading && !ai.error && providerOptions.length > 0;
-  const useSimpleChat = !hasUsableProvider || (!isStaff && !showClassicConsole);
+  const useSimpleChat = !hasUsableProvider || (!expertMode && !showClassicConsole);
 
   if (useSimpleChat) {
     return (
@@ -777,7 +777,7 @@ export default function FaceGPTPage() {
         <AIStudioPanel
           analysis={activeAnalysis}
           computation={computation}
-          advanced={isStaff}
+          advanced={expertMode}
           onKeysChanged={() => void ai.refresh()}
         />
 
@@ -833,7 +833,7 @@ export default function FaceGPTPage() {
           </p>
         </div>
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
-          {!isStaff && (
+          {!expertMode && (
             <Button size="sm" variant="ghost" onClick={() => setShowClassicConsole(false)}>
               {L("Simple chat", "Prosty czat")}
             </Button>

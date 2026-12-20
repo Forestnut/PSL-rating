@@ -11,7 +11,7 @@ import { toast } from "@/store/ui";
 import { AI_TASK_DESCRIPTION, AI_TASK_LABEL, providerIsLocal, supportsVision, type AITask } from "@facelab/ai/catalog";
 import { AIError, interpretMetric } from "@/ai/client";
 import { getProviderCatalogMeta } from "@/ai/browserDirect";
-import { useIsStaff } from "@/store/auth";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { buildGrounding } from "@/ai/grounding";
 import { computeAnalysis, type AnalysisComputation } from "@facelab/domain/analysis/compute";
 import type { Analysis } from "@facelab/domain/analysis/types";
@@ -446,7 +446,7 @@ const metricPayload = (result: MetricResult, profileName: string, scaleLabel: st
 };
 
 const AIContent = ({ id }: { id: string }) => {
-  const isStaff = useIsStaff();
+  const expertMode = useExpertMode();
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
   const ai = useAI();
@@ -645,7 +645,7 @@ const AIContent = ({ id }: { id: string }) => {
       <AIStudioPanel
         analysis={analysis}
         computation={computation}
-        advanced={isStaff}
+        advanced={expertMode}
         onKeysChanged={() => void ai.refresh()}
       />
 

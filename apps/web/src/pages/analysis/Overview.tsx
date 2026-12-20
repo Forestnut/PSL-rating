@@ -6,6 +6,7 @@ import { AlertTriangle, Camera, Crosshair, FileText, History, ImagePlus, Refresh
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { AdvancedSection } from "@/components/analysis/AdvancedSection";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { ImageActions } from "@/components/analysis/ImageActions";
 import { useAnalysisStore } from "@/store/analysis";
 import { CORE_LANDMARKS_BY_VIEW, isCorePlaced } from "@facelab/domain/landmarks/catalog";
@@ -25,6 +26,7 @@ import { toast } from "@/store/ui";
 import type { ViewType } from "@facelab/domain/landmarks/types";
 import { Page } from "@/components/layout/Page";
 import { pickLocale, useLocale } from "@/lib/i18n";
+import { localizeMetricLabel, localizePillarLabel } from "@/lib/metricLabels";
 
 const ImageCard = ({ view }: { view: ViewType }) => {
   const locale = useLocale();
@@ -117,6 +119,7 @@ const OverviewContent = ({ id }: { id: string }) => {
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const navigate = useNavigate();
+  const expertMode = useExpertMode();
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
   const fetchSnapshot = useAnalysisStore((s) => s.fetchSnapshot);
@@ -153,7 +156,11 @@ const OverviewContent = ({ id }: { id: string }) => {
     Object.keys(analysis.pillarOverrides).length === 0
       ? estimateFromRegions(scores.regions, analysis.settings.targetSex)
       : null;
-  const pillarItems = scores.pillars.map((p) => ({ id: p.id, label: p.label, value: p.score }));
+  const pillarItems = scores.pillars.map((p) => ({
+    id: p.id,
+    label: localizePillarLabel(p.id, p.label, locale),
+    value: p.score,
+  }));
   const provenanceParts = Object.entries(scores.provenanceMix).map(([key, value]) => ({
     id: key,
     label: key,
@@ -184,7 +191,7 @@ const OverviewContent = ({ id }: { id: string }) => {
   };
 
   return (
-    <Page>
+    <Page className="min-w-0 space-y-5">
       <h1 className="sr-only">{L("Summary", "Podsumowanie")}</h1>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-[min(100%,16rem)] flex-1">
@@ -192,7 +199,7 @@ const OverviewContent = ({ id }: { id: string }) => {
             <Badge tone={analysis.status === "ready" ? "good" : "warn"}>
               {analysis.status === "ready" ? L("ready", "gotowe") : analysis.status}
             </Badge>
-            <Badge tone="neutral">{analysis.profile.name}</Badge>
+            {expertMode && <Badge tone="neutral">{analysis.profile.name}</Badge>}
             {analysis.settings.targetSex && (
               <Badge tone="neutral">
                 {analysis.settings.targetSex} {L("reference", "ref.")}
@@ -402,86 +409,91 @@ const OverviewContent = ({ id }: { id: string }) => {
                 </p>
               )}
 
-              <AdvancedSection
-                title={L("Telemetry & missing inputs", "Szczegóły techniczne i braki")}
-                hint={L(
-                  `${scoredCount} scored · ${lowConfidence} low conf. · ${scores.missing.length} missing`,
-                  `${scoredCount} ocenionych · ${lowConfidence} niska pewność · ${scores.missing.length} braków`,
-                )}
-                className="border-line/60 bg-canvas/40"
-              >
-                <div className="grid grid-cols-2 gap-3">
-                  <Stat
-                    label={L("Scored metrics", "Ocenione metryki")}
-                    value={`${scoredCount}`}
-                    hint={L(`${scoringResults.length} evaluated`, `${scoringResults.length} obliczonych`)}
-                  />
-                  <Stat
-                    label={L("Low confidence", "Niska pewność")}
-                    value={`${lowConfidence}`}
-                    hint={
-                      lowConfidence > 0
-                        ? L("Check landmark placement", "Sprawdź pozycję punktów")
-                        : L("All values well-supported", "Wszystkie wartości stabilne")
-                    }
-                  />
-                </div>
-
-                {scores.explanation.at(-1) && (
-                  <p className="text-xs leading-relaxed text-muted">{scores.explanation.at(-1)}</p>
-                )}
-
-                {(scores.gaps ?? []).length > 0 && (
-                  <div className="space-y-1">
-                    <div className="micro-label">{L("What completes the model", "Co uzupełni model")}</div>
-                    <ul
-                      className="list-disc space-y-0.5 pl-4 text-xs leading-snug text-muted"
-                      data-testid="coverage-actions"
-                    >
-                      {(scores.gaps ?? []).map((gap) => (
-                        <li key={`${gap.state}:${(gap.views ?? []).join("+")}`}>{gap.action}</li>
-                      ))}
-                    </ul>
+              {expertMode && (
+                <AdvancedSection
+                  title={L("Telemetry & missing inputs", "Szczegóły techniczne i braki")}
+                  hint={L(
+                    `${scoredCount} scored · ${lowConfidence} low conf. · ${scores.missing.length} missing`,
+                    `${scoredCount} ocenionych · ${lowConfidence} niska pewność · ${scores.missing.length} braków`,
+                  )}
+                  className="border-line/60 bg-canvas/40"
+                >
+                  <div className="grid grid-cols-2 gap-3">
+                    <Stat
+                      label={L("Scored metrics", "Ocenione metryki")}
+                      value={`${scoredCount}`}
+                      hint={L(`${scoringResults.length} evaluated`, `${scoringResults.length} obliczonych`)}
+                    />
+                    <Stat
+                      label={L("Low confidence", "Niska pewność")}
+                      value={`${lowConfidence}`}
+                      hint={
+                        lowConfidence > 0
+                          ? L("Check landmark placement", "Sprawdź pozycję punktów")
+                          : L("All values well-supported", "Wszystkie wartości stabilne")
+                      }
+                    />
                   </div>
-                )}
 
-                {scores.missing.length > 0 && (
-                  <div className="space-y-1.5">
-                    <div className="micro-label">
-                      {L(`${scores.missing.length} inputs missing`, `Brakuje ${scores.missing.length} danych`)}
+                  {scores.explanation.at(-1) && (
+                    <p className="text-xs leading-relaxed text-muted">{scores.explanation.at(-1)}</p>
+                  )}
+
+                  {(scores.gaps ?? []).length > 0 && (
+                    <div className="space-y-1">
+                      <div className="micro-label">{L("What completes the model", "Co uzupełni model")}</div>
+                      <ul
+                        className="list-disc space-y-0.5 pl-4 text-xs leading-snug text-muted"
+                        data-testid="coverage-actions"
+                      >
+                        {(scores.gaps ?? []).map((gap) => (
+                          <li key={`${gap.state}:${(gap.views ?? []).join("+")}`}>{gap.action}</li>
+                        ))}
+                      </ul>
                     </div>
-                    <ul className="space-y-1">
-                      {scores.missing.slice(0, 10).map((item) => (
-                        <li
-                          key={`${item.kind ?? "input"}:${item.id}`}
-                          className="flex flex-col gap-x-2 text-xs text-faint sm:flex-row sm:items-center sm:justify-between"
-                          data-missing-row
-                        >
-                          <span className="sm:truncate" title={`${item.label} (${item.id})`}>
-                            {item.label}
-                            {ambiguousMissingLabels.has(item.label) && <span className="numeric"> {item.id}</span>}
-                          </span>
-                          <span
-                            className="sm:max-w-[60%] sm:shrink-0 sm:truncate"
-                            title={item.reason}
-                            data-part="reason"
-                          >
-                            {item.reason}
-                          </span>
-                        </li>
-                      ))}
-                      {scores.missing.length > 10 && (
-                        <li className="text-xs text-faint">
-                          {L(`+${scores.missing.length - 10} more — `, `+${scores.missing.length - 10} więcej — `)}
-                          <Link to={`/analysis/${id}/scoring`} className="text-accent hover:underline">
-                            {L("full list in Scoring", "pełna lista w Ocenie")}
-                          </Link>
-                        </li>
-                      )}
-                    </ul>
-                  </div>
-                )}
-              </AdvancedSection>
+                  )}
+
+                  {scores.missing.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="micro-label">
+                        {L(`${scores.missing.length} inputs missing`, `Brakuje ${scores.missing.length} danych`)}
+                      </div>
+                      <ul className="space-y-1">
+                        {scores.missing.slice(0, 10).map((item) => {
+                          const itemLabel = localizeMetricLabel(item.id, item.label, locale);
+                          return (
+                            <li
+                              key={`${item.kind ?? "input"}:${item.id}`}
+                              className="flex flex-col gap-x-2 text-xs text-faint sm:flex-row sm:items-center sm:justify-between"
+                              data-missing-row
+                            >
+                              <span className="sm:truncate" title={`${itemLabel} (${item.id})`}>
+                                {itemLabel}
+                                {ambiguousMissingLabels.has(item.label) && <span className="numeric"> {item.id}</span>}
+                              </span>
+                              <span
+                                className="sm:max-w-[60%] sm:shrink-0 sm:truncate"
+                                title={item.reason}
+                                data-part="reason"
+                              >
+                                {item.reason}
+                              </span>
+                            </li>
+                          );
+                        })}
+                        {scores.missing.length > 10 && (
+                          <li className="text-xs text-faint">
+                            {L(`+${scores.missing.length - 10} more — `, `+${scores.missing.length - 10} więcej — `)}
+                            <Link to={`/analysis/${id}/scoring`} className="text-accent hover:underline">
+                              {L("full list in Scoring", "pełna lista w Ocenie")}
+                            </Link>
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+                  )}
+                </AdvancedSection>
+              )}
             </div>
           </Panel>
         </div>
@@ -501,9 +513,11 @@ const OverviewContent = ({ id }: { id: string }) => {
               />
               <CoverageNote report={scores} className="mt-1 max-w-[260px] text-center text-xs" />
               <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
-                <Link to={`/analysis/${id}/scoring`} className="tap-link text-sm text-accent hover:underline">
-                  {analysis.profile.name}
-                </Link>
+                {expertMode && (
+                  <Link to={`/analysis/${id}/scoring`} className="tap-link text-sm text-accent hover:underline">
+                    {analysis.profile.name}
+                  </Link>
+                )}
                 {snapshot && (
                   <Badge tone="neutral">
                     {L(
@@ -533,10 +547,12 @@ const OverviewContent = ({ id }: { id: string }) => {
                   )}
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-faint">
-                  {L(
-                    `Rough guide, not a verdict. Fitted on ${LONDON_MODEL.n} photographs (r≈${LONDON_MODEL.cvR.toFixed(2)} on unseen faces), so the range is wide.`,
-                    `Orientacyjny szacunek, nie wyrok. Model dopasowany na ${LONDON_MODEL.n} zdjęciach (r≈${LONDON_MODEL.cvR.toFixed(2)}), więc przedział jest szeroki.`,
-                  )}
+                  {expertMode
+                    ? L(
+                        `Rough guide, not a verdict. Fitted on ${LONDON_MODEL.n} photographs (r≈${LONDON_MODEL.cvR.toFixed(2)} on unseen faces), so the range is wide.`,
+                        `Orientacyjny szacunek, nie wyrok. Model dopasowany na ${LONDON_MODEL.n} zdjęciach (r≈${LONDON_MODEL.cvR.toFixed(2)}), więc przedział jest szeroki.`,
+                      )
+                    : L("Rough guide, not a verdict.", "Orientacyjny szacunek, nie wyrok.")}
                 </p>
               </div>
             )}
@@ -547,7 +563,9 @@ const OverviewContent = ({ id }: { id: string }) => {
               {scores.pillars.map((pillar) => (
                 <div key={pillar.id}>
                   <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="min-w-0 truncate text-muted">{pillar.label}</span>
+                    <span className="min-w-0 truncate text-muted">
+                      {localizePillarLabel(pillar.id, pillar.label, locale)}
+                    </span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {pillar.manualOverride && <Badge tone="manual">{L("manual", "ręczne")}</Badge>}
                       <span className="numeric font-medium text-ink">

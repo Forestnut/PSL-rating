@@ -8,8 +8,6 @@ import CommunityPage, {
   BOOKMARKS_KEY,
   COMMUNITY_GUIDES,
   CREATOR_PROTOCOLS,
-  ROADMAP_LIVE,
-  ROADMAP_PLANNED,
   filterCommunityGuides,
   isBookmarked,
   readBookmarks,
@@ -154,8 +152,6 @@ describe("Community bookmark helpers and catalog", () => {
     );
 
     expect(CREATOR_PROTOCOLS.length).toBe(4);
-    expect(ROADMAP_LIVE.length).toBeGreaterThanOrEqual(5);
-    expect(ROADMAP_PLANNED.length).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -204,7 +200,7 @@ describe("Wave 6 navigation and router parity", () => {
 });
 
 describe("CommunityPage SSR", () => {
-  it("renders community-tabs, Soft-Maxing guides, Creator Protocols, and Forum & Reels Roadmap without throwing", () => {
+  it("renders community-tabs, Soft-Maxing guides, and Creator Protocols without obsolete roadmap tab", () => {
     const html = normalizeHtml(
       renderToString(
         <MemoryRouter initialEntries={["/community"]}>
@@ -234,14 +230,12 @@ describe("CommunityPage SSR", () => {
     expect(html).toContain('href="/compare"');
     expect(text).toContain("Invite-Only Friend Groups");
     expect(html).toContain('href="/groups"');
-
-    expect(text).toContain("Forum & Reels Roadmap");
-    expect(text).toContain("Live today (100% free)");
-    expect(text).toContain("Coming in Stage 5+ (after moderation & 18+ safety rollout)");
     expect(html).toContain('href="/rate"');
+    expect(text).not.toContain("Forum & Reels Roadmap");
+    expect(text).not.toContain("Coming in Stage 5+");
   });
 
-  it("renders cleanly when opened directly on Creator Protocols or Roadmap tabs", () => {
+  it("renders cleanly when opened directly on Creator Protocols tab", () => {
     const creatorsHtml = normalizeHtml(
       renderToString(
         <MemoryRouter initialEntries={["/community"]}>
@@ -250,15 +244,6 @@ describe("CommunityPage SSR", () => {
       ),
     );
     expect(creatorsHtml).toContain('data-testid="creator-protocols-grid"');
-
-    const roadmapHtml = normalizeHtml(
-      renderToString(
-        <MemoryRouter initialEntries={["/community"]}>
-          <CommunityPage initialTab="roadmap" />
-        </MemoryRouter>,
-      ),
-    );
-    expect(roadmapHtml).toContain('data-testid="roadmap-columns"');
   });
 
   it("renders Feed, Reels, and /post/:postId detail cleanly in Local Sandbox SSR mode", () => {
