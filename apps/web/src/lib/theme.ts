@@ -8,9 +8,9 @@ export type Theme = (typeof THEMES)[number];
 export const DEFAULT_THEME: Theme = "light";
 /** Browser chrome colour per theme: the canvas colour of each palette. */
 export const THEME_COLORS: Record<Theme, string> = {
-  light: "#f5f5f7",
+  light: "#f8f9fb",
   dark: "#090a0c",
-  warm: "#f6f1e9",
+  warm: "#f8f5f0",
 };
 export const THEME_KEY = "facelab.theme";
 

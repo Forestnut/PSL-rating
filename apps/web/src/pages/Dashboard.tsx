@@ -4,25 +4,39 @@ import { Page } from "@/components/layout/Page";
 import * as React from "react";
 import { Link } from "react-router";
 import { motion } from "motion/react";
-import { AlertTriangle, ArrowUpRight, Camera, Eye, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Camera, Eye, ScanFace, Trash2 } from "lucide-react";
 import { useAnalysisLibrary, useAnalysisStore } from "@/store/analysis";
 import { AnalysisCard } from "@/components/analysis/AnalysisCard";
 import { Onboarding } from "@/components/analysis/Onboarding";
 import { SnapshotViewerModal } from "@/components/analysis/SnapshotViewerModal";
 import { Button } from "@/components/ui/Button";
-import { Glass } from "@/components/ui/Glass";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { Modal } from "@/components/ui/Overlay";
 import { Skeleton } from "@/components/ui/Surfaces";
 import { TrendChart, scoreColor } from "@/components/ui/DataViz";
 import { METRIC_CATEGORY_LABEL } from "@facelab/domain/scoring/types";
 import { useImageUrl } from "@/hooks/useAnalysisData";
+import { pickLocale, useLocale, type Locale } from "@/lib/i18n";
 import { formatRelative } from "@/lib/utils";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
 
-const pillarLabel = (id: string) =>
-  id === "features" ? "Features" : (METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id);
+const PL_PILLAR_LABELS: Record<string, string> = {
+  features: "Cechy",
+  harmony: "Harmonia",
+  "harmony.front": "Przód",
+  "harmony.front.balance": "Przód",
+  "harmony.side": "Profil",
+  angularity: "Struktura",
+  dimorphism: "Dymorfizm",
+  symmetry: "Symetria",
+};
+
+const pillarLabel = (id: string, locale: Locale) => {
+  if (locale === "pl")
+    return PL_PILLAR_LABELS[id] ?? METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id;
+  return id === "features" ? "Features" : (METRIC_CATEGORY_LABEL[id as keyof typeof METRIC_CATEGORY_LABEL] ?? id);
+};
 
 interface RecentSnapshotItem {
   analysisId: string;
@@ -32,6 +46,8 @@ interface RecentSnapshotItem {
 
 /** The newest analysis, large: the face, the one number, the pillars, and where to go next. */
 const LatestHero = ({ onDelete }: { onDelete: (analysis: Analysis) => void }) => {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const library = useAnalysisLibrary();
   const latest = library[0];
   const image = latest?.images.find((i) => i.role === "front") ?? latest?.images[0];
@@ -44,34 +60,38 @@ const LatestHero = ({ onDelete }: { onDelete: (analysis: Analysis) => void }) =>
   const pillars = Object.entries(snapshot?.summary.pillars ?? {}).filter(([, v]) => v !== null) as [string, number][];
 
   return (
-    <Glass refract className="grid grid-cols-1 gap-6 p-4 sm:p-5 md:grid-cols-[220px_1fr]" data-testid="latest-analysis">
-      <div className="overflow-hidden rounded-2xl bg-canvas md:h-[280px]">
+    <section className="panel grid grid-cols-1 gap-6 p-5 sm:p-6 md:grid-cols-[220px_1fr]" data-testid="latest-analysis">
+      <div className="overflow-hidden rounded-2xl bg-raised md:h-[270px]">
         {url ? (
-          <img src={url} alt="" className="h-52 w-full object-cover object-[50%_25%] md:h-full" />
+          <img src={url} alt="" className="h-56 w-full object-cover object-[50%_25%] md:h-full" />
         ) : (
-          <div className="flex h-64 items-center justify-center text-faint md:h-full">
+          <div className="flex h-56 items-center justify-center text-faint md:h-full">
             <Camera className="h-6 w-6" aria-hidden />
           </div>
         )}
       </div>
       <div className="flex min-w-0 flex-col justify-between gap-5">
         <div>
-          <div className="text-[13px] text-muted">Latest analysis</div>
-          <h2 className="mt-0.5 truncate text-xl font-semibold tracking-tight text-ink" title={latest.name}>
+          <div className="text-xs font-medium uppercase tracking-wider text-faint">
+            {L("Latest scan", "Ostatni skan")}
+          </div>
+          <h2 className="mt-1 truncate text-xl font-semibold tracking-tight text-ink" title={latest.name}>
             {latest.name}
           </h2>
           <div className="mt-4 flex items-end gap-3">
             {display === null ? (
-              <span className="text-md text-muted">Not scored yet. Open it to place landmarks.</span>
+              <span className="text-md text-muted">
+                {L("Not scored yet. Open to check landmarks.", "Brak wyniku. Otwórz, aby sprawdzić punkty.")}
+              </span>
             ) : (
               <>
                 <span
-                  className="numeric text-[56px] font-semibold leading-none tracking-tight"
+                  className="numeric text-[52px] font-semibold leading-none tracking-tight"
                   style={{ color: scoreColor(percent) }}
                 >
                   <AnimatedNumber value={display} decimals={scale.decimals} />
                 </span>
-                <span className="pb-1.5 text-[14px] text-muted">
+                <span className="pb-1.5 text-sm text-muted">
                   {scale.label}
                   {snapshot?.scores.tier ? ` · ${snapshot.scores.tier}` : ""}
                 </span>
@@ -83,11 +103,11 @@ const LatestHero = ({ onDelete }: { onDelete: (analysis: Analysis) => void }) =>
           <ul className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
             {pillars.slice(0, 6).map(([id, value]) => (
               <li key={id} className="min-w-0">
-                <div className="flex items-baseline justify-between gap-2 text-[13px]">
-                  <span className="truncate text-muted">{pillarLabel(id)}</span>
+                <div className="flex items-baseline justify-between gap-2 text-xs">
+                  <span className="truncate text-muted">{pillarLabel(id, locale)}</span>
                   <span className="numeric font-semibold text-ink">{Math.round(value)}</span>
                 </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line/70">
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-raised">
                   <motion.div
                     className="h-full rounded-full"
                     style={{ background: scoreColor(value) }}
@@ -103,11 +123,11 @@ const LatestHero = ({ onDelete }: { onDelete: (analysis: Analysis) => void }) =>
         <div className="flex flex-wrap items-center gap-2">
           <Link to={`/analysis/${latest.id}`}>
             <Button variant="primary" trailingIcon={<ArrowUpRight className="h-4 w-4" />}>
-              Open results
+              {L("Open results", "Otwórz wyniki")}
             </Button>
           </Link>
           <Link to={`/analysis/${latest.id}/editor`}>
-            <Button variant="ghost">Edit landmarks</Button>
+            <Button variant="secondary">{L("Edit landmarks", "Edytuj punkty")}</Button>
           </Link>
           <Button
             type="button"
@@ -116,15 +136,17 @@ const LatestHero = ({ onDelete }: { onDelete: (analysis: Analysis) => void }) =>
             onClick={() => onDelete(latest)}
             className="text-muted hover:text-bad"
           >
-            Delete
+            {L("Delete", "Usuń")}
           </Button>
         </div>
       </div>
-    </Glass>
+    </section>
   );
 };
 
 export default function DashboardPage() {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const library = useAnalysisLibrary();
   const hydrated = useAnalysisStore((s) => s.hydrated);
   const loading = useAnalysisStore((s) => s.loading);
@@ -153,12 +175,13 @@ export default function DashboardPage() {
     return [
       {
         id: "overall",
-        label: "Overall score",
+        label: L("Overall score", "Wynik ogólny"),
         color: "rgb(var(--measured))",
         points,
       },
     ];
-  }, [library]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [library, locale]);
 
   const recentSnapshots = React.useMemo<RecentSnapshotItem[]>(
     () =>
@@ -184,9 +207,12 @@ export default function DashboardPage() {
     try {
       await removeAnalysis(target.id);
       setConfirmDelete(null);
-      toast.success("Analysis deleted", target.name);
+      toast.success(L("Analysis deleted", "Usunięto analizę"), target.name);
     } catch (error) {
-      toast.error("Could not delete analysis", error instanceof Error ? error.message : "Unknown error");
+      toast.error(
+        L("Could not delete analysis", "Nie udało się usunąć analizy"),
+        error instanceof Error ? error.message : L("Unknown error", "Nieznany błąd"),
+      );
     } finally {
       setDeleting(false);
     }
@@ -206,9 +232,6 @@ export default function DashboardPage() {
     );
   }
 
-  // The guided start shows while the library is empty — or after "Show the guided start again" in
-  // Settings, which sets `onboardingDismissed` back to false. Dismissing it here is the same setting,
-  // so the two controls can never disagree about whether it is shown.
   if (library.length === 0 || !onboardingDismissed) {
     return (
       <Page>
@@ -218,38 +241,46 @@ export default function DashboardPage() {
   }
 
   return (
-    <Page className="gap-6 pt-8 lg:gap-8 lg:pt-10">
+    <Page className="gap-6 lg:gap-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Your analyses</h1>
-          <p className="mt-1 text-[15px] text-muted">
-            {stats.analyses} {stats.analyses === 1 ? "analysis" : "analyses"} · {stats.images} photos ·{" "}
-            {stats.snapshots} snapshots, stored on this device
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{L("Your scans", "Twoje analizy")}</h1>
+          <p className="mt-1 text-sm text-muted">
+            {locale === "pl"
+              ? `${stats.analyses} analiz · ${stats.images} zdjęć · ${stats.snapshots} migawek zapisanych lokalnie`
+              : `${stats.analyses} ${stats.analyses === 1 ? "analysis" : "analyses"} · ${stats.images} photos · ${stats.snapshots} snapshots, stored on this device`}
           </p>
         </div>
+        <Link to="/new">
+          <Button variant="primary" size="sm" leadingIcon={<ScanFace className="h-4 w-4" />}>
+            {L("New scan", "Nowy skan")}
+          </Button>
+        </Link>
       </div>
 
       <LatestHero onDelete={setConfirmDelete} />
 
       {trend[0].points.length >= 3 && (
-        <Glass className="p-4 sm:p-5">
-          <h2 className="text-[15px] font-semibold text-ink">Score over time</h2>
-          <p className="mb-3 text-[13px] text-muted">Overall score across stored snapshots.</p>
-          <TrendChart series={trend} height={150} yMin={0} yMax={10} formatY={(v) => v.toFixed(1)} />
-        </Glass>
+        <section className="panel p-5">
+          <h2 className="text-md font-semibold text-ink">{L("Score over time", "Wynik w czasie")}</h2>
+          <p className="mb-3 text-xs text-muted">
+            {L("Overall score across stored snapshots (0–100).", "Wynik ogólny w zapisanych migawkach (0–100).")}
+          </p>
+          <TrendChart series={trend} height={156} formatY={(v) => v.toFixed(0)} />
+        </section>
       )}
 
       {recentSnapshots.length > 0 && (
         <section aria-labelledby="recent-snapshots-heading">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 id="recent-snapshots-heading" className="text-[17px] font-semibold text-ink">
-              Recent snapshots
+            <h2 id="recent-snapshots-heading" className="text-section font-semibold text-ink">
+              {L("Recent snapshots", "Ostatnie migawki")}
             </h2>
-            <Link to="/history" className="tap-link text-[14px] text-accent hover:underline">
-              History
+            <Link to="/history" className="tap-link text-sm text-accent hover:underline">
+              {L("History", "Historia")}
             </Link>
           </div>
-          <Glass className="divide-y divide-line/60 overflow-hidden" data-testid="recent-snapshots">
+          <div className="panel divide-y divide-line/60 overflow-hidden" data-testid="recent-snapshots">
             {recentSnapshots.map((item) => {
               const scale = item.snapshot.scores.scale ?? item.snapshot.profile.scale;
               const display = item.snapshot.scores.display;
@@ -260,10 +291,10 @@ export default function DashboardPage() {
                   className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5"
                 >
                   <div className="min-w-[min(100%,12rem)] flex-1">
-                    <div className="truncate text-[15px] font-medium text-ink" title={item.analysisName}>
+                    <div className="truncate text-sm font-medium text-ink" title={item.analysisName}>
                       {item.analysisName}
                     </div>
-                    <div className="text-[13px] text-muted">
+                    <div className="text-xs text-muted">
                       {formatRelative(item.snapshot.createdAt)} · {item.snapshot.profile.name} v
                       {item.snapshot.profile.version}
                     </div>
@@ -286,28 +317,28 @@ export default function DashboardPage() {
                       leadingIcon={<Eye className="h-3.5 w-3.5" aria-hidden />}
                       onClick={() => setViewedSnapshot(item)}
                     >
-                      View
+                      {L("View", "Podgląd")}
                     </Button>
                   </div>
                 </div>
               );
             })}
-          </Glass>
+          </div>
         </section>
       )}
 
       {library.length > 1 && (
         <section aria-labelledby="library-heading">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 id="library-heading" className="text-[17px] font-semibold text-ink">
-              Library
+            <h2 id="library-heading" className="text-section font-semibold text-ink">
+              {L("Library", "Biblioteka")}
             </h2>
-            <div className="flex gap-4 text-[14px]">
+            <div className="flex gap-4 text-sm">
               <Link to="/history" className="tap-link text-accent hover:underline">
-                History
+                {L("History", "Historia")}
               </Link>
               <Link to="/compare" className="tap-link text-accent hover:underline">
-                Compare
+                {L("Compare", "Porównaj")}
               </Link>
             </div>
           </div>
@@ -324,16 +355,19 @@ export default function DashboardPage() {
         onClose={() => {
           if (!deleting) setConfirmDelete(null);
         }}
-        title="Delete analysis"
+        title={L("Delete analysis", "Usuń analizę")}
         description={
           confirmDelete
-            ? `“${confirmDelete.name}” will be removed from this browser along with its photos and snapshots.`
+            ? L(
+                `“${confirmDelete.name}” will be removed from this browser along with its photos and snapshots.`,
+                `„${confirmDelete.name}” zostanie usunięta z tej przeglądarki wraz ze zdjęciami i migawkami.`,
+              )
             : undefined
         }
         footer={
           <>
             <Button type="button" size="sm" variant="ghost" disabled={deleting} onClick={() => setConfirmDelete(null)}>
-              Cancel
+              {L("Cancel", "Anuluj")}
             </Button>
             <Button
               type="button"
@@ -342,16 +376,18 @@ export default function DashboardPage() {
               loading={deleting}
               onClick={() => void handleConfirmDelete()}
             >
-              Delete
+              {L("Delete", "Usuń")}
             </Button>
           </>
         }
       >
-        <div className="flex items-center gap-2 text-base text-muted">
+        <div className="flex items-center gap-2 text-sm text-muted">
           <AlertTriangle className="h-4 w-4 shrink-0 text-warn" aria-hidden />
           {confirmDelete
-            ? `${confirmDelete.images.length} photo${confirmDelete.images.length === 1 ? "" : "s"} and ${confirmDelete.snapshots.length} snapshot${confirmDelete.snapshots.length === 1 ? "" : "s"} will be permanently deleted.`
-            : "This cannot be undone."}
+            ? locale === "pl"
+              ? `${confirmDelete.images.length} zdjęć i ${confirmDelete.snapshots.length} migawek zostanie trwale usuniętych.`
+              : `${confirmDelete.images.length} photo${confirmDelete.images.length === 1 ? "" : "s"} and ${confirmDelete.snapshots.length} snapshot${confirmDelete.snapshots.length === 1 ? "" : "s"} will be permanently deleted.`
+            : L("This cannot be undone.", "Tej operacji nie można cofnąć.")}
         </div>
       </Modal>
 

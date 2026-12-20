@@ -2,12 +2,11 @@ import * as React from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { LayoutGroup, motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { RefreshCw, Share2 } from "lucide-react";
+import { Info, RefreshCw, Share2 } from "lucide-react";
 import { AnalysisGuard } from "@/components/analysis/AnalysisGuard";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
-import { Glass } from "@/components/ui/Glass";
 import { FaceStage } from "@/components/results/FaceStage";
 import { ParameterList } from "@/components/results/ParameterList";
 import { ScoreCard, ScoreStrip, type ScoreCardData } from "@/components/results/ScoreCards";
@@ -19,9 +18,12 @@ import {
   overviewFor,
   resultsForTab,
   STUDIO_TABS,
+  studioTabHint,
+  studioTabLabel,
   type StudioTab,
 } from "@/components/results/model";
 import { useActiveAnalysis, useAnalysisComputation, useImageUrl } from "@/hooks/useAnalysisData";
+import { pickLocale, useLocale } from "@/lib/i18n";
 import { useAnalysisStore } from "@/store/analysis";
 import { toast, useUIStore } from "@/store/ui";
 import { cn } from "@/lib/utils";
@@ -37,14 +39,13 @@ const TabBar = ({
   counts: Record<StudioTab, number>;
 }) => {
   const reduced = useReducedMotion();
+  const locale = useLocale();
   return (
     <LayoutGroup id="studio-tabs">
-      <Glass
-        pill
-        refract
-        className="inline-flex max-w-full gap-1 overflow-x-auto p-1"
+      <div
+        className="no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto rounded-full border border-line/80 bg-panel p-1 shadow-sm"
         role="tablist"
-        aria-label="Measurement groups"
+        aria-label={pickLocale(locale, { en: "Measurement groups", pl: "Grupy pomiarów" })}
       >
         {STUDIO_TABS.map((t) => {
           const active = t.id === tab;
@@ -54,40 +55,42 @@ const TabBar = ({
               role="tab"
               type="button"
               aria-selected={active}
-              title={t.hint}
+              title={studioTabHint(t.id, locale)}
               onClick={() => onChange(t.id)}
               className={cn(
-                "focusring relative z-[1] whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] font-medium transition-colors",
+                "focusring relative z-[1] shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
                 active ? "text-ink" : "text-muted hover:text-ink",
               )}
             >
               {active && (
                 <motion.span
                   layoutId="tab-pill"
-                  className="absolute inset-0 -z-[1] rounded-full bg-panel shadow-[0_4px_14px_-6px_rgba(28,40,74,0.4),inset_0_1px_0_rgba(255,255,255,0.95)]"
+                  className="absolute inset-0 -z-[1] rounded-full border border-line/70 bg-raised shadow-sm"
                   transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 460, damping: 36 }}
                 />
               )}
-              {t.label}
-              <span className="numeric ml-1.5 text-[12px] text-faint">{counts[t.id]}</span>
+              {studioTabLabel(t.id, locale)}
+              <span className="numeric ml-1.5 text-xs text-faint">{counts[t.id]}</span>
             </button>
           );
         })}
-      </Glass>
+      </div>
     </LayoutGroup>
   );
 };
 
 /** Which sex-typical bands dimorphism is read against: a setting of this analysis, so it lives with its results. */
 const ReferencePresentation = () => {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const analysis = useActiveAnalysis();
   const patch = useAnalysisStore((s) => s.patch);
   if (!analysis) return null;
   const trait = analysis.settings.targetSex ?? "neutral";
   const options = [
-    { value: "female", label: "Feminine-typical" },
-    { value: "neutral", label: "Neutral / pooled" },
-    { value: "male", label: "Masculine-typical" },
+    { value: "female", label: L("Feminine-typical", "Typowo kobiece") },
+    { value: "neutral", label: L("Neutral / pooled", "Neutralne / łączone") },
+    { value: "male", label: L("Masculine-typical", "Typowo męskie") },
   ] as const;
   const set = (next: (typeof options)[number]["value"]) =>
     patch((draft) => {
@@ -96,8 +99,12 @@ const ReferencePresentation = () => {
     });
   return (
     <div className="space-y-1.5" data-testid="reference-presentation">
-      <div className="text-[13px] font-medium text-ink">Reference presentation</div>
-      <div role="radiogroup" aria-label="Reference presentation" className="flex flex-wrap gap-1.5">
+      <div className="text-xs font-medium text-ink">{L("Reference presentation", "Model referencyjny")}</div>
+      <div
+        role="radiogroup"
+        aria-label={L("Reference presentation", "Model referencyjny")}
+        className="flex flex-wrap gap-1.5"
+      >
         {options.map((o) => (
           <button
             key={o.value}
@@ -106,54 +113,79 @@ const ReferencePresentation = () => {
             aria-checked={trait === o.value}
             onClick={() => set(o.value)}
             className={cn(
-              "focusring rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
+              "focusring rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
               trait === o.value
                 ? "border-transparent bg-ink text-canvas"
-                : "border-line/80 bg-panel/40 text-muted hover:bg-panel/80 hover:text-ink",
+                : "border-line/80 bg-panel text-muted hover:bg-raised hover:text-ink",
             )}
           >
             {o.label}
           </button>
         ))}
       </div>
-      <p className="text-[12px] leading-snug text-faint">
+      <p className="text-xs leading-snug text-faint">
         {trait === "neutral"
-          ? "Uses the pooled reference band where one exists."
-          : `Uses reference bands reported for ${trait === "male" ? "men" : "women"} where the literature provides them.`}{" "}
-        Population tendencies with very large overlap: they describe geometry, not identity.
+          ? L(
+              "Uses the pooled reference band where one exists.",
+              "Korzysta z łączonego zakresu referencyjnego tam, gdzie istnieje.",
+            )
+          : L(
+              `Uses reference bands reported for ${trait === "male" ? "men" : "women"} where the literature provides them.`,
+              `Korzysta z zakresów opisywanych dla ${trait === "male" ? "mężczyzn" : "kobiet"}, gdy są dostępne w źródłach.`,
+            )}{" "}
+        {L(
+          "Population tendencies with very large overlap: they describe geometry, not identity.",
+          "To tendencje populacyjne o dużym przekryciu: opisują geometrię, nie tożsamość.",
+        )}
       </p>
     </div>
   );
 };
 
-export const PartialScoreBanner = ({ id, hasSidePhoto }: { id: string; hasSidePhoto: boolean }) => (
-  <div
-    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/40 bg-warn/[0.08] px-4 py-2.5 text-sm text-muted"
-    data-testid="partial-banner"
-  >
-    {hasSidePhoto ? (
-      <>
-        <span>Mark landmarks on your side photo to unlock full profile scores.</span>
-        <Link to={`/analysis/${id}/editor?view=side&guide=1`}>
-          <Button size="sm" variant="secondary">
-            Mark side photo
-          </Button>
-        </Link>
-      </>
-    ) : (
-      <>
-        <span>Add the side photo to improve accuracy: part of the score is missing without it.</span>
-        <Link to={`/analysis/${id}/editor?view=side`}>
-          <Button size="sm" variant="secondary">
-            Add side photo
-          </Button>
-        </Link>
-      </>
-    )}
-  </div>
-);
+export const PartialScoreBanner = ({ id, hasSidePhoto }: { id: string; hasSidePhoto: boolean }) => {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/40 bg-warn/[0.08] px-4 py-2.5 text-sm text-muted"
+      data-testid="partial-banner"
+    >
+      {hasSidePhoto ? (
+        <>
+          <span>
+            {L(
+              "Mark landmarks on your side photo to unlock full profile scores.",
+              "Ustaw punkty na zdjęciu bocznym, aby odblokować pełną ocenę profilu.",
+            )}
+          </span>
+          <Link to={`/analysis/${id}/editor?view=side&guide=1`}>
+            <Button size="sm" variant="secondary">
+              {L("Mark side photo", "Zaznacz profil")}
+            </Button>
+          </Link>
+        </>
+      ) : (
+        <>
+          <span>
+            {L(
+              "Add the side photo to improve accuracy: part of the score is missing without it.",
+              "Dodaj zdjęcie boczne, aby zwiększyć dokładność: bez niego brakuje części wyniku.",
+            )}
+          </span>
+          <Link to={`/analysis/${id}/editor?view=side`}>
+            <Button size="sm" variant="secondary">
+              {L("Add side photo", "Dodaj zdjęcie boczne")}
+            </Button>
+          </Link>
+        </>
+      )}
+    </div>
+  );
+};
 
 const ResultsContent = ({ id }: { id: string }) => {
+  const locale = useLocale();
+  const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
   const analysis = useActiveAnalysis();
   const computation = useAnalysisComputation();
   const fetchSnapshot = useAnalysisStore((s) => s.fetchSnapshot);
@@ -172,8 +204,6 @@ const ResultsContent = ({ id }: { id: string }) => {
 
   const results = byTab[tab] ?? [];
   const requestedMetric = params.get("m");
-  // A metric of this tab that is asked for; otherwise the one at the top of the list, which opens
-  // sorted by what needs attention (see ParameterList), so the face shows the first thing to look at.
   const selected =
     results.find((r) => r.metricId === requestedMetric) ??
     [...results].filter((r) => r.value !== null).sort((a, b) => (a.score ?? 101) - (b.score ?? 101))[0] ??
@@ -203,33 +233,39 @@ const ResultsContent = ({ id }: { id: string }) => {
   const flaggedFor = (t: StudioTab) => (byTab[t] ?? []).filter(needsAttention).length;
   const caption = (t: StudioTab) =>
     flaggedFor(t) === 0
-      ? `${countsFor(t)} measurements, all in range`
-      : `${flaggedFor(t)} of ${countsFor(t)} need attention`;
+      ? L(`${countsFor(t)} measurements, all in range`, `${countsFor(t)} pomiarów w normie`)
+      : L(`${flaggedFor(t)} of ${countsFor(t)} need attention`, `${flaggedFor(t)} z ${countsFor(t)} do uwagi`);
 
   const scale = analysis.profile.scale;
+  const statusLabel =
+    analysis.status === "ready"
+      ? L("ready", "gotowe")
+      : analysis.status === "draft"
+        ? L("draft", "szkic")
+        : analysis.status;
   const overall: ScoreCardData = {
     id: "overall",
-    label: "Overall",
+    label: L("Overall", "Ogólny"),
     value: scores.display,
     decimals: scale.decimals,
     percent: scores.display === null ? null : ((scores.display - scale.min) / (scale.max - scale.min)) * 100,
-    caption: `${scale.label}${scores.partial ? " · partial, see summary" : ""}${scores.tier ? ` · ${scores.tier}` : ""}`,
-    empty: "Place landmarks to get a score.",
+    caption: `${scale.label}${scores.partial ? L(" · partial", " · częściowy") : ""}${scores.tier ? ` · ${scores.tier}` : ""}`,
+    empty: L("Place landmarks to get a score.", "Ustaw punkty, aby zobaczyć wynik."),
   };
   const cards: ScoreCardData[] = [
     {
       id: "front",
-      label: "Front",
+      label: L("Front", "Przód"),
       value: pillar("harmony.front.balance"),
       caption: caption("front"),
-      empty: "Add a front photo.",
+      empty: L("Add a front photo.", "Dodaj zdjęcie z przodu."),
     },
     {
       id: "side",
-      label: "Profile",
+      label: L("Profile", "Profil"),
       value: pillar("harmony.side"),
       caption: caption("side"),
-      empty: "Add a profile photo to unlock this.",
+      empty: L("Add a profile photo to unlock this.", "Dodaj zdjęcie boczne."),
     },
   ];
 
@@ -239,9 +275,27 @@ const ResultsContent = ({ id }: { id: string }) => {
     <Page>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <div className="mb-1 flex flex-wrap items-center gap-1.5">
-            <Badge tone={analysis.status === "ready" ? "good" : "warn"}>{analysis.status}</Badge>
+          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+            <Badge tone={analysis.status === "ready" ? "good" : "warn"}>{statusLabel}</Badge>
             <Badge tone="neutral">{analysis.profile.name}</Badge>
+            <details className="group relative" data-testid="score-meaning">
+              <summary className="focusring inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line/80 bg-panel px-2.5 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-raised hover:text-ink">
+                <Info className="h-3 w-3 text-accent" aria-hidden />
+                <span>{L("About this score", "Jak to czytać?")}</span>
+              </summary>
+              <div className="absolute left-0 top-7 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-3 text-xs leading-relaxed text-muted shadow-pop">
+                <span className="font-semibold text-ink">{L("What this means: ", "Co oznacza ten wynik: ")}</span>
+                {scores.display === null
+                  ? L(
+                      "Place landmarks and your score appears here.",
+                      "Ustaw punkty na zdjęciu, aby zobaczyć swój wynik.",
+                    )
+                  : L(
+                      `the main number is an experimental estimate of how your face geometry compares with reference proportions${scores.tier ? ` (${scores.tier})` : ""}. It is an aesthetic estimate, not a medical or personal verdict, and it has some margin of error.`,
+                      `główna liczba to eksperymentalne porównanie geometrii twarzy z proporcjami referencyjnymi${scores.tier ? ` (${scores.tier})` : ""}. Jest to ocena estetyczna, nie medyczna ani osobista, i ma margines błędu.`,
+                    )}
+              </div>
+            </details>
           </div>
           <h1 className="break-words text-2xl font-semibold tracking-tight text-ink">{analysis.name}</h1>
         </div>
@@ -252,14 +306,17 @@ const ResultsContent = ({ id }: { id: string }) => {
             leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
             onClick={() => {
               fetchSnapshot();
-              toast.success("Snapshot stored", "Scores are now frozen with this scoring profile.");
+              toast.success(
+                L("Snapshot stored", "Zapisano migawkę"),
+                L("Scores are now frozen with this scoring profile.", "Wynik został zapisany z bieżącym profilem."),
+              );
             }}
           >
-            Snapshot
+            {L("Snapshot", "Migawka")}
           </Button>
           <Link to={`/analysis/${id}/card`}>
-            <Button size="sm" variant="secondary" leadingIcon={<Share2 className="h-3.5 w-3.5" />}>
-              Share card
+            <Button size="sm" variant="primary" leadingIcon={<Share2 className="h-3.5 w-3.5" />}>
+              {L("Share card", "Karta wyniku")}
             </Button>
           </Link>
         </div>
@@ -277,15 +334,7 @@ const ResultsContent = ({ id }: { id: string }) => {
         ))}
       </ScoreStrip>
 
-      <div className="space-y-2" data-testid="score-meaning">
-        <p className="max-w-3xl text-sm leading-relaxed text-muted">
-          <span className="font-medium text-ink">What this means: </span>
-          {scores.display === null
-            ? "Place landmarks and your score appears here."
-            : `the main number is an experimental estimate of how your face geometry compares with reference proportions${scores.tier ? ` (${scores.tier})` : ""}. It is an aesthetic estimate, not a medical or personal verdict, and it has some margin of error.`}
-        </p>
-        {scores.partial && <PartialScoreBanner id={id} hasSidePhoto={hasSidePhoto} />}
-      </div>
+      {scores.partial && <PartialScoreBanner id={id} hasSidePhoto={hasSidePhoto} />}
 
       <TabBar
         tab={tab}
@@ -299,8 +348,8 @@ const ResultsContent = ({ id }: { id: string }) => {
         }}
       />
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="lg:sticky lg:top-24 lg:z-20">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="lg:sticky lg:top-32 lg:z-20">
           <FaceStage
             view={view}
             image={image ? { width: image.width, height: image.height, rotation: image.transform.rotation } : null}
@@ -322,8 +371,14 @@ const ResultsContent = ({ id }: { id: string }) => {
           editorHref={(r) => `/analysis/${id}/editor?view=${r.sourceView ?? r.view}`}
           emptyMessage={
             tab === "side"
-              ? "Profile measurements appear once a side photograph has its landmarks placed."
-              : "Nothing to show here yet. Place landmarks in the editor to get measurements."
+              ? L(
+                  "Profile measurements appear once a side photograph has its landmarks placed.",
+                  "Pomiary profilu pojawią się po dodaniu i zaznaczeniu zdjęcia bocznego.",
+                )
+              : L(
+                  "Nothing to show here yet. Place landmarks in the editor to get measurements.",
+                  "Brak pomiarów. Ustaw punkty w edytorze, aby zobaczyć wyniki.",
+                )
           }
         />
       </div>

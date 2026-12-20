@@ -49,10 +49,4 @@ export const LiquidGlassDefs = () => (
   </svg>
 );
 
-export const AmbientBackdrop = () => (
-  <div className="ambient" aria-hidden>
-    <i />
-    <i />
-    <i />
-  </div>
-);
+export const AmbientBackdrop = () => null;

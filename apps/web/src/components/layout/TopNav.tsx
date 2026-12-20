@@ -2,8 +2,7 @@ import * as React from "react";
 import { Link, useLocation } from "react-router";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { ChevronDown, Command, Globe, MoreHorizontal, Plus, Search } from "lucide-react";
-import { Glass } from "@/components/ui/Glass";
+import { ChevronDown, Command, Globe, MoreHorizontal, ScanFace, Search } from "lucide-react";
 import { StatusDot } from "@/components/ui/Indicators";
 import { pickLocale, t, useLocale, useLocaleStore } from "@/lib/i18n";
 import { useAnalysisStore } from "@/store/analysis";
@@ -24,10 +23,9 @@ import {
 } from "./navigation";
 
 const chip =
-  "focusring flex h-9 items-center rounded-full bg-panel/55 text-muted shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] transition-colors hover:bg-panel/90 hover:text-ink";
+  "focusring flex h-9 items-center rounded-full border border-line/80 bg-panel text-muted transition-colors hover:border-line hover:bg-raised hover:text-ink";
 
-const activePillClass =
-  "absolute inset-0 rounded-full bg-panel shadow-[0_4px_14px_-6px_rgba(28,40,74,0.4),inset_0_1px_0_rgba(255,255,255,0.95)]";
+const activePillClass = "absolute inset-0 rounded-full bg-raised border border-line/80 shadow-sm";
 
 export const TabPills = ({
   items,
@@ -55,7 +53,7 @@ export const TabPills = ({
 
   return (
     <LayoutGroup id={group}>
-      <nav aria-label={ariaLabel} className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto">
+      <nav aria-label={ariaLabel} className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
         {items.map((item) => {
           const active = isNavItemActive(item, pathname, siblings);
           return (
@@ -65,13 +63,13 @@ export const TabPills = ({
               title={localizedNavDescription(item.href, item.description, locale)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "focusring relative whitespace-nowrap rounded-full px-3 py-1.5 text-base font-medium transition-colors",
+                "focusring relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
                 active ? "text-ink" : "text-muted hover:text-ink",
               )}
             >
               {active && (
                 <motion.span
-                  layoutId="nav-pill"
+                  layoutId={`nav-pill-${group}`}
                   className={activePillClass}
                   transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 460, damping: 36 }}
                 />
@@ -133,7 +131,7 @@ const AnalysisToolsMenu = ({
         data-active={activeItem ? "true" : undefined}
         data-testid="analysis-tools-trigger"
         className={cn(
-          "focusring relative flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-base font-medium transition-colors",
+          "focusring relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
           activeItem ? "text-ink" : "text-muted hover:text-ink",
         )}
       >
@@ -153,9 +151,9 @@ const AnalysisToolsMenu = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
-            className="absolute right-0 top-12 z-40 w-[18.5rem] origin-top-right"
+            className="absolute right-0 top-11 z-40 w-[18.5rem] origin-top-right"
           >
-            <div className="rounded-2xl border border-line/70 bg-panel p-2 shadow-pop">
+            <div className="rounded-2xl border border-line bg-panel p-2 shadow-pop">
               <div className="px-3 pb-1 text-xs font-medium text-faint">{toolsLabel}</div>
               {items.map((item) => {
                 const Icon = NAV_ICONS[item.icon] ?? NAV_ICONS.LayoutDashboard;
@@ -168,13 +166,15 @@ const AnalysisToolsMenu = ({
                     onClick={onClose}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "focusring tap-row flex items-center gap-3 rounded-xl px-3 py-2 text-base transition-colors",
+                      "focusring tap-row flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors",
                       active ? "bg-raised text-ink" : "text-muted hover:bg-raised/60 hover:text-ink",
                     )}
                   >
                     <Icon className={cn("h-4 w-4 shrink-0", active ? "text-accent" : "text-faint")} strokeWidth={1.8} />
                     <span className="min-w-0">
-                      <span className="block truncate">{localizedNavLabel(item.href, item.label, locale)}</span>
+                      <span className="block truncate font-medium">
+                        {localizedNavLabel(item.href, item.label, locale)}
+                      </span>
                       <span className="block truncate text-xs text-faint">
                         {localizedNavDescription(item.href, item.description, locale)}
                       </span>
@@ -236,7 +236,7 @@ const SaveStatus = () => {
 
   return (
     <div
-      className="flex shrink-0 items-center gap-1.5 text-sm text-muted"
+      className="flex shrink-0 items-center gap-1.5 text-xs text-muted"
       data-testid="save-status"
       data-state={state}
       data-analysis-id={active?.id ?? ""}
@@ -268,9 +268,9 @@ const SaveStatus = () => {
 };
 
 /**
- * The one bar at the top. Outside an analysis it carries the places you go; inside one it carries the
- * steps of that analysis plus a compact Tools menu for secondary screens. Below `lg` it is only the
- * brand and the quick actions: the places are in the bar at the bottom (BottomNav).
+ * Full-width sticky frosted top header with zero top gap so scrolled content never peeks behind it.
+ * Outside an analysis it shows the 5 primary destinations; inside an analysis a clean secondary bar
+ * holds the analysis switcher, the 5 analysis tabs, and the Tools menu so labels never truncate.
  */
 export const TopNav = () => {
   const pathname = useLocation().pathname;
@@ -293,92 +293,101 @@ export const TopNav = () => {
 
   const primaryItems = React.useMemo(() => (analysisId ? analysisNav(analysisId) : []), [analysisId]);
   const secondaryItems = React.useMemo(() => (analysisId ? analysisSecondaryNav(analysisId) : []), [analysisId]);
+  const isOnNew = pathname === "/new";
 
   return (
-    <header className="no-print sticky top-3 z-30 px-3 pt-3 lg:px-5">
-      <Glass pill refract className="mx-auto flex h-14 max-w-[1240px] items-center gap-2 pl-4 pr-2 lg:gap-3">
+    <header className="no-print sticky top-0 z-30 border-b border-line/80 bg-canvas/85 backdrop-blur-xl">
+      <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-3 px-4 lg:px-6">
         <Link to="/" className="focusring flex shrink-0 items-center gap-2 rounded-full" aria-label="FaceLab home">
           <BrandMark className="h-6 w-6" />
-          <span className="hidden text-md font-semibold tracking-[0.14em] text-ink sm:inline">FACELAB</span>
+          <span className="text-sm font-semibold tracking-[0.16em] text-ink">FACELAB</span>
         </Link>
 
-        <div className="hidden min-w-0 flex-1 items-center gap-1.5 lg:flex xl:gap-2">
-          {analysisId ? (
-            <>
-              <div className="w-[9.5rem] shrink-0 xl:w-[12.5rem]">
-                <AnalysisSwitcher compact />
-              </div>
-              <TabPills items={primaryItems} related={secondaryItems} label="Analysis steps" group="analysis-tabs" />
-              <AnalysisToolsMenu
-                analysisId={analysisId}
-                open={toolsOpen}
-                onToggle={() => {
-                  setMenuOpen(false);
-                  setToolsOpen((v) => !v);
-                }}
-                onClose={() => setToolsOpen(false)}
-              />
-            </>
-          ) : (
-            <TabPills items={WORKSPACE_NAV} label="Places" group="places-tabs" />
-          )}
+        <div className="hidden min-w-0 flex-1 items-center justify-center lg:flex">
+          <TabPills items={WORKSPACE_NAV} label="Places" group="places-tabs" />
         </div>
+
         <div className="min-w-0 flex-1 lg:hidden">
           {analysisId && active?.id === analysisId && (
-            <span className="block truncate text-base font-medium text-ink" title={active.name}>
+            <span className="block truncate text-sm font-medium text-ink" title={active.name}>
               {active.name}
             </span>
           )}
         </div>
 
-        <SaveStatus />
-        <button
-          type="button"
-          onClick={toggleLocale}
-          data-testid="locale-toggle"
-          aria-label="Switch language"
-          title={pickLocale(locale, { en: "Switch to Polish (PL)", pl: "Przełącz na angielski (EN)" })}
-          className={chip + " gap-1 px-2.5 text-xs font-semibold tracking-wider text-ink"}
-        >
-          <Globe className="h-3.5 w-3.5 text-accent" aria-hidden />
-          <span>{locale.toUpperCase()}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setPaletteOpen(true)}
-          aria-label={locale === "en" ? "Search metrics" : t("nav.search", locale)}
-          className={chip + " gap-2 px-3 text-sm"}
-        >
-          <Search className="h-4 w-4" />
-          <span className="hidden 2xl:inline">{locale === "en" ? "Search" : t("nav.search", locale)}</span>
-          <span className="hidden items-center gap-0.5 rounded border border-line px-1 py-0.5 text-2xs 2xl:inline-flex">
-            <Command className="h-2.5 w-2.5" />K
-          </span>
-        </button>
-        <Link
-          to="/new"
-          className="focusring inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-base font-medium text-canvas"
-        >
-          <Plus className="h-4 w-4" />
-          <span className="hidden sm:inline">{locale === "en" ? "New analysis" : t("nav.newAnalysis", locale)}</span>
-        </Link>
-        <div className="relative hidden lg:block">
+        <div className="flex shrink-0 items-center gap-2">
+          <SaveStatus />
           <button
             type="button"
-            onClick={() => {
-              setToolsOpen(false);
-              setMenuOpen((v) => !v);
-            }}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label={locale === "en" ? "More" : t("nav.more", locale)}
-            className={chip + " w-9 justify-center"}
+            onClick={toggleLocale}
+            data-testid="locale-toggle"
+            aria-label="Switch language"
+            title={pickLocale(locale, { en: "Switch to Polish (PL)", pl: "Przełącz na angielski (EN)" })}
+            className={chip + " gap-1.5 px-2.5 text-xs font-semibold tracking-wider text-ink"}
           >
-            <MoreHorizontal className="h-4 w-4" />
+            <Globe className="h-3.5 w-3.5 text-accent" aria-hidden />
+            <span>{locale.toUpperCase()}</span>
           </button>
-          <MoreMenu variant="popover" open={menuOpen} onClose={() => setMenuOpen(false)} />
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label={locale === "en" ? "Search metrics" : t("nav.search", locale)}
+            className={chip + " gap-2 px-2.5 text-xs"}
+          >
+            <Search className="h-4 w-4" />
+            <span className="hidden items-center gap-0.5 rounded border border-line px-1 py-0.5 text-2xs xl:inline-flex">
+              <Command className="h-2.5 w-2.5" />K
+            </span>
+          </button>
+          {!isOnNew && (
+            <Link
+              to="/new"
+              className="focusring hidden h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-medium text-canvas transition-colors hover:bg-ink/85 sm:inline-flex"
+            >
+              <ScanFace className="h-4 w-4" aria-hidden />
+              <span>{pickLocale(locale, { en: "New scan", pl: "Nowy skan" })}</span>
+            </Link>
+          )}
+          <div className="relative hidden lg:block">
+            <button
+              type="button"
+              onClick={() => {
+                setToolsOpen(false);
+                setMenuOpen((v) => !v);
+              }}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={locale === "en" ? "More" : t("nav.more", locale)}
+              className={chip + " w-9 justify-center"}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+            <MoreMenu variant="popover" open={menuOpen} onClose={() => setMenuOpen(false)} />
+          </div>
         </div>
-      </Glass>
+      </div>
+
+      {analysisId && (
+        <div className="hidden border-t border-line/60 bg-panel/80 backdrop-blur-lg lg:block">
+          <div className="mx-auto flex h-12 max-w-[1240px] items-center justify-between gap-3 px-4 lg:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="w-[12.5rem] shrink-0">
+                <AnalysisSwitcher compact />
+              </div>
+              <TabPills items={primaryItems} related={secondaryItems} label="Analysis steps" group="analysis-tabs" />
+            </div>
+            <AnalysisToolsMenu
+              analysisId={analysisId}
+              open={toolsOpen}
+              onToggle={() => {
+                setMenuOpen(false);
+                setToolsOpen((v) => !v);
+              }}
+              onClose={() => setToolsOpen(false)}
+            />
+          </div>
+        </div>
+      )}
     </header>
   );
 };

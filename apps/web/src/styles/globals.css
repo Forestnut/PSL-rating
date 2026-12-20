@@ -9,8 +9,8 @@
 
 /*
  * Design tokens.
- * The palette is intentionally restrained: this is a measurement instrument, not a marketing page.
- * Cyan = measured geometry, violet = human input, amber = model output. Semantic, not decorative.
+ * Clean, high-contrast studio palette across dark, light and warm themes.
+ * Cyan = measured geometry, violet = human input, amber = model output.
  */
 @layer base {
   :root {
@@ -18,106 +18,98 @@
     --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
     --canvas: 9 10 12;
-    --panel: 15 17 20;
-    --raised: 21 24 28;
-    --ink: 236 239 243;
-    --muted: 152 161 174;
-    /*
-     * `faint` is the third text level (labels, hints, metadata) and is read, not decorative. At
-     * 96 105 118 it measured 3.56:1 on the canvas and 3.40:1 on a panel — under WCAG AA (4.5:1) for
-     * body text. At 124 134 148 it is 5.34:1 / 5.08:1 / 4.79:1 on canvas / panel / raised, which also
-     * leaves a readable margin under the /80 and /70 opacity variants used in a few places.
-     */
-    --faint: 124 134 148;
-    --line: 38 43 50;
+    --panel: 16 18 22;
+    --raised: 24 27 33;
+    --ink: 245 247 250;
+    --muted: 161 169 182;
+    --faint: 130 139 153;
+    --line: 39 44 52;
 
     --accent: 96 210 224;
     --measured: 96 210 224;
-    --manual: 167 139 250;
+    --manual: 176 154 252;
     --ai: 244 184 92;
-    --good: 88 205 150;
-    --warn: 240 184 92;
-    --bad: 240 115 106;
+    --good: 78 214 150;
+    --warn: 244 184 92;
+    --bad: 248 120 112;
 
-    /* Glass: panel colour at --glass-alpha over a soft wash of three tints (see .glass in components). */
-    --glass-alpha: 0.82;
-    --glass-blur: 20px;
+    --glass-alpha: 0.9;
+    --glass-blur: 18px;
     --glass-edge: 255 255 255;
     --glass-edge-alpha: 0.08;
-    --glass-highlight: 0.06;
-    --wash-1: 18 30 48;
-    --wash-2: 30 22 46;
-    --wash-3: 14 34 36;
+    --glass-highlight: 0.05;
+    --wash-1: 14 18 24;
+    --wash-2: 18 22 28;
+    --wash-3: 12 16 22;
 
-    --shadow-panel: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.7);
-    --shadow-pop: 0 24px 64px -16px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(var(--line));
+    --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.35), 0 8px 24px -16px rgb(0 0 0 / 0.65);
+    --shadow-pop: 0 24px 60px -16px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(var(--line));
 
     color-scheme: dark;
   }
 
   /*
    * Alternative themes: same token names, different values, chosen with `data-theme` on <html>
-   * (see src/lib/theme.ts). The dark palette above stays the default. Every text token is kept
-   * above WCAG AA 4.5:1 on canvas, panel and raised; tests/contrast.test.ts checks each theme.
+   * (see src/lib/theme.ts). Every text token is kept above WCAG AA 4.5:1 on canvas, panel and raised.
    */
   :root[data-theme="light"] {
-    --canvas: 245 245 247;
+    --canvas: 248 249 251;
     --panel: 255 255 255;
-    --raised: 236 236 241;
-    --ink: 29 29 31;
-    --muted: 78 78 84;
-    --faint: 102 102 108;
-    --line: 214 214 220;
+    --raised: 241 243 246;
+    --ink: 17 19 24;
+    --muted: 71 78 90;
+    --faint: 94 102 115;
+    --line: 224 227 234;
 
     --accent: 0 102 204;
-    --measured: 0 106 138;
-    --manual: 109 40 217;
-    --ai: 154 72 0;
-    --good: 16 122 72;
-    --warn: 154 72 0;
-    --bad: 190 40 40;
+    --measured: 0 106 136;
+    --manual: 102 45 212;
+    --ai: 148 70 0;
+    --good: 13 120 68;
+    --warn: 148 70 0;
+    --bad: 186 38 38;
 
-    --glass-alpha: 0.72;
-    --glass-edge: 255 255 255;
-    --glass-edge-alpha: 0.75;
-    --glass-highlight: 0.9;
-    --wash-1: 208 224 255;
-    --wash-2: 232 216 255;
-    --wash-3: 255 228 216;
+    --glass-alpha: 0.88;
+    --glass-edge: 17 19 24;
+    --glass-edge-alpha: 0.08;
+    --glass-highlight: 0.8;
+    --wash-1: 242 245 250;
+    --wash-2: 244 246 249;
+    --wash-3: 240 244 248;
 
-    --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.06);
-    --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.25), 0 0 0 1px rgb(var(--line));
+    --shadow-panel: 0 1px 2px 0 rgb(17 19 24 / 0.04), 0 6px 20px -12px rgb(17 19 24 / 0.08);
+    --shadow-pop: 0 18px 44px -12px rgb(17 19 24 / 0.18), 0 0 0 1px rgb(var(--line));
 
     color-scheme: light;
   }
 
   :root[data-theme="warm"] {
-    --canvas: 246 241 233;
-    --panel: 255 253 248;
-    --raised: 238 230 218;
-    --ink: 43 33 24;
-    --muted: 90 76 62;
-    --faint: 107 91 75;
-    --line: 218 205 187;
+    --canvas: 248 245 240;
+    --panel: 255 254 251;
+    --raised: 240 235 227;
+    --ink: 32 26 20;
+    --muted: 82 70 58;
+    --faint: 100 86 72;
+    --line: 222 213 200;
 
-    --accent: 176 56 8;
-    --measured: 15 106 120;
-    --manual: 109 40 217;
-    --ai: 154 72 0;
-    --good: 12 112 66;
-    --warn: 154 72 0;
-    --bad: 190 40 40;
+    --accent: 172 54 10;
+    --measured: 14 104 118;
+    --manual: 102 45 212;
+    --ai: 148 68 0;
+    --good: 12 110 64;
+    --warn: 148 68 0;
+    --bad: 186 38 38;
 
-    --glass-alpha: 0.76;
-    --glass-edge: 255 255 255;
-    --glass-edge-alpha: 0.7;
-    --glass-highlight: 0.85;
-    --wash-1: 250 226 200;
-    --wash-2: 244 214 214;
-    --wash-3: 226 232 206;
+    --glass-alpha: 0.88;
+    --glass-edge: 32 26 20;
+    --glass-edge-alpha: 0.09;
+    --glass-highlight: 0.75;
+    --wash-1: 245 240 232;
+    --wash-2: 242 237 229;
+    --wash-3: 246 242 236;
 
-    --shadow-panel: 0 1px 2px 0 rgb(43 33 24 / 0.08);
-    --shadow-pop: 0 16px 40px -12px rgb(43 33 24 / 0.3), 0 0 0 1px rgb(var(--line));
+    --shadow-panel: 0 1px 2px 0 rgb(32 26 20 / 0.05), 0 6px 20px -12px rgb(32 26 20 / 0.09);
+    --shadow-pop: 0 18px 44px -12px rgb(32 26 20 / 0.2), 0 0 0 1px rgb(var(--line));
 
     color-scheme: light;
   }
@@ -135,11 +127,8 @@
 
   body {
     @apply bg-canvas text-ink font-sans;
-    background-image:
-      radial-gradient(60rem 40rem at 8% -8%, rgb(var(--wash-1) / 0.9), transparent 70%),
-      radial-gradient(50rem 36rem at 96% 4%, rgb(var(--wash-2) / 0.75), transparent 70%),
-      radial-gradient(56rem 40rem at 60% 108%, rgb(var(--wash-3) / 0.7), transparent 70%);
-    background-attachment: fixed;
+    background-image: linear-gradient(180deg, rgb(var(--wash-1) / 0.45) 0%, transparent 28rem);
+    background-repeat: no-repeat;
     font-feature-settings: "cv11", "ss01";
     font-variant-numeric: tabular-nums;
   }
@@ -216,12 +205,7 @@
    * tests/contrast.test.ts.
    */
   .panel {
-    @apply rounded-card border shadow-panel;
-    background: rgb(var(--panel) / var(--glass-alpha));
-    border-color: rgb(var(--glass-edge) / var(--glass-edge-alpha));
-    box-shadow:
-      var(--shadow-panel),
-      inset 0 1px 0 rgb(255 255 255 / var(--glass-highlight));
+    @apply rounded-2xl border border-line/85 bg-panel shadow-panel;
   }
 
   .glass {

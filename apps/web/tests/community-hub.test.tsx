@@ -160,12 +160,12 @@ describe("Community bookmark helpers and catalog", () => {
 });
 
 describe("Wave 6 navigation and router parity", () => {
-  it("keeps WORKSPACE_NAV at 4 items and wires Progress and Community into CONFIG_NAV, NAV_ICONS, and router.tsx", () => {
-    expect(WORKSPACE_NAV).toHaveLength(4);
-    expect(WORKSPACE_NAV.map((item) => item.label)).toEqual(["Dashboard", "History", "Compare", "FaceGPT"]);
+  it("keeps WORKSPACE_NAV at 5 items and wires Progress and Community into navigation, NAV_ICONS, and router.tsx", () => {
+    expect(WORKSPACE_NAV).toHaveLength(5);
+    expect(WORKSPACE_NAV.map((item) => item.label)).toEqual(["Home", "Scan", "AI", "Community", "Account"]);
 
     const progressItem = CONFIG_NAV.find((item) => item.href === "/progress");
-    const communityItem = CONFIG_NAV.find((item) => item.href === "/community");
+    const communityItem = WORKSPACE_NAV.find((item) => item.href === "/community");
 
     expect(progressItem).toEqual({
       href: "/progress",
@@ -177,7 +177,7 @@ describe("Wave 6 navigation and router parity", () => {
       href: "/community",
       label: "Community",
       icon: "Flame",
-      description: "Soft-maxing guides, creator protocols and forum roadmap",
+      description: "Feed, reels, forum, guides and products",
     });
 
     expect(Object.prototype.hasOwnProperty.call(NAV_ICONS, "TrendingUp")).toBe(true);
@@ -197,9 +197,9 @@ describe("Wave 6 navigation and router parity", () => {
     expect(localizedNavDescription("/progress", "Glow-up habits, streaks and score trends", "pl")).not.toBe(
       "Glow-up habits, streaks and score trends",
     );
-    expect(
-      localizedNavDescription("/community", "Soft-maxing guides, creator protocols and forum roadmap", "pl"),
-    ).not.toBe("Soft-maxing guides, creator protocols and forum roadmap");
+    expect(localizedNavDescription("/community", "Feed, reels, forum, guides and products", "pl")).not.toBe(
+      "Feed, reels, forum, guides and products",
+    );
   });
 });
 
