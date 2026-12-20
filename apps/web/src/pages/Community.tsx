@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   AlertTriangle,
   ArrowRight,
@@ -22,6 +22,8 @@ import {
   Users,
 } from "lucide-react";
 import { Page } from "@/components/layout/Page";
+import { FeedTab } from "@/components/social/FeedTab";
+import { ReelsTab } from "@/components/social/ReelsTab";
 import { Button } from "@/components/ui/Button";
 import { Input, SegmentedControl, type SegmentOption } from "@/components/ui/Controls";
 import { Glass } from "@/components/ui/Glass";
@@ -33,7 +35,7 @@ import { cn } from "@/lib/utils";
 
 export const BOOKMARKS_KEY = "facelab.community.bookmarks.v1";
 
-export type CommunityTab = "guides" | "creators" | "roadmap";
+export type CommunityTab = "feed" | "reels" | "guides" | "creators" | "roadmap";
 export type CommunityGuideTag = "soft-maxing" | "structural" | "photo-craft";
 export type CommunityGuideFilter = "all" | CommunityGuideTag | "saved";
 
@@ -812,11 +814,20 @@ export interface CommunityPageProps {
   initialTab?: CommunityTab;
 }
 
-export default function CommunityPage({ initialTab = "guides" }: CommunityPageProps = {}) {
+const VALID_COMMUNITY_TABS = new Set<CommunityTab>(["feed", "reels", "guides", "creators", "roadmap"]);
+
+function resolveInitialTab(searchParams: URLSearchParams, fallback: CommunityTab): CommunityTab {
+  const fromQuery = searchParams.get("tab") as CommunityTab | null;
+  if (fromQuery && VALID_COMMUNITY_TABS.has(fromQuery)) return fromQuery;
+  return fallback;
+}
+
+export default function CommunityPage({ initialTab = "feed" }: CommunityPageProps = {}) {
   const locale = useLocale();
   const L = <T,>(copy: { en: T; pl: T }): T => pickLocale(locale, copy);
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = React.useState<CommunityTab>(initialTab);
+  const [tab, setTab] = React.useState<CommunityTab>(() => resolveInitialTab(searchParams, initialTab));
   const [filter, setFilter] = React.useState<CommunityGuideFilter>("all");
   const [query, setQuery] = React.useState("");
   const [bookmarks, setBookmarks] = React.useState<string[]>([]);
@@ -825,6 +836,28 @@ export default function CommunityPage({ initialTab = "guides" }: CommunityPagePr
     useLocaleStore.getState().hydrate();
     setBookmarks(readBookmarks());
   }, []);
+
+  React.useEffect(() => {
+    const fromQuery = searchParams.get("tab") as CommunityTab | null;
+    if (fromQuery && VALID_COMMUNITY_TABS.has(fromQuery) && fromQuery !== tab) {
+      setTab(fromQuery);
+    }
+  }, [searchParams, tab]);
+
+  const handleTabChange = React.useCallback(
+    (next: CommunityTab) => {
+      setTab(next);
+      setSearchParams(
+        (prev) => {
+          const copy = new URLSearchParams(prev);
+          copy.set("tab", next);
+          return copy;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   const filteredGuides = React.useMemo(
     () => filterCommunityGuides(COMMUNITY_GUIDES, { query, filter, bookmarkedIds: bookmarks }),
@@ -840,6 +873,22 @@ export default function CommunityPage({ initialTab = "guides" }: CommunityPagePr
   }, []);
 
   const tabOptions: readonly SegmentOption<CommunityTab>[] = [
+    {
+      value: "feed",
+      label: L({ en: "Feed", pl: "Tablica" }),
+      hint: L({
+        en: "Posts, before/after check-ins & zero-photo scan shares",
+        pl: "Posty, porównania Przed/Po i skany bez zdjęć",
+      }),
+    },
+    {
+      value: "reels",
+      label: L({ en: "Reels", pl: "Rolki" }),
+      hint: L({
+        en: "Embed-first YouTube Shorts, TikTok, Vimeo & short clips",
+        pl: "Embed-first YouTube Shorts, TikTok, Vimeo i krótkie klipy",
+      }),
+    },
     {
       value: "guides",
       label: L({ en: "Soft-Maxing Guides", pl: "Poradniki Soft-Maxing" }),
@@ -902,15 +951,15 @@ export default function CommunityPage({ initialTab = "guides" }: CommunityPagePr
             </h1>
             <p className="text-md leading-relaxed text-muted">
               {L({
-                en: "Bookmark realistic skin, grooming, posture, and photo-craft playbooks without snake-oil bone claims. Explore zero-photo creator tools live today and see exactly what unlocks after moderation and 18+ safety checks.",
-                pl: "Zapisuj sprawdzone poradniki o cerze, pielęgnacji, postawie i fotografii bez mitów o zmianie kości. Korzystaj z narzędzi twórców bez udostępniania zdjęć i sprawdź, co ruszy po wdrożeniu moderacji 18+.",
+                en: "Share lighting-matched progress updates, watch embed-first reels, and bookmark realistic skin, grooming, posture, and photo-craft playbooks — offline in Local Sandbox or synced via Cloud.",
+                pl: "Udostępniaj postępy w spójnym świetle, oglądaj rolki embed-first i zapisuj sprawdzone poradniki o cerze, pielęgnacji, postawie i fotografii — offline w Lokalnym Sandboxie lub w trybie Chmury.",
               })}
             </p>
           </div>
 
           <div className="flex flex-col gap-3 lg:items-end">
             <div data-testid="community-tabs" className="max-w-full">
-              <SegmentedControl value={tab} onChange={setTab} wrap options={tabOptions} />
+              <SegmentedControl value={tab} onChange={handleTabChange} wrap options={tabOptions} />
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Link
@@ -939,7 +988,29 @@ export default function CommunityPage({ initialTab = "guides" }: CommunityPagePr
         </div>
       </Glass>
 
-      {/* Tab 1: Soft-Maxing Guides */}
+      {/* Tab: Live Feed */}
+      <section
+        role="tabpanel"
+        aria-label={L({ en: "Feed", pl: "Tablica" })}
+        hidden={tab !== "feed"}
+        className={cn("space-y-5", tab !== "feed" && "hidden")}
+        data-testid="community-panel-feed"
+      >
+        <FeedTab />
+      </section>
+
+      {/* Tab: Embed-first Reels */}
+      <section
+        role="tabpanel"
+        aria-label={L({ en: "Reels", pl: "Rolki" })}
+        hidden={tab !== "reels"}
+        className={cn("space-y-5", tab !== "reels" && "hidden")}
+        data-testid="community-panel-reels"
+      >
+        <ReelsTab />
+      </section>
+
+      {/* Tab: Soft-Maxing Guides */}
       <section
         role="tabpanel"
         aria-label={L({ en: "Soft-Maxing Guides", pl: "Poradniki Soft-Maxing" })}
