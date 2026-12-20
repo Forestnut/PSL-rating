@@ -866,7 +866,13 @@ export default function ComparePage() {
                 if (leftImage && rightImage) {
                   return (
                     <div className="p-3">
-                      <BeforeAfter leftBlobId={leftImage.blobId} rightBlobId={rightImage.blobId} />
+                      <BeforeAfter
+                        leftBlobId={leftImage.blobId}
+                        rightBlobId={rightImage.blobId}
+                        leftLabel={pickLocale(locale, { en: "Before", pl: "Przed" })}
+                        rightLabel={pickLocale(locale, { en: "After", pl: "Po" })}
+                        delta={overallDelta}
+                      />
                     </div>
                   );
                 }
@@ -1145,7 +1151,19 @@ const useBlobUrl = (blobId: string | undefined) => {
 };
 
 /** Two photos in one frame: drag the handle (or use the arrow keys) to wipe from left to right. */
-const BeforeAfter = ({ leftBlobId, rightBlobId }: { leftBlobId: string; rightBlobId: string }) => {
+const BeforeAfter = ({
+  leftBlobId,
+  rightBlobId,
+  leftLabel = "Left",
+  rightLabel = "Right",
+  delta = null,
+}: {
+  leftBlobId: string;
+  rightBlobId: string;
+  leftLabel?: string;
+  rightLabel?: string;
+  delta?: number | null;
+}) => {
   const leftUrl = useBlobUrl(leftBlobId);
   const rightUrl = useBlobUrl(rightBlobId);
   const [position, setPosition] = React.useState(50);
@@ -1162,7 +1180,7 @@ const BeforeAfter = ({ leftBlobId, rightBlobId }: { leftBlobId: string; rightBlo
     <div
       ref={frame}
       data-testid="before-after"
-      className="relative mx-auto aspect-[4/5] w-full max-w-[340px] touch-none select-none overflow-hidden rounded-xl border border-line"
+      className="relative mx-auto aspect-[4/5] w-full max-w-[360px] cursor-ew-resize touch-none select-none overflow-hidden rounded-2xl border border-line/85 bg-[#0b0e14]"
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         moveTo(event.clientX);
@@ -1171,22 +1189,27 @@ const BeforeAfter = ({ leftBlobId, rightBlobId }: { leftBlobId: string; rightBlo
         if (event.currentTarget.hasPointerCapture(event.pointerId)) moveTo(event.clientX);
       }}
     >
-      <img src={rightUrl} alt="Right state" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+      <img src={rightUrl} alt={rightLabel} draggable={false} className="absolute inset-0 h-full w-full object-cover" />
       <img
         src={leftUrl}
-        alt="Left state"
+        alt={leftLabel}
         draggable={false}
         className="absolute inset-0 h-full w-full object-cover"
         style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
       />
-      <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-2xs text-white">
-        Left
+      <span className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-md">
+        {leftLabel}
       </span>
-      <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-2xs text-white">
-        Right
+      <span className="pointer-events-none absolute right-3 top-3 rounded-full border border-emerald-400/35 bg-black/60 px-2.5 py-1 text-xs font-semibold text-emerald-300 backdrop-blur-md">
+        {rightLabel}
       </span>
+      {delta !== null && (
+        <span className="pointer-events-none absolute bottom-3 right-3 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-semibold text-white backdrop-blur-md">
+          {`${delta > 0 ? "+" : ""}${delta.toFixed(1)}`}
+        </span>
+      )}
       <div
-        className="pointer-events-none absolute inset-y-0 w-px bg-white/90 shadow"
+        className="pointer-events-none absolute inset-y-0 w-0.5 bg-white/90 shadow-[0_0_12px_rgba(0,0,0,0.6)]"
         style={{ left: `${position}%` }}
       />
       <div
@@ -1200,12 +1223,10 @@ const BeforeAfter = ({ leftBlobId, rightBlobId }: { leftBlobId: string; rightBlo
           if (event.key === "ArrowLeft") setPosition((value) => Math.max(0, value - 5));
           if (event.key === "ArrowRight") setPosition((value) => Math.min(100, value + 5));
         }}
-        className="absolute top-1/2 grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize place-items-center rounded-full border border-white/80 bg-white/30 text-white shadow-lg outline-none backdrop-blur focus-visible:ring-2 focus-visible:ring-accent"
+        className="focusring absolute top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/85 bg-black/60 text-white shadow-pop backdrop-blur-md"
         style={{ left: `${position}%` }}
       >
-        <span aria-hidden className="text-xs leading-none">
-          ⇆
-        </span>
+        <GitCompareArrows className="h-4 w-4" aria-hidden />
       </div>
     </div>
   );

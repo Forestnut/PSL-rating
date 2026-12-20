@@ -25,13 +25,25 @@ export interface AppearanceCoachTabProps {
   computation?: AnalysisComputation | null;
 }
 
-const BUDGET_OPTIONS: readonly { value: BudgetTier; label: string }[] = [
-  { value: "free", label: "$0 Free" },
-  { value: "low", label: "Low" },
-  { value: "moderate", label: "Moderate" },
+const BUDGET_OPTIONS: readonly { value: BudgetTier; en: string; pl: string }[] = [
+  { value: "free", en: "$0 Free", pl: "0 zł" },
+  { value: "low", en: "Low", pl: "Niski" },
+  { value: "moderate", en: "Moderate", pl: "Średni" },
 ];
 
-const QUICK_GOALS = ["Clearer skin", "Better hairstyle", "Leaner face", "Posture & neck", "Color palette"] as const;
+const QUICK_GOALS: readonly { id: string; en: string; pl: string }[] = [
+  { id: "Clearer skin", en: "Clearer skin", pl: "Czystsza cera" },
+  { id: "Better hairstyle", en: "Better hairstyle", pl: "Lepsza fryzura" },
+  { id: "Leaner face", en: "Leaner face", pl: "Smuklejsza twarz" },
+  { id: "Posture & neck", en: "Posture & neck", pl: "Postawa i szyja" },
+  { id: "Color palette", en: "Color palette", pl: "Paleta kolorów" },
+];
+
+const PRIORITY_PL: Record<string, string> = {
+  high: "wysoki",
+  medium: "średni",
+  low: "niski",
+};
 
 interface CoachTurn {
   id: string;
@@ -51,6 +63,11 @@ export function AppearanceCoachTab({ locale, sex, faceShape, visualCues, computa
   const [dailyMinutes, setDailyMinutes] = React.useState(20);
   const [question, setQuestion] = React.useState("");
   const [turns, setTurns] = React.useState<CoachTurn[]>([]);
+
+  const budgetOptions = React.useMemo(
+    () => BUDGET_OPTIONS.map((o) => ({ value: o.value, label: locale === "pl" ? o.pl : o.en })),
+    [locale],
+  );
 
   const coachInput = React.useMemo<AppearanceCoachInput>(
     () => ({
@@ -85,7 +102,7 @@ export function AppearanceCoachTab({ locale, sex, faceShape, visualCues, computa
           title={locale === "pl" ? "Szybki profil trenera (60 s)" : "60-second glow-up intake"}
           subtitle={
             locale === "pl"
-              ? "Dostosuj 7 bezpiecznych filarów i plan 30/60/90 dni — wszystko lokalnie za $0."
+              ? "Dostosuj 7 bezpiecznych filarów i plan 30/60/90 dni — wszystko lokalnie za 0 zł."
               : "Personalize all 7 safe lifestyle pillars and your 30/60/90-day roadmap — 100% local for $0."
           }
           action={
@@ -122,11 +139,11 @@ export function AppearanceCoachTab({ locale, sex, faceShape, visualCues, computa
                 value={skinType}
                 onChange={(e) => setSkinType(e.target.value as NonNullable<AppearanceCoachInput["skinType"]>)}
               >
-                <option value="normal">Normal</option>
-                <option value="oily">Oily</option>
-                <option value="dry">Dry</option>
-                <option value="combination">Combination</option>
-                <option value="sensitive">Sensitive</option>
+                <option value="normal">{locale === "pl" ? "Normalna" : "Normal"}</option>
+                <option value="oily">{locale === "pl" ? "Tłusta" : "Oily"}</option>
+                <option value="dry">{locale === "pl" ? "Sucha" : "Dry"}</option>
+                <option value="combination">{locale === "pl" ? "Mieszana" : "Combination"}</option>
+                <option value="sensitive">{locale === "pl" ? "Wrażliwa" : "Sensitive"}</option>
               </Select>
             </Field>
             <Field label={locale === "pl" ? "Typ włosów" : "Hair type"}>
@@ -134,12 +151,12 @@ export function AppearanceCoachTab({ locale, sex, faceShape, visualCues, computa
                 value={hairType}
                 onChange={(e) => setHairType(e.target.value as NonNullable<AppearanceCoachInput["hairType"]>)}
               >
-                <option value="straight">Straight</option>
-                <option value="wavy">Wavy</option>
-                <option value="curly">Curly</option>
-                <option value="coily">Coily</option>
-                <option value="thinning">Thinning</option>
-                <option value="short_buzz">Short / Buzz</option>
+                <option value="straight">{locale === "pl" ? "Proste" : "Straight"}</option>
+                <option value="wavy">{locale === "pl" ? "Falowane" : "Wavy"}</option>
+                <option value="curly">{locale === "pl" ? "Kręcone" : "Curly"}</option>
+                <option value="coily">{locale === "pl" ? "Sprężynki / afro" : "Coily"}</option>
+                <option value="thinning">{locale === "pl" ? "Przerzedzające się" : "Thinning"}</option>
+                <option value="short_buzz">{locale === "pl" ? "Krótkie / buzz" : "Short / Buzz"}</option>
               </Select>
             </Field>
             <Field label={locale === "pl" ? "Cel sylwetki" : "Body goal"}>
@@ -147,27 +164,31 @@ export function AppearanceCoachTab({ locale, sex, faceShape, visualCues, computa
                 value={bodyGoal}
                 onChange={(e) => setBodyGoal(e.target.value as NonNullable<AppearanceCoachInput["bodyGoal"]>)}
               >
-                <option value="recomp">Recomp</option>
-                <option value="lean_out">Lean out</option>
-                <option value="build_muscle">Build muscle</option>
-                <option value="maintain">Maintain</option>
+                <option value="recomp">{locale === "pl" ? "Rekompozycja" : "Recomp"}</option>
+                <option value="lean_out">{locale === "pl" ? "Redukcja" : "Lean out"}</option>
+                <option value="build_muscle">{locale === "pl" ? "Budowa mięśni" : "Build muscle"}</option>
+                <option value="maintain">{locale === "pl" ? "Utrzymanie" : "Maintain"}</option>
               </Select>
             </Field>
             <Field label={locale === "pl" ? "Budżet" : "Budget"}>
-              <SegmentedControl value={budget} options={BUDGET_OPTIONS} onChange={setBudget} size="sm" />
+              <SegmentedControl value={budget} options={budgetOptions} onChange={setBudget} size="sm" />
             </Field>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Coach focus goals">
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label={locale === "pl" ? "Cele trenera" : "Coach focus goals"}
+            >
               {QUICK_GOALS.map((goal) => {
-                const active = coachProfile.goals.includes(goal);
+                const active = coachProfile.goals.includes(goal.id);
                 return (
                   <button
-                    key={goal}
+                    key={goal.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => toggleGoal(goal)}
+                    onClick={() => toggleGoal(goal.id)}
                     className={cn(
                       "focusring rounded-full border px-2.5 py-1 text-xs transition-colors",
                       active
@@ -175,13 +196,13 @@ export function AppearanceCoachTab({ locale, sex, faceShape, visualCues, computa
                         : "border-line bg-panel text-muted hover:text-ink",
                     )}
                   >
-                    {goal}
+                    {locale === "pl" ? goal.pl : goal.en}
                   </button>
                 );
               })}
             </div>
             <div className="flex items-center gap-2 text-xs text-muted">
-              <span>{`${dailyMinutes} min/day`}</span>
+              <span>{locale === "pl" ? `${dailyMinutes} min/dzień` : `${dailyMinutes} min/day`}</span>
               <Button size="xs" variant="ghost" onClick={() => setDailyMinutes((m) => Math.max(10, m - 5))}>
                 -5m
               </Button>
@@ -235,7 +256,11 @@ export function AppearanceCoachTab({ locale, sex, faceShape, visualCues, computa
               ))}
             </div>
           )}
-          <div className="text-muted">{`Metals: ${blueprint.colorPalette.metals}`}</div>
+          <div className="text-muted">
+            {locale === "pl"
+              ? `Biżuteria i metale: ${blueprint.colorPalette.metals}`
+              : `Metals: ${blueprint.colorPalette.metals}`}
+          </div>
           <p className="leading-snug text-faint">{blueprint.colorPalette.lightingCaveat}</p>
         </div>
       </Panel>
@@ -247,7 +272,7 @@ export function AppearanceCoachTab({ locale, sex, faceShape, visualCues, computa
               title={pillar.title}
               action={
                 <Badge tone={pillar.priority === "high" ? "accent" : pillar.priority === "medium" ? "good" : "neutral"}>
-                  {pillar.priority}
+                  {locale === "pl" ? (PRIORITY_PL[pillar.priority] ?? pillar.priority) : pillar.priority}
                 </Badge>
               }
               dense

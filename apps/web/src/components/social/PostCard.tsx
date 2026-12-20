@@ -4,7 +4,6 @@ import {
   Bookmark,
   ExternalLink,
   Flag,
-  GitCompareArrows,
   Heart,
   MessageSquare,
   Play,
@@ -20,6 +19,7 @@ import { Panel } from "@/components/ui/Surfaces";
 import { pickLocale, useLocale } from "@/lib/i18n";
 import { parseReelMedia, type SandboxPost } from "@/lib/social/sandbox";
 import { cn } from "@/lib/utils";
+import { BeforeAfterSlider } from "./BeforeAfterSlider";
 
 export interface PostCardProps {
   post: SandboxPost;
@@ -166,26 +166,19 @@ export function PostCard({
         {/* Body */}
         {post.body ? <p className="whitespace-pre-line text-sm leading-relaxed text-ink">{post.body}</p> : null}
 
-        {/* Before / After structured card */}
+        {/* Before / After visual slider */}
         {post.beforeAfter ? (
-          <div className="rounded-xl border border-line bg-raised p-3.5" data-testid={`before-after-${post.id}`}>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <GitCompareArrows className="h-3.5 w-3.5 text-good" aria-hidden />
-                {L("Lighting-matched check-in", "Porównanie w spójnym świetle")}
-              </span>
-              <Badge tone="neutral">{post.beforeAfter.timeframe}</Badge>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-line bg-panel p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">{L("Before", "Przed")}</p>
-                <p className="mt-1 text-xs leading-relaxed text-ink">{post.beforeAfter.beforeNote}</p>
-              </div>
-              <div className="rounded-lg border border-line bg-panel p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-good">{L("After", "Po")}</p>
-                <p className="mt-1 text-xs leading-relaxed text-ink">{post.beforeAfter.afterNote}</p>
-              </div>
-            </div>
+          <div data-testid={`before-after-${post.id}`}>
+            <BeforeAfterSlider
+              beforeImage={post.beforeAfter.beforeImage}
+              afterImage={post.beforeAfter.afterImage}
+              beforeNote={post.beforeAfter.beforeNote}
+              afterNote={post.beforeAfter.afterNote}
+              timeframe={post.beforeAfter.timeframe}
+              beforeScore={post.beforeAfter.beforeScore}
+              afterScore={post.beforeAfter.afterScore}
+              scoreScale={post.beforeAfter.scoreScale}
+            />
           </div>
         ) : null}
 

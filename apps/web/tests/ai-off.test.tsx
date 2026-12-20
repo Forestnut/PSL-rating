@@ -7,7 +7,12 @@ import { frontSet } from "@facelab/domain/testing/fixtures";
 import { AIOffCard } from "../src/components/analysis/AIOffCard";
 import { AdvancedSection } from "../src/components/analysis/AdvancedSection";
 import { AIStudioPanel } from "../src/components/ai/AIStudioPanel";
-import { FreeAITiersBar, detectChromeBuiltinAI } from "../src/components/ai/FreeAITiersBar";
+import {
+  FreeAITiersBar,
+  detectChromeBuiltinAI,
+  readSavedAITier,
+  writeSavedAITier,
+} from "../src/components/ai/FreeAITiersBar";
 
 const render = (node: React.ReactElement) => renderToString(<MemoryRouter>{node}</MemoryRouter>);
 
@@ -56,7 +61,7 @@ describe("AdvancedSection", () => {
 });
 
 describe("3-Tier Free AI Studio SSR", () => {
-  it("renders Tier 0 Analysis Assistant offline with face shape, halos, and zero forbidden jargon", () => {
+  it("renders Tier 0 Analysis Assistant chat-first offline with face shape and zero forbidden jargon", () => {
     const html = render(<AIStudioPanel analysis={sampleAnalysis()} defaultTab="assistant" />);
     expect(html).toContain('data-testid="ai-studio-panel"');
     expect(html).toContain('data-testid="free-ai-tiers"');
@@ -64,6 +69,7 @@ describe("3-Tier Free AI Studio SSR", () => {
     expect(html).toContain("Tier 0");
     expect(html).toContain("$0 free");
     expect(html).toContain("Face shape");
+    expect(html).toContain("What would you like to know about your face?");
     expect(html).not.toMatch(/FACELAB_|bearer|base URL/i);
   });
 
@@ -85,11 +91,29 @@ describe("3-Tier Free AI Studio SSR", () => {
     expect(tier1Html).toContain('data-testid="ai-tier1-panel"');
     expect(tier1Html).toContain("/settings#ai");
 
-    const tier2Html = render(<FreeAITiersBar activeTier="tier2-free-byok" onSelectTier={() => {}} locale="en" />);
+    const tier2Html = render(
+      <FreeAITiersBar activeTier="tier2-free-byok" activePresetId="groq" onSelectTier={() => {}} locale="en" />,
+    );
     expect(tier2Html).toContain('data-testid="ai-tier2-presets"');
+    expect(tier2Html).toContain('data-testid="ai-preset-groq"');
     expect(tier2Html).toContain("Google Gemini");
     expect(tier2Html).toContain("Groq");
     expect(tier2Html).toContain("OpenRouter");
     expect(tier2Html).not.toMatch(/FACELAB_|bearer|base URL/i);
+  });
+
+  it("persists and validates active AI tier and preset safely", () => {
+    const data = new Map<string, string>();
+    const fakeStore = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        data.set(k, v);
+      },
+    };
+    expect(readSavedAITier(fakeStore)).toEqual({ tier: "tier0-builtin", presetId: null });
+    writeSavedAITier({ tier: "tier2-free-byok", presetId: "gemini" }, fakeStore);
+    expect(readSavedAITier(fakeStore)).toEqual({ tier: "tier2-free-byok", presetId: "gemini" });
+    fakeStore.setItem("facelab.ai.tier.v1", '{"tier":"invalid"}');
+    expect(readSavedAITier(fakeStore)).toEqual({ tier: "tier0-builtin", presetId: null });
   });
 });
