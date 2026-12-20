@@ -4,6 +4,11 @@
 import { createBrowserRouter, Navigate, Outlet, useParams, type RouteObject } from "react-router";
 import { AppProviders } from "@/components/layout/AppProviders";
 import { AppShell } from "@/components/layout/AppShell";
+import { cloudConfig } from "@/lib/supabase";
+import { useAnalysisStore } from "@/store/analysis";
+import { useAuthStore } from "@/store/auth";
+import DashboardPage from "@/pages/Dashboard";
+import WelcomePage from "@/pages/Welcome";
 import RouteError from "@/pages/RouteError";
 import NotFound from "@/pages/NotFound";
 
@@ -30,10 +35,24 @@ const WorkspaceLayout = () => (
   </AppShell>
 );
 
+/** Shows the consumer landing page only when cloud is active, signed out, and there are no local scans yet. */
+const HomeEntry = () => {
+  const user = useAuthStore((s) => s.user);
+  const libraryCount = useAnalysisStore((s) => s.library.length);
+  const showLanding = cloudConfig.ok && !user && libraryCount === 0;
+  if (showLanding) return <WelcomePage />;
+  return (
+    <AppShell>
+      <DashboardPage />
+    </AppShell>
+  );
+};
+
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
+      { index: true, element: <HomeEntry />, errorElement: <RouteError /> },
       { path: "welcome", ...page(() => import("@/pages/Welcome")), errorElement: <RouteError /> },
       { path: "share", ...page(() => import("@/pages/PublicShare")), errorElement: <RouteError /> },
       { path: "invite/:token", ...page(() => import("@/pages/Invite")), errorElement: <RouteError /> },
@@ -43,13 +62,14 @@ export const routes: RouteObject[] = [
           {
             errorElement: <RouteError />,
             children: [
-              { index: true, ...page(() => import("@/pages/Dashboard")) },
+              { path: "app", ...page(() => import("@/pages/Dashboard")) },
               { path: "new", ...page(() => import("@/pages/NewAnalysis")) },
               { path: "library", ...page(() => import("@/pages/Library")) },
               { path: "history", ...page(() => import("@/pages/History")) },
               { path: "compare", ...page(() => import("@/pages/Compare")) },
               { path: "profiles", ...page(() => import("@/pages/Profiles")) },
               { path: "facegpt", ...page(() => import("@/pages/FaceGPT")) },
+              { path: "ai", ...page(() => import("@/pages/FaceGPT")) },
               { path: "guides", ...page(() => import("@/pages/Guides")) },
               { path: "progress", ...page(() => import("@/pages/Progress")) },
               { path: "community", ...page(() => import("@/pages/Community")) },
@@ -58,6 +78,7 @@ export const routes: RouteObject[] = [
               { path: "groups", ...page(() => import("@/pages/Groups")) },
               { path: "rate", ...page(() => import("@/pages/Rate")) },
               { path: "account", ...page(() => import("@/pages/Account")) },
+              { path: "auth", ...page(() => import("@/pages/Account")) },
               { path: "settings", ...page(() => import("@/pages/Settings")) },
               { path: "privacy", ...page(() => import("@/pages/Privacy")) },
               { path: "terms", ...page(() => import("@/pages/Terms")) },

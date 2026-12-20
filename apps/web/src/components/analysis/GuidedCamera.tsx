@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Camera, RefreshCw } from "lucide-react";
+import { ArrowRight, Camera, Check, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { Modal } from "@/components/ui/Overlay";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
@@ -15,6 +15,7 @@ import {
   type GuidedEvaluation,
 } from "@/lib/guidedCapture";
 import { canvasToBlob, pixelStats } from "@/lib/image";
+import { pickLocale, useLocale, type Locale } from "@/lib/i18n";
 import { useSettingsStore } from "@/store/settings";
 import { cn } from "@/lib/utils";
 import type { HeadPose } from "@facelab/domain/analysis/types";
@@ -22,13 +23,14 @@ import { stabilizeLandmarkFrames, type LandmarkFrameInput } from "@facelab/domai
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 
 const STABILIZE_BUFFER_MAX = 8;
-
-const MODE_OPTIONS = [
-  { value: "front" as const, label: "Front" },
-  { value: "side" as const, label: "Side profile" },
-];
-
 const CHECK_ORDER = ["face", "framing", "angle", "lighting", "sharpness"] as const;
+const RING_TICKS = 60;
+
+export interface GuidedCaptureItem {
+  file: File;
+  mode: CaptureMode;
+  stabilizedSet?: LandmarkSet;
+}
 
 function getErrorName(error: unknown): string {
   if (error && typeof error === "object" && "name" in error && typeof error.name === "string") {
@@ -41,45 +43,144 @@ function getErrorName(error: unknown): string {
 export function describeCameraError(
   error: unknown,
   isSecureContext: boolean = typeof window !== "undefined" ? (window.isSecureContext ?? true) : true,
+  locale: Locale = "en",
 ): string {
+  const L = (en: string, pl: string) => pickLocale(locale, { en, pl });
   if (!isSecureContext) {
-    return "Live camera requires HTTPS (a secure connection). Open this page over https:// or localhost, or use Take photo with phone camera below.";
+    return L(
+      "Live camera requires HTTPS (a secure connection). Open this page over https:// or localhost, or use Take photo with phone camera below.",
+      "Kamera na żywo wymaga połączenia HTTPS. Otwórz stronę przez https:// lub localhost albo użyj przycisku zrobienia zdjęcia aparatem telefonu.",
+    );
   }
 
   const name = getErrorName(error);
   switch (name) {
     case "NotAllowedError":
     case "PermissionDeniedError":
-      return "Camera permission was denied or blocked. Tap Enable camera or Try camera again to allow access, check browser site permissions, or use Take photo with phone camera below.";
+      return L(
+        "Camera permission was denied or blocked. Tap Enable camera or Try camera again to allow access, check browser site permissions, or use Take photo with phone camera below.",
+        "Dostęp do kamery został zablokowany. Zezwól na użycie kamery w przeglądarce lub użyj przycisku aparatu telefonu poniżej.",
+      );
     case "NotFoundError":
     case "DevicesNotFoundError":
-      return "No camera was found on this device. Connect a camera or use Take photo with phone camera below.";
+      return L(
+        "No camera was found on this device. Connect a camera or use Take photo with phone camera below.",
+        "Nie wykryto kamery na tym urządzeniu. Podłącz kamerę albo użyj przycisku aparatu telefonu poniżej.",
+      );
     case "NotReadableError":
     case "TrackStartError":
-      return "Your camera is already in use by another app or tab. Close the other app, then tap Try camera again.";
+      return L(
+        "Your camera is already in use by another app or tab. Close the other app, then tap Try camera again.",
+        "Kamera jest używana przez inną aplikację lub kartę. Zamknij ją i spróbuj ponownie.",
+      );
     case "OverconstrainedError":
     case "ConstraintNotSatisfiedError":
-      return "This camera could not match the requested resolution or lens. Tap Try camera again or switch front/rear camera.";
+      return L(
+        "This camera could not match the requested resolution or lens. Tap Try camera again or switch front/rear camera.",
+        "Kamera nie obsługuje wybranej rozdzielczości lub obiektywu. Spróbuj ponownie albo przełącz aparat.",
+      );
     case "SecurityError":
-      return "Camera access was blocked by browser security settings. Check site permissions or use Take photo with phone camera below.";
+      return L(
+        "Camera access was blocked by browser security settings. Check site permissions or use Take photo with phone camera below.",
+        "Dostęp do kamery zablokowały ustawienia bezpieczeństwa przeglądarki. Sprawdź uprawnienia strony lub użyj aparatu telefonu.",
+      );
     case "AbortError":
-      return "Camera startup was interrupted. Tap Try camera again or use Take photo with phone camera below.";
+      return L(
+        "Camera startup was interrupted. Tap Try camera again or use Take photo with phone camera below.",
+        "Uruchamianie kamery zostało przerwane. Spróbuj ponownie albo użyj aparatu telefonu poniżej.",
+      );
     default:
-      return "Could not start the camera. Tap Try camera again, check camera permissions, or use Take photo with phone camera below.";
+      return L(
+        "Could not start the camera. Tap Try camera again, check camera permissions, or use Take photo with phone camera below.",
+        "Nie udało się uruchomić kamery. Spróbuj ponownie, sprawdź uprawnienia lub użyj aparatu telefonu poniżej.",
+      );
   }
+}
+
+/** 60-tick radial Apple FaceID-style progress ring rendered over the portrait viewfinder. */
+function FaceIdRing({
+  progress,
+  ready,
+  captured,
+  mode,
+}: {
+  progress: number;
+  ready: boolean;
+  captured: boolean;
+  mode: CaptureMode;
+}) {
+  const clamped = Math.max(0, Math.min(1, progress));
+  const litTicks = captured ? RING_TICKS : Math.round(clamped * RING_TICKS);
+
+  return (
+    <svg
+      viewBox="0 0 320 320"
+      className="pointer-events-none absolute inset-0 m-auto h-[84%] w-[84%] max-w-[320px]"
+      data-testid="faceid-ring"
+      data-progress={clamped.toFixed(2)}
+      aria-hidden
+    >
+      <circle cx="160" cy="160" r="144" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+      <ellipse
+        cx="160"
+        cy="160"
+        rx={mode === "front" ? 90 : 78}
+        ry="116"
+        fill="none"
+        stroke={captured ? "#34d399" : ready ? "#34d399" : "rgba(255,255,255,0.34)"}
+        strokeWidth="1.5"
+        strokeDasharray={ready || captured ? undefined : "5 7"}
+        className="transition-colors duration-300"
+      />
+      {Array.from({ length: RING_TICKS }, (_, idx) => {
+        const angle = (idx / RING_TICKS) * Math.PI * 2 - Math.PI / 2;
+        const inner = idx < litTicks ? 129 : 133;
+        const outer = idx < litTicks ? 148 : 144;
+        const x1 = 160 + Math.cos(angle) * inner;
+        const y1 = 160 + Math.sin(angle) * inner;
+        const x2 = 160 + Math.cos(angle) * outer;
+        const y2 = 160 + Math.sin(angle) * outer;
+        const active = idx < litTicks;
+        return (
+          <line
+            key={idx}
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke={active ? (captured || ready ? "#34d399" : "#38bdf8") : "rgba(255,255,255,0.22)"}
+            strokeWidth={active ? 3.2 : 2}
+            strokeLinecap="round"
+            className="transition-all duration-150"
+          />
+        );
+      })}
+    </svg>
+  );
 }
 
 export function GuidedCamera({
   open,
   initialMode = "front",
+  inline = false,
+  sweep = false,
   onCancel,
   onCapture,
+  onSweepComplete,
 }: {
   open: boolean;
   initialMode?: CaptureMode;
+  /** Renders inline inside the Live Scan stage instead of inside a modal dialog. */
+  inline?: boolean;
+  /** Auto-advances from Front capture to Side profile capture like FaceID enrollment. */
+  sweep?: boolean;
   onCancel: () => void;
   onCapture: (file: File, mode: CaptureMode, stabilizedSet?: LandmarkSet) => void | Promise<void>;
+  onSweepComplete?: (captures: GuidedCaptureItem[]) => void | Promise<void>;
 }) {
+  const locale = useLocale();
+  const L = React.useCallback(<T,>(en: T, pl: T): T => pickLocale(locale, { en, pl }), [locale]);
+
   const detection = useSettingsStore((s) => s.settings.detection);
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
@@ -102,6 +203,17 @@ export function GuidedCamera({
   const [expressionIssues, setExpressionIssues] = React.useState<string[]>([]);
   const [bufferedFrames, setBufferedFrames] = React.useState(0);
   const [capturing, setCapturing] = React.useState(false);
+  const [showAngles, setShowAngles] = React.useState(false);
+  const [sweepCaptures, setSweepCaptures] = React.useState<GuidedCaptureItem[]>([]);
+  const [flashDone, setFlashDone] = React.useState(false);
+
+  const modeOptions = React.useMemo(
+    () => [
+      { value: "front" as const, label: L("Front", "Przód") },
+      { value: "side" as const, label: L("Side profile", "Profil boczny") },
+    ],
+    [L],
+  );
 
   const stopStream = React.useCallback(() => {
     requestIdRef.current += 1;
@@ -125,7 +237,7 @@ export function GuidedCamera({
     if (!isSecure) {
       if (requestIdRef.current === requestId) {
         setStartingCamera(false);
-        setCameraError(describeCameraError(null, false));
+        setCameraError(describeCameraError(null, false, locale));
       }
       return;
     }
@@ -134,7 +246,10 @@ export function GuidedCamera({
       if (requestIdRef.current === requestId) {
         setStartingCamera(false);
         setCameraError(
-          "Camera access is not available in this browser. Use Take photo with phone camera or choose an image file instead.",
+          L(
+            "Camera access is not available in this browser. Use Take photo with phone camera or choose an image file instead.",
+            "Dostęp do kamery nie jest dostępny w tej przeglądarce. Użyj aparatu telefonu lub wybierz zdjęcie z galerii.",
+          ),
         );
       }
       return;
@@ -172,7 +287,7 @@ export function GuidedCamera({
       }
 
       if (!stream) {
-        setCameraError(describeCameraError(lastError, isSecure));
+        setCameraError(describeCameraError(lastError, isSecure, locale));
         return;
       }
 
@@ -187,19 +302,23 @@ export function GuidedCamera({
         setStartingCamera(false);
       }
     }
-  }, [facing, stopStream]);
+  }, [facing, stopStream, locale, L]);
 
   React.useEffect(() => {
     if (!open) {
       stopStream();
       setCameraError(null);
       setStartingCamera(false);
+      setSweepCaptures([]);
+      setFlashDone(false);
       return;
     }
     setMode(initialMode);
     setAutoCapture(initialMode === "front");
     setEvaluation(null);
     setStableCount(0);
+    setSweepCaptures([]);
+    setFlashDone(false);
   }, [open, initialMode, stopStream]);
 
   React.useEffect(() => {
@@ -219,6 +338,21 @@ export function GuidedCamera({
     }
   }, [cameraReady, cameraError]);
 
+  const finishSweep = React.useCallback(
+    async (items: GuidedCaptureItem[]) => {
+      stopStream();
+      if (onSweepComplete) {
+        await onSweepComplete(items);
+      } else {
+        for (const item of items) {
+          await onCapture(item.file, item.mode, item.stabilizedSet);
+        }
+      }
+      onCancel();
+    },
+    [onCancel, onCapture, onSweepComplete, stopStream],
+  );
+
   const handleFallbackFiles = React.useCallback(
     async (files: File[]) => {
       const file = files[0];
@@ -229,12 +363,14 @@ export function GuidedCamera({
         await onCapture(file, mode);
         onCancel();
       } catch (error) {
-        setCameraError(error instanceof Error ? error.message : "Could not read photograph.");
+        setCameraError(
+          error instanceof Error ? error.message : L("Could not read photograph.", "Nie udało się odczytać zdjęcia."),
+        );
       } finally {
         setCapturing(false);
       }
     },
-    [capturing, mode, onCancel, onCapture, stopStream],
+    [capturing, mode, onCancel, onCapture, stopStream, L],
   );
 
   const captureFrame = React.useCallback(async () => {
@@ -267,15 +403,44 @@ export function GuidedCamera({
         }
       }
 
+      const item: GuidedCaptureItem = { file, mode, stabilizedSet };
+
+      if (sweep && mode === "front") {
+        const nextList = [...sweepCaptures, item];
+        setSweepCaptures(nextList);
+        setFlashDone(true);
+        setStableCount(0);
+        setEvaluation(null);
+        setLivePose(null);
+        setExpressionIssues([]);
+        frameBufferRef.current = [];
+        setBufferedFrames(0);
+        setAutoCapture(false);
+        window.setTimeout(() => {
+          setFlashDone(false);
+          setMode("side");
+        }, 650);
+        return;
+      }
+
+      if (sweep && sweepCaptures.length > 0) {
+        await finishSweep([...sweepCaptures, item]);
+        return;
+      }
+
       stopStream();
       await onCapture(file, mode, stabilizedSet);
       onCancel();
     } catch (error) {
-      setCameraError(error instanceof Error ? error.message : "Could not capture photograph.");
+      setCameraError(
+        error instanceof Error
+          ? error.message
+          : L("Could not capture photograph.", "Nie udało się zapisać klatki z kamery."),
+      );
     } finally {
       setCapturing(false);
     }
-  }, [capturing, mode, onCancel, onCapture, stopStream]);
+  }, [capturing, mode, onCancel, onCapture, stopStream, sweep, sweepCaptures, finishSweep, L]);
 
   const detectConfig = React.useMemo(
     () => ({
@@ -443,174 +608,279 @@ export function GuidedCamera({
     setBufferedFrames(0);
   };
 
-  return (
-    <Modal
-      open={open}
-      onClose={onCancel}
-      size="lg"
-      title="Guided camera"
-      description="Everything runs on this device. Nothing is sent anywhere."
-      footer={
-        <>
-          <Button variant="ghost" onClick={onCancel} disabled={capturing}>
-            Cancel
+  if (!open) return null;
+
+  const frontDone = sweepCaptures.some((c) => c.mode === "front");
+  const ringProgress =
+    mode === "front"
+      ? Math.max(evaluation?.ready ? 0.25 : 0.06, stableCount / AUTO_CAPTURE_STABLE_FRAMES)
+      : cameraReady
+        ? 0.55
+        : 0;
+
+  const statusPrompt = flashDone
+    ? L("Front captured! Now turn slowly to profile", "Przód zapisany! Teraz powoli obróć głowę bokiem")
+    : expressionIssues.length > 0
+      ? L(`Relax your expression (${expressionIssues.join(", ")})`, `Rozluźnij twarz (${expressionIssues.join(", ")})`)
+      : evaluation
+        ? evaluation.prompt
+        : mode === "front"
+          ? L("Center your face in the ring", "Ustaw twarz w środku pierścienia")
+          : L("Turn gently 90° to the side and tap capture", "Obróć głowę o 90° bokiem i zrób zdjęcie");
+
+  const body = (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedControl value={mode} options={modeOptions} onChange={changeMode} size="sm" />
+        <div className="flex flex-wrap items-center gap-2">
+          {mode === "front" && (
+            <Switch
+              checked={autoCapture}
+              onChange={setAutoCapture}
+              label={L("Auto-capture when ready", "Auto-zdjęcie gdy gotowe")}
+            />
+          )}
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => setShowAngles((prev) => !prev)}
+            leadingIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+          >
+            {L("Angles", "Kąty")}
           </Button>
           <Button
-            variant="primary"
-            onClick={() => void captureFrame()}
-            disabled={!cameraReady || Boolean(cameraError) || capturing}
-            loading={capturing}
-            leadingIcon={<Camera className="h-4 w-4" />}
+            size="xs"
+            variant="secondary"
+            onClick={() => setFacing((prev) => (prev === "user" ? "environment" : "user"))}
+            leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
           >
-            Take photo
+            {facing === "user" ? L("Rear camera", "Tylna kamera") : L("Front camera", "Przednia kamera")}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SegmentedControl value={mode} options={MODE_OPTIONS} onChange={changeMode} size="sm" />
-          <div className="flex items-center gap-3">
-            {mode === "front" && (
-              <Switch checked={autoCapture} onChange={setAutoCapture} label="Auto-capture when ready" />
+        </div>
+      </div>
+
+      {sweep && (
+        <div className="flex items-center justify-center gap-2 text-xs font-medium" data-testid="sweep-steps">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
+              frontDone ? "bg-good/15 text-good" : mode === "front" ? "bg-ink text-canvas" : "bg-raised text-muted",
             )}
+          >
+            {frontDone ? <Check className="h-3.5 w-3.5" aria-hidden /> : <span>1</span>}
+            {L("Front", "Przód")}
+          </span>
+          <ArrowRight className="h-3.5 w-3.5 text-faint" aria-hidden />
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
+              mode === "side" ? "bg-ink text-canvas" : "bg-raised text-muted",
+            )}
+          >
+            <span>2</span>
+            {L("Side profile", "Profil boczny")}
+          </span>
+        </div>
+      )}
+
+      {cameraError ? (
+        <div role="alert" className="space-y-3 rounded-2xl border border-warn/40 bg-warn/[0.08] p-4 text-sm text-ink">
+          <p className="leading-relaxed text-muted">{cameraError}</p>
+          <div className="flex flex-wrap items-center gap-2">
             <Button
-              size="xs"
-              variant="secondary"
-              onClick={() => setFacing((prev) => (prev === "user" ? "environment" : "user"))}
+              type="button"
+              size="sm"
+              variant="primary"
+              onClick={() => void startCamera()}
+              disabled={capturing}
               leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
             >
-              {facing === "user" ? "Rear camera" : "Front camera"}
+              {L("Try camera again", "Spróbuj ponownie")}
             </Button>
+            <FileInput
+              variant="button"
+              accept="image/*"
+              capture={facing}
+              label={L("Take photo with phone camera", "Zrób zdjęcie aparatem telefonu")}
+              icon={<Camera className="h-4 w-4" />}
+              disabled={capturing}
+              onFiles={(files) => void handleFallbackFiles(files)}
+            />
           </div>
         </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="relative mx-auto aspect-[3/4] max-h-[58vh] w-full max-w-sm overflow-hidden rounded-3xl bg-[#07080c] shadow-pop">
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              autoPlay
+              className={cn("h-full w-full object-cover", facing === "user" && "-scale-x-100")}
+            />
 
-        {cameraError ? (
-          <div role="alert" className="space-y-3 rounded-xl border border-warn/40 bg-warn/[0.08] p-4 text-sm text-ink">
-            <p className="leading-relaxed text-muted">{cameraError}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="primary"
-                onClick={() => void startCamera()}
-                disabled={capturing}
-                leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_44%,rgba(7,8,12,0.72)_100%)]"
+            />
+
+            <FaceIdRing progress={ringProgress} ready={Boolean(evaluation?.ready)} captured={flashDone} mode={mode} />
+
+            {cameraReady && mode === "side" && (
+              <div className="pointer-events-none absolute inset-y-0 right-5 flex items-center" aria-hidden>
+                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
+                  <ArrowRight className="h-5 w-5 animate-pulse" />
+                </span>
+              </div>
+            )}
+
+            {!cameraReady && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 p-5 text-center">
+                <p className="max-w-xs text-sm leading-relaxed text-white">
+                  {startingCamera
+                    ? L(
+                        "Starting camera… Allow permission if prompted, or tap Enable camera.",
+                        "Uruchamianie kamery… Zezwól na dostęp lub kliknij Włącz kamerę.",
+                      )
+                    : L(
+                        "Tap Enable camera to allow live preview, or use your phone camera below.",
+                        "Kliknij Włącz kamerę, aby uruchomić podgląd na żywo, albo użyj aparatu telefonu poniżej.",
+                      )}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void startCamera()}
+                  disabled={capturing}
+                  leadingIcon={<Camera className="h-3.5 w-3.5" />}
+                >
+                  {L("Enable camera", "Włącz kamerę")}
+                </Button>
+              </div>
+            )}
+
+            {cameraReady && showAngles && livePose && (
+              <div
+                className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-1.5"
+                data-testid="guided-pose-hud"
               >
-                Try camera again
-              </Button>
+                <span className="rounded-lg bg-black/75 px-2 py-1 text-xs font-medium text-white backdrop-blur-md">
+                  {`Yaw ${Math.round(livePose.yaw)}° · Pitch ${Math.round(livePose.pitch)}° · Roll ${Math.round(livePose.roll)}°`}
+                </span>
+                {bufferedFrames > 0 && (
+                  <span className="rounded-lg bg-emerald-950/90 px-2 py-1 text-xs font-medium text-emerald-300">
+                    {`${bufferedFrames}/${STABILIZE_BUFFER_MAX}`}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {cameraReady && (
+              <div className="absolute inset-x-3 bottom-3 rounded-2xl border border-white/15 bg-black/70 px-3.5 py-2.5 text-center text-sm font-medium text-white backdrop-blur-md">
+                <span>{statusPrompt}</span>
+                {mode === "front" && autoCapture && stableCount > 0 && stableCount < AUTO_CAPTURE_STABLE_FRAMES && (
+                  <span className="ml-2 text-xs text-emerald-300">{`(${stableCount}/${AUTO_CAPTURE_STABLE_FRAMES})`}</span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {!cameraReady && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <FileInput
                 variant="button"
                 accept="image/*"
                 capture={facing}
-                label="Take photo with phone camera"
+                label={L("Take photo with phone camera", "Zrób zdjęcie aparatem telefonu")}
                 icon={<Camera className="h-4 w-4" />}
                 disabled={capturing}
                 onFiles={(files) => void handleFallbackFiles(files)}
               />
             </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="relative mx-auto aspect-[3/4] max-h-[55vh] w-full max-w-sm overflow-hidden rounded-2xl bg-black">
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                autoPlay
-                className={cn("h-full w-full object-cover", facing === "user" && "-scale-x-100")}
-              />
-              <svg viewBox="0 0 300 400" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-                <ellipse
-                  cx="150"
-                  cy="195"
-                  rx={mode === "front" ? 84 : 74}
-                  ry="114"
-                  fill="none"
-                  stroke={evaluation?.ready ? "#34d399" : "rgba(255,255,255,0.7)"}
-                  strokeWidth="2.5"
-                  strokeDasharray={evaluation?.ready ? undefined : "6 6"}
-                />
-                {mode === "front" && (
-                  <line x1="150" y1="81" x2="150" y2="309" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-                )}
-              </svg>
-              {!cameraReady && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/75 p-4 text-center">
-                  <p className="max-w-xs text-sm leading-relaxed text-white">
-                    {startingCamera
-                      ? "Starting camera… Allow permission if prompted, or tap Enable camera."
-                      : "Tap Enable camera to allow live preview, or use your phone camera below."}
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => void startCamera()}
-                    disabled={capturing}
-                    leadingIcon={<Camera className="h-3.5 w-3.5" />}
-                  >
-                    Enable camera
-                  </Button>
-                </div>
-              )}
-              {cameraReady && livePose && (
-                <div
-                  className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-1.5"
-                  data-testid="guided-pose-hud"
-                >
-                  <span className="rounded-lg bg-black/70 px-2 py-1 text-xs font-medium text-white">
-                    {`Yaw ${Math.round(livePose.yaw)}° · Pitch ${Math.round(livePose.pitch)}° · Roll ${Math.round(livePose.roll)}°`}
-                  </span>
-                  {bufferedFrames > 0 && (
-                    <span className="rounded-lg bg-emerald-950/85 px-2 py-1 text-xs font-medium text-emerald-300">
-                      {`${bufferedFrames}/${STABILIZE_BUFFER_MAX} frames`}
-                    </span>
-                  )}
-                </div>
-              )}
-              {cameraReady && evaluation && (
-                <div className="absolute inset-x-3 bottom-3 rounded-xl bg-black/70 px-3 py-2 text-center text-sm font-medium text-white">
-                  {expressionIssues.length > 0
-                    ? `Relax expression (${expressionIssues.join(", ")})`
-                    : evaluation.prompt}
-                  {mode === "front" && autoCapture && stableCount > 0 && stableCount < AUTO_CAPTURE_STABLE_FRAMES && (
-                    <span className="ml-2 text-xs text-emerald-300">
-                      {`(${stableCount}/${AUTO_CAPTURE_STABLE_FRAMES})`}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-            {!cameraReady && (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <FileInput
-                  variant="button"
-                  accept="image/*"
-                  capture={facing}
-                  label="Take photo with phone camera"
-                  icon={<Camera className="h-4 w-4" />}
-                  disabled={capturing}
-                  onFiles={(files) => void handleFallbackFiles(files)}
-                />
-              </div>
-            )}
-          </div>
-        )}
+          )}
+        </div>
+      )}
 
-        {evaluation && (
-          <div className="flex flex-wrap justify-center gap-1.5" data-testid="guided-checks">
-            {CHECK_ORDER.map((id) => {
-              const check = evaluation.checks[id];
-              return (
-                <Badge key={id} tone={check.ok ? "good" : "warn"}>
-                  {check.label}
-                </Badge>
-              );
-            })}
+      {evaluation && (
+        <div className="flex flex-wrap justify-center gap-1.5" data-testid="guided-checks">
+          {CHECK_ORDER.map((id) => {
+            const check = evaluation.checks[id];
+            return (
+              <Badge key={id} tone={check.ok ? "good" : "warn"}>
+                {check.label}
+              </Badge>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  const actions = (
+    <>
+      <Button
+        variant="ghost"
+        onClick={onCancel}
+        disabled={capturing}
+        leadingIcon={inline ? <X className="h-4 w-4" /> : undefined}
+      >
+        {L("Cancel", "Anuluj")}
+      </Button>
+      {sweep && frontDone && (
+        <Button variant="secondary" onClick={() => void finishSweep(sweepCaptures)} disabled={capturing}>
+          {L("Finish with Front only", "Zakończ tylko z przodem")}
+        </Button>
+      )}
+      <Button
+        variant="primary"
+        onClick={() => void captureFrame()}
+        disabled={!cameraReady || Boolean(cameraError) || capturing}
+        loading={capturing}
+        leadingIcon={<Camera className="h-4 w-4" />}
+      >
+        {mode === "side" && sweep ? L("Capture side profile", "Zapisz profil boczny") : L("Take photo", "Zrób zdjęcie")}
+      </Button>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <div
+        className="space-y-4 rounded-3xl border border-line/85 bg-panel p-4 shadow-panel sm:p-6"
+        data-testid="guided-camera-inline"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold text-ink">{L("Live face scan", "Skan twarzy na żywo")}</h2>
+            <p className="text-xs text-muted">
+              {L(
+                "Runs privately on this device. Nothing is uploaded.",
+                "Działa prywatnie na tym urządzeniu. Nic nie jest wysyłane.",
+              )}
+            </p>
           </div>
-        )}
+          <Badge tone="good">{L("100% local", "100% lokalnie")}</Badge>
+        </div>
+        {body}
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">{actions}</div>
       </div>
+    );
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onCancel}
+      size="lg"
+      title={L("Guided camera", "Kamera z prowadzeniem")}
+      description={L(
+        "Everything runs on this device. Nothing is sent anywhere.",
+        "Wszystko działa lokalnie na tym urządzeniu. Nic nie trafia do sieci.",
+      )}
+      footer={actions}
+    >
+      {body}
     </Modal>
   );
 }

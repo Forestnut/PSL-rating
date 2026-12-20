@@ -110,6 +110,17 @@ describe("GuidedCamera SSR rendering", () => {
     expect(html).toContain("Enable camera");
     expect(html).toContain("Take photo with phone camera");
   });
+
+  it("renders inline FaceID-style sweep scanner with radial ring", () => {
+    const html = renderToString(
+      <GuidedCamera open inline sweep initialMode="front" onCancel={() => {}} onCapture={() => {}} />,
+    );
+    expect(html).toContain('data-testid="guided-camera-inline"');
+    expect(html).toContain('data-testid="faceid-ring"');
+    expect(html).toContain('data-testid="sweep-steps"');
+    expect(html).toContain("Live face scan");
+    expect(html).toContain("100% local");
+  });
 });
 
 describe("VideoScanImport SSR rendering", () => {

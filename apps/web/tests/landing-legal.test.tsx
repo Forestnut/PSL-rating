@@ -131,9 +131,9 @@ describe("Wave 5 commercial landing, legal pages, navigation & i18n wiring", () 
     expect(html).toContain('href="/privacy"');
   });
 
-  it("mounts /welcome, /share, /guides, /groups, /privacy, and /terms in router.tsx", () => {
+  it("mounts /welcome, /app, /ai, /auth, /share, /guides, /groups, /privacy, and /terms in router.tsx", () => {
     const paths = new Set(collectPaths(routes));
-    for (const expected of ["/welcome", "/share", "/guides", "/groups", "/privacy", "/terms"]) {
+    for (const expected of ["/welcome", "/app", "/ai", "/auth", "/share", "/guides", "/groups", "/privacy", "/terms"]) {
       expect(paths.has(expected), `Missing route in router.tsx: ${expected}`).toBe(true);
     }
   });
