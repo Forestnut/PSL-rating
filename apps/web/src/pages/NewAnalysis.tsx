@@ -27,6 +27,7 @@ import {
   type DetectionResult,
 } from "@/lib/detection";
 import { fuseMultiAngleMesh3d } from "@/lib/guidedCapture";
+import { detectAngleTextureSide } from "@/components/results/mesh3dWebgl";
 import { classifyFaceCheck, classifyFaceCheckError } from "@/lib/photoCheck";
 import { classifyViewFromPose } from "@/lib/viewClassify";
 import { pickLocale, useLocale } from "@/lib/i18n";
@@ -40,7 +41,7 @@ import { deleteImage, putImage } from "@/lib/persistence";
 import { primeImageUrl } from "@/lib/imageCache";
 import { assignRole, composeQuality, suggestView } from "@facelab/domain/analysis/quality";
 import type { AnalysisImage, ImageQualityReport, ImageRole } from "@facelab/domain/analysis/types";
-import { VIEW_LABEL, type LandmarkSet, type ViewType } from "@facelab/domain/landmarks/types";
+import { VIEW_LABEL, type LandmarkSet, type Mesh3dAngleTexture, type ViewType } from "@facelab/domain/landmarks/types";
 import { uid, cn, formatBytes } from "@/lib/utils";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, ConfidenceBar } from "@/components/ui/Indicators";
@@ -142,6 +143,9 @@ export default function NewAnalysisPage() {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const checkedRef = React.useRef(new Map<string, DecodedImage>());
   const creatingRef = React.useRef(false);
+  const pendingMeshAnglesRef = React.useRef<
+    Partial<Record<"left" | "right", { file: File; uvs: [number, number][]; yawDeg?: number }>>
+  >({});
 
   const detectConfig = React.useMemo(
     () => ({
@@ -573,6 +577,42 @@ export default function NewAnalysisPage() {
           }
         }
 
+        if (entry.role === "front" && landmarkSet.mesh3d && landmarkSet.mesh3d.length >= 468) {
+          const pendingAngles = pendingMeshAnglesRef.current;
+          const storedAngles: Partial<Record<"left" | "right", Mesh3dAngleTexture>> = {};
+          for (const side of ["left", "right"] as const) {
+            const aux = pendingAngles[side];
+            if (!aux || aux.uvs.length < 468) continue;
+            try {
+              const decodedAux = await decodeFile(aux.file);
+              const preparedAux = await prepareStorageBlob(decodedAux);
+              const auxBlobId = uid("img");
+              await putImage({
+                id: auxBlobId,
+                blob: preparedAux.blob,
+                mimeType: preparedAux.blob.type || "image/jpeg",
+                width: preparedAux.width,
+                height: preparedAux.height,
+                createdAt: Date.now(),
+                fileName: decodedAux.fileName,
+                originalBytes: decodedAux.sizeBytes,
+              });
+              writtenBlobIds.push(auxBlobId);
+              primeImageUrl(auxBlobId, decodedAux.objectUrl);
+              storedAngles[side] = {
+                blobId: auxBlobId,
+                uvs: aux.uvs,
+                ...(aux.yawDeg !== undefined ? { yawDeg: aux.yawDeg } : {}),
+              };
+            } catch {
+              // Auxiliary 3D textures are visual-only; never block analysis creation.
+            }
+          }
+          if (storedAngles.left || storedAngles.right) {
+            landmarkSet = { ...landmarkSet, mesh3dAngles: storedAngles };
+          }
+        }
+
         prepared.push({
           entry,
           landmarkSet,
@@ -681,8 +721,22 @@ export default function NewAnalysisPage() {
       (c) => c.step === "sideLeft" || c.step === "sideRight" || (!c.step && c.mode === "side"),
     );
 
-    const bestThreeQuarter = threeQuarters.sort((a, b) => scoreCapture(b) - scoreCapture(a))[0];
-    const bestSide = sides.sort((a, b) => scoreCapture(b) - scoreCapture(a))[0];
+    const bestThreeQuarter = [...threeQuarters].sort((a, b) => scoreCapture(b) - scoreCapture(a))[0];
+    const bestSide = [...sides].sort((a, b) => scoreCapture(b) - scoreCapture(a))[0];
+
+    // Preserve both left and right 3/4 frames for multi-angle 3D texture blending (mirror-invariant).
+    const nextAngles: Partial<Record<"left" | "right", { file: File; uvs: [number, number][]; yawDeg?: number }>> = {};
+    for (const item of threeQuarters) {
+      const mesh = item.stabilizedSet?.mesh3d;
+      if (!mesh || mesh.length < 468) continue;
+      const detectedSide = detectAngleTextureSide(mesh) ?? (item.step === "threeQuarterLeft" ? "left" : "right");
+      nextAngles[detectedSide] = {
+        file: item.file,
+        uvs: mesh.slice(0, 468).map(([u, v]) => [u, v] as [number, number]),
+        yawDeg: item.pose?.yaw,
+      };
+    }
+    pendingMeshAnglesRef.current = nextAngles;
 
     const extraSets = [...threeQuarters, ...sides]
       .map((c) => c.stabilizedSet)
@@ -716,8 +770,8 @@ export default function NewAnalysisPage() {
         </h1>
         <p className="mt-1.5 max-w-xl text-[15px] leading-relaxed text-muted">
           {L(
-            "Start a quick multi-angle live scan (Front → 3/4 → Profile). Everything stays private on your device.",
-            "Uruchom szybki wielokątowy skan na żywo (Przód → 3/4 → Profil). Wszystko zostaje prywatnie na Twoim urządzeniu.",
+            "Start a smooth continuous 3D scan with live AR tracking. Everything stays private on your device.",
+            "Uruchom płynny, ciągły skan 3D z podglądem siatki AR na żywo. Wszystko zostaje prywatnie na Twoim urządzeniu.",
           )}
         </p>
       </div>
@@ -752,15 +806,15 @@ export default function NewAnalysisPage() {
                 </div>
                 <div className="min-w-0 flex-1 space-y-2.5">
                   <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-                    {L("Recommended · FaceID-style sweep", "Zalecane · skan w stylu FaceID")}
+                    {L("Recommended · Live 3D FaceID scan", "Zalecane · skan 3D na żywo")}
                   </div>
                   <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
-                    {L("Live guided face scan", "Skan twarzy na żywo")}
+                    {L("Live guided face scan", "Skan twarzy 3D na żywo")}
                   </h2>
                   <p className="max-w-md text-sm leading-relaxed text-slate-300">
                     {L(
-                      "Auto-checks framing, angle, and lighting with a guided ring: look straight ahead, then turn gently to profile.",
-                      "Pierścień prowadzący sam sprawdzi kadr, kąt i światło: spójrz prosto, potem delikatnie obróć głowę bokiem.",
+                      "Slowly turn your head inside the ring while live AR tracks your face — key front and 3/4 angles capture automatically.",
+                      "Powoli obracaj głowę w pierścieniu z siatką AR na żywo — kluczowe ujęcia przodu i 3/4 zapiszą się automatycznie bez klikania.",
                     )}
                   </p>
                   <div className="pt-1">
@@ -771,7 +825,7 @@ export default function NewAnalysisPage() {
                       leadingIcon={<Camera className="h-4 w-4" />}
                       data-testid="start-live-scan"
                     >
-                      {L("Start Live Scan", "Rozpocznij skan na żywo")}
+                      {L("Start Live Scan", "Rozpocznij skan 3D")}
                     </Button>
                   </div>
                 </div>

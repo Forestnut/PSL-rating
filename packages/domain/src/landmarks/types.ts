@@ -85,6 +85,15 @@ export interface RemovedLandmark {
   point: LandmarkPoint;
 }
 
+export interface Mesh3dAngleTexture {
+  /** Stored blob id in IndexedDB for this angle's reference frame. */
+  blobId: string;
+  /** Quantized 468-pt MediaPipe UV coordinates (`[u, v]` in 0..1) in this angle's image space. */
+  uvs: [number, number][];
+  /** Optional head yaw in degrees when captured. */
+  yawDeg?: number;
+}
+
 export interface LandmarkSet {
   view: ViewType;
   points: Record<string, LandmarkPoint>;
@@ -104,6 +113,11 @@ export interface LandmarkSet {
    * detection time for visual-only 3D preview. Never used in 2D metric or score calculations.
    */
   mesh3d?: [number, number, number][];
+  /**
+   * Optional auxiliary 3/4 angle textures captured during a live 3D sweep for visual-only
+   * multi-angle texture blending on the 3D face mesh. Never used in 2D metric or score calculations.
+   */
+  mesh3dAngles?: Partial<Record<"left" | "right", Mesh3dAngleTexture>>;
   /** Detector provenance for reproducibility. */
   detection?: {
     provider: "mediapipe" | "manual" | "template" | "imported";

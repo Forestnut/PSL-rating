@@ -348,11 +348,18 @@ export const createIndexedDbRepositories = (engineVersion: string = ENGINE_VERSI
       // Another analysis may legitimately share a blob (duplicated analyses did before blobs were
       // cloned on copy, and imported backups can reference the same image). Never delete a blob that
       // is still referenced — a missing photograph is unrecoverable, a leftover blob is not.
+      const collectBlobIds = (record: Analysis): string[] => {
+        const ids = record.images.map((image) => image.blobId);
+        const angles = record.landmarkSets.front?.mesh3dAngles;
+        if (angles?.left?.blobId) ids.push(angles.left.blobId);
+        if (angles?.right?.blobId) ids.push(angles.right.blobId);
+        return ids;
+      };
       const others = (await db.getAll("analyses")).filter((record) => record.id !== id);
-      const referenced = new Set(others.flatMap((record) => record.images.map((image) => image.blobId)));
+      const referenced = new Set(others.flatMap(collectBlobIds));
       const tx = db.transaction(["analyses", "images"], "readwrite");
-      for (const image of analysis.images) {
-        if (!referenced.has(image.blobId)) await tx.objectStore("images").delete(image.blobId);
+      for (const blobId of new Set(collectBlobIds(analysis))) {
+        if (!referenced.has(blobId)) await tx.objectStore("images").delete(blobId);
       }
       await tx.objectStore("analyses").delete(id);
       await tx.done;

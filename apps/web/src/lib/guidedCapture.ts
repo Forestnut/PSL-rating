@@ -595,3 +595,362 @@ export function fuseMultiAngleMesh3d(
     mesh3d: fusedMesh,
   };
 }
+
+// ------------------------------------------------------------ continuous live 3D sweep (FaceID-style)
+
+export const SWEEP_RING_SECTORS = 24;
+
+export type ContinuousSweepDirection = "center" | "left" | "right" | "up" | "down" | "done";
+export type ContinuousSweepBucket = "front" | "threeQuarterLeft" | "threeQuarterRight" | "sideLeft" | "sideRight";
+
+export interface ContinuousSweepMilestones {
+  readonly front: boolean;
+  readonly left: boolean;
+  readonly right: boolean;
+  readonly up: boolean;
+  readonly down: boolean;
+}
+
+export interface ContinuousSweepState {
+  /** 24 radial sectors clockwise from 12 o'clock (`0` = top/up, `6` = right, `12` = bottom/down, `18` = left). */
+  readonly ringSectors: readonly boolean[];
+  readonly frontSamples: number;
+  readonly leftSamples: number;
+  readonly rightSamples: number;
+  readonly upSamples: number;
+  readonly downSamples: number;
+  readonly milestones: ContinuousSweepMilestones;
+  /** Smoothly increasing 0..1 overall completion ratio. */
+  readonly progress: number;
+  readonly nextDirection: ContinuousSweepDirection;
+  readonly complete: boolean;
+}
+
+export interface ContinuousSweepFrameInput {
+  readonly faceCount: number;
+  readonly box: GuidedFaceBox | null;
+  readonly pose: { yaw: number; pitch: number; roll: number } | null;
+  readonly stats: PixelStats;
+  readonly neutralExpression?: boolean;
+  readonly expressionIssues?: readonly string[];
+  readonly locale?: "en" | "pl";
+}
+
+export interface ContinuousSweepStepResult {
+  readonly state: ContinuousSweepState;
+  readonly bucket: ContinuousSweepBucket | null;
+  readonly frameQuality: number;
+  readonly prompt: string;
+  readonly trackingOk: boolean;
+}
+
+const FRONT_SAMPLES_TARGET = 3;
+const TURN_SAMPLES_TARGET = 2;
+
+export const createContinuousSweepState = (): ContinuousSweepState => ({
+  ringSectors: Array.from({ length: SWEEP_RING_SECTORS }, () => false),
+  frontSamples: 0,
+  leftSamples: 0,
+  rightSamples: 0,
+  upSamples: 0,
+  downSamples: 0,
+  milestones: { front: false, left: false, right: false, up: false, down: false },
+  progress: 0,
+  nextDirection: "center",
+  complete: false,
+});
+
+/** Classifies a head pose into the keyframe bucket used for background multi-angle capture. */
+export const classifyContinuousPoseBucket = (
+  pose: { yaw: number; pitch: number; roll: number } | null,
+): ContinuousSweepBucket | null => {
+  if (!pose || !Number.isFinite(pose.yaw) || !Number.isFinite(pose.pitch) || !Number.isFinite(pose.roll)) {
+    return null;
+  }
+  const { yaw, pitch, roll } = pose;
+  if (Math.abs(yaw) <= 12 && Math.abs(pitch) <= 12 && Math.abs(roll) <= 10) return "front";
+  if (yaw <= -16 && yaw >= -46 && Math.abs(pitch) <= 18) return "threeQuarterLeft";
+  if (yaw >= 16 && yaw <= 46 && Math.abs(pitch) <= 18) return "threeQuarterRight";
+  if (yaw < -46 && yaw >= -82 && Math.abs(pitch) <= 20) return "sideLeft";
+  if (yaw > 46 && yaw <= 82 && Math.abs(pitch) <= 20) return "sideRight";
+  return null;
+};
+
+/** Scores a live sweep frame (`0..100`) to pick the sharpest, best-aligned keyframe per angle bucket. */
+export const scoreSweepKeyframe = (
+  pose: { yaw: number; pitch: number; roll: number } | null,
+  stats: PixelStats,
+  bucket: ContinuousSweepBucket,
+  neutralExpression = true,
+): number => {
+  const exposure = exposureScore(stats.meanLuma, stats.clippedHighlights, stats.clippedShadows);
+  const sharp = sharpnessScore(stats.laplacianVariance);
+  let poseScore = 55;
+  if (pose && Number.isFinite(pose.yaw) && Number.isFinite(pose.pitch) && Number.isFinite(pose.roll)) {
+    const targetYaw =
+      bucket === "front"
+        ? 0
+        : bucket === "threeQuarterLeft"
+          ? -30
+          : bucket === "threeQuarterRight"
+            ? 30
+            : bucket === "sideLeft"
+              ? -60
+              : 60;
+    const yawErr = Math.abs(pose.yaw - targetYaw);
+    poseScore = Math.max(0, Math.min(100, 100 - yawErr * 2.2 - Math.abs(pose.pitch) * 1.4 - Math.abs(pose.roll) * 1.3));
+  }
+  const neutralPenalty = neutralExpression ? 0 : 18;
+  return Math.max(0, Math.min(100, 0.45 * poseScore + 0.35 * sharp + 0.2 * exposure - neutralPenalty));
+};
+
+const markSectorArc = (sectors: boolean[], centerIndex: number, spread = 1) => {
+  for (let offset = -spread; offset <= spread; offset++) {
+    const idx = (((centerIndex + offset) % SWEEP_RING_SECTORS) + SWEEP_RING_SECTORS) % SWEEP_RING_SECTORS;
+    sectors[idx] = true;
+  }
+};
+
+const directionPrompt = (direction: ContinuousSweepDirection, pl: boolean): string => {
+  switch (direction) {
+    case "center":
+      return pl ? "Spójrz prosto w kamerę" : "Look straight at the camera";
+    case "left":
+      return pl ? "Powoli obróć głowę w lewo" : "Slowly turn your head left";
+    case "right":
+      return pl ? "Powoli obróć głowę w prawo" : "Slowly turn your head right";
+    case "up":
+      return pl ? "Lekko unieś podbródek" : "Tilt your chin slightly up";
+    case "down":
+      return pl ? "Lekko opuść podbródek" : "Tilt your chin slightly down";
+    case "done":
+      return pl ? "Skan 3D gotowy!" : "3D scan complete!";
+  }
+};
+
+const nextDirectionFor = (m: ContinuousSweepMilestones): ContinuousSweepDirection => {
+  if (!m.front) return "center";
+  if (!m.left) return "left";
+  if (!m.right) return "right";
+  if (!m.up) return "up";
+  if (!m.down) return "down";
+  return "done";
+};
+
+/**
+ * Advances the continuous 3D FaceID-style sweep state with one live camera frame.
+ * Every visited yaw/pitch sector smoothly fills the 24-sector ring without pausing or requiring
+ * manual shutter clicks.
+ */
+export const advanceContinuousSweep = (
+  prev: ContinuousSweepState,
+  input: ContinuousSweepFrameInput,
+): ContinuousSweepStepResult => {
+  const pl = input.locale === "pl";
+  if (prev.complete) {
+    return {
+      state: prev,
+      bucket: null,
+      frameQuality: 100,
+      prompt: directionPrompt("done", pl),
+      trackingOk: true,
+    };
+  }
+
+  const { faceCount, box, pose, stats, neutralExpression = true, expressionIssues = [] } = input;
+  const { lightingOk, sharpnessOk, tooDark, tooBright } = evaluatePixels(stats);
+
+  if (faceCount > 1) {
+    return {
+      state: prev,
+      bucket: null,
+      frameQuality: 0,
+      prompt: pl ? "W kadrze powinna być jedna osoba" : "Only one person in the frame",
+      trackingOk: false,
+    };
+  }
+  if (faceCount !== 1 || !box || !pose) {
+    return {
+      state: prev,
+      bucket: null,
+      frameQuality: 0,
+      prompt: pl ? "Umieść twarz w pierścieniu" : "Position your face in the ring",
+      trackingOk: false,
+    };
+  }
+  if (box.clipped) {
+    return {
+      state: prev,
+      bucket: null,
+      frameQuality: 0,
+      prompt: pl ? "Odsuń się nieco od aparatu" : "Step back slightly so your whole face fits",
+      trackingOk: false,
+    };
+  }
+  if (box.area < 0.045) {
+    return {
+      state: prev,
+      bucket: null,
+      frameQuality: 0,
+      prompt: pl ? "Podejdź nieco bliżej" : "Move a little closer",
+      trackingOk: false,
+    };
+  }
+  if (box.area > 0.72) {
+    return {
+      state: prev,
+      bucket: null,
+      frameQuality: 0,
+      prompt: pl ? "Odsuń się nieco dalej" : "Step back slightly",
+      trackingOk: false,
+    };
+  }
+  if (!lightingOk) {
+    return {
+      state: prev,
+      bucket: null,
+      frameQuality: 0,
+      prompt: tooDark
+        ? pl
+          ? "Przejdź w jaśniejsze, równe światło"
+          : "Move to brighter, even light"
+        : tooBright
+          ? pl
+            ? "Za jasno — unikaj światła z tyłu"
+            : "Too bright — avoid harsh backlight"
+          : pl
+            ? "Wyrównaj oświetlenie twarzy"
+            : "Even out the lighting on your face",
+      trackingOk: false,
+    };
+  }
+
+  const sectors = [...prev.ringSectors];
+  let frontSamples = prev.frontSamples;
+  let leftSamples = prev.leftSamples;
+  let rightSamples = prev.rightSamples;
+  let upSamples = prev.upSamples;
+  let downSamples = prev.downSamples;
+
+  const { yaw, pitch, roll } = pose;
+  const inFront = Math.abs(yaw) <= 12 && Math.abs(pitch) <= 12 && Math.abs(roll) <= 10;
+  const inLeft = yaw <= -16 && yaw >= -62 && Math.abs(pitch) <= 22;
+  const inRight = yaw >= 16 && yaw <= 62 && Math.abs(pitch) <= 22;
+  const inUp = pitch >= 6.5 && Math.abs(yaw) <= 38;
+  const inDown = pitch <= -6.5 && Math.abs(yaw) <= 38;
+
+  if (inFront && sharpnessOk && neutralExpression) {
+    frontSamples = Math.min(FRONT_SAMPLES_TARGET, frontSamples + 1);
+  }
+  if (inLeft && sharpnessOk) {
+    leftSamples = Math.min(TURN_SAMPLES_TARGET, leftSamples + 1);
+    markSectorArc(sectors, 18, 2);
+  }
+  if (inRight && sharpnessOk) {
+    rightSamples = Math.min(TURN_SAMPLES_TARGET, rightSamples + 1);
+    markSectorArc(sectors, 6, 2);
+  }
+  if (inUp && sharpnessOk) {
+    upSamples = Math.min(TURN_SAMPLES_TARGET, upSamples + 1);
+    markSectorArc(sectors, 0, 2);
+  }
+  if (inDown && sharpnessOk) {
+    downSamples = Math.min(TURN_SAMPLES_TARGET, downSamples + 1);
+    markSectorArc(sectors, 12, 2);
+  }
+
+  // Continuously illuminate the exact radial ring sector matching the live head turn vector.
+  const dx = yaw / 24;
+  const dy = -pitch / 11;
+  const mag = Math.hypot(dx, dy);
+  if (mag >= 0.42 && sharpnessOk) {
+    const rad = Math.atan2(dx, -dy);
+    const norm = (rad + Math.PI * 2) % (Math.PI * 2);
+    const sectorIdx = Math.floor((norm / (Math.PI * 2)) * SWEEP_RING_SECTORS) % SWEEP_RING_SECTORS;
+    markSectorArc(sectors, sectorIdx, 1);
+  }
+
+  const milestones: ContinuousSweepMilestones = {
+    front: frontSamples >= FRONT_SAMPLES_TARGET,
+    left: leftSamples >= TURN_SAMPLES_TARGET,
+    right: rightSamples >= TURN_SAMPLES_TARGET,
+    up: upSamples >= TURN_SAMPLES_TARGET,
+    down: downSamples >= TURN_SAMPLES_TARGET,
+  };
+
+  const complete = milestones.front && milestones.left && milestones.right && milestones.up && milestones.down;
+  if (complete) {
+    for (let i = 0; i < SWEEP_RING_SECTORS; i++) sectors[i] = true;
+  }
+
+  const filledSectors = sectors.reduce((sum, on) => sum + (on ? 1 : 0), 0);
+  const milestoneRatio =
+    (Math.min(1, frontSamples / FRONT_SAMPLES_TARGET) * 0.24 +
+      Math.min(1, leftSamples / TURN_SAMPLES_TARGET) * 0.2 +
+      Math.min(1, rightSamples / TURN_SAMPLES_TARGET) * 0.2 +
+      Math.min(1, upSamples / TURN_SAMPLES_TARGET) * 0.1 +
+      Math.min(1, downSamples / TURN_SAMPLES_TARGET) * 0.1) /
+    0.84;
+  const sectorRatio = Math.min(1, filledSectors / 16);
+  const progress = complete ? 1 : Math.min(0.98, Math.max(prev.progress, milestoneRatio * 0.72 + sectorRatio * 0.28));
+  const nextDirection = nextDirectionFor(milestones);
+
+  const bucket = sharpnessOk ? classifyContinuousPoseBucket(pose) : null;
+  const frameQuality = bucket ? scoreSweepKeyframe(pose, stats, bucket, neutralExpression) : 0;
+
+  let prompt: string;
+  if (complete) {
+    prompt = directionPrompt("done", pl);
+  } else if (!sharpnessOk) {
+    prompt = pl ? "Obracaj głowę nieco wolniej" : "Turn your head a bit more slowly";
+  } else if (!milestones.front && expressionIssues.length > 0) {
+    prompt = pl ? "Rozluźnij twarz i spójrz prosto" : "Relax your expression and look straight";
+  } else {
+    prompt = directionPrompt(nextDirection, pl);
+  }
+
+  return {
+    state: {
+      ringSectors: sectors,
+      frontSamples,
+      leftSamples,
+      rightSamples,
+      upSamples,
+      downSamples,
+      milestones,
+      progress,
+      nextDirection,
+      complete,
+    },
+    bucket,
+    frameQuality,
+    prompt,
+    trackingOk: true,
+  };
+};
+
+/**
+ * Projects a normalized MediaPipe landmark `(nx, ny)` from video dimensions onto an `object-cover`
+ * display canvas, optionally mirroring horizontally for front-facing selfie preview.
+ */
+export const projectArMeshPoint = (
+  nx: number,
+  ny: number,
+  videoWidth: number,
+  videoHeight: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  mirrored: boolean,
+): { x: number; y: number } => {
+  if (videoWidth <= 0 || videoHeight <= 0 || canvasWidth <= 0 || canvasHeight <= 0) {
+    return { x: 0, y: 0 };
+  }
+  const scale = Math.max(canvasWidth / videoWidth, canvasHeight / videoHeight);
+  const renderedW = videoWidth * scale;
+  const renderedH = videoHeight * scale;
+  const offsetX = (canvasWidth - renderedW) / 2;
+  const offsetY = (canvasHeight - renderedH) / 2;
+  const rawX = offsetX + nx * renderedW;
+  const y = offsetY + ny * renderedH;
+  return { x: mirrored ? canvasWidth - rawX : rawX, y };
+};

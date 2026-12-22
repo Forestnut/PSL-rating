@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 import { FaceMesh3D } from "../src/components/results/FaceMesh3D";
 import { FaceStage } from "../src/components/results/FaceStage";
+import { BottomNav } from "../src/components/layout/BottomNav";
+import { useLocaleStore } from "../src/lib/i18n";
 import {
+  CANONICAL_EDGE_MASK,
   CANONICAL_TRIANGLE_INDICES,
   CANONICAL_WIREFRAME_INDICES,
   asymmetryColorRgb,
+  computeNormalBlendWeights,
+  computeVertexAmbientOcclusion,
   createWebGL2FaceRenderer,
+  detectAngleTextureSide,
+  insetBoundaryUvs,
 } from "../src/components/results/mesh3dWebgl";
 
 const meshOf = (count = 468): [number, number, number][] =>
@@ -258,5 +266,76 @@ describe("mesh3dWebgl canonical buffers and SSR safety", () => {
     expect(high[0]).toBeGreaterThan(high[1]); // red-dominant for high deviation
     expect(mid.every((c) => c >= 0 && c <= 255)).toBe(true);
     expect(createWebGL2FaceRenderer({} as HTMLCanvasElement)).toBeNull();
+  });
+
+  it("computes boundary edge mask, inset UVs, local AO, cheek side detection, and normal-based texture blend weights", () => {
+    expect(CANONICAL_EDGE_MASK.length).toBe(468);
+    expect(Math.min(...CANONICAL_EDGE_MASK)).toBe(0);
+    expect(Math.max(...CANONICAL_EDGE_MASK)).toBe(1);
+
+    const rawUvs: [number, number][] = Array.from({ length: 468 }, (_, i) => [
+      0.2 + ((i % 20) / 20) * 0.6,
+      0.2 + Math.floor(i / 20) * 0.02,
+    ]);
+    const inset = insetBoundaryUvs(rawUvs, 0.02);
+    expect(inset).toHaveLength(468);
+    const boundaryIdx = CANONICAL_EDGE_MASK.findIndex((m) => m === 0);
+    const interiorIdx = CANONICAL_EDGE_MASK.findIndex((m) => m === 1);
+    expect(inset[interiorIdx]).toEqual(rawUvs[interiorIdx]);
+    expect(inset[boundaryIdx]).not.toEqual(rawUvs[boundaryIdx]);
+
+    const verts = Array.from({ length: 468 }, (_, i) => ({ x: (i % 20) * 0.05, y: Math.floor(i / 20) * 0.05, z: 0 }));
+    const ao = computeVertexAmbientOcclusion(verts);
+    expect(ao).toHaveLength(468);
+    expect(ao.every((v) => v >= 0.72 && v <= 1)).toBe(true);
+
+    const leftCheekMesh: [number, number, number][] = Array.from({ length: 468 }, () => [0.5, 0.5, 0]);
+    leftCheekMesh[1] = [0.65, 0.5, -0.05];
+    leftCheekMesh[234] = [0.22, 0.5, 0.02];
+    leftCheekMesh[454] = [0.78, 0.5, 0.02];
+    expect(detectAngleTextureSide(leftCheekMesh)).toBe("left");
+
+    const rightCheekMesh: [number, number, number][] = Array.from({ length: 468 }, () => [0.5, 0.5, 0]);
+    rightCheekMesh[1] = [0.35, 0.5, -0.05];
+    rightCheekMesh[234] = [0.22, 0.5, 0.02];
+    rightCheekMesh[454] = [0.78, 0.5, 0.02];
+    expect(detectAngleTextureSide(rightCheekMesh)).toBe("right");
+
+    const [wf0, wl0, wr0] = computeNormalBlendWeights(0, 0, 1, true, true);
+    expect(wf0).toBeCloseTo(1);
+    expect(wl0).toBe(0);
+    expect(wr0).toBe(0);
+
+    const [wfL, wlL, wrL] = computeNormalBlendWeights(-0.8, 0, 0.6, true, true);
+    expect(wfL + wlL + wrL).toBeCloseTo(1);
+    expect(wlL).toBeGreaterThan(wfL);
+    expect(wrL).toBe(0);
+
+    const [wfR, wlR, wrR] = computeNormalBlendWeights(0.8, 0, 0.6, true, true);
+    expect(wfR + wlR + wrR).toBeCloseTo(1);
+    expect(wrR).toBeGreaterThan(wfR);
+    expect(wlR).toBe(0);
+  });
+
+  it("renders a single scrollable pill toolbar in FaceMesh3D and non-truncating Feed label in BottomNav", () => {
+    const html = renderToString(
+      <FaceMesh3D landmarkSet={setWithMesh()} imageWidth={1000} imageHeight={1200} imageUrl="blob:front" />,
+    );
+    expect(html).toContain('data-testid="mesh-3d-toolbar"');
+    expect(html).toContain("overflow-x-auto");
+
+    const prevLocale = useLocaleStore.getState().locale;
+    useLocaleStore.setState({ locale: "pl" });
+    try {
+      const navHtml = renderToString(
+        <MemoryRouter initialEntries={["/app"]}>
+          <BottomNav onMore={() => {}} moreOpen={false} />
+        </MemoryRouter>,
+      );
+      expect(navHtml).toContain("Feed");
+      expect(navHtml).not.toContain("Społeczność");
+    } finally {
+      useLocaleStore.setState({ locale: prevLocale });
+    }
   });
 });

@@ -111,15 +111,19 @@ describe("GuidedCamera SSR rendering", () => {
     expect(html).toContain("Take photo with phone camera");
   });
 
-  it("renders inline FaceID-style sweep scanner with radial ring", () => {
+  it("renders inline FaceID-style continuous 3D sweep scanner with live AR mesh and radial ring", () => {
     const html = renderToString(
       <GuidedCamera open inline sweep initialMode="front" onCancel={() => {}} onCapture={() => {}} />,
     );
     expect(html).toContain('data-testid="guided-camera-inline"');
+    expect(html).toContain('data-testid="live-ar-mesh"');
     expect(html).toContain('data-testid="faceid-ring"');
     expect(html).toContain('data-testid="sweep-steps"');
     expect(html).toContain("Live face scan");
+    expect(html).toContain("Continuous 3D sweep");
     expect(html).toContain("100% local");
+    expect(html).not.toContain("Skip angle");
+    expect(html).not.toContain("Capture Front");
   });
 });
 

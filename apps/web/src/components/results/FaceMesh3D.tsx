@@ -31,10 +31,16 @@ import { computeAffineTransform, projectTexturedMesh, type UVPoint } from "@face
 import {
   CANONICAL_WIREFRAME_INDICES,
   asymmetryColorRgb,
+  computeExposureGain,
   createWebGL2FaceRenderer,
   type WebGL2FaceRenderer,
   type WebGL3DRenderMode,
 } from "./mesh3dWebgl";
+
+export interface FaceMesh3DAuxiliaryAngle {
+  imageUrl: string;
+  uvs: readonly [number, number][];
+}
 
 export interface FaceMesh3DProps {
   landmarkSet: LandmarkSet;
@@ -42,6 +48,11 @@ export interface FaceMesh3DProps {
   imageHeight?: number;
   imageUrl?: string | null;
   imageRotation?: number;
+  /** Optional 3/4 left (`-x`) and right (`+x`) textures for seamless multi-angle WebGL2 blending. */
+  auxiliaryTextures?: {
+    left?: FaceMesh3DAuxiliaryAngle | null;
+    right?: FaceMesh3DAuxiliaryAngle | null;
+  };
   selectedLandmarkIds?: readonly string[];
   /** Optional controlled camera for synced multi-view orbit (e.g. Compare). */
   camera?: Camera3D;
@@ -97,6 +108,7 @@ export const FaceMesh3D = ({
   imageHeight,
   imageUrl,
   imageRotation = 0,
+  auxiliaryTextures,
   selectedLandmarkIds = EMPTY_IDS,
   camera: controlledCamera,
   onCameraChange,
@@ -139,6 +151,8 @@ export const FaceMesh3D = ({
   const [size, setSize] = React.useState({ width: 420, height: 420 });
   const [renderMode, setRenderMode] = React.useState<Mesh3DRenderMode>(() => (canTextured ? "textured" : "wireframe"));
   const [loadedImage, setLoadedImage] = React.useState<{ url: string; img: HTMLImageElement } | null>(null);
+  const [loadedLeft, setLoadedLeft] = React.useState<{ url: string; img: HTMLImageElement } | null>(null);
+  const [loadedRight, setLoadedRight] = React.useState<{ url: string; img: HTMLImageElement } | null>(null);
   const [webglActive, setWebglActive] = React.useState(false);
   const [showContours, setShowContours] = React.useState(true);
   const [showLandmarks, setShowLandmarks] = React.useState(true);
@@ -191,7 +205,64 @@ export const FaceMesh3D = ({
     };
   }, [imageUrl]);
 
+  const leftAuxUrl = auxiliaryTextures?.left?.imageUrl ?? null;
+  const rightAuxUrl = auxiliaryTextures?.right?.imageUrl ?? null;
+
+  React.useEffect(() => {
+    if (typeof Image === "undefined" || !leftAuxUrl) {
+      setLoadedLeft(null);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    const handleLoad = () => {
+      if (!cancelled && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setLoadedLeft({ url: leftAuxUrl, img });
+      }
+    };
+    const handleError = () => {
+      if (!cancelled) setLoadedLeft(null);
+    };
+    img.addEventListener("load", handleLoad);
+    img.addEventListener("error", handleError);
+    img.src = leftAuxUrl;
+    if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) handleLoad();
+    return () => {
+      cancelled = true;
+      img.removeEventListener("load", handleLoad);
+      img.removeEventListener("error", handleError);
+    };
+  }, [leftAuxUrl]);
+
+  React.useEffect(() => {
+    if (typeof Image === "undefined" || !rightAuxUrl) {
+      setLoadedRight(null);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    const handleLoad = () => {
+      if (!cancelled && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setLoadedRight({ url: rightAuxUrl, img });
+      }
+    };
+    const handleError = () => {
+      if (!cancelled) setLoadedRight(null);
+    };
+    img.addEventListener("load", handleLoad);
+    img.addEventListener("error", handleError);
+    img.src = rightAuxUrl;
+    if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) handleLoad();
+    return () => {
+      cancelled = true;
+      img.removeEventListener("load", handleLoad);
+      img.removeEventListener("error", handleError);
+    };
+  }, [rightAuxUrl]);
+
   const activePhoto = loadedImage && imageUrl && loadedImage.url === imageUrl ? loadedImage.img : null;
+  const activeLeftPhoto = loadedLeft && leftAuxUrl && loadedLeft.url === leftAuxUrl ? loadedLeft.img : null;
+  const activeRightPhoto = loadedRight && rightAuxUrl && loadedRight.url === rightAuxUrl ? loadedRight.img : null;
 
   const aspect = imageWidth && imageHeight && imageWidth > 0 && imageHeight > 0 ? imageWidth / imageHeight : 1;
 
@@ -272,12 +343,15 @@ export const FaceMesh3D = ({
     };
   }, [hasDense]);
 
+  const leftUvs = auxiliaryTextures?.left?.uvs;
+  const rightUvs = auxiliaryTextures?.right?.uvs;
+
   // Upload geometry buffers whenever vertices, normals, UVs, or symmetry change.
   React.useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer || !webglActive || !hasDense) return;
-    renderer.updateGeometry(vertices, normals, meshUvs, symmetryHeatmap?.perVertexDeviation ?? []);
-  }, [webglActive, hasDense, vertices, normals, meshUvs, symmetryHeatmap]);
+    renderer.updateGeometry(vertices, normals, meshUvs, symmetryHeatmap?.perVertexDeviation ?? [], leftUvs, rightUvs);
+  }, [webglActive, hasDense, vertices, normals, meshUvs, symmetryHeatmap, leftUvs, rightUvs]);
 
   // Upload photo texture when loaded.
   React.useEffect(() => {
@@ -285,6 +359,24 @@ export const FaceMesh3D = ({
     if (!renderer || !webglActive) return;
     renderer.updateTexture(activePhoto);
   }, [webglActive, activePhoto]);
+
+  // Upload optional 3/4 left and right textures with automatic exposure equalization against front.
+  React.useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!renderer || !webglActive) return;
+    const leftGain =
+      activeLeftPhoto && leftUvs
+        ? computeExposureGain(activePhoto, meshUvs, activeLeftPhoto, leftUvs, "left")
+        : ([1, 1, 1] as [number, number, number]);
+    const rightGain =
+      activeRightPhoto && rightUvs
+        ? computeExposureGain(activePhoto, meshUvs, activeRightPhoto, rightUvs, "right")
+        : ([1, 1, 1] as [number, number, number]);
+    renderer.updateAuxiliaryTextures({
+      left: activeLeftPhoto ? { image: activeLeftPhoto, gain: leftGain } : undefined,
+      right: activeRightPhoto ? { image: activeRightPhoto, gain: rightGain } : undefined,
+    });
+  }, [webglActive, activePhoto, meshUvs, activeLeftPhoto, leftUvs, activeRightPhoto, rightUvs]);
 
   // Wheel zoom (desktop).
   React.useEffect(() => {
@@ -728,7 +820,7 @@ export const FaceMesh3D = ({
           <canvas ref={overlayCanvasRef} className="pointer-events-none absolute inset-0 block h-full w-full" />
         </div>
         {diagnosticsVisible && (
-          <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+          <div className="pointer-events-none absolute left-2.5 top-2.5 flex max-w-[calc(100%-7.5rem)] flex-wrap items-center gap-1.5">
             <Badge tone={hasDense ? "measured" : "neutral"}>{hasDense ? "468-pt mesh" : "Landmark depth"}</Badge>
             {hasDense && (
               <span
@@ -753,7 +845,7 @@ export const FaceMesh3D = ({
               type="button"
               size="xs"
               variant="secondary"
-              className="min-h-[40px] sm:min-h-0"
+              className="min-h-[38px] rounded-full px-3 shadow-sm sm:min-h-0"
               data-testid="stage-2d-toggle"
               onClick={(e) => {
                 e.stopPropagation();
@@ -766,16 +858,16 @@ export const FaceMesh3D = ({
         )}
       </div>
 
-      <div className="flex flex-col gap-2 px-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-1.5">
-        <div
-          className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:pb-0"
-          role="group"
-          aria-label="3D render mode"
-        >
+      {/* Single-row horizontally scrollable pill bar on mobile; neatly spaced on desktop */}
+      <div
+        className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 py-0.5 sm:flex-wrap sm:justify-between"
+        data-testid="mesh-3d-toolbar"
+      >
+        <div className="flex shrink-0 flex-nowrap items-center gap-1" role="group" aria-label="3D render mode">
           <Button
             type="button"
             size="xs"
-            className="min-h-[40px] shrink-0 sm:min-h-0"
+            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
             variant={renderMode === "textured" ? "primary" : "outline"}
             aria-pressed={renderMode === "textured"}
             disabled={!canTextured}
@@ -796,7 +888,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
-            className="min-h-[40px] shrink-0 sm:min-h-0"
+            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
             variant={renderMode === "clay" ? "primary" : "outline"}
             aria-pressed={renderMode === "clay"}
             disabled={!hasDense}
@@ -813,7 +905,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
-            className="min-h-[40px] shrink-0 sm:min-h-0"
+            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
             variant={renderMode === "heatmap" ? "primary" : "outline"}
             aria-pressed={renderMode === "heatmap"}
             disabled={!hasDense}
@@ -832,7 +924,7 @@ export const FaceMesh3D = ({
           <Button
             type="button"
             size="xs"
-            className="min-h-[40px] shrink-0 sm:min-h-0"
+            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
             variant={renderMode === "wireframe" ? "primary" : "outline"}
             aria-pressed={renderMode === "wireframe"}
             data-testid="mesh-3d-mode-wireframe"
@@ -842,35 +934,33 @@ export const FaceMesh3D = ({
           </Button>
         </div>
 
-        <div
-          className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:pb-0"
-          role="group"
-          aria-label="3D overlays"
-        >
+        <span className="h-5 w-px shrink-0 bg-line/80 sm:hidden" aria-hidden />
+
+        <div className="flex shrink-0 flex-nowrap items-center gap-1" role="group" aria-label="3D overlays">
           <Button
             type="button"
             size="xs"
-            className="min-h-[40px] shrink-0 sm:min-h-0"
+            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
             variant={showContours ? "primary" : "outline"}
             aria-pressed={showContours}
             onClick={() => setShowContours((v) => !v)}
           >
-            Contours
+            {L("Contours", "Kontury")}
           </Button>
           <Button
             type="button"
             size="xs"
-            className="min-h-[40px] shrink-0 sm:min-h-0"
+            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
             variant={showLandmarks ? "primary" : "outline"}
             aria-pressed={showLandmarks}
             onClick={() => setShowLandmarks((v) => !v)}
           >
-            Landmarks
+            {L("Landmarks", "Punkty")}
           </Button>
           <Button
             type="button"
             size="xs"
-            className="min-h-[40px] shrink-0 sm:min-h-0"
+            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
             variant={showProportions ? "primary" : "outline"}
             aria-pressed={showProportions}
             onClick={() => {
@@ -880,7 +970,7 @@ export const FaceMesh3D = ({
               });
             }}
           >
-            Proportions
+            {L("Proportions", "Proporcje")}
           </Button>
         </div>
       </div>
@@ -920,7 +1010,7 @@ export const FaceMesh3D = ({
                 aria-pressed={active}
                 onClick={() => setActiveProportionId((curr) => (curr === link.id ? null : link.id))}
                 className={cn(
-                  "min-h-[36px] shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs transition-colors focusring sm:min-h-0 sm:px-2 sm:py-0.5",
+                  "min-h-[34px] shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors focusring sm:min-h-0 sm:px-2.5 sm:py-0.5",
                   active
                     ? "border-accent bg-accent/15 font-medium text-ink"
                     : "border-border bg-panel text-muted hover:text-ink",
@@ -933,57 +1023,55 @@ export const FaceMesh3D = ({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-1.5 px-1">
-        <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:pb-0">
-          {CAMERA_PRESETS.map((preset) => {
-            const active =
-              Math.abs(camera.yawDeg - preset.camera.yawDeg) < 2 &&
-              Math.abs(camera.pitchDeg - preset.camera.pitchDeg) < 2;
-            return (
-              <Button
-                type="button"
-                key={preset.id}
-                size="xs"
-                className="min-h-[40px] shrink-0 sm:min-h-0"
-                variant={active ? "primary" : "secondary"}
-                onClick={() => updateCamera((c) => ({ ...preset.camera, zoom: c.zoom }))}
-              >
-                {preset.label}
-              </Button>
-            );
-          })}
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[40px] min-w-[40px] shrink-0 sm:min-h-0 sm:min-w-0"
-            variant="ghost"
-            aria-label="Zoom out 3D preview"
-            leadingIcon={<ZoomOut className="h-3.5 w-3.5" />}
-            onClick={() =>
-              updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom - 0.15) * 100) / 100, 0.75, 1.8) }))
-            }
-          />
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[40px] min-w-[40px] shrink-0 sm:min-h-0 sm:min-w-0"
-            variant="ghost"
-            aria-label="Zoom in 3D preview"
-            leadingIcon={<ZoomIn className="h-3.5 w-3.5" />}
-            onClick={() =>
-              updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom + 0.15) * 100) / 100, 0.75, 1.8) }))
-            }
-          />
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[40px] min-w-[40px] shrink-0 sm:min-h-0 sm:min-w-0"
-            variant="ghost"
-            aria-label="Reset 3D angle"
-            leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
-            onClick={() => updateCamera(DEFAULT_CAMERA)}
-          />
-        </div>
+      <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 sm:flex-wrap sm:pb-0">
+        {CAMERA_PRESETS.map((preset) => {
+          const active =
+            Math.abs(camera.yawDeg - preset.camera.yawDeg) < 2 &&
+            Math.abs(camera.pitchDeg - preset.camera.pitchDeg) < 2;
+          return (
+            <Button
+              type="button"
+              key={preset.id}
+              size="xs"
+              className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
+              variant={active ? "primary" : "secondary"}
+              onClick={() => updateCamera((c) => ({ ...preset.camera, zoom: c.zoom }))}
+            >
+              {preset.label}
+            </Button>
+          );
+        })}
+        <Button
+          type="button"
+          size="xs"
+          className="min-h-[36px] min-w-[36px] shrink-0 rounded-full sm:min-h-0 sm:min-w-0"
+          variant="ghost"
+          aria-label="Zoom out 3D preview"
+          leadingIcon={<ZoomOut className="h-3.5 w-3.5" />}
+          onClick={() =>
+            updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom - 0.15) * 100) / 100, 0.75, 1.8) }))
+          }
+        />
+        <Button
+          type="button"
+          size="xs"
+          className="min-h-[36px] min-w-[36px] shrink-0 rounded-full sm:min-h-0 sm:min-w-0"
+          variant="ghost"
+          aria-label="Zoom in 3D preview"
+          leadingIcon={<ZoomIn className="h-3.5 w-3.5" />}
+          onClick={() =>
+            updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom + 0.15) * 100) / 100, 0.75, 1.8) }))
+          }
+        />
+        <Button
+          type="button"
+          size="xs"
+          className="min-h-[36px] min-w-[36px] shrink-0 rounded-full sm:min-h-0 sm:min-w-0"
+          variant="ghost"
+          aria-label="Reset 3D angle"
+          leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
+          onClick={() => updateCamera(DEFAULT_CAMERA)}
+        />
       </div>
 
       {!canTextured && (
