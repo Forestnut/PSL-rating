@@ -322,8 +322,10 @@ describe("ProgressPage SSR", () => {
     );
 
     expect(html).toContain('data-testid="progress-checkin"');
+    expect(html).toContain('data-testid="checkin-countdown-ring"');
     expect(html).toContain('data-testid="progress-trajectory"');
     expect(html).toContain('data-testid="progress-habits"');
+    expect(html).toContain('data-testid="progress-scan-timeline"');
     expect(html).toContain("Baseline needed");
     expect(html).toContain('href="/new"');
     expect(html).toContain('href="/guides#photo-protocol"');

@@ -68,10 +68,15 @@ describe("Consumer & Advanced AI Studio SSR", () => {
     expect(html).toContain('data-testid="ai-mode-free"');
     expect(html).toContain('data-testid="ai-mode-byok"');
     expect(html).toContain('data-testid="analysis-assistant-tab"');
+    expect(html).toContain('data-testid="pinned-scan-card"');
+    expect(html).toContain('data-testid="ai-action-steps"');
+    expect(html).toContain('data-testid="add-step-to-routine"');
+    expect(html).toContain('data-testid="ai-chat-composer"');
     expect(html).toContain("FaceLab Assistant (Free)");
     expect(html).toContain("Own key / Pro");
     expect(html).toContain("Face shape");
     expect(html).toContain("What would you like to know about your face?");
+    expect(html).toContain("Add to routine");
     expect(html).not.toContain("Tier 0");
     expect(html).not.toContain("Local loopback");
     expect(html).not.toMatch(/FACELAB_|bearer|base URL/i);

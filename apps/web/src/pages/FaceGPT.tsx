@@ -751,22 +751,20 @@ export default function FaceGPTPage() {
 
   if (useSimpleChat) {
     return (
-      <Page width="form" data-testid={!hasUsableProvider ? "facegpt-ai-off" : "facegpt-simple-chat"}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <Page width="form" className="gap-4" data-testid={!hasUsableProvider ? "facegpt-ai-off" : "facegpt-simple-chat"}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-              {L("FaceLab AI", "FaceLab AI")}
-            </h1>
-            <p className="mt-1 max-w-2xl break-words text-sm leading-relaxed text-muted">
+            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">FaceLab AI</h1>
+            <p className="mt-0.5 max-w-xl break-words text-sm text-muted">
               {L(
-                "Chat directly about your facial proportions, strengths, and glow-up plan — free or with your own key.",
-                "Rozmawiaj o proporcjach, mocnych stronach i planie glow-up — za darmo lub z własnym kluczem.",
+                "Ask about your scan, proportions, and daily glow-up routine.",
+                "Zapytaj o swój skan, proporcje i codzienną rutynę glow-up.",
               )}
             </p>
           </div>
           <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
             {library.length > 0 && <div className="min-w-0 flex-1 sm:flex-none">{analysisSelector}</div>}
-            {hasUsableProvider && (
+            {hasUsableProvider && expertMode && (
               <Button size="sm" variant="secondary" onClick={() => setShowClassicConsole(true)}>
                 {L("Classic console", "Konsola pro")}
               </Button>
@@ -781,14 +779,12 @@ export default function FaceGPTPage() {
           onKeysChanged={() => void ai.refresh()}
         />
 
-        <details className="group rounded-2xl border border-line/75 bg-panel/60 p-4">
-          <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between text-sm font-medium text-muted hover:text-ink">
-            <span>
-              {L("Tools, provider setup & offline prompt helper", "Narzędzia, konfiguracja dostawcy i eksport promptu")}
-            </span>
-            <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
+        <details className="group rounded-2xl border border-line/60 bg-panel/50 px-4 py-2.5">
+          <summary className="flex min-h-[34px] cursor-pointer list-none items-center justify-between text-xs font-medium text-muted hover:text-ink">
+            <span>{L("Offline prompt export & provider options", "Eksport promptu offline i opcje dostawców")}</span>
+            <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden />
           </summary>
-          <div className="space-y-4 pt-4">
+          <div className="space-y-4 pt-3.5">
             <ModeClarifier activeAnalysis={activeAnalysis} />
 
             <div className="min-w-0" data-testid="ai-off-card">

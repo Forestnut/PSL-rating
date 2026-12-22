@@ -257,10 +257,13 @@ describe("CommunityPage SSR", () => {
         </MemoryRouter>,
       ),
     );
+    expect(html).toContain('data-testid="community-page"');
+    expect(html).toContain("overflow-x-hidden");
     expect(html).toContain('data-testid="community-feed-tab"');
     expect(html).toContain('data-testid="feed-composer"');
     expect(html).toContain('data-testid="before-after-seed-post-before-after"');
     expect(html).toContain('data-testid="before-after-slider"');
+    expect(html).toContain('data-testid="quick-reactions-seed-post-before-after"');
     expect(html).toContain("+0.6");
     expect(html).toContain('data-testid="scan-share-seed-post-scan-share"');
     expect(html).toContain('data-testid="community-reels-tab"');
