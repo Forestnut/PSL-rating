@@ -1,14 +1,17 @@
 import * as React from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Link } from "react-router";
+import { ArrowLeft, ArrowRight, Film, LayoutGrid, MessageCircle, SkipForward, Users } from "lucide-react";
 import { fitBradleyTerry } from "@facelab/domain/scoring/bradley-terry";
 import { nextPair } from "@facelab/domain/scoring/pairing";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
+import { Glass } from "@/components/ui/Glass";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Checkbox, Field, FileInput, Select } from "@/components/ui/Controls";
 import { PhotoPrep } from "@/components/analysis/PhotoPrep";
 import { CLOUD_PROBLEM } from "@/lib/cloud";
+import { pickLocale, useLocale } from "@/lib/i18n";
 import { cloudConfig, supabase } from "@/lib/supabase";
 import { decodeBlobImage, decodeFile, prepareUploadBlobs, type DecodedImage } from "@/lib/image";
 import { PHOTO_LIMIT, describeUsage, filesOfPhoto, olderThan, thumbPathOf, type PhotoUsage } from "@/lib/cloudPhotos";
@@ -28,7 +31,9 @@ const BUCKET = "photos";
 
 export default function RatePage() {
   const client = supabase();
+  const locale = useLocale();
   const [session, setSession] = React.useState<Session | null | undefined>(undefined);
+  const [skipped, setSkipped] = React.useState(0);
   const [photos, setPhotos] = React.useState<PhotoRow[]>([]);
   const [choices, setChoices] = React.useState<ChoiceRow[]>([]);
   /** Small previews for lists; the full picture only for the pair being voted on. */
@@ -220,11 +225,40 @@ export default function RatePage() {
     [photos, cleanupDays],
   );
 
-  const vote = (winner: string, loser: string) =>
-    guard(async () => {
-      const ins = await client!.from("comparisons").insert({ winner_id: winner, loser_id: loser });
-      if (ins.error) throw ins.error;
-    });
+  const vote = React.useCallback(
+    (winner: string, loser: string) =>
+      guard(async () => {
+        const ins = await client!.from("comparisons").insert({ winner_id: winner, loser_id: loser });
+        if (ins.error) throw ins.error;
+      }),
+    [client, guard],
+  );
+
+  const skipPair = React.useCallback(() => {
+    if (!pair) return;
+    setSkipped((n) => n + 1);
+    setPair((current) => (current ? [current[1], current[0]] : null));
+  }, [pair]);
+
+  React.useEffect(() => {
+    if (!pair || busy) return;
+    const onKey = (event: KeyboardEvent) => {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        void vote(pair[0], pair[1]);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        void vote(pair[1], pair[0]);
+      } else if (event.key === " ") {
+        event.preventDefault();
+        skipPair();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pair, busy, vote, skipPair]);
 
   // Photographs of different sexes are never compared with each other, so each sex is ranked on its own.
   const rankings = React.useMemo(
@@ -241,9 +275,43 @@ export default function RatePage() {
     [photos, comparisons],
   );
 
+  const subNav = (
+    <div className="no-scrollbar mx-auto flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-full border border-line/70 bg-panel/75 p-1 backdrop-blur-xl">
+      <Link
+        to="/community"
+        className="focusring inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:text-ink"
+      >
+        <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
+        <span>{pickLocale(locale, { en: "Feed", pl: "Tablica" })}</span>
+      </Link>
+      <Link
+        to="/community?tab=reels"
+        className="focusring inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:text-ink"
+      >
+        <Film className="h-3.5 w-3.5" aria-hidden />
+        <span>{pickLocale(locale, { en: "Reels", pl: "Rolki" })}</span>
+      </Link>
+      <span
+        aria-current="page"
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-sm font-medium text-canvas shadow-sm"
+      >
+        <Users className="h-3.5 w-3.5" aria-hidden />
+        <span>{pickLocale(locale, { en: "Rate pairs", pl: "Oceniaj pary" })}</span>
+      </span>
+      <Link
+        to="/groups"
+        className="focusring inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:text-ink"
+      >
+        <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+        <span>{pickLocale(locale, { en: "Groups", pl: "Grupy" })}</span>
+      </Link>
+    </div>
+  );
+
   if (!cloudConfig.ok) {
     return (
-      <Page width="form">
+      <Page width="form" className="gap-5">
+        {subNav}
         <h1 className="sr-only">Rate faces</h1>
         <Callout tone="warn">{CLOUD_PROBLEM[cloudConfig.reason]}</Callout>
       </Page>
@@ -251,12 +319,16 @@ export default function RatePage() {
   }
   if (session === null) {
     return (
-      <Page width="form">
+      <Page width="form" className="gap-5">
+        {subNav}
         <h1 className="sr-only">Rate faces</h1>
         <Callout tone="neutral">
-          Comparing faces needs a cloud account.{" "}
+          {pickLocale(locale, {
+            en: "Comparing faces needs a cloud account. ",
+            pl: "Porównywanie twarzy wymaga konta. ",
+          })}
           <Link to="/account" className="text-accent hover:underline">
-            Sign in
+            {pickLocale(locale, { en: "Sign in", pl: "Zaloguj się" })}
           </Link>
           .
         </Callout>
@@ -265,41 +337,154 @@ export default function RatePage() {
   }
 
   const img = (id: string) =>
-    urls[id] ? <img src={urls[id]} alt="" loading="lazy" className="h-40 w-full rounded-md object-cover" /> : null;
+    urls[id] ? <img src={urls[id]} alt="" loading="lazy" className="h-40 w-full rounded-xl object-cover" /> : null;
   const pairImg = (id: string) => {
     const url = fullUrls[id] ?? urls[id];
-    return url ? <img src={url} alt="" className="h-64 w-full rounded-md object-cover" /> : null;
+    return url ? <img src={url} alt="" className="aspect-[3/4] w-full rounded-2xl object-cover" /> : null;
   };
+  const sessionGoal = 20;
+  const progressCount = Math.min(sessionGoal, choices.length % sessionGoal || (choices.length > 0 ? sessionGoal : 0));
+  const progressPct = Math.round((progressCount / sessionGoal) * 100);
 
   return (
-    <Page width="form">
-      <h1 className="sr-only">Rate faces</h1>
+    <Page className="gap-6 pb-16">
+      {subNav}
       {error && <Callout tone="bad">{error}</Callout>}
 
-      <Panel className="p-4">
-        <PanelHeader
-          title="Which looks better?"
-          subtitle="Pick one in each pair. Only photographs of the same sex are compared."
-        />
-        {pair ? (
-          <div className="grid grid-cols-2 gap-3">
-            {pair.map((id, i) => (
-              <button
-                key={id}
-                type="button"
-                disabled={busy}
-                onClick={() => void vote(id, pair[1 - i]!)}
-                className="rounded-lg border border-line p-1.5 text-left transition-colors hover:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/40"
-              >
-                {pairImg(id)}
-              </button>
-            ))}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_290px]">
+        {/* Main pairwise voting stage */}
+        <Glass className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+                {pickLocale(locale, { en: "Choose better facial harmony", pl: "Wybierz lepszą harmonię twarzy" })}
+              </h1>
+              <p className="mt-0.5 text-sm text-muted">
+                {pickLocale(locale, {
+                  en: "Click a photo or use arrow keys to compare symmetry and proportions.",
+                  pl: "Kliknij na zdjęcie lub użyj strzałek na klawiaturze, aby ocenić symetrię i proporcje.",
+                })}
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <span className="rounded-full border border-line/70 bg-panel px-2.5 py-0.5 text-xs font-semibold text-ink">
+                {progressCount} / {sessionGoal}
+              </span>
+              <div className="h-2 w-24 overflow-hidden rounded-full bg-raised" aria-hidden>
+                <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${progressPct}%` }} />
+              </div>
+            </div>
           </div>
-        ) : (
-          <p className="text-md text-muted">Add at least two photographs of the same sex to start comparing.</p>
-        )}
-        <p className="mt-2 text-sm text-faint">{choices.length} choices so far.</p>
-      </Panel>
+
+          {pair ? (
+            <div className="mt-5 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                {pair.map((id, i) => {
+                  const label =
+                    i === 0
+                      ? pickLocale(locale, { en: "Person A", pl: "Osoba A" })
+                      : pickLocale(locale, { en: "Person B", pl: "Osoba B" });
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void vote(id, pair[1 - i]!)}
+                      className="focusring group relative overflow-hidden rounded-3xl border border-line/80 bg-panel p-2 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-accent/60 hover:shadow-md"
+                    >
+                      <div className="relative">
+                        {pairImg(id)}
+                        <span className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-white/85 px-3 py-1 text-xs font-semibold text-ink shadow-sm backdrop-blur-md">
+                          {label}
+                        </span>
+                        <span className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-ink shadow-sm backdrop-blur-md transition-colors group-hover:bg-accent group-hover:text-white">
+                          {i === 0 ? (
+                            <>
+                              <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                              {pickLocale(locale, { en: "Choose", pl: "Wybierz" })}
+                            </>
+                          ) : (
+                            <>
+                              {pickLocale(locale, { en: "Choose", pl: "Wybierz" })}
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-col items-center gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={skipPair}
+                  disabled={busy}
+                  className="focusring inline-flex h-10 items-center gap-2 rounded-full border border-line/80 bg-panel px-5 text-sm font-medium text-ink shadow-sm hover:bg-raised"
+                >
+                  <SkipForward className="h-4 w-4 text-muted" aria-hidden />
+                  <span>{pickLocale(locale, { en: "Skip", pl: "Pomiń" })}</span>
+                </button>
+                <span className="text-2xs text-faint">
+                  [ {pickLocale(locale, { en: "Space", pl: "Spacja" })} ] · {choices.length}{" "}
+                  {pickLocale(locale, { en: "votes", pl: "ocen" })}
+                  {skipped > 0 ? ` · ${skipped} ${pickLocale(locale, { en: "skipped", pl: "pominięto" })}` : ""}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-6 rounded-2xl border border-dashed border-line bg-canvas/50 p-8 text-center">
+              <p className="text-sm text-muted">
+                {pickLocale(locale, {
+                  en: "Add at least two photographs of the same sex below to start comparing.",
+                  pl: "Dodaj poniżej co najmniej dwa zdjęcia tej samej płci, aby rozpocząć porównywanie.",
+                })}
+              </p>
+            </div>
+          )}
+        </Glass>
+
+        {/* Lightweight Groups / Friends side panel */}
+        <Glass className="flex flex-col gap-4 p-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-ink">
+              {pickLocale(locale, { en: "Groups & friends", pl: "Wiadomości i grupy" })}
+            </h2>
+            <Link to="/groups" className="focusring rounded text-xs font-medium text-accent hover:underline">
+              {pickLocale(locale, { en: "Open", pl: "Otwórz" })}
+            </Link>
+          </div>
+          <p className="text-xs leading-relaxed text-muted">
+            {pickLocale(locale, {
+              en: "Create private invite-only groups to compare scans with trusted friends.",
+              pl: "Twórz prywatne grupy na zaproszenie, aby porównywać skany w zaufanym gronie.",
+            })}
+          </p>
+          <div className="flex flex-col gap-2">
+            <Link
+              to="/groups"
+              className="focusring flex items-center justify-between rounded-2xl border border-line/70 bg-panel px-3.5 py-3 text-sm font-medium text-ink transition-colors hover:bg-raised"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Users className="h-4 w-4 text-accent" aria-hidden />
+                {pickLocale(locale, { en: "Friend groups", pl: "Grupy znajomych" })}
+              </span>
+              <ArrowRight className="h-4 w-4 text-faint" aria-hidden />
+            </Link>
+            <Link
+              to="/community"
+              className="focusring flex items-center justify-between rounded-2xl border border-line/70 bg-panel px-3.5 py-3 text-sm font-medium text-ink transition-colors hover:bg-raised"
+            >
+              <span className="inline-flex items-center gap-2">
+                <LayoutGrid className="h-4 w-4 text-accent" aria-hidden />
+                {pickLocale(locale, { en: "Community feed", pl: "Tablica społeczności" })}
+              </span>
+              <ArrowRight className="h-4 w-4 text-faint" aria-hidden />
+            </Link>
+          </div>
+        </Glass>
+      </div>
 
       <Panel className="p-4">
         <PanelHeader title="Add a photograph" subtitle="Only with the consent of the person shown." />

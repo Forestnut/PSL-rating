@@ -1,23 +1,23 @@
 import * as React from "react";
 import { Link } from "react-router";
 import {
-  AlertTriangle,
+  ArrowRight,
   ArrowUpRight,
+  Bookmark,
   BookOpen,
   Camera,
   CheckCircle2,
+  Clock,
   Search,
-  SlidersHorizontal,
   Sparkles,
+  X,
 } from "lucide-react";
 import { METRIC_BY_ID } from "@facelab/domain/metrics/registry";
 import { Page } from "@/components/layout/Page";
 import { GuidesTab } from "@/components/social/GuidesTab";
 import { Glass } from "@/components/ui/Glass";
-import { Callout, Panel, SectionHeader } from "@/components/ui/Surfaces";
-import { Input, SegmentedControl } from "@/components/ui/Controls";
+import { Input } from "@/components/ui/Controls";
 import { Badge, type Tone } from "@/components/ui/Indicators";
-import { Button } from "@/components/ui/Button";
 import { pickLocale, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
@@ -27,7 +27,10 @@ import {
   searchGlossary,
   type GlossaryCategory,
   type GlossaryCategoryFilter,
+  type GlossaryEntry,
 } from "@/data/glossary";
+
+const BOOKMARKS_KEY = "facelab.guideBookmarks";
 
 const CATEGORY_TONE: Record<GlossaryCategory, Tone> = {
   harmony: "accent",
@@ -38,15 +41,108 @@ const CATEGORY_TONE: Record<GlossaryCategory, Tone> = {
   softMaxing: "warn",
 };
 
+const readBookmarks = (): string[] => {
+  try {
+    const raw = window.localStorage.getItem(BOOKMARKS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveBookmarks = (ids: string[]) => {
+  try {
+    window.localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(ids));
+  } catch {
+    /* ignore storage errors */
+  }
+};
+
+const readTimeMinutes = (entry: GlossaryEntry): number => {
+  const words = (entry.beginnerSummary.en + " " + entry.proDetail.en + " " + entry.improvesWith.en)
+    .trim()
+    .split(/\s+/).length;
+  return Math.max(2, Math.min(8, Math.round(words / 28)));
+};
+
+const ProtocolGraphic = () => (
+  <svg viewBox="0 0 280 150" className="h-36 w-full max-w-[260px] shrink-0 text-accent/70" aria-hidden fill="none">
+    <rect x="20" y="54" width="54" height="42" rx="10" fill="currentColor" fillOpacity="0.12" stroke="currentColor" />
+    <circle cx="47" cy="75" r="10" stroke="currentColor" strokeWidth="2" />
+    <line x1="78" y1="75" x2="184" y2="75" stroke="currentColor" strokeDasharray="5 5" strokeWidth="1.75" />
+    <text x="131" y="66" textAnchor="middle" fill="currentColor" fontSize="11" fontWeight="600">
+      2.0 m
+    </text>
+    <ellipse cx="218" cy="75" rx="32" ry="44" fill="currentColor" fillOpacity="0.08" stroke="currentColor" />
+    <line x1="186" y1="75" x2="250" y2="75" stroke="currentColor" strokeOpacity="0.45" />
+    <line x1="218" y1="31" x2="218" y2="119" stroke="currentColor" strokeOpacity="0.45" />
+    <circle cx="206" cy="67" r="2.5" fill="currentColor" />
+    <circle cx="230" cy="67" r="2.5" fill="currentColor" />
+  </svg>
+);
+
+const CategoryAccent = ({ category }: { category: GlossaryCategory }) => {
+  const tints: Record<GlossaryCategory, string> = {
+    harmony: "from-sky-100/90 via-cyan-50/70 to-white/60",
+    eyes: "from-indigo-100/80 via-sky-50/70 to-white/60",
+    jaw: "from-emerald-100/80 via-teal-50/70 to-white/60",
+    profile: "from-slate-200/80 via-slate-50/70 to-white/60",
+    proportions: "from-cyan-100/80 via-sky-50/70 to-white/60",
+    softMaxing: "from-amber-100/80 via-orange-50/60 to-white/60",
+  };
+  return (
+    <div
+      className={cn(
+        "relative flex h-28 w-full items-center justify-center overflow-hidden rounded-t-2xl bg-gradient-to-br",
+        tints[category],
+      )}
+      aria-hidden
+    >
+      <div className="h-16 w-16 rounded-full border border-ink/10 bg-white/55 backdrop-blur-sm" />
+      <div className="absolute h-px w-24 bg-ink/10" />
+      <div className="absolute h-20 w-px bg-ink/10" />
+    </div>
+  );
+};
+
 export interface GuidesPageProps {
+  /** Kept optional for backwards compatibility with older callers. */
   initialLevel?: "beginner" | "pro";
 }
 
-export default function GuidesPage({ initialLevel = "beginner" }: GuidesPageProps) {
+export default function GuidesPage(_props: GuidesPageProps = {}) {
   const locale = useLocale();
-  const [level, setLevel] = React.useState<"beginner" | "pro">(initialLevel);
   const [category, setCategory] = React.useState<GlossaryCategoryFilter>("all");
   const [query, setQuery] = React.useState("");
+  const [bookmarks, setBookmarks] = React.useState<string[]>([]);
+  const [activeArticle, setActiveArticle] = React.useState<GlossaryEntry | null>(null);
+  const [protocolOpen, setProtocolOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    setBookmarks(readBookmarks());
+  }, []);
+
+  React.useEffect(() => {
+    if (!activeArticle && !protocolOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setActiveArticle(null);
+        setProtocolOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeArticle, protocolOpen]);
+
+  const toggleBookmark = (id: string) => {
+    setBookmarks((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      saveBookmarks(next);
+      return next;
+    });
+  };
 
   const categoryLabels = React.useMemo(
     () =>
@@ -65,345 +161,306 @@ export default function GuidesPage({ initialLevel = "beginner" }: GuidesPageProp
   ];
 
   return (
-    <Page className="gap-6 pb-16">
-      <Glass className="p-5 sm:p-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="accent">
-                <BookOpen className="h-3 w-3" aria-hidden />
-                {pickLocale(locale, { en: "Knowledge base", pl: "Baza wiedzy" })}
-              </Badge>
-              <Badge tone="good">{pickLocale(locale, { en: "EN / PL", pl: "PL / EN" })}</Badge>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-              {pickLocale(locale, {
-                en: "Facial geometry & aesthetics guide",
-                pl: "Przewodnik po geometrii i estetyce twarzy",
-              })}
-            </h1>
-            <p className="text-md leading-relaxed text-muted">
-              {pickLocale(locale, {
-                en: "Switch between plain-language summaries and clinical or PSL terminology. Every entry separates fixed bone proportions from realistic grooming, skincare, posture, and photo-accuracy levers.",
-                pl: "Przełączaj między prostym opisem a terminologią kliniczną i PSL. Każde hasło uczciwie oddziela stałą budowę kostną od realnych zmian stylu życia, pielęgnacji, postawy i poprawności zdjęcia.",
-              })}
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 lg:items-end">
-            <div data-testid="guides-level-toggle" className="max-w-full">
-              <SegmentedControl
-                value={level}
-                onChange={setLevel}
-                wrap
-                options={[
-                  {
-                    value: "beginner",
-                    label: pickLocale(locale, {
-                      en: "Beginner (plain language)",
-                      pl: "Początkujący (prosty język)",
-                    }),
-                  },
-                  {
-                    value: "pro",
-                    label: pickLocale(locale, {
-                      en: "Pro / Looksmaxer (clinical & PSL terms)",
-                      pl: "Pro / Looksmaxer (terminy kliniczne i PSL)",
-                    }),
-                  },
-                ]}
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <a
-                href="#photo-protocol"
-                className="focusring inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-3 text-sm font-medium text-ink transition-colors hover:border-faint/60"
-              >
-                <Camera className="h-3.5 w-3.5 text-accent" aria-hidden />
-                {pickLocale(locale, { en: "Photo protocol", pl: "Protokół zdjęć" })}
-              </a>
-              <Link
-                to="/library"
-                className="focusring inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-3 text-sm font-medium text-ink transition-colors hover:border-faint/60"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-muted" aria-hidden />
-                {pickLocale(locale, { en: "Metric library", pl: "Biblioteka metryk" })}
-              </Link>
-              <Link
-                to="/new"
-                className="focusring inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-sm font-medium text-canvas transition-colors hover:bg-ink/85"
-              >
-                {pickLocale(locale, { en: "Measure your photo", pl: "Zmierz swoje zdjęcie" })}
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </Glass>
-
-      <Panel className="space-y-3 p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="relative w-full md:max-w-sm">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint"
-              aria-hidden
-            />
-            <Input
-              data-testid="guides-search"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={pickLocale(locale, {
-                en: "Search terms (e.g. canthal tilt, gonial, E-line)…",
-                pl: "Szukaj pojęć (np. canthal tilt, gonial, E-line)…",
-              })}
-              aria-label={pickLocale(locale, {
-                en: "Search glossary terms",
-                pl: "Szukaj haseł słownika",
-              })}
-              className="h-9 pl-9"
-            />
-          </div>
-          <div className="text-sm text-muted">
+    <Page className="gap-6 pb-16" data-testid="guides-editorial">
+      {/* Header + search */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            {pickLocale(locale, { en: "Knowledge base", pl: "Baza wiedzy" })}
+          </h1>
+          <p className="mt-1 text-sm text-muted">
             {pickLocale(locale, {
-              en: `Showing ${filtered.length} of ${GLOSSARY.length} concepts`,
-              pl: `Pokazano ${filtered.length} z ${GLOSSARY.length} pojęć`,
-            })}
-          </div>
-        </div>
-
-        <div
-          className="no-scrollbar flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label={pickLocale(locale, { en: "Filter by category", pl: "Filtruj według kategorii" })}
-        >
-          {filterChips.map((chip) => {
-            const active = category === chip.id;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setCategory(chip.id)}
-                className={cn(
-                  "focusring rounded-full border px-3 py-1 text-sm font-medium transition-colors",
-                  active
-                    ? "border-ink bg-ink text-canvas"
-                    : "border-line bg-raised/60 text-muted hover:border-faint/60 hover:text-ink",
-                )}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
-      </Panel>
-
-      {filtered.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {filtered.map((entry) => {
-            const primaryTitle = locale === "pl" ? entry.plTerm : entry.term;
-            const secondaryTitle = locale === "pl" ? entry.term : entry.plTerm;
-            const bodyCopy = level === "pro" ? entry.proDetail[locale] : entry.beginnerSummary[locale];
-            return (
-              <Panel key={entry.id} as="article" className="flex flex-col justify-between gap-4 p-5">
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone={CATEGORY_TONE[entry.category]}>{categoryLabels[entry.category]}</Badge>
-                        {level === "pro" && (
-                          <Badge tone={entry.difficulty === "pro" ? "manual" : "neutral"}>
-                            {entry.difficulty === "pro"
-                              ? pickLocale(locale, { en: "Clinical / PSL", pl: "Kliniczny / PSL" })
-                              : pickLocale(locale, { en: "Core", pl: "Podstawowy" })}
-                          </Badge>
-                        )}
-                      </div>
-                      <h2 className="text-lg font-semibold leading-snug text-ink">{primaryTitle}</h2>
-                      <p className="text-xs text-faint">
-                        {secondaryTitle}
-                        {level === "pro" && entry.aka ? ` · ${entry.aka}` : ""}
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="text-base leading-relaxed text-ink">{bodyCopy}</p>
-
-                  <div className="panel-inset space-y-2 p-3 text-sm">
-                    <div>
-                      <span className="micro-label block">
-                        {pickLocale(locale, { en: "Typical reference range", pl: "Typowy zakres odniesienia" })}
-                      </span>
-                      <span className="mt-0.5 block font-medium text-ink">{entry.typicalRange[locale]}</span>
-                    </div>
-                    <div>
-                      <span className="micro-label block">
-                        {pickLocale(locale, {
-                          en: "What actually changes it (bone vs soft-maxing)",
-                          pl: "Co realnie na to wpływa (kość vs soft-maxing)",
-                        })}
-                      </span>
-                      <span className="mt-0.5 block leading-relaxed text-muted">{entry.improvesWith[locale]}</span>
-                    </div>
-                    <div className="flex items-start gap-2 pt-0.5 text-xs leading-relaxed text-faint">
-                      <Camera className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden />
-                      <span>{entry.photoTip[locale]}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                  <div className="flex min-w-0 flex-wrap gap-1">
-                    {entry.metricIds.length > 0 ? (
-                      entry.metricIds.slice(0, 3).map((metricId) => {
-                        const metric = METRIC_BY_ID[metricId];
-                        return (
-                          <Link
-                            key={metricId}
-                            to="/library"
-                            className="focusring inline-flex items-center rounded border border-line bg-raised/70 px-2 py-0.5 text-xs text-muted transition-colors hover:border-faint/60 hover:text-ink"
-                            title={metric?.label ?? metricId}
-                          >
-                            {level === "pro"
-                              ? (metric?.abbreviation ?? metric?.label ?? metricId)
-                              : (metric?.label ?? metricId)}
-                          </Link>
-                        );
-                      })
-                    ) : (
-                      <Link
-                        to="/new"
-                        className="focusring inline-flex items-center gap-1 rounded border border-line bg-raised/70 px-2 py-0.5 text-xs text-muted transition-colors hover:border-faint/60 hover:text-ink"
-                      >
-                        <Sparkles className="h-3 w-3 text-accent" aria-hidden />
-                        {pickLocale(locale, { en: "Rated in Features tab", pl: "Oceniane w zakładce Cechy" })}
-                      </Link>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-3 text-xs font-medium">
-                    <Link to="/library" className="text-muted hover:text-ink">
-                      {pickLocale(locale, { en: "Library", pl: "Biblioteka" })}
-                    </Link>
-                    <Link to="/new" className="inline-flex items-center gap-1 text-accent hover:underline">
-                      {pickLocale(locale, { en: "Analyze", pl: "Analizuj" })}
-                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-                    </Link>
-                  </div>
-                </div>
-              </Panel>
-            );
-          })}
-        </div>
-      ) : (
-        <Callout tone="neutral" title={pickLocale(locale, { en: "No matching terms", pl: "Brak pasujących haseł" })}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              {pickLocale(locale, {
-                en: "Try a shorter keyword or switch back to All categories.",
-                pl: "Spróbuj krótszego hasła lub przełącz filtr kategorii na Wszystkie.",
-              })}
-            </span>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setQuery("");
-                setCategory("all");
-              }}
-            >
-              {pickLocale(locale, { en: "Reset filters", pl: "Resetuj filtry" })}
-            </Button>
-          </div>
-        </Callout>
-      )}
-
-      <section id="photo-protocol" className="scroll-mt-24 space-y-4">
-        <SectionHeader
-          eyebrow={pickLocale(locale, { en: "Photo acquisition protocol", pl: "Protokół fotograficzny" })}
-          title={pickLocale(locale, {
-            en: "How to take photos that don't lie",
-            pl: "Jak robić zdjęcia, które nie przekłamują pomiarów",
-          })}
-          description={pickLocale(locale, {
-            en: "Camera distance, lens focal length, and head tilt move measured ratios more than almost any real change. Follow these four steps for repeatable results.",
-            pl: "Odległość aparatu, ogniskowa obiektywu i pochylenie głowy zmieniają wyniki bardziej niż większość realnych różnic. Trzymaj się czterech zasad poniżej.",
-          })}
-        />
-
-        <Callout
-          tone="accent"
-          icon={<Camera className="h-4 w-4 text-accent" aria-hidden />}
-          title={pickLocale(locale, {
-            en: "Why selfie distance skews your score",
-            pl: "Dlaczego selfie z bliska zniekształca ocenę",
-          })}
-        >
-          {pickLocale(locale, {
-            en: "At arm's length (~35 cm), perspective projection makes the center of your face (nose and lips) look larger while hiding your ears, cheekbones, and jaw corners behind perspective falloff. Stepping back to 1.5 m+ fixes this instantly.",
-            pl: "Z odległości wyciągniętej ręki (~35 cm) perspektywa optycznie powiększa nos i usta, a chowa uszy, kości jarzmowe oraz kąty żuchwy. Odsunięcie aparatu na 1,5 m+ eliminuje ten efekt.",
-          })}
-        </Callout>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          {PHOTO_PROTOCOL_STEPS.map((step) => (
-            <Panel key={step.id} className="flex flex-col justify-between gap-3 p-4">
-              <div className="space-y-2">
-                <div className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-hidden />
-                  <h3 className="text-md font-semibold text-ink">{step.title[locale]}</h3>
-                </div>
-                <p className="text-base leading-relaxed text-muted">{step.body[locale]}</p>
-              </div>
-              <div className="panel-inset flex items-start gap-2 px-3 py-2 text-xs leading-relaxed text-faint">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden />
-                <span>
-                  <strong className="font-medium text-ink">
-                    {pickLocale(locale, { en: "Avoid: ", pl: "Unikaj: " })}
-                  </strong>
-                  {step.avoid[locale]}
-                </span>
-              </div>
-            </Panel>
-          ))}
-        </div>
-      </section>
-
-      <section className="space-y-4" data-testid="guides-curated-checklists">
-        <GuidesTab compact />
-      </section>
-
-      <Glass className="flex flex-wrap items-center justify-between gap-4 p-5">
-        <div className="min-w-0 space-y-1">
-          <h2 className="text-lg font-semibold text-ink">
-            {pickLocale(locale, {
-              en: "Ready to measure your own ratios?",
-              pl: "Gotowy, by zmierzyć własne proporcje?",
-            })}
-          </h2>
-          <p className="text-sm text-muted">
-            {pickLocale(locale, {
-              en: "Photos stay locally in your browser. Nothing is uploaded unless you explicitly opt into cloud sync or friend groups.",
-              pl: "Zdjęcia zostają lokalnie w Twojej przeglądarce. Nic nie trafia na serwer bez Twojej wyraźnej zgody.",
+              en: "Explore facial proportions, anatomy, photography and everyday care.",
+              pl: "Odkrywaj naukę o proporcjach, anatomii i pielęgnacji twarzy.",
             })}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/library"
-            className="focusring inline-flex h-10 items-center rounded-full border border-line bg-raised px-4 text-sm font-medium text-ink transition-colors hover:border-faint/60"
-          >
-            {pickLocale(locale, { en: "Explore Metric Library", pl: "Przeglądaj Bibliotekę metryk" })}
-          </Link>
-          <Link
-            to="/new"
-            className="focusring inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-5 text-sm font-medium text-canvas transition-colors hover:bg-ink/85"
-          >
-            {pickLocale(locale, { en: "Start free analysis", pl: "Rozpocznij darmową analizę" })}
-            <ArrowUpRight className="h-4 w-4" aria-hidden />
-          </Link>
+        <div className="relative w-full md:w-80">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-faint"
+            aria-hidden
+          />
+          <Input
+            type="search"
+            data-testid="guides-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={pickLocale(locale, {
+              en: "Search canthal tilt, fWHR, skincare…",
+              pl: "Szukaj pojęć, np. canthal tilt, fWHR…",
+            })}
+            className="rounded-full bg-panel/80 pl-10 backdrop-blur-md"
+          />
         </div>
+      </div>
+
+      {/* Category pills */}
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1" data-testid="guides-categories">
+        {filterChips.map((chip) => {
+          const active = category === chip.id;
+          return (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setCategory(chip.id)}
+              aria-pressed={active}
+              className={cn(
+                "focusring shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
+                active
+                  ? "border-ink bg-ink text-canvas shadow-sm"
+                  : "border-line/70 bg-panel/75 text-muted hover:bg-raised hover:text-ink",
+              )}
+            >
+              {chip.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Featured Hero Guide */}
+      <Glass
+        className="flex flex-col items-start justify-between gap-6 p-6 md:flex-row md:items-center"
+        data-testid="guides-hero"
+      >
+        <div className="max-w-xl space-y-3">
+          <div className="inline-flex items-center gap-2 rounded-full bg-panel/80 px-3 py-1 text-2xs font-semibold uppercase tracking-wider text-muted">
+            <Camera className="h-3 w-3 text-accent" aria-hidden />
+            {pickLocale(locale, { en: "Essentials · 3 min", pl: "Podstawy · 3 min" })}
+          </div>
+          <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+            {pickLocale(locale, {
+              en: "2m photo protocol — how to capture repeatable scans",
+              pl: "Protokół zdjęcia 2m — jak robić powtarzalne skany",
+            })}
+          </h2>
+          <p className="text-sm leading-relaxed text-muted">
+            {pickLocale(locale, {
+              en: "Learn why lens distance and camera height matter for 3D proportion accuracy and how to avoid perspective distortion.",
+              pl: "Dowiedz się, dlaczego odległość i kąt obiektywu decydują o dokładności pomiarów 3D i jak uniknąć zniekształceń perspektywy.",
+            })}
+          </p>
+          <button
+            type="button"
+            onClick={() => setProtocolOpen(true)}
+            data-testid="guides-hero-cta"
+            className="focusring inline-flex h-10 items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-canvas transition-colors hover:bg-ink/90"
+          >
+            <span>{pickLocale(locale, { en: "Read guide", pl: "Czytaj poradnik" })}</span>
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+        <ProtocolGraphic />
       </Glass>
+
+      {/* Editorial Grid */}
+      {filtered.length === 0 ? (
+        <Glass className="p-8 text-center">
+          <p className="text-sm font-medium text-ink">
+            {pickLocale(locale, { en: "No articles match your filter.", pl: "Brak artykułów pasujących do filtra." })}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            {pickLocale(locale, {
+              en: "Try clearing your search or choosing another category.",
+              pl: "Spróbuj wyczyścić wyszukiwanie lub wybrać inną kategorię.",
+            })}
+          </p>
+        </Glass>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="guides-grid">
+          {filtered.map((entry) => {
+            const saved = bookmarks.includes(entry.id);
+            const mins = readTimeMinutes(entry);
+            return (
+              <article
+                key={entry.id}
+                data-testid={`guide-card-${entry.id}`}
+                className="group relative flex flex-col overflow-hidden rounded-2xl border border-line/70 bg-panel/85 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <div className="relative">
+                  <CategoryAccent category={entry.category} />
+                  <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-1 text-2xs font-semibold uppercase tracking-wide text-ink backdrop-blur-md">
+                    <span>{categoryLabels[entry.category]}</span>
+                    <span className="text-faint">·</span>
+                    <span className="inline-flex items-center gap-0.5 text-muted">
+                      <Clock className="h-2.5 w-2.5" aria-hidden />
+                      {mins} min
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleBookmark(entry.id)}
+                    aria-label={pickLocale(locale, {
+                      en: saved ? "Remove bookmark" : "Bookmark article",
+                      pl: saved ? "Usuń z zapisanych" : "Zapisz artykuł",
+                    })}
+                    aria-pressed={saved}
+                    className={cn(
+                      "focusring absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/85 backdrop-blur-md transition-colors hover:bg-white",
+                      saved ? "text-accent" : "text-muted hover:text-ink",
+                    )}
+                  >
+                    <Bookmark className={cn("h-4 w-4", saved && "fill-current")} aria-hidden />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveArticle(entry)}
+                  className="focusring flex flex-1 flex-col items-start gap-2 p-4 text-left"
+                >
+                  <h3 className="text-[15px] font-semibold leading-snug text-ink group-hover:text-accent">
+                    {locale === "pl" ? entry.plTerm : entry.term}
+                  </h3>
+                  <p className="line-clamp-3 text-xs leading-relaxed text-muted">
+                    {pickLocale(locale, entry.beginnerSummary)}
+                  </p>
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Curated community guides */}
+      <section className="space-y-3 pt-4">
+        <div className="flex items-center gap-2">
+          <BookOpen className="h-4 w-4 text-accent" aria-hidden />
+          <h2 className="text-lg font-semibold tracking-tight text-ink">
+            {pickLocale(locale, { en: "More reading", pl: "Polecane poradniki" })}
+          </h2>
+        </div>
+        <GuidesTab />
+      </section>
+
+      {/* Clean Article Reader Modal */}
+      {activeArticle && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          data-testid="guide-reader-modal"
+          onClick={() => setActiveArticle(null)}
+        >
+          <div
+            className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-line/80 bg-panel p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={CATEGORY_TONE[activeArticle.category]}>{categoryLabels[activeArticle.category]}</Badge>
+                <span className="inline-flex items-center gap-1 text-xs text-muted">
+                  <Clock className="h-3 w-3" aria-hidden />
+                  {readTimeMinutes(activeArticle)} min
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleBookmark(activeArticle.id)}
+                  aria-label={pickLocale(locale, { en: "Bookmark", pl: "Zapisz" })}
+                  className={cn(
+                    "focusring flex h-9 w-9 items-center justify-center rounded-full border border-line bg-canvas",
+                    bookmarks.includes(activeArticle.id) ? "text-accent" : "text-muted hover:text-ink",
+                  )}
+                >
+                  <Bookmark
+                    className={cn("h-4 w-4", bookmarks.includes(activeArticle.id) && "fill-current")}
+                    aria-hidden
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveArticle(null)}
+                  aria-label={pickLocale(locale, { en: "Close", pl: "Zamknij" })}
+                  className="focusring flex h-9 w-9 items-center justify-center rounded-full border border-line bg-canvas text-muted hover:text-ink"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
+            </div>
+
+            <h2 className="mt-4 text-2xl font-semibold tracking-tight text-ink">
+              {locale === "pl" ? activeArticle.plTerm : activeArticle.term}
+            </h2>
+            <p className="mt-3 text-[15px] leading-relaxed text-ink/90">
+              {pickLocale(locale, activeArticle.beginnerSummary)}
+            </p>
+
+            <div className="mt-5 rounded-2xl border border-line/70 bg-canvas/70 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+                {pickLocale(locale, { en: "In depth", pl: "Szczegóły" })}
+              </p>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink/90">
+                {pickLocale(locale, activeArticle.proDetail)}
+              </p>
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-good/30 bg-good/5 p-4">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-good">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                {pickLocale(locale, { en: "What helps", pl: "Co realnie pomaga" })}
+              </p>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink/90">
+                {pickLocale(locale, activeArticle.improvesWith)}
+              </p>
+            </div>
+
+            {activeArticle.metricIds.some((id) => Boolean(METRIC_BY_ID[id])) && (
+              <div className="mt-5 flex justify-end">
+                <Link
+                  to="/new"
+                  onClick={() => setActiveArticle(null)}
+                  className="focusring inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-medium text-canvas"
+                >
+                  <span>{pickLocale(locale, { en: "Scan this metric", pl: "Zmierz w skanie 3D" })}</span>
+                  <ArrowUpRight className="h-4 w-4" aria-hidden />
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Photo Protocol Modal */}
+      {protocolOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          data-testid="guides-protocol-modal"
+          onClick={() => setProtocolOpen(false)}
+        >
+          <div
+            className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-line/80 bg-panel p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <h2 className="text-xl font-semibold tracking-tight text-ink">
+                {pickLocale(locale, { en: "Photo acquisition protocol", pl: "Protokół robienia zdjęć" })}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setProtocolOpen(false)}
+                aria-label={pickLocale(locale, { en: "Close", pl: "Zamknij" })}
+                className="focusring flex h-9 w-9 items-center justify-center rounded-full border border-line bg-canvas text-muted hover:text-ink"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {PHOTO_PROTOCOL_STEPS.map((step) => (
+                <div key={step.id} className="rounded-2xl border border-line/70 bg-canvas/70 p-4">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                    <span>{pickLocale(locale, step.title)}</span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-muted">{pickLocale(locale, step.body)}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </Page>
   );
 }
