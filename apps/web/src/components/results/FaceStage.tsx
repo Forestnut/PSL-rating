@@ -387,134 +387,10 @@ export const FaceStage = ({
                 </div>
               </motion.div>
             </div>
-            <div
-              className="absolute left-2.5 top-2.5 z-10 flex flex-col items-start gap-1.5"
-              onPointerDown={(event) => event.stopPropagation()}
-            >
+            <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 flex flex-col items-start gap-1.5">
               <span className="lg lg-pill inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium capitalize text-ink">
                 <Camera className="h-3.5 w-3.5 text-muted" /> {viewLabel}
               </span>
-              <div
-                className="lg lg-pill inline-flex items-center gap-0.5 p-0.5"
-                role="group"
-                aria-label={L("Zoom controls", "Sterowanie powiększeniem")}
-              >
-                <button
-                  type="button"
-                  aria-label={L("Zoom out", "Pomniejsz")}
-                  title={L("Zoom out", "Pomniejsz")}
-                  disabled={userZoom <= MIN_USER_ZOOM}
-                  onClick={() => applyZoomAt(userZoom - ZOOM_STEP)}
-                  className="focusring flex h-10 w-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted sm:h-8 sm:w-8"
-                >
-                  <ZoomOut className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                </button>
-                {zoomedIn && (
-                  <span className="numeric px-1 text-xs font-medium text-ink" aria-live="polite">
-                    {Math.round(userZoom * 100)}%
-                  </span>
-                )}
-                <button
-                  type="button"
-                  aria-label={L("Zoom in", "Powiększ")}
-                  title={L("Zoom in", "Powiększ")}
-                  disabled={userZoom >= MAX_USER_ZOOM}
-                  onClick={() => applyZoomAt(userZoom + ZOOM_STEP)}
-                  className="focusring flex h-10 w-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted sm:h-8 sm:w-8"
-                >
-                  <ZoomIn className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                </button>
-                {zoomedIn && (
-                  <button
-                    type="button"
-                    aria-label={L("Reset zoom", "Resetuj powiększenie")}
-                    title={L("Reset zoom", "Resetuj powiększenie")}
-                    onClick={() => {
-                      setUserZoom(MIN_USER_ZOOM);
-                      setPan({ x: 0, y: 0 });
-                    }}
-                    className="focusring flex h-10 w-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 sm:h-8 sm:w-8"
-                  >
-                    <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-            <div
-              className="absolute right-2.5 top-2.5 z-10 flex flex-wrap justify-end gap-1.5"
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              {canShow3d && (
-                <button
-                  type="button"
-                  aria-pressed={show3d}
-                  aria-label={L("3D preview (visual only)", "Podgląd 3D")}
-                  title={L("3D preview (visual only)", "Podgląd 3D")}
-                  onClick={() => setShow3d(true)}
-                  data-testid="stage-3d-toggle"
-                  className="focusring inline-flex h-11 items-center gap-1.5 rounded-full border border-transparent bg-ink px-3.5 text-xs font-semibold text-canvas shadow-md transition-transform hover:scale-[1.03] sm:h-9 sm:px-3"
-                >
-                  <Box className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                  <span>3D</span>
-                </button>
-              )}
-              {view === "front" && cutoutClipPath && imageUrl && (
-                <button
-                  type="button"
-                  aria-pressed={isolateFace}
-                  aria-label={L("Isolate face", "Wytnij tło")}
-                  title={L("Isolate face from background", "Wytnij tło wokół twarzy")}
-                  onClick={() => setIsolateFace((v) => !v)}
-                  data-testid="stage-cutout-toggle"
-                  className={cn(
-                    "lg lg-pill focusring flex h-11 w-11 items-center justify-center text-ink transition-colors sm:h-9 sm:w-9",
-                    isolateFace && "border-accent/60 bg-accent/20 text-accent",
-                  )}
-                >
-                  <Scissors className="h-4 w-4" />
-                </button>
-              )}
-              {overview && (
-                <button
-                  type="button"
-                  aria-pressed={showOverview}
-                  aria-label={L("Show the key lines together", "Pokaż główne linie")}
-                  title={
-                    showOverview
-                      ? L("Showing the key lines together", "Główne linie włączone")
-                      : L("Show the key lines together", "Pokaż główne linie")
-                  }
-                  onClick={() => setShowOverview((v) => !v)}
-                  data-testid="stage-overview"
-                  className="lg lg-pill focusring flex h-11 w-11 items-center justify-center text-ink sm:h-9 sm:w-9"
-                >
-                  <Layers className={showOverview ? "h-4 w-4 text-accent" : "h-4 w-4"} />
-                </button>
-              )}
-              <button
-                type="button"
-                aria-pressed={showAll}
-                aria-label={L("Show all landmarks", "Pokaż wszystkie punkty")}
-                title={L("Show all landmarks", "Pokaż wszystkie punkty")}
-                onClick={() => setShowAll((v) => !v)}
-                className="lg lg-pill focusring flex h-11 w-11 items-center justify-center text-ink sm:h-9 sm:w-9"
-              >
-                {showAll ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-              </button>
-              <button
-                type="button"
-                aria-pressed={zoom}
-                aria-label={L("Follow the selected measurement", "Przybliżaj wybrany pomiar")}
-                title={
-                  zoom
-                    ? L("Following the measurement. Click to show the whole face", "Przybliżanie włączone")
-                    : L("Showing the whole face. Click to follow", "Cała twarz")
-                }
-                onClick={() => setZoom((v) => !v)}
-                className="lg lg-pill focusring flex h-11 w-11 items-center justify-center text-ink sm:h-9 sm:w-9"
-              >
-                <Crosshair className="h-4 w-4" />
-              </button>
             </div>
             {selected && (
               <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-4 pt-12 text-white">
@@ -541,6 +417,133 @@ export const FaceStage = ({
                 )}
               </div>
             )}
+          </div>
+          <div
+            data-testid="stage-2d-toolbar"
+            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/60 bg-canvas/60 px-2 py-1.5"
+          >
+            <div
+              className="lg lg-pill inline-flex items-center gap-0.5 p-0.5"
+              role="group"
+              aria-label={L("Zoom controls", "Sterowanie powiększeniem")}
+            >
+              <button
+                type="button"
+                aria-label={L("Zoom out", "Pomniejsz")}
+                title={L("Zoom out", "Pomniejsz")}
+                disabled={userZoom <= MIN_USER_ZOOM}
+                onClick={() => applyZoomAt(userZoom - ZOOM_STEP)}
+                className="focusring flex h-9 w-9 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted sm:h-8 sm:w-8"
+              >
+                <ZoomOut className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              </button>
+              {zoomedIn && (
+                <span className="numeric px-1 text-xs font-medium text-ink" aria-live="polite">
+                  {Math.round(userZoom * 100)}%
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label={L("Zoom in", "Powiększ")}
+                title={L("Zoom in", "Powiększ")}
+                disabled={userZoom >= MAX_USER_ZOOM}
+                onClick={() => applyZoomAt(userZoom + ZOOM_STEP)}
+                className="focusring flex h-9 w-9 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 disabled:cursor-not-allowed disabled:text-muted sm:h-8 sm:w-8"
+              >
+                <ZoomIn className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              </button>
+              {zoomedIn && (
+                <button
+                  type="button"
+                  aria-label={L("Reset zoom", "Resetuj powiększenie")}
+                  title={L("Reset zoom", "Resetuj powiększenie")}
+                  onClick={() => {
+                    setUserZoom(MIN_USER_ZOOM);
+                    setPan({ x: 0, y: 0 });
+                  }}
+                  className="focusring flex h-9 w-9 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 sm:h-8 sm:w-8"
+                >
+                  <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                </button>
+              )}
+            </div>
+            <div
+              className="flex flex-wrap items-center justify-end gap-1.5"
+              role="group"
+              aria-label={L("View controls", "Sterowanie widokiem")}
+            >
+              {canShow3d && (
+                <button
+                  type="button"
+                  aria-pressed={show3d}
+                  aria-label={L("3D preview (visual only)", "Podgląd 3D")}
+                  title={L("3D preview (visual only)", "Podgląd 3D")}
+                  onClick={() => setShow3d(true)}
+                  data-testid="stage-3d-toggle"
+                  className="focusring inline-flex h-9 items-center gap-1.5 rounded-full border border-transparent bg-ink px-3 text-xs font-semibold text-canvas shadow-md transition-transform hover:scale-[1.03] sm:h-8"
+                >
+                  <Box className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                  <span>3D</span>
+                </button>
+              )}
+              {view === "front" && cutoutClipPath && imageUrl && (
+                <button
+                  type="button"
+                  aria-pressed={isolateFace}
+                  aria-label={L("Isolate face", "Wytnij tło")}
+                  title={L("Isolate face from background", "Wytnij tło wokół twarzy")}
+                  onClick={() => setIsolateFace((v) => !v)}
+                  data-testid="stage-cutout-toggle"
+                  className={cn(
+                    "lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink transition-colors sm:h-8 sm:w-8",
+                    isolateFace && "border-accent/60 bg-accent/20 text-accent",
+                  )}
+                >
+                  <Scissors className="h-4 w-4" />
+                </button>
+              )}
+              {overview && (
+                <button
+                  type="button"
+                  aria-pressed={showOverview}
+                  aria-label={L("Show the key lines together", "Pokaż główne linie")}
+                  title={
+                    showOverview
+                      ? L("Showing the key lines together", "Główne linie włączone")
+                      : L("Show the key lines together", "Pokaż główne linie")
+                  }
+                  onClick={() => setShowOverview((v) => !v)}
+                  data-testid="stage-overview"
+                  className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink sm:h-8 sm:w-8"
+                >
+                  <Layers className={showOverview ? "h-4 w-4 text-accent" : "h-4 w-4"} />
+                </button>
+              )}
+              <button
+                type="button"
+                aria-pressed={showAll}
+                aria-label={L("Show all landmarks", "Pokaż wszystkie punkty")}
+                title={L("Show all landmarks", "Pokaż wszystkie punkty")}
+                onClick={() => setShowAll((v) => !v)}
+                className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink sm:h-8 sm:w-8"
+              >
+                {showAll ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                aria-pressed={zoom}
+                aria-label={L("Follow the selected measurement", "Przybliżaj wybrany pomiar")}
+                title={
+                  zoom
+                    ? L("Following the measurement. Click to show the whole face", "Przybliżanie włączone")
+                    : L("Showing the whole face. Click to follow", "Cała twarz")
+                }
+                onClick={() => setZoom((v) => !v)}
+                className="lg lg-pill focusring flex h-9 w-9 items-center justify-center text-ink sm:h-8 sm:w-8"
+              >
+                <Crosshair className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           {(overviewOn ? overview.caption : caption) && (
             <p className="px-2 pb-1 pt-2 text-sm leading-snug text-muted">{overviewOn ? overview.caption : caption}</p>

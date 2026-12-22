@@ -26,7 +26,7 @@ import {
   retargetDetectionRole,
   type DetectionResult,
 } from "@/lib/detection";
-import { fuseMultiAngleMesh3d } from "@/lib/guidedCapture";
+import { fuseMultiAngleMesh3d, partitionSweepCaptures } from "@/lib/guidedCapture";
 import { detectAngleTextureSide } from "@/components/results/mesh3dWebgl";
 import { classifyFaceCheck, classifyFaceCheckError } from "@/lib/photoCheck";
 import { classifyViewFromPose } from "@/lib/viewClassify";
@@ -715,11 +715,7 @@ export default function NewAnalysisPage() {
   };
 
   const handleGuidedSweep = async (captures: GuidedCaptureItem[]) => {
-    const front = captures.find((c) => c.step === "front" || c.mode === "front");
-    const threeQuarters = captures.filter((c) => c.step === "threeQuarterLeft" || c.step === "threeQuarterRight");
-    const sides = captures.filter(
-      (c) => c.step === "sideLeft" || c.step === "sideRight" || (!c.step && c.mode === "side"),
-    );
+    const { front, threeQuarters, sides } = partitionSweepCaptures(captures);
 
     const bestThreeQuarter = [...threeQuarters].sort((a, b) => scoreCapture(b) - scoreCapture(a))[0];
     const bestSide = [...sides].sort((a, b) => scoreCapture(b) - scoreCapture(a))[0];

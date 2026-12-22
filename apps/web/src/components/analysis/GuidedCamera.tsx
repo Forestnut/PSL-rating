@@ -431,6 +431,22 @@ export function GuidedCamera({
   const requestIdRef = React.useRef(0);
   const openRef = React.useRef(open);
   openRef.current = open;
+  const livePoseRef = React.useRef<HeadPose | null>(null);
+  const capturingRef = React.useRef(false);
+  const localeRef = React.useRef(locale);
+  localeRef.current = locale;
+  const LRef = React.useRef(L);
+  LRef.current = L;
+  const onSweepCompleteRef = React.useRef(onSweepComplete);
+  onSweepCompleteRef.current = onSweepComplete;
+  const onCaptureRef = React.useRef(onCapture);
+  onCaptureRef.current = onCapture;
+  const onCancelRef = React.useRef(onCancel);
+  onCancelRef.current = onCancel;
+  const sweepRunIdRef = React.useRef(0);
+  const pendingSnapshotsRef = React.useRef<Set<Promise<void>>>(new Set());
+  const autoFinishTimerRef = React.useRef<number | null>(null);
+  const finishContinuousSweepRef = React.useRef<() => Promise<void>>(async () => {});
 
   const [mode, setMode] = React.useState<CaptureMode>(initialMode);
   const [facing, setFacing] = React.useState<"user" | "environment">("user");
@@ -445,6 +461,7 @@ export function GuidedCamera({
   const [expressionIssues, setExpressionIssues] = React.useState<string[]>([]);
   const [bufferedFrames, setBufferedFrames] = React.useState(0);
   const [capturing, setCapturing] = React.useState(false);
+  capturingRef.current = capturing;
   const [showAngles, setShowAngles] = React.useState(false);
   const [sweepState, setSweepState] = React.useState<ContinuousSweepState>(() => createContinuousSweepState());
   const [sweepPrompt, setSweepPrompt] = React.useState<string>("");
@@ -467,7 +484,26 @@ export function GuidedCamera({
     [L],
   );
 
+  React.useEffect(() => {
+    const pending = pendingSnapshotsRef.current;
+    return () => {
+      sweepRunIdRef.current += 1;
+      if (autoFinishTimerRef.current !== null) {
+        window.clearTimeout(autoFinishTimerRef.current);
+        autoFinishTimerRef.current = null;
+      }
+      pending.clear();
+    };
+  }, []);
+
   const resetSweepBuffers = React.useCallback(() => {
+    sweepRunIdRef.current += 1;
+    if (autoFinishTimerRef.current !== null) {
+      window.clearTimeout(autoFinishTimerRef.current);
+      autoFinishTimerRef.current = null;
+    }
+    pendingSnapshotsRef.current.clear();
+    livePoseRef.current = null;
     const fresh = createContinuousSweepState();
     sweepStateRef.current = fresh;
     setSweepState(fresh);
@@ -667,15 +703,33 @@ export function GuidedCamera({
   );
 
   const finishContinuousSweep = React.useCallback(async () => {
-    if (finalizingSweepRef.current || capturing) return;
+    if (finalizingSweepRef.current || capturingRef.current) return;
+    if (autoFinishTimerRef.current !== null) {
+      window.clearTimeout(autoFinishTimerRef.current);
+      autoFinishTimerRef.current = null;
+    }
+    const runId = sweepRunIdRef.current;
     finalizingSweepRef.current = true;
     setCapturing(true);
     try {
+      if (pendingSnapshotsRef.current.size > 0) {
+        await Promise.allSettled(Array.from(pendingSnapshotsRef.current));
+      }
+      if (sweepRunIdRef.current !== runId || !openRef.current) {
+        finalizingSweepRef.current = false;
+        return;
+      }
+
       // Ensure we always have a front keyframe if the camera is running.
       const video = videoRef.current;
       if (!keyframesRef.current.front && video && video.videoWidth > 0 && video.videoHeight > 0) {
         const frontFile = await snapshotVideoToFile(video, "front");
-        keyframesRef.current.front = { file: frontFile, score: 50, pose: livePose, capturedAt: Date.now() };
+        keyframesRef.current.front = {
+          file: frontFile,
+          score: 50,
+          pose: livePoseRef.current,
+          capturedAt: performance.now(),
+        };
       }
 
       const items: GuidedCaptureItem[] = [];
@@ -702,33 +756,26 @@ export function GuidedCamera({
       }
 
       stopStream();
-      if (onSweepComplete) {
-        await onSweepComplete(items);
+      if (onSweepCompleteRef.current) {
+        await onSweepCompleteRef.current(items);
       } else {
         for (const item of items) {
-          await onCapture(item.file, item.mode, item.stabilizedSet);
+          await onCaptureRef.current(item.file, item.mode, item.stabilizedSet);
         }
       }
-      onCancel();
+      onCancelRef.current();
     } catch (error) {
       finalizingSweepRef.current = false;
       setCameraError(
-        error instanceof Error ? error.message : L("Could not finalize 3D scan.", "Nie udało się zapisać skanu 3D."),
+        error instanceof Error
+          ? error.message
+          : LRef.current("Could not finalize 3D scan.", "Nie udało się zapisać skanu 3D."),
       );
     } finally {
       setCapturing(false);
     }
-  }, [
-    capturing,
-    livePose,
-    snapshotVideoToFile,
-    buildStabilizedSet,
-    stopStream,
-    onSweepComplete,
-    onCapture,
-    onCancel,
-    L,
-  ]);
+  }, [snapshotVideoToFile, buildStabilizedSet, stopStream]);
+  finishContinuousSweepRef.current = finishContinuousSweep;
 
   const handleFallbackFiles = React.useCallback(
     async (files: File[]) => {
@@ -817,10 +864,11 @@ export function GuidedCamera({
       if (existing && (now - existing.capturedAt < KEYFRAME_CAPTURE_COOLDOWN_MS || score <= existing.score + 4)) {
         return;
       }
+      const runId = sweepRunIdRef.current;
       snapshotBusyRef.current.add(bucket);
-      void snapshotVideoToFile(video, bucket)
+      const task: Promise<void> = snapshotVideoToFile(video, bucket)
         .then((file) => {
-          if (!active) return;
+          if (sweepRunIdRef.current !== runId) return;
           const latest = keyframesRef.current[bucket];
           if (!latest || score > latest.score) {
             keyframesRef.current[bucket] = { file, score, pose, capturedAt: performance.now() };
@@ -830,7 +878,9 @@ export function GuidedCamera({
         .catch(() => undefined)
         .finally(() => {
           snapshotBusyRef.current.delete(bucket);
+          pendingSnapshotsRef.current.delete(task);
         });
+      pendingSnapshotsRef.current.add(task);
     };
 
     const startLoop = async () => {
@@ -848,7 +898,7 @@ export function GuidedCamera({
           if (active) {
             setDetectorUnavailable(true);
             setSweepPrompt(
-              L(
+              LRef.current(
                 "Live 3D tracker unavailable — tap Capture below or upload photos.",
                 "Śledzenie 3D na żywo niedostępne — użyj przycisku poniżej lub wgraj zdjęcia.",
               ),
@@ -895,10 +945,11 @@ export function GuidedCamera({
             box: null,
             pose: null,
             stats: cachedStats,
-            locale,
+            locale: localeRef.current,
           });
           setSweepTrackingOk(false);
           setSweepPrompt(stepped.prompt);
+          livePoseRef.current = null;
           setLivePose(null);
           return;
         }
@@ -912,13 +963,14 @@ export function GuidedCamera({
           stats: cachedStats,
           neutralExpression: frame.assessment.neutralExpression,
           expressionIssues: frame.assessment.expressionIssues,
-          locale,
+          locale: localeRef.current,
         });
 
         sweepStateRef.current = stepped.state;
         setSweepState(stepped.state);
         setSweepPrompt(stepped.prompt);
         setSweepTrackingOk(stepped.trackingOk);
+        livePoseRef.current = displayPose;
         setLivePose(displayPose);
         setExpressionIssues(stepped.state.milestones.front ? [] : frame.assessment.expressionIssues);
 
@@ -953,10 +1005,14 @@ export function GuidedCamera({
           }
         }
 
-        if (stepped.state.complete && !finalizingSweepRef.current) {
+        if (stepped.state.complete && !finalizingSweepRef.current && autoFinishTimerRef.current === null) {
+          const runId = sweepRunIdRef.current;
           setFlashDone(true);
-          window.setTimeout(() => {
-            if (active) void finishContinuousSweep();
+          autoFinishTimerRef.current = window.setTimeout(() => {
+            autoFinishTimerRef.current = null;
+            if (active && sweepRunIdRef.current === runId) {
+              void finishContinuousSweepRef.current();
+            }
           }, 480);
         }
       };
@@ -972,19 +1028,7 @@ export function GuidedCamera({
       videoSessionRef.current?.dispose();
       videoSessionRef.current = null;
     };
-  }, [
-    sweep,
-    open,
-    cameraReady,
-    cameraError,
-    capturing,
-    facing,
-    locale,
-    detectConfig,
-    snapshotVideoToFile,
-    finishContinuousSweep,
-    L,
-  ]);
+  }, [sweep, open, cameraReady, cameraError, capturing, facing, detectConfig, snapshotVideoToFile]);
 
   // Single-photo modal mode loop (unchanged behavior for non-sweep captures).
   React.useEffect(() => {

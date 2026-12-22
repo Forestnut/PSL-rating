@@ -71,7 +71,7 @@ const Accordion = ({
 export default function SettingsPage() {
   const hydrate = useSettingsStore((s) => s.hydrate);
   const { hash } = useLocation();
-  // Engine, provider and raw-export options are for experts and staff only.
+  // Engine, provider and raw-export options are shown only when Expert mode is explicitly enabled.
   const expert = useExpertMode();
   const TABS = expert ? ALL_TABS : ALL_TABS.filter((item) => item.id !== "advanced");
   const [tab, setTab] = React.useState<Tab>(() => tabForHash(hash) ?? "defaults");

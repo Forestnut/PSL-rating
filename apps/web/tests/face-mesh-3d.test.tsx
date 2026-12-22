@@ -5,7 +5,10 @@ import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 import { FaceMesh3D } from "../src/components/results/FaceMesh3D";
 import { FaceStage } from "../src/components/results/FaceStage";
 import { BottomNav } from "../src/components/layout/BottomNav";
+import { TOASTER_CONTAINER_CLASS } from "../src/components/ui/Overlay";
 import { useLocaleStore } from "../src/lib/i18n";
+import { useAuthStore, type ProfileRow } from "../src/store/auth";
+import { useSettingsStore } from "../src/store/settings";
 import {
   CANONICAL_EDGE_MASK,
   CANONICAL_TRIANGLE_INDICES,
@@ -336,6 +339,125 @@ describe("mesh3dWebgl canonical buffers and SSR safety", () => {
       expect(navHtml).not.toContain("Społeczność");
     } finally {
       useLocaleStore.setState({ locale: prevLocale });
+    }
+  });
+
+  it("renders FaceStage 2D toolbar below face-stage and keeps the photo box clean", () => {
+    const html = renderToString(
+      <FaceStage
+        view="front"
+        image={{ width: 1000, height: 1200, rotation: 0 }}
+        imageUrl="blob:front"
+        landmarkSet={setWithMesh()}
+        overlay={null}
+        selected={null}
+        title="Toolbar layout check"
+      />,
+    );
+    const stageIdx = html.indexOf('data-testid="face-stage"');
+    const toolbarIdx = html.indexOf('data-testid="stage-2d-toolbar"');
+    expect(stageIdx).toBeGreaterThan(-1);
+    expect(toolbarIdx).toBeGreaterThan(stageIdx);
+    const toggleIdx = html.indexOf('data-testid="stage-3d-toggle"');
+    const cutoutIdx = html.indexOf('data-testid="stage-cutout-toggle"');
+    const zoomIdx = html.indexOf('aria-label="Zoom controls"');
+    expect(toggleIdx).toBeGreaterThan(toolbarIdx);
+    expect(cutoutIdx).toBeGreaterThan(toolbarIdx);
+    expect(zoomIdx).toBeGreaterThan(toolbarIdx);
+  });
+
+  it("renders larger mobile 3D stage, pull-to-refresh guards, fullscreen toggle outside pointer container, and 3 grouped toolbar sections", () => {
+    const html = renderToString(
+      <FaceMesh3D
+        landmarkSet={setWithMesh()}
+        imageWidth={1000}
+        imageHeight={1200}
+        imageUrl="blob:front"
+        onBack={() => {}}
+      />,
+    );
+    expect(html).toContain("aspect-[4/5]");
+    expect(html).toContain("min-h-[52svh]");
+    expect(html).toContain("touch-action:none");
+    expect(html).toContain("overscroll-behavior:contain");
+    expect(html).toContain('data-testid="mesh-3d-fullscreen-toggle"');
+
+    const appStart = html.indexOf('role="application"');
+    const appEnd = html.indexOf("</div>", appStart);
+    expect(html.indexOf('data-testid="mesh-3d-fullscreen-toggle"')).toBeGreaterThan(appEnd);
+
+    const toolbarStart = html.indexOf('data-testid="mesh-3d-toolbar"');
+    const toolbarHtml = html.slice(toolbarStart);
+    expect(toolbarHtml).toContain("Mode");
+    expect(toolbarHtml).toContain("View");
+    expect(toolbarHtml).toContain("Layers");
+  });
+
+  it("positions mobile toasts safely above BottomNav and keeps desktop bottom-right", () => {
+    expect(TOASTER_CONTAINER_CLASS).toContain("bottom-[calc(6rem+env(safe-area-inset-bottom))]");
+    expect(TOASTER_CONTAINER_CLASS).toContain("lg:bottom-4");
+    expect(TOASTER_CONTAINER_CLASS).toContain("lg:right-4");
+  });
+
+  it("hides 3D technical badges even for admin accounts until ui.expertMode is manually enabled", () => {
+    const prevAuth = useAuthStore.getState();
+    const prevSettings = useSettingsStore.getState().settings;
+    const adminProfile: ProfileRow = {
+      id: "u-admin",
+      username: "admin_user",
+      display_name: "Admin",
+      avatar_url: null,
+      bio: "",
+      role: "admin",
+      status: "active",
+      status_reason: null,
+      suspended_until: null,
+      locale: "en",
+      goals: [],
+      age_confirmed_18_plus: true,
+      onboarding_completed: true,
+      is_public: true,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    try {
+      useAuthStore.setState({ profile: adminProfile });
+      useSettingsStore.setState({
+        settings: { ...prevSettings, ui: { ...prevSettings.ui, expertMode: false } },
+      });
+
+      const hiddenHtml = renderToString(
+        <FaceMesh3D
+          landmarkSet={setWithMesh()}
+          imageWidth={1000}
+          imageHeight={1200}
+          imageUrl="blob:front"
+          onBack={() => {}}
+        />,
+      );
+      expect(hiddenHtml).not.toContain("468-pt mesh");
+      expect(hiddenHtml).not.toContain("852 tris");
+      expect(hiddenHtml).not.toContain("0° · 0°");
+
+      useSettingsStore.setState({
+        settings: { ...prevSettings, ui: { ...prevSettings.ui, expertMode: true } },
+      });
+      const shownHtml = renderToString(
+        <FaceMesh3D
+          landmarkSet={setWithMesh()}
+          imageWidth={1000}
+          imageHeight={1200}
+          imageUrl="blob:front"
+          onBack={() => {}}
+        />,
+      );
+      expect(shownHtml).toContain("468-pt mesh");
+      expect(shownHtml).toContain("852 tris");
+      expect(shownHtml).toContain("0° · 0°");
+    } finally {
+      useAuthStore.setState({ profile: prevAuth.profile });
+      useSettingsStore.setState({ settings: prevSettings });
     }
   });
 });

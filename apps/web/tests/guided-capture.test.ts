@@ -13,6 +13,7 @@ import {
   faceBoxFromPoints,
   fuseMultiAngleMesh3d,
   nextStableCount,
+  partitionSweepCaptures,
   projectArMeshPoint,
   scoreSweepKeyframe,
 } from "../src/lib/guidedCapture";
@@ -408,6 +409,35 @@ describe("continuous live 3D sweep and AR mesh projection", () => {
     const neutralScore = scoreSweepKeyframe({ yaw: 0, pitch: 0, roll: 0 }, GOOD_STATS, "front", true);
     const smilingScore = scoreSweepKeyframe({ yaw: 0, pitch: 0, roll: 0 }, GOOD_STATS, "front", false);
     expect(neutralScore).toBeGreaterThan(smilingScore);
+  });
+
+  it("classifies 3/4 and side buckets up to |pitch| <= 22° and rejects > 22°", () => {
+    expect(classifyContinuousPoseBucket({ yaw: -30, pitch: -21, roll: 0 })).toBe("threeQuarterLeft");
+    expect(classifyContinuousPoseBucket({ yaw: 30, pitch: 21, roll: 0 })).toBe("threeQuarterRight");
+    expect(classifyContinuousPoseBucket({ yaw: -58, pitch: -21, roll: 0 })).toBe("sideLeft");
+    expect(classifyContinuousPoseBucket({ yaw: 58, pitch: 21, roll: 0 })).toBe("sideRight");
+    expect(classifyContinuousPoseBucket({ yaw: -30, pitch: -23, roll: 0 })).toBeNull();
+    expect(classifyContinuousPoseBucket({ yaw: 58, pitch: 23, roll: 0 })).toBeNull();
+  });
+
+  it("partitions sweep captures without mistaking 3/4 (mode: front) for front", () => {
+    const onlySideAnd3q = partitionSweepCaptures([
+      { step: "threeQuarterLeft" as const, mode: "front" as const },
+      { step: "sideLeft" as const, mode: "side" as const },
+    ]);
+    expect(onlySideAnd3q.front).toBeUndefined();
+    expect(onlySideAnd3q.threeQuarters).toHaveLength(1);
+    expect(onlySideAnd3q.sides).toHaveLength(1);
+
+    const full = partitionSweepCaptures([
+      { step: "front" as const, mode: "front" as const },
+      { step: "threeQuarterLeft" as const, mode: "front" as const },
+      { step: "threeQuarterRight" as const, mode: "front" as const },
+      { step: "sideRight" as const, mode: "side" as const },
+    ]);
+    expect(full.front?.step).toBe("front");
+    expect(full.threeQuarters).toHaveLength(2);
+    expect(full.sides).toHaveLength(1);
   });
 
   it("projects normalized AR mesh points with object-cover cropping and selfie mirroring", () => {
