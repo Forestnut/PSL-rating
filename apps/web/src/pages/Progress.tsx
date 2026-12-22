@@ -6,12 +6,12 @@ import {
   CalendarClock,
   Camera,
   Check,
-  CheckCircle2,
   Flame,
   GitCompareArrows,
   History,
   Plus,
   RotateCcw,
+  ScanFace,
   Trash2,
   TrendingUp,
 } from "lucide-react";
@@ -23,7 +23,7 @@ import { Input, Select } from "@/components/ui/Controls";
 import { TrendChart, scoreColor, type TrendSeries } from "@/components/ui/DataViz";
 import { Glass } from "@/components/ui/Glass";
 import { Badge, Delta, type Tone } from "@/components/ui/Indicators";
-import { Callout, Panel, PanelHeader, Stat } from "@/components/ui/Surfaces";
+import { useImageUrl } from "@/hooks/useAnalysisData";
 import { pickLocale, useLocale, useLocaleStore } from "@/lib/i18n";
 import {
   HABIT_CATEGORIES,
@@ -63,6 +63,83 @@ interface ScoredTrajectoryEntry {
   t: number;
   raw: number;
   display: number | null;
+}
+
+/** Circular iOS Activity-style 14-day check-in countdown ring. */
+function CheckInCountdownRing({
+  intervalDays,
+  daysRemaining,
+  overdue,
+  hasBaseline,
+  centerLabel,
+  subLabel,
+}: {
+  intervalDays: number;
+  daysRemaining: number;
+  overdue: boolean;
+  hasBaseline: boolean;
+  centerLabel: string;
+  subLabel: string;
+}) {
+  const radius = 50;
+  const circumference = 2 * Math.PI * radius;
+  const elapsedRatio = !hasBaseline
+    ? 0.08
+    : overdue
+      ? 1
+      : Math.max(0.06, Math.min(1, (intervalDays - daysRemaining) / Math.max(1, intervalDays)));
+  const dashOffset = circumference * (1 - elapsedRatio);
+  const strokeColor = !hasBaseline
+    ? "rgb(var(--accent))"
+    : overdue
+      ? "rgb(var(--warn))"
+      : daysRemaining === 0
+        ? "rgb(var(--good))"
+        : "rgb(var(--accent))";
+
+  return (
+    <div className="relative flex h-32 w-32 shrink-0 items-center justify-center" data-testid="checkin-countdown-ring">
+      <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden>
+        <circle cx="60" cy="60" r={radius} fill="none" stroke="rgb(var(--line))" strokeOpacity="0.6" strokeWidth="9" />
+        <circle
+          cx="60"
+          cy="60"
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className="transition-[stroke-dashoffset] duration-500"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-2 text-center">
+        <span className="numeric text-xl font-bold leading-none tracking-tight text-ink">{centerLabel}</span>
+        <span className="mt-1 text-[11px] font-medium leading-tight text-muted">{subLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Lazy thumbnail for a saved scan in the visual timeline. */
+function ScanTimelineThumb({ analysis }: { analysis: Analysis }) {
+  const front = analysis.images.find((im) => im.role === "front") ?? analysis.images[0];
+  const url = useImageUrl(front?.blobId);
+  if (url) {
+    return (
+      <img
+        src={url}
+        alt={analysis.name}
+        className="h-12 w-12 shrink-0 rounded-2xl border border-line/70 object-cover shadow-sm"
+      />
+    );
+  }
+  return (
+    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-line/70 bg-raised/70 text-accent">
+      <ScanFace className="h-5 w-5" aria-hidden />
+    </span>
+  );
 }
 
 export interface ProgressPageProps {
@@ -191,478 +268,541 @@ export default function ProgressPage({ todayIso: todayIsoProp, nowTs: nowTsProp 
     setFormError(null);
   };
 
+  const ringCenterLabel =
+    latestCheckIn === null
+      ? `${checkInIntervalDays}d`
+      : checkIn.overdue
+        ? `+${daysOverdue}d`
+        : checkIn.daysRemaining === 0
+          ? L("Today", "Dziś")
+          : `${checkIn.daysRemaining}d`;
+
+  const ringSubLabel =
+    latestCheckIn === null
+      ? L("cycle", "cykl")
+      : checkIn.overdue
+        ? L("overdue", "po terminie")
+        : checkIn.daysRemaining === 0
+          ? L("ready", "gotowe")
+          : L("left", "do skanu");
+
+  const timelineEntries = React.useMemo(() => [...scoredEntries].reverse(), [scoredEntries]);
+
   return (
-    <Page className="gap-6 pb-16">
-      <Glass className="p-5 sm:p-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="accent">
-                <TrendingUp className="h-3 w-3" aria-hidden />
-                {L("Glow-up tracker", "Śledzenie postępów")}
-              </Badge>
-              <Badge tone="good">{L("On this device", "Lokalnie na urządzeniu")}</Badge>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-              {L("Progress & Soft-Maxing habits", "Postępy i nawyki Soft-Maxing")}
-            </h1>
-            <p className="text-md leading-relaxed text-muted">
-              {L(
-                "Pair daily skin, posture, sleep, and grooming consistency with standardized 14-day photo check-ins. Bone structure stays fixed; habits improve skin quality, facial leanness, posture, and framing.",
-                "Połącz codzienną pielęgnację, postawę, sen i grooming z ustandaryzowanymi zdjęciami co 14 dni. Kościec jest stały — nawyki poprawiają cerę, definicję tkanek miękkich, postawę i oprawę twarzy.",
-              )}
-            </p>
+    <Page className="gap-5">
+      {/* Light iOS Liquid Glass Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="accent">
+              <TrendingUp className="h-3 w-3" aria-hidden />
+              {L("Glow-up tracker", "Śledzenie postępów")}
+            </Badge>
+            <Badge tone="good">{L("On this device", "Lokalnie")}</Badge>
           </div>
-
-          <div className="grid grid-cols-2 gap-4 rounded-xl border border-line bg-panel/70 p-4 sm:grid-cols-4 lg:min-w-[420px]">
-            <Stat
-              label={L("Weekly rate", "Tydzień")}
-              value={`${weeklyRate}%`}
-              hint={L("last 7 days", "ostatnie 7 dni")}
-            />
-            <Stat
-              label={L("Today", "Dzisiaj")}
-              value={`${habitStats.doneToday}/${habitStats.dailyTotal}`}
-              hint={L("daily habits", "nawyki dzienne")}
-            />
-            <Stat
-              label={L("Best streak", "Najdłuższa seria")}
-              value={`${habitStats.bestStreak}d`}
-              hint={L("consecutive days", "dni z rzędu")}
-            />
-            <Stat
-              label={L("Check-ins", "Pomiary")}
-              value={`${scoredEntries.length}`}
-              hint={L("scored snapshots", "ocenione migawki")}
-            />
-          </div>
-        </div>
-      </Glass>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div data-testid="progress-checkin">
-          <Panel className="flex h-full flex-col justify-between">
-            <div>
-              <PanelHeader
-                title={
-                  <span className="inline-flex items-center gap-2">
-                    <CalendarClock className="h-4 w-4 text-accent" aria-hidden />
-                    {L("14-day photo check-in", "14-dniowy check-in zdjęciowy")}
-                  </span>
-                }
-                subtitle={L(
-                  "Wait at least 1–2 weeks between check-ins so daily hydration or light shifts don't masquerade as progress.",
-                  "Odstęp 1–2 tygodni zapobiega myleniu wahań nawodnienia lub światła z realną zmianą.",
-                )}
-                action={
-                  <Select
-                    compact
-                    value={String(checkInIntervalDays)}
-                    onChange={(event) => setIntervalDays(Number(event.target.value))}
-                    aria-label={L("Check-in cadence in days", "Częstotliwość check-inu w dniach")}
-                    className="w-[130px]"
-                  >
-                    {INTERVAL_OPTIONS.map((days) => (
-                      <option key={days} value={String(days)}>
-                        {L(`Every ${days} days`, `Co ${days} dni`)}
-                      </option>
-                    ))}
-                  </Select>
-                }
-              />
-
-              <div className="space-y-4 p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-raised/50 p-4">
-                  <Stat
-                    label={L("Next check-in", "Kolejny check-in")}
-                    value={
-                      latestCheckIn === null
-                        ? L("Baseline needed", "Brak bazy")
-                        : checkIn.overdue
-                          ? L("Overdue", "Po terminie")
-                          : checkIn.daysRemaining === 0
-                            ? L("Due today", "Dzisiaj")
-                            : `${checkIn.daysRemaining}d`
-                    }
-                    hint={
-                      latestCheckIn === null
-                        ? L("No check-in logged yet", "Nie zapisano jeszcze żadnej analizy")
-                        : checkIn.overdue
-                          ? L(
-                              `${daysOverdue}d past ${checkIn.dueDateIso}`,
-                              `${daysOverdue} dni po ${checkIn.dueDateIso}`,
-                            )
-                          : checkIn.dueDateIso
-                            ? `${L("Scheduled for", "Zaplanowano na")} ${checkIn.dueDateIso}`
-                            : undefined
-                    }
-                  />
-                  <div className="flex flex-col items-end gap-1.5">
-                    <Badge tone={latestCheckIn === null ? "accent" : checkIn.overdue ? "warn" : "good"}>
-                      {latestCheckIn === null
-                        ? L("Start cycle", "Start cyklu")
-                        : checkIn.overdue
-                          ? L("Time to re-measure", "Czas na pomiar")
-                          : L("On track", "Zgodnie z planem")}
-                    </Badge>
-                    {latestCheckIn && (
-                      <span className="text-xs text-muted">
-                        {L("Last:", "Ostatnio:")} {toIsoDate(latestCheckIn.ts)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {latestCheckIn === null ? (
-                  <Callout tone="accent" icon={<Camera className="h-4 w-4 text-accent" aria-hidden />}>
-                    {L(
-                      "Capture one standardized front + side set from 1.5 m away to anchor your first score and start the 14-day timer.",
-                      "Zrób pierwszy zestaw przód + profil z odległości 1,5 m, aby ustawić wynik bazowy i uruchomić 14-dniowy licznik.",
-                    )}
-                  </Callout>
-                ) : checkIn.overdue ? (
-                  <Callout tone="warn" icon={<Camera className="h-4 w-4 text-warn" aria-hidden />}>
-                    {L(
-                      "Your next standardized check-in is ready. Match the same camera distance (~1.5 m), focal length, and neutral lighting as your last photo.",
-                      "Pora na kolejne zdjęcie kontrolne. Zachowaj ten sam dystans (~1,5 m), ogniskową i neutralne światło co poprzednio.",
-                    )}
-                  </Callout>
-                ) : (
-                  <Callout tone="neutral" icon={<CheckCircle2 className="h-4 w-4 text-good" aria-hidden />}>
-                    {L(
-                      `Stay consistent with daily habits until ${checkIn.dueDateIso}. Comparing same-protocol photos makes subtle improvements measurable.`,
-                      `Trzymaj codzienne nawyki do ${checkIn.dueDateIso}. Porównywanie zdjęć z tego samego protokołu ułatwia wychwycenie zmian.`,
-                    )}
-                  </Callout>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-5">
-              <Link to="/new">
-                <Button
-                  variant="primary"
-                  size="sm"
-                  leadingIcon={<Camera className="h-4 w-4" aria-hidden />}
-                  trailingIcon={<ArrowUpRight className="h-4 w-4" aria-hidden />}
-                >
-                  {L("Start check-in analysis", "Rozpocznij analizę kontrolną")}
-                </Button>
-              </Link>
-              <Link to="/guides#photo-protocol">
-                <Button variant="secondary" size="sm" leadingIcon={<BookOpen className="h-4 w-4" aria-hidden />}>
-                  {L("Photo rules", "Protokół zdjęć")}
-                </Button>
-              </Link>
-            </div>
-          </Panel>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            {L("Progress & daily routine", "Postępy i codzienna rutyna")}
+          </h1>
+          <p className="max-w-xl text-sm text-muted">
+            {L(
+              "Track daily habits, follow your 14-day check-in cycle, and compare saved scans over time.",
+              "Śledź codzienne nawyki, pilnuj 14-dniowego cyklu check-inów i obserwuj trend swoich skanów.",
+            )}
+          </p>
         </div>
 
-        <div data-testid="progress-trajectory">
-          <Panel className="flex h-full flex-col justify-between">
-            <div>
-              <PanelHeader
-                title={
-                  <span className="inline-flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4 text-measured" aria-hidden />
-                    {L("Score trajectory", "Trajektoria wyniku")}
-                  </span>
-                }
-                subtitle={L(
-                  "Scored snapshots ordered oldest to newest (0–100 internal scale).",
-                  "Ocenione migawki od najstarszej do najnowszej (skala 0–100).",
-                )}
-                action={
-                  <div className="flex items-center gap-2">
-                    <Link to="/compare">
-                      <Button variant="ghost" size="xs" leadingIcon={<GitCompareArrows className="h-3.5 w-3.5" />}>
-                        {L("Compare", "Porównaj")}
-                      </Button>
-                    </Link>
-                    <Link to="/history">
-                      <Button variant="ghost" size="xs" leadingIcon={<History className="h-3.5 w-3.5" />}>
-                        {L("History", "Historia")}
-                      </Button>
-                    </Link>
-                  </div>
-                }
-              />
-
-              <div className="space-y-4 p-4 sm:p-5">
-                {scoredEntries.length >= 2 && latestScored ? (
-                  <>
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/50 px-4 py-3">
-                      <div className="flex items-baseline gap-3">
-                        <span
-                          className="numeric text-2xl font-semibold"
-                          style={{ color: scoreColor(latestScored.raw) }}
-                        >
-                          {latestScored.raw.toFixed(1)}
-                        </span>
-                        <span className="text-sm text-muted">{L("latest overall", "ostatni wynik")}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-faint">{L("Since first:", "Od pierwszej:")}</span>
-                        <Delta value={trajectoryDelta} decimals={1} />
-                      </div>
-                    </div>
-
-                    <TrendChart
-                      series={trendSeries}
-                      height={185}
-                      formatY={(v) => v.toFixed(0)}
-                      formatX={(ts) => formatShortDate(ts, locale)}
-                    />
-
-                    <div className="flex flex-wrap gap-2">
-                      {scoredEntries.slice(-4).map((entry) => {
-                        const scale = entry.snapshot.scores.scale ?? entry.analysis.profile.scale;
-                        return (
-                          <Link
-                            key={`${entry.analysis.id}:${entry.snapshot.id}`}
-                            to={`/analysis/${entry.analysis.id}`}
-                            data-testid="trajectory-entry"
-                            data-snapshot-id={entry.snapshot.id}
-                            title={`${entry.analysis.name} · ${toIsoDate(entry.t)}`}
-                            className="focusring inline-flex items-center gap-2 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5 text-xs transition-colors hover:border-faint"
-                          >
-                            <span className="max-w-[9rem] truncate font-medium text-ink">{entry.analysis.name}</span>
-                            <span className="text-faint">{formatShortDate(entry.t, locale)}</span>
-                            <span className="numeric font-semibold" style={{ color: scoreColor(entry.raw) }}>
-                              {entry.display !== null ? entry.display.toFixed(scale.decimals) : entry.raw.toFixed(0)}
-                            </span>
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : (
-                  <div className="space-y-4 rounded-xl border border-line bg-raised/40 p-5">
-                    {scoredEntries.length === 1 && latestScored ? (
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-                        <div>
-                          <div className="micro-label">{L("Current baseline", "Obecna baza")}</div>
-                          <div className="mt-0.5 text-md font-medium text-ink">{latestScored.analysis.name}</div>
-                        </div>
-                        <div className="text-right">
-                          <span
-                            className="numeric text-2xl font-semibold"
-                            style={{ color: scoreColor(latestScored.raw) }}
-                          >
-                            {latestScored.raw.toFixed(1)}
-                          </span>
-                          <span className="ml-1.5 text-xs text-muted">/ 100</span>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    <p className="text-base leading-relaxed text-muted">
-                      {scoredEntries.length === 1
-                        ? L(
-                            "One scored analysis is saved. Complete a second standardized check-in later to unlock your score trajectory chart and side-by-side comparison.",
-                            "Masz jedną ocenioną analizę. Dodaj drugi check-in po upływie cyklu, aby odblokować wykres trajektorii i porównanie zdjęć.",
-                          )
-                        : L(
-                            "Record at least two scored photo analyses over time to visualize your score trend and isolate lighting or angle drift.",
-                            "Zapisz co najmniej dwie ocenione analizy w czasie, aby zobaczyć wykres trendu i odsiać różnice światła lub kadru.",
-                          )}
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link to="/new">
-                        <Button variant="primary" size="sm" leadingIcon={<Camera className="h-4 w-4" aria-hidden />}>
-                          {L("New analysis", "Nowa analiza")}
-                        </Button>
-                      </Link>
-                      <Link to="/compare">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          leadingIcon={<GitCompareArrows className="h-4 w-4" aria-hidden />}
-                        >
-                          {L("Compare analyses", "Porównaj analizy")}
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
+        <div className="grid w-full grid-cols-4 gap-2 sm:w-auto sm:min-w-[360px]">
+          {[
+            { label: L("Today", "Dzisiaj"), value: `${habitStats.doneToday}/${habitStats.dailyTotal}` },
+            { label: L("Streak", "Seria"), value: `${habitStats.bestStreak}d` },
+            { label: L("7-day", "7 dni"), value: `${weeklyRate}%` },
+            { label: L("Scans", "Skany"), value: `${scoredEntries.length}` },
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              className="rounded-2xl border border-line/70 bg-panel/80 px-3 py-2.5 text-center shadow-sm backdrop-blur-xl"
+            >
+              <div className="numeric text-lg font-semibold leading-tight text-ink">{kpi.value}</div>
+              <div className="mt-0.5 truncate text-[11px] font-medium text-muted">{kpi.label}</div>
             </div>
-
-            <div className="border-t border-line px-4 py-3 text-xs text-faint sm:px-5">
-              {L(
-                "Tip: keep the same scoring profile when comparing analyses so score shifts reflect your photos rather than model weights.",
-                "Wskazówka: zachowaj ten sam profil oceny, aby zmiany na wykresie wynikały ze zdjęć, a nie z wag modelu.",
-              )}
-            </div>
-          </Panel>
+          ))}
         </div>
       </div>
 
-      <div data-testid="progress-habits">
-        <Panel>
-          <PanelHeader
-            title={
-              <span className="inline-flex items-center gap-2">
+      {/* Top Row: Score Trajectory Chart + 14-Day Check-In Countdown Ring */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.35fr_1fr]">
+        {/* Score Trajectory Card */}
+        <Glass className="flex flex-col justify-between rounded-[28px] p-5" data-testid="progress-trajectory">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-base font-semibold text-ink">
+                  <TrendingUp className="h-4 w-4 text-measured" aria-hidden />
+                  <span>{L("Score trajectory", "Trajektoria wyniku")}</span>
+                </div>
+                <p className="mt-0.5 text-xs text-muted">
+                  {L("Saved snapshots over time (0–100 scale)", "Zapisane skany w czasie (skala 0–100)")}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Link to="/compare">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="rounded-full"
+                    leadingIcon={<GitCompareArrows className="h-3.5 w-3.5" />}
+                  >
+                    {L("Compare", "Porównaj")}
+                  </Button>
+                </Link>
+                <Link to="/history">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="rounded-full"
+                    leadingIcon={<History className="h-3.5 w-3.5" />}
+                  >
+                    {L("History", "Historia")}
+                  </Button>
+                </Link>
+              </div>
+            </div>
+
+            {scoredEntries.length >= 2 && latestScored ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line/65 bg-canvas/75 px-4 py-3">
+                  <div className="flex items-baseline gap-2.5">
+                    <span
+                      className="numeric text-3xl font-bold tracking-tight"
+                      style={{ color: scoreColor(latestScored.raw) }}
+                    >
+                      {latestScored.raw.toFixed(1)}
+                    </span>
+                    <span className="text-xs font-medium text-muted">{L("latest score", "ostatni wynik")}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-faint">{L("Change:", "Zmiana:")}</span>
+                    <Delta value={trajectoryDelta} decimals={1} />
+                  </div>
+                </div>
+
+                <TrendChart
+                  series={trendSeries}
+                  height={195}
+                  formatY={(v) => v.toFixed(0)}
+                  formatX={(ts) => formatShortDate(ts, locale)}
+                />
+              </>
+            ) : (
+              <div className="space-y-4 rounded-2xl border border-line/65 bg-canvas/70 p-5">
+                {scoredEntries.length === 1 && latestScored ? (
+                  <div className="flex items-center justify-between gap-3 border-b border-line/70 pb-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+                        {L("Current baseline", "Wynik bazowy")}
+                      </div>
+                      <div className="mt-0.5 truncate text-base font-semibold text-ink">
+                        {latestScored.analysis.name}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <span className="numeric text-2xl font-bold" style={{ color: scoreColor(latestScored.raw) }}>
+                        {latestScored.raw.toFixed(1)}
+                      </span>
+                      <span className="ml-1 text-xs text-muted">/ 100</span>
+                    </div>
+                  </div>
+                ) : null}
+
+                <p className="text-sm leading-relaxed text-muted">
+                  {scoredEntries.length === 1
+                    ? L(
+                        "One scored scan is saved. Add a second check-in after your cycle to unlock the trajectory chart.",
+                        "Masz jeden zapisany skan. Dodaj drugi check-in po zakończeniu cyklu, aby odblokować wykres trajektorii.",
+                      )
+                    : L(
+                        "Save two scored scans over time to see your score trajectory in consistent lighting.",
+                        "Zapisz co najmniej dwa ocenione skany w czasie, aby zobaczyć wykres trajektorii w stałym świetle.",
+                      )}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link to="/new">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="rounded-full"
+                      leadingIcon={<Camera className="h-4 w-4" aria-hidden />}
+                    >
+                      {L("New scan", "Nowy skan")}
+                    </Button>
+                  </Link>
+                  <Link to="/compare">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="rounded-full"
+                      leadingIcon={<GitCompareArrows className="h-4 w-4" aria-hidden />}
+                    >
+                      {L("Compare analyses", "Porównaj analizy")}
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+        </Glass>
+
+        {/* 14-Day Check-In Countdown Ring Card */}
+        <Glass className="flex flex-col justify-between rounded-[28px] p-5" data-testid="progress-checkin">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-base font-semibold text-ink">
+                <CalendarClock className="h-4 w-4 text-accent" aria-hidden />
+                <span>{L("14-day check-in", "Check-in co 14 dni")}</span>
+              </div>
+              <Select
+                compact
+                value={String(checkInIntervalDays)}
+                onChange={(event) => setIntervalDays(Number(event.target.value))}
+                aria-label={L("Check-in cadence in days", "Częstotliwość check-inu w dniach")}
+                className="w-[126px] rounded-full"
+              >
+                {INTERVAL_OPTIONS.map((days) => (
+                  <option key={days} value={String(days)}>
+                    {L(`Every ${days} days`, `Co ${days} dni`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div className="flex flex-col items-center gap-4 rounded-2xl border border-line/65 bg-canvas/75 p-4 sm:flex-row">
+              <CheckInCountdownRing
+                intervalDays={checkInIntervalDays}
+                daysRemaining={checkIn.daysRemaining}
+                overdue={checkIn.overdue}
+                hasBaseline={latestCheckIn !== null}
+                centerLabel={ringCenterLabel}
+                subLabel={ringSubLabel}
+              />
+
+              <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
+                <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
+                  <Badge tone={latestCheckIn === null ? "accent" : checkIn.overdue ? "warn" : "good"}>
+                    {latestCheckIn === null
+                      ? L("Baseline needed", "Brak bazy")
+                      : checkIn.overdue
+                        ? L("Overdue", "Po terminie")
+                        : L("On track", "Zgodnie z planem")}
+                  </Badge>
+                </div>
+
+                <p className="text-sm font-medium text-ink">
+                  {latestCheckIn === null
+                    ? L("Capture your first baseline scan", "Zrób pierwszy skan bazowy")
+                    : checkIn.overdue
+                      ? L(
+                          `${daysOverdue}d past ${checkIn.dueDateIso} — ready to re-scan`,
+                          `${daysOverdue} dni po ${checkIn.dueDateIso} — czas na nowy skan`,
+                        )
+                      : checkIn.daysRemaining === 0
+                        ? L("Check-in due today", "Check-in zaplanowany na dziś")
+                        : L(`Next scan on ${checkIn.dueDateIso}`, `Kolejny skan: ${checkIn.dueDateIso}`)}
+                </p>
+
+                <p className="text-xs leading-relaxed text-muted">
+                  {latestCheckIn
+                    ? L(
+                        `Last check-in: ${toIsoDate(latestCheckIn.ts)}. Keep lighting & distance steady.`,
+                        `Ostatni skan: ${toIsoDate(latestCheckIn.ts)}. Zachowaj to samo światło i dystans.`,
+                      )
+                    : L(
+                        "One standardized scan starts your 14-day countdown ring.",
+                        "Jeden ustandaryzowany skan uruchamia 14-dniowy pierścień odliczania.",
+                      )}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2 pt-1">
+            <Link to="/new" className="flex-1 sm:flex-none">
+              <Button
+                variant="primary"
+                size="sm"
+                className="min-h-[40px] w-full rounded-full sm:min-h-0"
+                leadingIcon={<Camera className="h-4 w-4" aria-hidden />}
+                trailingIcon={<ArrowUpRight className="h-4 w-4" aria-hidden />}
+              >
+                {L("Start check-in", "Nowy check-in")}
+              </Button>
+            </Link>
+            <Link to="/guides#photo-protocol">
+              <Button
+                variant="secondary"
+                size="sm"
+                className="min-h-[40px] rounded-full sm:min-h-0"
+                leadingIcon={<BookOpen className="h-4 w-4" aria-hidden />}
+              >
+                {L("Photo rules", "Protokół zdjęć")}
+              </Button>
+            </Link>
+          </div>
+        </Glass>
+      </div>
+
+      {/* Bottom Row: Simple Daily Routine Checklist + Visual Timeline of Saved Scans */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.2fr_1fr]">
+        {/* Daily Routine Checklist */}
+        <Glass className="space-y-4 rounded-[28px] p-5" data-testid="progress-habits">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 text-base font-semibold text-ink">
                 <Flame className="h-4 w-4 text-good" aria-hidden />
-                {L("Daily Soft-Maxing checklist & streaks", "Codzienna checklista Soft-Maxing i serie")}
-              </span>
-            }
-            subtitle={`${L("Today", "Dzisiaj")}: ${todayIso} · ${L("7-day consistency", "Konsekwencja 7 dni")}: ${weeklyRate}%`}
-            action={
+                <span>{L("Daily routine", "Dzienna rutyna")}</span>
+              </div>
+              <p className="mt-0.5 text-xs text-muted">
+                {`${L("Today", "Dzisiaj")}: ${habitStats.doneToday}/${habitStats.dailyTotal} · ${L("Best streak", "Najlepsza seria")}: ${habitStats.bestStreak}d`}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge tone={weeklyRate >= 75 ? "good" : weeklyRate >= 40 ? "accent" : "neutral"}>
+                {`${weeklyRate}%`}
+              </Badge>
               <Button
                 type="button"
                 variant="ghost"
                 size="xs"
+                className="rounded-full"
                 leadingIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />}
                 onClick={resetDefaults}
               >
-                {L("Reset defaults", "Przywróć domyślne")}
+                {L("Reset", "Resetuj")}
               </Button>
-            }
-          />
+            </div>
+          </div>
 
-          <div className="space-y-5 p-4 sm:p-5">
-            <div className="space-y-2 rounded-xl border border-line bg-raised/40 p-3.5">
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <span className="font-medium text-ink">
-                  {L("Weekly consistency across daily habits", "Konsekwencja tygodniowa w nawykach dziennych")}
-                </span>
-                <Badge tone={weeklyRate >= 75 ? "good" : weeklyRate >= 40 ? "accent" : "neutral"}>
-                  {`${weeklyRate}%`}
-                </Badge>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-line">
-                <div
-                  className={cn(
-                    "h-full rounded-full transition-[width] duration-300",
-                    weeklyRate >= 75 ? "bg-good" : "bg-measured",
-                  )}
-                  style={{ width: `${weeklyRate}%` }}
-                />
-              </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-line/70">
+            <div
+              className={cn(
+                "h-full rounded-full transition-[width] duration-300",
+                weeklyRate >= 75 ? "bg-good" : "bg-accent",
+              )}
+              style={{ width: `${weeklyRate}%` }}
+            />
+          </div>
+
+          <ul className="divide-y divide-line/65 overflow-hidden rounded-2xl border border-line/65 bg-canvas/75">
+            {habits.map((habit) => {
+              const checkedToday = habit.completedDates.includes(todayIso);
+              const streak = computeStreak(habit.completedDates, todayIso);
+              const categoryLabel = pickLocale(locale, HABIT_CATEGORY_LABELS[habit.category]);
+              const habitTitle = pickLocale(locale, habit.title);
+
+              return (
+                <li
+                  key={habit.id}
+                  data-habit-id={habit.id}
+                  className="flex items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-panel/60"
+                >
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checkedToday}
+                    onClick={() => toggleToday(habit.id, todayIso)}
+                    className="focusring flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left"
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-all",
+                        checkedToday
+                          ? "border-good bg-good text-canvas shadow-sm"
+                          : "border-line bg-panel text-transparent hover:border-accent/60",
+                      )}
+                    >
+                      <Check className="h-3.5 w-3.5" strokeWidth={2.75} />
+                    </span>
+                    <span
+                      className={cn(
+                        "min-w-0 break-words text-sm font-medium transition-colors",
+                        checkedToday ? "text-muted line-through" : "text-ink",
+                      )}
+                    >
+                      {habitTitle}
+                    </span>
+                  </button>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="hidden sm:inline-flex">
+                      <Badge tone={CATEGORY_TONE[habit.category]}>{categoryLabel}</Badge>
+                    </span>
+                    <Badge tone={streak > 0 ? "good" : "neutral"}>
+                      <Flame className="h-3 w-3" aria-hidden />
+                      {`${streak}d`}
+                    </Badge>
+                    {habit.custom && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        aria-label={L(`Remove ${habitTitle}`, `Usuń ${habitTitle}`)}
+                        onClick={() => removeHabit(habit.id)}
+                        className="rounded-full text-muted hover:text-bad"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          <form
+            onSubmit={handleAddHabit}
+            className="flex flex-col gap-2.5 rounded-2xl border border-line/65 bg-canvas/70 p-3 sm:flex-row sm:items-end"
+          >
+            <div className="min-w-0 flex-1 space-y-1">
+              <label htmlFor={titleInputId} className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+                {L("Add custom habit", "Dodaj własny nawyk")}
+              </label>
+              <Input
+                id={titleInputId}
+                value={newTitle}
+                maxLength={MAX_HABIT_TITLE_LENGTH}
+                onChange={(event) => {
+                  setNewTitle(event.target.value);
+                  if (formError) setFormError(null);
+                }}
+                placeholder={L("e.g. Retinoid 3x/week or 10k steps", "np. Retinoid 3x/tydz. lub 10 tys. kroków")}
+                aria-label={L("Custom habit title", "Nazwa własnego nawyku")}
+              />
             </div>
 
-            <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel/60">
-              {habits.map((habit) => {
-                const checkedToday = habit.completedDates.includes(todayIso);
-                const streak = computeStreak(habit.completedDates, todayIso);
-                const categoryLabel = pickLocale(locale, HABIT_CATEGORY_LABELS[habit.category]);
-                const habitTitle = pickLocale(locale, habit.title);
+            <div className="w-full space-y-1 sm:w-36">
+              <label
+                htmlFor={categorySelectId}
+                className="text-[11px] font-semibold uppercase tracking-wider text-faint"
+              >
+                {L("Category", "Kategoria")}
+              </label>
+              <Select
+                id={categorySelectId}
+                value={newCategory}
+                onChange={(event) =>
+                  setNewCategory(isHabitCategory(event.target.value) ? event.target.value : "custom")
+                }
+                aria-label={L("Habit category", "Kategoria nawyku")}
+              >
+                {HABIT_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>
+                    {pickLocale(locale, HABIT_CATEGORY_LABELS[category])}
+                  </option>
+                ))}
+              </Select>
+            </div>
 
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              leadingIcon={<Plus className="h-4 w-4" aria-hidden />}
+              className="min-h-[40px] rounded-full sm:h-8 sm:min-h-0"
+            >
+              {L("Add", "Dodaj")}
+            </Button>
+          </form>
+          {formError && (
+            <p role="alert" className="text-xs font-medium text-bad">
+              {formError}
+            </p>
+          )}
+        </Glass>
+
+        {/* Visual Timeline of Saved Scans */}
+        <Glass className="space-y-4 rounded-[28px] p-5" data-testid="progress-scan-timeline">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 text-base font-semibold text-ink">
+                <History className="h-4 w-4 text-accent" aria-hidden />
+                <span>{L("Saved scans timeline", "Oś czasu skanów")}</span>
+              </div>
+              <p className="mt-0.5 text-xs text-muted">
+                {L("Newest to oldest check-ins on this device", "Od najnowszego do najstarszego skanu")}
+              </p>
+            </div>
+            <Badge tone="neutral">{`${timelineEntries.length}`}</Badge>
+          </div>
+
+          {timelineEntries.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line/80 bg-canvas/50 px-4 py-10 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent/12 text-accent">
+                <ScanFace className="h-6 w-6" aria-hidden />
+              </span>
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-ink">{L("No saved scans yet", "Brak zapisanych skanów")}</p>
+                <p className="max-w-xs text-xs text-muted">
+                  {L(
+                    "Complete your first 3D scan to place the opening milestone on your timeline.",
+                    "Wykonaj pierwszy skan 3D, aby dodać pierwszy punkt na osi czasu.",
+                  )}
+                </p>
+              </div>
+              <Link to="/new">
+                <Button size="sm" variant="primary" className="rounded-full">
+                  {L("Start first scan", "Pierwszy skan")}
+                </Button>
+              </Link>
+            </div>
+          ) : (
+            <ol className="relative space-y-3 pl-5 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-0.5 before:bg-line/80">
+              {timelineEntries.map((entry, idx) => {
+                const scale = entry.snapshot.scores.scale ?? entry.analysis.profile.scale;
+                const previousOlder = timelineEntries[idx + 1];
+                const stepDelta = previousOlder ? entry.raw - previousOlder.raw : null;
+                const isLatest = idx === 0;
                 return (
-                  <li
-                    key={habit.id}
-                    data-habit-id={habit.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                  >
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checkedToday}
-                      onClick={() => toggleToday(habit.id, todayIso)}
-                      className="focusring flex min-w-[min(100%,14rem)] flex-1 items-center gap-3 rounded-lg text-left"
-                    >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
-                          checkedToday
-                            ? "border-good bg-good text-canvas"
-                            : "border-line bg-canvas text-transparent hover:border-faint",
-                        )}
-                      >
-                        <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-                      </span>
-                      <span
-                        className={cn(
-                          "min-w-0 break-words text-md font-medium",
-                          checkedToday ? "text-muted" : "text-ink",
-                        )}
-                      >
-                        {habitTitle}
-                      </span>
-                    </button>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone={CATEGORY_TONE[habit.category]}>{categoryLabel}</Badge>
-                      <Badge tone={streak > 0 ? "good" : "neutral"}>{`${streak}d`}</Badge>
-                      {habit.custom && (
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="ghost"
-                          aria-label={L(`Remove ${habitTitle}`, `Usuń ${habitTitle}`)}
-                          onClick={() => removeHabit(habit.id)}
-                          className="text-muted hover:text-bad"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                        </Button>
+                  <li key={`${entry.analysis.id}:${entry.snapshot.id}`} className="relative">
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute -left-5 top-5 h-3.5 w-3.5 rounded-full border-2 border-panel",
+                        isLatest ? "bg-accent shadow-[0_0_0_3px_rgba(0,102,204,0.18)]" : "bg-muted/60",
                       )}
-                    </div>
+                    />
+                    <Link
+                      to={`/analysis/${entry.analysis.id}`}
+                      data-testid="trajectory-entry"
+                      data-snapshot-id={entry.snapshot.id}
+                      className="focusring flex items-center gap-3 rounded-2xl border border-line/65 bg-canvas/80 p-3 transition-all hover:border-accent/40 hover:bg-panel"
+                    >
+                      <ScanTimelineThumb analysis={entry.analysis} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-semibold text-ink">{entry.analysis.name}</span>
+                          <span
+                            className="numeric shrink-0 text-base font-bold"
+                            style={{ color: scoreColor(entry.raw) }}
+                          >
+                            {entry.display !== null ? entry.display.toFixed(scale.decimals) : entry.raw.toFixed(0)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                          <span>{formatShortDate(entry.t, locale)}</span>
+                          <div className="flex items-center gap-1.5">
+                            {stepDelta !== null && <Delta value={stepDelta} decimals={1} />}
+                            {isLatest && <Badge tone="accent">{L("Latest", "Najnowszy")}</Badge>}
+                          </div>
+                        </div>
+                      </div>
+                    </Link>
                   </li>
                 );
               })}
-            </ul>
-
-            <form
-              onSubmit={handleAddHabit}
-              className="flex flex-col gap-3 rounded-xl border border-line bg-raised/40 p-4 sm:flex-row sm:items-end"
-            >
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <label htmlFor={titleInputId} className="micro-label block">
-                  {L("Add custom habit", "Dodaj własny nawyk")}
-                </label>
-                <Input
-                  id={titleInputId}
-                  value={newTitle}
-                  maxLength={MAX_HABIT_TITLE_LENGTH}
-                  onChange={(event) => {
-                    setNewTitle(event.target.value);
-                    if (formError) setFormError(null);
-                  }}
-                  placeholder={L("e.g. Retinoid 3x/week or 10k steps", "np. Retinoid 3x/tydz. lub 10 tys. kroków")}
-                  aria-label={L("Custom habit title", "Nazwa własnego nawyku")}
-                />
-              </div>
-
-              <div className="w-full space-y-1.5 sm:w-44">
-                <label htmlFor={categorySelectId} className="micro-label block">
-                  {L("Category", "Kategoria")}
-                </label>
-                <Select
-                  id={categorySelectId}
-                  value={newCategory}
-                  onChange={(event) =>
-                    setNewCategory(isHabitCategory(event.target.value) ? event.target.value : "custom")
-                  }
-                  aria-label={L("Habit category", "Kategoria nawyku")}
-                >
-                  {HABIT_CATEGORIES.map((category) => (
-                    <option key={category} value={category}>
-                      {pickLocale(locale, HABIT_CATEGORY_LABELS[category])}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              <Button
-                type="submit"
-                variant="primary"
-                size="sm"
-                leadingIcon={<Plus className="h-4 w-4" aria-hidden />}
-                className="sm:h-8"
-              >
-                {L("Add habit", "Dodaj nawyk")}
-              </Button>
-            </form>
-            {formError && (
-              <p role="alert" className="text-sm text-bad">
-                {formError}
-              </p>
-            )}
-          </div>
-        </Panel>
+            </ol>
+          )}
+        </Glass>
       </div>
     </Page>
   );

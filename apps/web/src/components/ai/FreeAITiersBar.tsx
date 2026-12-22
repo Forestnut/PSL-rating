@@ -298,13 +298,16 @@ export function FreeAITiersBar({
     setChromeAi(detectChromeBuiltinAI());
   }, []);
 
-  // Consumer mode: simple 2-way ChatGPT/iOS pill selector, zero technical tier jargon.
+  // Consumer mode: slim Light iOS Liquid Glass 2-way pill selector, zero technical tier jargon.
   if (!advanced) {
     const isByok = activeTier === "tier2-free-byok";
     return (
-      <div data-testid="free-ai-tiers" className="space-y-2.5 rounded-2xl border border-line/70 bg-panel p-2.5 sm:p-3">
+      <div
+        data-testid="free-ai-tiers"
+        className="space-y-2.5 rounded-[22px] border border-line/65 bg-panel/80 p-1.5 shadow-sm backdrop-blur-xl"
+      >
         <div
-          className="grid grid-cols-2 gap-1.5 rounded-full bg-canvas p-1"
+          className="grid grid-cols-2 gap-1 rounded-full bg-canvas/85 p-1"
           role="radiogroup"
           aria-label={locale === "pl" ? "Tryb asystenta" : "Assistant mode"}
         >
@@ -315,7 +318,7 @@ export function FreeAITiersBar({
             data-testid="ai-mode-free"
             onClick={() => onSelectTier("tier0-builtin")}
             className={cn(
-              "focusring inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:min-h-[38px] sm:text-sm",
+              "focusring inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all sm:min-h-[36px] sm:text-sm",
               !isByok ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
             )}
           >
@@ -331,7 +334,7 @@ export function FreeAITiersBar({
             data-testid="ai-mode-byok"
             onClick={() => onSelectTier("tier2-free-byok")}
             className={cn(
-              "focusring inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:min-h-[38px] sm:text-sm",
+              "focusring inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all sm:min-h-[36px] sm:text-sm",
               isByok ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
             )}
           >
@@ -341,12 +344,14 @@ export function FreeAITiersBar({
         </div>
 
         {isByok && (
-          <InlineBrowserKeyDrawer
-            locale={locale}
-            activePresetId={activePresetId}
-            onSelectPreset={onSelectPreset}
-            onKeysChanged={onKeysChanged}
-          />
+          <div className="px-1 pb-1">
+            <InlineBrowserKeyDrawer
+              locale={locale}
+              activePresetId={activePresetId}
+              onSelectPreset={onSelectPreset}
+              onKeysChanged={onKeysChanged}
+            />
+          </div>
         )}
       </div>
     );

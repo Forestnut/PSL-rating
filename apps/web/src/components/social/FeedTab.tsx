@@ -90,6 +90,7 @@ export function FeedTab() {
 
   const [filter, setFilter] = React.useState<FeedFilter>("all");
   const [activeTag, setActiveTag] = React.useState<string | null>(null);
+  const [composerOpen, setComposerOpen] = React.useState(false);
   const [composerMode, setComposerMode] = React.useState<ComposerMode>("post");
   const [body, setBody] = React.useState("");
   const [hashtagsInput, setHashtagsInput] = React.useState("");
@@ -401,6 +402,7 @@ export function FeedTab() {
       setAfterScore(null);
       setUploadFile(null);
       setComposerMode("post");
+      setComposerOpen(false);
     } catch (err) {
       setNotice(describeSocialError(err as { code?: string; message?: string }, locale));
     } finally {
@@ -513,238 +515,293 @@ export function FeedTab() {
     { id: "saved", label: L("Saved", "Zapisane") },
   ];
 
-  return (
-    <div className="mx-auto max-w-2xl space-y-4" data-testid="community-feed-tab">
-      {!usingCloud ? (
-        <Callout tone="neutral" title={L("Local Sandbox active", "Aktywny Lokalny Sandbox")}>
-          {L(
-            "Posts, likes, bookmarks, and comments work 100% offline on this device. Sign in when Cloud mode is configured to sync with the live community.",
-            "Posty, polubienia, zakładki i komentarze działają w 100% offline na tym urządzeniu. Zaloguj się w trybie Chmury, aby zsynchronizować się ze społecznością.",
-          )}
-        </Callout>
-      ) : null}
+  const openComposerWith = (mode: ComposerMode) => {
+    setComposerMode(mode);
+    setComposerOpen(true);
+  };
 
+  return (
+    <div className="mx-auto min-w-0 max-w-xl space-y-4" data-testid="community-feed-tab">
       {notice ? (
         <Callout tone="warn" title={L("Notice", "Informacja")}>
           {notice}
         </Callout>
       ) : null}
 
-      {/* Composer */}
+      {/* Compact Threads/Instagram-style collapsible composer */}
       <div data-testid="feed-composer">
-        <Panel className="space-y-4 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-ink">
-              {L("Share a progress update", "Udostępnij aktualizację postępów")}
-            </h2>
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                type="button"
-                size="xs"
-                variant={composerMode === "post" ? "primary" : "outline"}
-                onClick={() => setComposerMode("post")}
-              >
-                {L("Standard post", "Zwykły post")}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={composerMode === "beforeafter" ? "primary" : "outline"}
-                onClick={() => setComposerMode("beforeafter")}
-                leadingIcon={<GitCompareArrows className="h-3.5 w-3.5" aria-hidden />}
-              >
-                {L("Before / After", "Przed / Po")}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={composerMode === "scan" ? "primary" : "outline"}
-                onClick={() => setComposerMode("scan")}
-                leadingIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden />}
-              >
-                {L("Scan share", "Udostępnij skan")}
-              </Button>
-            </div>
-          </div>
-
-          <form onSubmit={(e) => void handleCreatePost(e)} className="space-y-3">
-            <Textarea
-              rows={3}
-              maxLength={MAX_POST_BODY_LENGTH}
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              placeholder={L(
-                "Share a skincare routine tweak, lighting tip, or measurable progress update… (use #tags)",
-                "Podziel się zmianą w pielęgnacji, wskazówką oświetleniową lub mierzalnym postępem… (użyj #tagów)",
-              )}
-              aria-label={L("Post body", "Treść posta")}
-            />
-
-            {composerMode === "beforeafter" ? (
-              <div className="space-y-3 rounded-2xl border border-line bg-raised p-3.5">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label={L("Before scan (optional)", "Skan Przed (opcjonalnie)")}>
-                    <Select
-                      aria-label={L("Before scan", "Skan Przed")}
-                      value={beforeScanId}
-                      onChange={(e) => void handleSelectBeforeAfterScan("before", e.target.value)}
-                    >
-                      <option value="">{L("Choose saved scan…", "Wybierz zapisany skan…")}</option>
-                      {analyses.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name || a.id}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label={L("After scan (optional)", "Skan Po (opcjonalnie)")}>
-                    <Select
-                      aria-label={L("After scan", "Skan Po")}
-                      value={afterScanId}
-                      onChange={(e) => void handleSelectBeforeAfterScan("after", e.target.value)}
-                    >
-                      <option value="">{L("Choose saved scan…", "Wybierz zapisany skan…")}</option>
-                      {analyses.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name || a.id}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <FileInput
-                    variant="button"
-                    accept="image/jpeg,image/png,image/webp"
-                    label={L("Upload Before photo", "Wgraj zdjęcie Przed")}
-                    onFiles={(files) => void handleCustomBeforeAfterPhoto("before", files)}
-                  />
-                  <FileInput
-                    variant="button"
-                    accept="image/jpeg,image/png,image/webp"
-                    label={L("Upload After photo", "Wgraj zdjęcie Po")}
-                    onFiles={(files) => void handleCustomBeforeAfterPhoto("after", files)}
-                  />
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <Field label={L("Timeframe", "Przedział czasu")}>
-                      <Input
-                        value={timeframe}
-                        onChange={(e) => setTimeframe(e.target.value)}
-                        placeholder={L("e.g. 12 weeks", "np. 12 tygodni")}
-                      />
-                    </Field>
-                  </div>
-                  <Field label={L("Before note", "Opis Przed")}>
-                    <Textarea
-                      rows={2}
-                      value={beforeNote}
-                      onChange={(e) => setBeforeNote(e.target.value)}
-                      placeholder={L("Lighting, posture, skin baseline…", "Światło, postawa, stan skóry…")}
-                    />
-                  </Field>
-                  <Field label={L("After note", "Opis Po")}>
-                    <Textarea
-                      rows={2}
-                      value={afterNote}
-                      onChange={(e) => setAfterNote(e.target.value)}
-                      placeholder={L(
-                        "Observable changes under the same lighting…",
-                        "Widoczne zmiany w tym samym świetle…",
-                      )}
-                    />
-                  </Field>
-                </div>
-
-                {(beforeImage || afterImage || beforeNote.trim() || afterNote.trim()) && (
-                  <BeforeAfterSlider
-                    beforeImage={beforeImage}
-                    afterImage={afterImage}
-                    beforeNote={beforeNote.trim() || undefined}
-                    afterNote={afterNote.trim() || undefined}
-                    timeframe={timeframe.trim() || undefined}
-                    beforeScore={beforeScore}
-                    afterScore={afterScore}
-                    scoreScale={beforeScore !== null && afterScore !== null ? "PSL" : null}
-                    testId="composer-before-after-preview"
-                  />
-                )}
+        <Panel className="overflow-hidden rounded-[26px] border border-line/70 bg-panel/90 p-3.5 shadow-sm backdrop-blur-xl sm:p-4">
+          {!composerOpen ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/12 text-xs font-semibold text-accent"
+                >
+                  {user?.email?.[0]?.toUpperCase() ?? "F"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => openComposerWith("post")}
+                  className="focusring min-h-[40px] min-w-0 flex-1 truncate rounded-full border border-line/75 bg-canvas/85 px-4 text-left text-sm text-muted transition-colors hover:border-accent/40 hover:text-ink"
+                >
+                  {L("Share a progress update or Before/After…", "Podziel się postępem lub efektem Przed/Po…")}
+                </button>
               </div>
-            ) : null}
-
-            {composerMode === "scan" ? (
-              <div className="space-y-2 rounded-xl border border-line bg-raised p-3">
-                {analyses.length > 0 ? (
-                  <Field label={L("Attach zero-photo scan summary", "Dołącz podsumowanie skanu (bez zdjęcia)")}>
-                    <Select
-                      aria-label={L("Choose analysis", "Wybierz analizę")}
-                      value={selectedAnalysisId || analyses[0].id}
-                      onChange={(e) => setSelectedAnalysisId(e.target.value)}
-                    >
-                      {analyses.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name || a.id}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                ) : (
-                  <p className="text-xs text-muted">
-                    {L(
-                      "No local scans saved yet. Run a scan in New Analysis to attach a zero-photo score card.",
-                      "Brak zapisanych lokalnych skanów. Wykonaj skan w Nowej Analizie, aby dołączyć kartę wyników.",
-                    )}
-                  </p>
-                )}
-              </div>
-            ) : null}
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-1 flex-wrap items-center gap-2">
-                <Input
-                  className="max-w-xs"
-                  value={hashtagsInput}
-                  onChange={(e) => setHashtagsInput(e.target.value)}
-                  placeholder={L("Hashtags: skincare, posture", "Tagi: skincare, postawa")}
-                  aria-label={L("Hashtags", "Hashtagi")}
-                />
-                {usingCloud && capabilities.writeSocial ? (
-                  <FileInput
-                    accept="image/jpeg,image/png,image/webp"
-                    label={L("Attach photo", "Dodaj zdjęcie")}
-                    fileName={uploadFile?.name}
-                    error={uploadError ?? undefined}
-                    onFiles={handleFileChange}
-                  />
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-xs text-muted">
-                    <ImageIcon className="h-3.5 w-3.5" aria-hidden />
-                    {L("Photo uploads require Cloud sign-in", "Wgrywanie zdjęć wymaga trybu Chmury")}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/55 pt-2.5">
+                <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="shrink-0 rounded-full"
+                    onClick={() => openComposerWith("beforeafter")}
+                    leadingIcon={<GitCompareArrows className="h-3.5 w-3.5 text-good" aria-hidden />}
+                  >
+                    {L("Before / After", "Przed / Po")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="shrink-0 rounded-full"
+                    onClick={() => openComposerWith("scan")}
+                    leadingIcon={<Sparkles className="h-3.5 w-3.5 text-measured" aria-hidden />}
+                  >
+                    {L("Scan share", "Karta skanu")}
+                  </Button>
+                </div>
+                {!usingCloud && (
+                  <span className="text-[11px] font-medium text-faint">
+                    {L("Local mode · offline", "Tryb lokalny · offline")}
                   </span>
                 )}
               </div>
-
-              <Button
-                type="submit"
-                variant="primary"
-                size="sm"
-                loading={posting}
-                leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
-              >
-                {L("Publish", "Opublikuj")}
-              </Button>
             </div>
-          </form>
+          ) : (
+            <div className="space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+                  <Button
+                    type="button"
+                    size="xs"
+                    className="shrink-0 rounded-full"
+                    variant={composerMode === "post" ? "primary" : "outline"}
+                    onClick={() => setComposerMode("post")}
+                  >
+                    {L("Post", "Post")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    className="shrink-0 rounded-full"
+                    variant={composerMode === "beforeafter" ? "primary" : "outline"}
+                    onClick={() => setComposerMode("beforeafter")}
+                    leadingIcon={<GitCompareArrows className="h-3.5 w-3.5" aria-hidden />}
+                  >
+                    {L("Before / After", "Przed / Po")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    className="shrink-0 rounded-full"
+                    variant={composerMode === "scan" ? "primary" : "outline"}
+                    onClick={() => setComposerMode("scan")}
+                    leadingIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden />}
+                  >
+                    {L("Scan share", "Karta skanu")}
+                  </Button>
+                </div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  className="rounded-full"
+                  aria-label={L("Close composer", "Zamknij edytor")}
+                  onClick={() => setComposerOpen(false)}
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </Button>
+              </div>
+
+              <form onSubmit={(e) => void handleCreatePost(e)} className="space-y-3">
+                <Textarea
+                  rows={3}
+                  maxLength={MAX_POST_BODY_LENGTH}
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  placeholder={L(
+                    "Share a skincare tweak, lighting tip, or measurable progress… (use #tags)",
+                    "Podziel się zmianą w rutynie, wskazówką lub postępem… (użyj #tagów)",
+                  )}
+                  aria-label={L("Post body", "Treść posta")}
+                />
+
+                {composerMode === "beforeafter" ? (
+                  <div className="space-y-3 rounded-2xl border border-line/75 bg-raised/70 p-3">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <Field label={L("Before scan (optional)", "Skan Przed (opcjonalnie)")}>
+                        <Select
+                          aria-label={L("Before scan", "Skan Przed")}
+                          value={beforeScanId}
+                          onChange={(e) => void handleSelectBeforeAfterScan("before", e.target.value)}
+                        >
+                          <option value="">{L("Choose saved scan…", "Wybierz zapisany skan…")}</option>
+                          {analyses.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name || a.id}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <Field label={L("After scan (optional)", "Skan Po (opcjonalnie)")}>
+                        <Select
+                          aria-label={L("After scan", "Skan Po")}
+                          value={afterScanId}
+                          onChange={(e) => void handleSelectBeforeAfterScan("after", e.target.value)}
+                        >
+                          <option value="">{L("Choose saved scan…", "Wybierz zapisany skan…")}</option>
+                          {analyses.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name || a.id}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <FileInput
+                        variant="button"
+                        accept="image/jpeg,image/png,image/webp"
+                        label={L("Upload Before photo", "Wgraj zdjęcie Przed")}
+                        onFiles={(files) => void handleCustomBeforeAfterPhoto("before", files)}
+                      />
+                      <FileInput
+                        variant="button"
+                        accept="image/jpeg,image/png,image/webp"
+                        label={L("Upload After photo", "Wgraj zdjęcie Po")}
+                        onFiles={(files) => void handleCustomBeforeAfterPhoto("after", files)}
+                      />
+                    </div>
+
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <Field label={L("Timeframe", "Przedział czasu")}>
+                          <Input
+                            value={timeframe}
+                            onChange={(e) => setTimeframe(e.target.value)}
+                            placeholder={L("e.g. 12 weeks", "np. 12 tygodni")}
+                          />
+                        </Field>
+                      </div>
+                      <Field label={L("Before note", "Opis Przed")}>
+                        <Textarea
+                          rows={2}
+                          value={beforeNote}
+                          onChange={(e) => setBeforeNote(e.target.value)}
+                          placeholder={L("Lighting, posture, skin baseline…", "Światło, postawa, stan skóry…")}
+                        />
+                      </Field>
+                      <Field label={L("After note", "Opis Po")}>
+                        <Textarea
+                          rows={2}
+                          value={afterNote}
+                          onChange={(e) => setAfterNote(e.target.value)}
+                          placeholder={L("Changes under the same lighting…", "Zmiany w tym samym świetle…")}
+                        />
+                      </Field>
+                    </div>
+
+                    {(beforeImage || afterImage || beforeNote.trim() || afterNote.trim()) && (
+                      <BeforeAfterSlider
+                        beforeImage={beforeImage}
+                        afterImage={afterImage}
+                        beforeNote={beforeNote.trim() || undefined}
+                        afterNote={afterNote.trim() || undefined}
+                        timeframe={timeframe.trim() || undefined}
+                        beforeScore={beforeScore}
+                        afterScore={afterScore}
+                        scoreScale={beforeScore !== null && afterScore !== null ? "PSL" : null}
+                        testId="composer-before-after-preview"
+                      />
+                    )}
+                  </div>
+                ) : null}
+
+                {composerMode === "scan" ? (
+                  <div className="space-y-2 rounded-2xl border border-line/75 bg-raised/70 p-3">
+                    {analyses.length > 0 ? (
+                      <Field label={L("Attach zero-photo scan summary", "Dołącz podsumowanie skanu (bez zdjęcia)")}>
+                        <Select
+                          aria-label={L("Choose analysis", "Wybierz analizę")}
+                          value={selectedAnalysisId || analyses[0].id}
+                          onChange={(e) => setSelectedAnalysisId(e.target.value)}
+                        >
+                          {analyses.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name || a.id}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    ) : (
+                      <p className="text-xs text-muted">
+                        {L(
+                          "No local scans saved yet. Run a scan in New Analysis to attach a zero-photo score card.",
+                          "Brak zapisanych lokalnych skanów. Wykonaj skan, aby dołączyć kartę wyników.",
+                        )}
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <Input
+                      className="min-w-0 flex-1 sm:max-w-[220px]"
+                      value={hashtagsInput}
+                      onChange={(e) => setHashtagsInput(e.target.value)}
+                      placeholder={L("Tags: skincare, posture", "Tagi: skincare, postawa")}
+                      aria-label={L("Hashtags", "Hashtagi")}
+                    />
+                    {usingCloud && capabilities.writeSocial ? (
+                      <FileInput
+                        accept="image/jpeg,image/png,image/webp"
+                        label={L("Attach photo", "Dodaj zdjęcie")}
+                        fileName={uploadFile?.name}
+                        error={uploadError ?? undefined}
+                        onFiles={handleFileChange}
+                      />
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted">
+                        <ImageIcon className="h-3.5 w-3.5" aria-hidden />
+                        {L("Local offline post", "Wpis lokalny offline")}
+                      </span>
+                    )}
+                  </div>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    className="rounded-full px-4"
+                    loading={posting}
+                    leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
+                  >
+                    {L("Publish", "Opublikuj")}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          )}
         </Panel>
       </div>
 
-      {/* Filter bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Single-row scrollable pill filter bar */}
+      <div className="flex min-w-0 items-center justify-between gap-2">
         <div
-          className="flex flex-wrap items-center gap-1.5"
+          className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5"
           role="group"
           aria-label={L("Feed filter", "Filtr tablicy")}
         >
@@ -753,6 +810,7 @@ export function FeedTab() {
               key={btn.id}
               type="button"
               size="xs"
+              className="min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-3.5"
               variant={filter === btn.id ? "primary" : "outline"}
               onClick={() => setFilter(btn.id)}
             >
@@ -762,7 +820,7 @@ export function FeedTab() {
         </div>
 
         {activeTag ? (
-          <Badge tone="accent" className="gap-1">
+          <Badge tone="accent" className="shrink-0 gap-1">
             #{activeTag}
             <button
               type="button"
