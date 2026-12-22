@@ -7,7 +7,11 @@ import { cn } from "@/lib/utils";
 import { WORKSPACE_NAV, analysisNav, analysisSecondaryNav, isNavItemActive, localizedNavLabel } from "./navigation";
 import { NAV_ICONS } from "./navIcons";
 
-/** Phones: 5 thumb-reachable slots — Home, Scan, AI, Community + More (or 4 analysis steps + More). */
+const MOBILE_SHORT_LABELS: Record<string, { en: string; pl: string }> = {
+  "/community": { en: "Feed", pl: "Feed" },
+};
+
+/** Phones: 5 thumb-reachable slots — Home, Scan, AI, Feed + Profile (or 4 analysis steps + More). */
 export const BottomNav = ({ onMore, moreOpen }: { onMore: () => void; moreOpen: boolean }) => {
   const pathname = useLocation().pathname;
   const reduced = useReducedMotion();
@@ -25,22 +29,25 @@ export const BottomNav = ({ onMore, moreOpen }: { onMore: () => void; moreOpen: 
   return (
     <nav
       aria-label={pickLocale(locale, { en: "Main", pl: "Nawigacja główna" })}
-      className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 lg:hidden"
+      className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-30 px-2.5 lg:hidden"
       style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
     >
-      <div className="pointer-events-auto mx-auto flex max-w-md items-center justify-between rounded-[26px] border border-white/60 bg-panel/75 px-1.5 py-1.5 shadow-[0_8px_30px_rgba(15,23,42,0.12)] backdrop-blur-2xl">
+      <div className="pointer-events-auto mx-auto flex max-w-md items-center justify-between rounded-[26px] border border-white/60 bg-panel/75 px-1 py-1.5 shadow-[0_8px_30px_rgba(15,23,42,0.12)] backdrop-blur-2xl">
         <LayoutGroup id="bottom-nav">
           {items.map((item) => {
             const Icon = NAV_ICONS[item.icon] ?? NAV_ICONS.LayoutDashboard;
             const active = isNavItemActive(item, pathname, siblings);
-            const label = localizedNavLabel(item.href, item.label, locale);
+            const shortOverride = MOBILE_SHORT_LABELS[item.href];
+            const label = shortOverride
+              ? pickLocale(locale, shortOverride)
+              : localizedNavLabel(item.href, item.label, locale);
             return (
               <Link
                 key={item.href}
                 to={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "focusring relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-2xs font-medium transition-colors",
+                  "focusring relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[11px] font-medium leading-tight transition-colors",
                   active ? "text-ink" : "text-muted",
                 )}
               >

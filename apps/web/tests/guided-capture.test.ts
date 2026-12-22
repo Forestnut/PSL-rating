@@ -3,12 +3,18 @@ import type { PixelStats } from "@facelab/domain/analysis/quality";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 import {
   AUTO_CAPTURE_STABLE_FRAMES,
+  SWEEP_RING_SECTORS,
   SWEEP_STEPS,
+  advanceContinuousSweep,
+  classifyContinuousPoseBucket,
+  createContinuousSweepState,
   evaluateGuidedFrame,
   evaluateSweepFrame,
   faceBoxFromPoints,
   fuseMultiAngleMesh3d,
   nextStableCount,
+  projectArMeshPoint,
+  scoreSweepKeyframe,
 } from "../src/lib/guidedCapture";
 import { faceCutoutClipPath } from "../src/lib/faceCutout";
 
@@ -307,5 +313,112 @@ describe("5-step multi-angle sweep and face cutout", () => {
     };
     expect(faceCutoutClipPath(sparseSet, { width: 1000, height: 1000 })).toMatch(/^polygon\(/);
     expect(faceCutoutClipPath(null)).toBeNull();
+  });
+});
+
+describe("continuous live 3D sweep and AR mesh projection", () => {
+  it("continuously fills radial ring sectors and completes through front, left, right, up, and down", () => {
+    let state = createContinuousSweepState();
+    expect(state.ringSectors).toHaveLength(SWEEP_RING_SECTORS);
+    expect(state.progress).toBe(0);
+    expect(state.nextDirection).toBe("center");
+
+    // 3 frontal frames lock center
+    for (let i = 0; i < 3; i++) {
+      const res = advanceContinuousSweep(state, {
+        faceCount: 1,
+        box: GOOD_BOX,
+        pose: { yaw: 1, pitch: 0, roll: 0 },
+        stats: GOOD_STATS,
+        locale: "pl",
+      });
+      state = res.state;
+      expect(res.bucket).toBe("front");
+      expect(res.frameQuality).toBeGreaterThan(60);
+    }
+    expect(state.milestones.front).toBe(true);
+    expect(state.nextDirection).toBe("left");
+
+    // Turn left (fills 9 o'clock sector 18)
+    for (let i = 0; i < 2; i++) {
+      const res = advanceContinuousSweep(state, {
+        faceCount: 1,
+        box: GOOD_BOX,
+        pose: { yaw: -30, pitch: 0, roll: 1 },
+        stats: GOOD_STATS,
+      });
+      state = res.state;
+      expect(res.bucket).toBe("threeQuarterLeft");
+    }
+    expect(state.milestones.left).toBe(true);
+    expect(state.ringSectors[18]).toBe(true);
+    expect(state.nextDirection).toBe("right");
+
+    // Turn right (fills 3 o'clock sector 6)
+    for (let i = 0; i < 2; i++) {
+      const res = advanceContinuousSweep(state, {
+        faceCount: 1,
+        box: GOOD_BOX,
+        pose: { yaw: 30, pitch: 0, roll: -1 },
+        stats: GOOD_STATS,
+      });
+      state = res.state;
+      expect(res.bucket).toBe("threeQuarterRight");
+    }
+    expect(state.milestones.right).toBe(true);
+    expect(state.ringSectors[6]).toBe(true);
+    expect(state.nextDirection).toBe("up");
+
+    // Tilt slightly up (fills 12 o'clock sector 0)
+    for (let i = 0; i < 2; i++) {
+      state = advanceContinuousSweep(state, {
+        faceCount: 1,
+        box: GOOD_BOX,
+        pose: { yaw: 0, pitch: 10, roll: 0 },
+        stats: GOOD_STATS,
+      }).state;
+    }
+    expect(state.milestones.up).toBe(true);
+    expect(state.ringSectors[0]).toBe(true);
+    expect(state.nextDirection).toBe("down");
+
+    // Tilt slightly down (fills 6 o'clock sector 12 and completes scan)
+    for (let i = 0; i < 2; i++) {
+      state = advanceContinuousSweep(state, {
+        faceCount: 1,
+        box: GOOD_BOX,
+        pose: { yaw: 0, pitch: -10, roll: 0 },
+        stats: GOOD_STATS,
+      }).state;
+    }
+    expect(state.milestones.down).toBe(true);
+    expect(state.complete).toBe(true);
+    expect(state.progress).toBe(1);
+    expect(state.nextDirection).toBe("done");
+    expect(state.ringSectors.every(Boolean)).toBe(true);
+  });
+
+  it("classifies continuous pose buckets and penalizes non-neutral keyframe scores", () => {
+    expect(classifyContinuousPoseBucket({ yaw: 0, pitch: 0, roll: 0 })).toBe("front");
+    expect(classifyContinuousPoseBucket({ yaw: -32, pitch: 2, roll: 0 })).toBe("threeQuarterLeft");
+    expect(classifyContinuousPoseBucket({ yaw: 32, pitch: -2, roll: 0 })).toBe("threeQuarterRight");
+    expect(classifyContinuousPoseBucket({ yaw: -60, pitch: 0, roll: 0 })).toBe("sideLeft");
+    expect(classifyContinuousPoseBucket({ yaw: 60, pitch: 0, roll: 0 })).toBe("sideRight");
+
+    const neutralScore = scoreSweepKeyframe({ yaw: 0, pitch: 0, roll: 0 }, GOOD_STATS, "front", true);
+    const smilingScore = scoreSweepKeyframe({ yaw: 0, pitch: 0, roll: 0 }, GOOD_STATS, "front", false);
+    expect(neutralScore).toBeGreaterThan(smilingScore);
+  });
+
+  it("projects normalized AR mesh points with object-cover cropping and selfie mirroring", () => {
+    // 16:9 video (1280x720) rendered into 3:4 portrait canvas (300x400): height-fitted, horizontally cropped
+    const center = projectArMeshPoint(0.5, 0.5, 1280, 720, 300, 400, false);
+    expect(center.x).toBeCloseTo(150);
+    expect(center.y).toBeCloseTo(200);
+
+    const leftUnmirrored = projectArMeshPoint(0.4, 0.5, 1280, 720, 300, 400, false);
+    const leftMirrored = projectArMeshPoint(0.4, 0.5, 1280, 720, 300, 400, true);
+    expect(leftUnmirrored.x).toBeLessThan(150);
+    expect(leftMirrored.x).toBeCloseTo(300 - leftUnmirrored.x);
   });
 });

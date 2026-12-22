@@ -29,7 +29,7 @@ import type { ViewType } from "@facelab/domain/landmarks/types";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 import { LANDMARK_BY_ID } from "@facelab/domain/landmarks/catalog";
 import { has3dPreview } from "@facelab/domain/geometry/mesh3d";
-import { FaceMesh3D } from "./FaceMesh3D";
+import { FaceMesh3D, type FaceMesh3DProps } from "./FaceMesh3D";
 import { focusOf, frameFor } from "./model";
 import { pickLocale, useLocale } from "@/lib/i18n";
 import { localizeMetricGroup, localizeMetricLabel, localizeScoreBand } from "@/lib/metricLabels";
@@ -99,6 +99,7 @@ export const FaceStage = ({
   image,
   imageUrl,
   landmarkSet,
+  auxiliaryTextures,
   overlay,
   caption,
   title,
@@ -109,6 +110,7 @@ export const FaceStage = ({
   image: { width: number; height: number; rotation: number } | null;
   imageUrl: string | null;
   landmarkSet: LandmarkSet | undefined;
+  auxiliaryTextures?: FaceMesh3DProps["auxiliaryTextures"];
   overlay: MetricOverlay | null;
   caption?: string;
   title: string;
@@ -276,6 +278,7 @@ export const FaceStage = ({
           imageHeight={image.height}
           imageUrl={imageUrl}
           imageRotation={image.rotation}
+          auxiliaryTextures={auxiliaryTextures}
           selectedLandmarkIds={selectedLandmarkIds}
           showDiagnostics={expertMode}
           onBack={() => setShow3d(false)}

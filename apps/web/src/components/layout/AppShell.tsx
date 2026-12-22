@@ -23,10 +23,10 @@ export const AppShell = ({ children }: { children: React.ReactNode }) => {
       <Sidebar />
       <TopNav />
       <SaveConflictNotice />
-      {/* Room under the floating bar on a phone, where it covers the foot of every page. */}
+      {/* Generous clearance under the floating mobile BottomNav (including safe-area inset) so bottom buttons are never covered. */}
       <motion.main
         key={pathname}
-        className="min-w-0 flex-1 pb-24 lg:pb-6"
+        className="min-w-0 flex-1 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-8"
         initial={reduced ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22, ease: [0.2, 0.7, 0.2, 1] }}

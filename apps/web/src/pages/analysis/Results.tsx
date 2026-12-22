@@ -8,6 +8,7 @@ import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
 import { FaceStage } from "@/components/results/FaceStage";
+import { detectAngleTextureSide } from "@/components/results/mesh3dWebgl";
 import { ParameterList } from "@/components/results/ParameterList";
 import { ScoreCard, ScoreStrip, type ScoreCardData } from "@/components/results/ScoreCards";
 import { VisualCuesCard } from "@/components/results/VisualCuesCard";
@@ -217,6 +218,31 @@ const ResultsContent = ({ id }: { id: string }) => {
   const imageUrl = useImageUrl(image?.blobId);
   const frontImage = analysis?.images.find((i) => i.role === "front");
   const frontImageUrl = useImageUrl(frontImage?.blobId);
+  const frontMeshAngles = analysis?.landmarkSets.front?.mesh3dAngles;
+  const threeQuarterImage = analysis?.images.find((i) => i.role === "threeQuarter");
+  const threeQuarterMesh = analysis?.landmarkSets.threeQuarter?.mesh3d;
+  const leftAuxUrl = useImageUrl(frontMeshAngles?.left?.blobId);
+  const rightAuxUrl = useImageUrl(frontMeshAngles?.right?.blobId);
+  const threeQuarterImageUrl = useImageUrl(threeQuarterImage?.blobId);
+  const auxiliaryTextures = React.useMemo(() => {
+    let left =
+      leftAuxUrl && frontMeshAngles?.left?.uvs && frontMeshAngles.left.uvs.length >= 468
+        ? { imageUrl: leftAuxUrl, uvs: frontMeshAngles.left.uvs }
+        : null;
+    let right =
+      rightAuxUrl && frontMeshAngles?.right?.uvs && frontMeshAngles.right.uvs.length >= 468
+        ? { imageUrl: rightAuxUrl, uvs: frontMeshAngles.right.uvs }
+        : null;
+    // Fallback for gallery uploads or video scans with a single 3/4 photo: detect cheek side automatically.
+    if (threeQuarterImageUrl && threeQuarterMesh && threeQuarterMesh.length >= 468 && (!left || !right)) {
+      const detectedSide = detectAngleTextureSide(threeQuarterMesh);
+      const uvs = threeQuarterMesh.slice(0, 468).map(([u, v]) => [u, v] as [number, number]);
+      if (detectedSide === "left" && !left) left = { imageUrl: threeQuarterImageUrl, uvs };
+      else if (detectedSide === "right" && !right) right = { imageUrl: threeQuarterImageUrl, uvs };
+    }
+    if (!left && !right) return undefined;
+    return { left, right };
+  }, [leftAuxUrl, rightAuxUrl, frontMeshAngles, threeQuarterImageUrl, threeQuarterMesh]);
   const overlay = React.useMemo(
     () => (selected ? overlayFor(selected.metricId, computation?.resolvers[view]) : null),
     [selected, computation, view],
@@ -363,6 +389,7 @@ const ResultsContent = ({ id }: { id: string }) => {
             image={image ? { width: image.width, height: image.height, rotation: image.transform.rotation } : null}
             imageUrl={imageUrl}
             landmarkSet={analysis.landmarkSets[view]}
+            auxiliaryTextures={view === "front" ? auxiliaryTextures : undefined}
             overlay={overlay}
             overview={overview}
             caption={overlay?.caption}

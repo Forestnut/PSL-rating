@@ -1,35 +1,103 @@
 import * as React from "react";
-import { ArrowLeft, ArrowRight, Camera, Check, RefreshCw, SkipForward, SlidersHorizontal, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Camera,
+  Check,
+  RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { Modal } from "@/components/ui/Overlay";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
 import { FileInput, SegmentedControl, Switch } from "@/components/ui/Controls";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { detectLandmarks } from "@/lib/detection";
 import { createVideoLandmarkerSession, type VideoLandmarkerSession } from "@/lib/videoDetection";
 import {
   AUTO_CAPTURE_STABLE_FRAMES,
-  SWEEP_STEPS,
-  SWEEP_STEP_SPECS,
+  SWEEP_RING_SECTORS,
+  advanceContinuousSweep,
+  createContinuousSweepState,
   evaluateGuidedFrame,
-  evaluateSweepFrame,
   faceBoxFromPoints,
   nextStableCount,
+  projectArMeshPoint,
   type CaptureMode,
+  type ContinuousSweepBucket,
+  type ContinuousSweepDirection,
+  type ContinuousSweepState,
   type GuidedEvaluation,
   type SweepStepId,
-  type TurnDirection,
 } from "@/lib/guidedCapture";
 import { canvasToBlob, pixelStats } from "@/lib/image";
 import { pickLocale, useLocale, type Locale } from "@/lib/i18n";
 import { useSettingsStore } from "@/store/settings";
 import { cn } from "@/lib/utils";
+import { analysePixels, type PixelStats } from "@facelab/domain/analysis/quality";
 import type { HeadPose } from "@facelab/domain/analysis/types";
+import { MESH_CONTOURS } from "@facelab/domain/geometry/mesh3d";
+import { CANONICAL_FACE_TRIANGLES } from "@facelab/domain/geometry/mesh3dTopology";
 import { stabilizeLandmarkFrames, type LandmarkFrameInput } from "@facelab/domain/landmarks/stabilize";
-import type { LandmarkSet } from "@facelab/domain/landmarks/types";
+import type { LandmarkSet, ViewType } from "@facelab/domain/landmarks/types";
 
 const STABILIZE_BUFFER_MAX = 8;
 const CHECK_ORDER = ["face", "framing", "angle", "lighting", "sharpness"] as const;
 const RING_TICKS = 60;
+const AR_FRAME_INTERVAL_MS = 42;
+const PIXEL_STATS_INTERVAL_MS = 280;
+const KEYFRAME_CAPTURE_COOLDOWN_MS = 320;
+const AR_DOT_INDICES: readonly number[] = [
+  10, 151, 9, 8, 168, 6, 197, 195, 5, 4, 1, 2, 164, 0, 17, 152, 33, 133, 159, 145, 263, 362, 386, 374, 70, 105, 107,
+  300, 334, 336, 61, 291, 13, 14, 129, 358, 234, 93, 132, 58, 172, 136, 150, 149, 176, 148, 454, 323, 361, 288, 397,
+  365, 379, 378, 400, 377, 127, 162, 21, 54, 103, 67, 109, 356, 389, 251, 284, 332, 297, 338, 116, 123, 147, 213, 192,
+  345, 352, 376, 433, 416,
+];
+
+const DEFAULT_PIXEL_STATS: PixelStats = {
+  laplacianVariance: 160,
+  meanLuma: 128,
+  clippedHighlights: 0,
+  clippedShadows: 0,
+  contrast: 48,
+  width: 160,
+  height: 160,
+};
+
+const BUCKET_TARGET_VIEW: Record<ContinuousSweepBucket, ViewType> = {
+  front: "front",
+  threeQuarterLeft: "threeQuarter",
+  threeQuarterRight: "threeQuarter",
+  sideLeft: "side",
+  sideRight: "side",
+};
+
+const BUCKET_CAPTURE_MODE: Record<ContinuousSweepBucket, CaptureMode> = {
+  front: "front",
+  threeQuarterLeft: "front",
+  threeQuarterRight: "front",
+  sideLeft: "side",
+  sideRight: "side",
+};
+
+const ALL_BUCKETS: readonly ContinuousSweepBucket[] = [
+  "front",
+  "threeQuarterLeft",
+  "threeQuarterRight",
+  "sideLeft",
+  "sideRight",
+];
+
+interface KeyframeSnapshot {
+  file: File;
+  score: number;
+  pose: HeadPose | null;
+  capturedAt: number;
+}
 
 export interface GuidedCaptureItem {
   file: File;
@@ -105,22 +173,150 @@ export function describeCameraError(
   }
 }
 
-/** 60-tick radial Apple FaceID-style progress ring with directional head-turn arc cue. */
+function sampleVideoPixelStats(video: HTMLVideoElement, scratchCanvas: HTMLCanvasElement | null): PixelStats | null {
+  if (!scratchCanvas || video.videoWidth <= 0 || video.videoHeight <= 0) return null;
+  const maxEdge = 160;
+  const scale = Math.min(1, maxEdge / Math.max(video.videoWidth, video.videoHeight));
+  const w = Math.max(24, Math.round(video.videoWidth * scale));
+  const h = Math.max(24, Math.round(video.videoHeight * scale));
+  if (scratchCanvas.width !== w || scratchCanvas.height !== h) {
+    scratchCanvas.width = w;
+    scratchCanvas.height = h;
+  }
+  const ctx = scratchCanvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+  return analysePixels(data, w, h);
+}
+
+/** Draws lightweight real-time AR facial contours, subtle mesh links, and tracking dots onto the video preview. */
+function drawLiveArMesh(
+  canvas: HTMLCanvasElement,
+  mesh3d: readonly (readonly [number, number, number])[] | null,
+  smoothedRef: React.MutableRefObject<[number, number][] | null>,
+  videoWidth: number,
+  videoHeight: number,
+  mirrored: boolean,
+  progress: number,
+  complete: boolean,
+) {
+  const rect = canvas.getBoundingClientRect();
+  const cw = Math.max(1, Math.round(rect.width));
+  const ch = Math.max(1, Math.round(rect.height));
+  const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const targetW = Math.round(cw * dpr);
+  const targetH = Math.round(ch * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+
+  if (!mesh3d || mesh3d.length < 468 || videoWidth <= 0 || videoHeight <= 0) {
+    smoothedRef.current = null;
+    return;
+  }
+
+  // Smooth raw normalized positions via EMA so live AR tracking stays steady without jitter.
+  const prev = smoothedRef.current;
+  const alpha = 0.52;
+  const smoothed: [number, number][] = new Array(468);
+  for (let i = 0; i < 468; i++) {
+    const cur = mesh3d[i]!;
+    if (prev && prev[i]) {
+      smoothed[i] = [prev[i]![0] + (cur[0] - prev[i]![0]) * alpha, prev[i]![1] + (cur[1] - prev[i]![1]) * alpha];
+    } else {
+      smoothed[i] = [cur[0], cur[1]];
+    }
+  }
+  smoothedRef.current = smoothed;
+
+  const projected: { x: number; y: number }[] = new Array(468);
+  for (let i = 0; i < 468; i++) {
+    const pt = smoothed[i]!;
+    projected[i] = projectArMeshPoint(pt[0], pt[1], videoWidth, videoHeight, cw, ch, mirrored);
+  }
+
+  const emeraldMix = complete ? 1 : Math.max(0, Math.min(1, progress));
+  const r = Math.round(56 + (52 - 56) * emeraldMix);
+  const g = Math.round(189 + (211 - 189) * emeraldMix);
+  const b = Math.round(248 + (153 - 248) * emeraldMix);
+
+  // 1. Subtle lightweight triangulated AR mesh web (strided to stay airy and fast).
+  ctx.beginPath();
+  ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.16)`;
+  ctx.lineWidth = 0.7;
+  for (let t = 0; t < CANONICAL_FACE_TRIANGLES.length; t += 2) {
+    const [aIdx, bIdx, cIdx] = CANONICAL_FACE_TRIANGLES[t]!;
+    const pa = projected[aIdx]!;
+    const pb = projected[bIdx]!;
+    const pc = projected[cIdx]!;
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.lineTo(pc.x, pc.y);
+    ctx.closePath();
+  }
+  ctx.stroke();
+
+  // 2. Crisp facial contour paths (oval, brows, eyes, nose, lips, midline).
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const contour of MESH_CONTOURS) {
+    const isFeature = contour.id.includes("eye") || contour.id.includes("lips") || contour.id === "nose-bridge";
+    ctx.strokeStyle = isFeature ? `rgba(${r}, ${g}, ${b}, 0.72)` : `rgba(226, 232, 240, 0.56)`;
+    ctx.lineWidth = contour.id === "face-oval" ? 1.5 : isFeature ? 1.25 : 1.0;
+    ctx.beginPath();
+    contour.indices.forEach((vIdx, idx) => {
+      const p = projected[vIdx];
+      if (!p) return;
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    if (contour.closed) ctx.closePath();
+    ctx.stroke();
+  }
+
+  // 3. Luminous micro-dots across key facial anchor points.
+  ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.92)`;
+  for (const vIdx of AR_DOT_INDICES) {
+    const p = projected[vIdx];
+    if (!p) continue;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+const DIRECTION_ARC_PATH: Partial<Record<ContinuousSweepDirection, string>> = {
+  left: "M 122 44 A 124 124 0 0 0 122 276",
+  right: "M 198 44 A 124 124 0 0 1 198 276",
+  up: "M 76 76 A 124 124 0 0 1 244 76",
+  down: "M 76 244 A 124 124 0 0 0 244 244",
+};
+
+/** 60-tick radial Apple FaceID-style progress ring with continuous sector illumination and directional arc cue. */
 function FaceIdRing({
   progress,
   ready,
   captured,
   mode,
   direction = "center",
+  sectorMask,
 }: {
   progress: number;
   ready: boolean;
   captured: boolean;
   mode: CaptureMode;
-  direction?: TurnDirection;
+  direction?: ContinuousSweepDirection;
+  sectorMask?: readonly boolean[];
 }) {
   const clamped = Math.max(0, Math.min(1, progress));
   const litTicks = captured ? RING_TICKS : Math.round(clamped * RING_TICKS);
+  const arcPath = !captured ? DIRECTION_ARC_PATH[direction] : undefined;
 
   return (
     <svg
@@ -135,34 +331,39 @@ function FaceIdRing({
       <ellipse
         cx="160"
         cy="160"
-        rx={mode === "front" ? 90 : 78}
-        ry="116"
+        rx={mode === "front" ? 88 : 76}
+        ry="114"
         fill="none"
-        stroke={captured ? "#34d399" : ready ? "#34d399" : "rgba(255,255,255,0.34)"}
+        stroke={captured ? "#34d399" : ready ? "rgba(52,211,153,0.72)" : "rgba(255,255,255,0.28)"}
         strokeWidth="1.5"
         strokeDasharray={ready || captured ? undefined : "5 7"}
         className="transition-colors duration-300"
       />
-      {direction !== "center" && !captured && (
+      {arcPath && (
         <path
-          d={direction === "left" ? "M 160 36 A 124 124 0 0 0 56 154" : "M 160 36 A 124 124 0 0 1 264 154"}
+          d={arcPath}
           fill="none"
           stroke={ready ? "#34d399" : "#38bdf8"}
-          strokeWidth="4"
+          strokeWidth="3.5"
           strokeLinecap="round"
-          strokeDasharray="12 10"
+          strokeDasharray="10 10"
           className="animate-pulse"
         />
       )}
       {Array.from({ length: RING_TICKS }, (_, idx) => {
         const angle = (idx / RING_TICKS) * Math.PI * 2 - Math.PI / 2;
-        const inner = idx < litTicks ? 129 : 133;
-        const outer = idx < litTicks ? 148 : 144;
+        const sectorIdx = sectorMask ? Math.floor((idx / RING_TICKS) * sectorMask.length) % sectorMask.length : -1;
+        const active = captured
+          ? true
+          : sectorMask
+            ? Boolean(sectorMask[sectorIdx]) || idx < Math.round(clamped * RING_TICKS * 0.35)
+            : idx < litTicks;
+        const inner = active ? 129 : 134;
+        const outer = active ? 148 : 144;
         const x1 = 160 + Math.cos(angle) * inner;
         const y1 = 160 + Math.sin(angle) * inner;
         const x2 = 160 + Math.cos(angle) * outer;
         const y2 = 160 + Math.sin(angle) * outer;
-        const active = idx < litTicks;
         return (
           <line
             key={idx}
@@ -170,8 +371,10 @@ function FaceIdRing({
             y1={y1}
             x2={x2}
             y2={y2}
-            stroke={active ? (captured || ready ? "#34d399" : "#38bdf8") : "rgba(255,255,255,0.22)"}
-            strokeWidth={active ? 3.2 : 2}
+            stroke={
+              active ? (captured || sectorMask ? "#34d399" : ready ? "#34d399" : "#38bdf8") : "rgba(255,255,255,0.2)"
+            }
+            strokeWidth={active ? 3.2 : 1.9}
             strokeLinecap="round"
             className="transition-all duration-150"
           />
@@ -194,33 +397,48 @@ export function GuidedCamera({
   initialMode?: CaptureMode;
   /** Renders inline inside the Live Scan stage instead of inside a modal dialog. */
   inline?: boolean;
-  /** Auto-advances through the 5-step multi-angle sweep: Front → 3/4 L → 3/4 R → Profile L → Profile R. */
+  /** Runs a continuous FaceID-style live 3D sweep (Front → Left → Right → Up/Down) without manual shutter clicks. */
   sweep?: boolean;
   onCancel: () => void;
   onCapture: (file: File, mode: CaptureMode, stabilizedSet?: LandmarkSet) => void | Promise<void>;
   onSweepComplete?: (captures: GuidedCaptureItem[]) => void | Promise<void>;
 }) {
+  const expertMode = useExpertMode();
   const locale = useLocale();
   const L = React.useCallback(<T,>(en: T, pl: T): T => pickLocale(locale, { en, pl }), [locale]);
 
   const detection = useSettingsStore((s) => s.settings.detection);
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const arCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const statsCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const smoothedArRef = React.useRef<[number, number][] | null>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
   const videoSessionRef = React.useRef<VideoLandmarkerSession | null>(null);
   const frameBufferRef = React.useRef<LandmarkFrameInput[]>([]);
-  const recentYawRef = React.useRef<number | null>(null);
+  const bucketBuffersRef = React.useRef<Record<ContinuousSweepBucket, LandmarkFrameInput[]>>({
+    front: [],
+    threeQuarterLeft: [],
+    threeQuarterRight: [],
+    sideLeft: [],
+    sideRight: [],
+  });
+  const pitchFramesRef = React.useRef<LandmarkFrameInput[]>([]);
+  const keyframesRef = React.useRef<Partial<Record<ContinuousSweepBucket, KeyframeSnapshot>>>({});
+  const snapshotBusyRef = React.useRef<Set<ContinuousSweepBucket>>(new Set());
+  const sweepStateRef = React.useRef<ContinuousSweepState>(createContinuousSweepState());
+  const finalizingSweepRef = React.useRef(false);
   const busyCheckRef = React.useRef(false);
   const requestIdRef = React.useRef(0);
   const openRef = React.useRef(open);
   openRef.current = open;
 
   const [mode, setMode] = React.useState<CaptureMode>(initialMode);
-  const [sweepStepIndex, setSweepStepIndex] = React.useState(0);
   const [facing, setFacing] = React.useState<"user" | "environment">("user");
   const [autoCapture, setAutoCapture] = React.useState(sweep || initialMode === "front");
   const [cameraError, setCameraError] = React.useState<string | null>(null);
   const [cameraReady, setCameraReady] = React.useState(false);
   const [startingCamera, setStartingCamera] = React.useState(false);
+  const [detectorUnavailable, setDetectorUnavailable] = React.useState(false);
   const [evaluation, setEvaluation] = React.useState<GuidedEvaluation | null>(null);
   const [stableCount, setStableCount] = React.useState(0);
   const [livePose, setLivePose] = React.useState<HeadPose | null>(null);
@@ -228,13 +446,18 @@ export function GuidedCamera({
   const [bufferedFrames, setBufferedFrames] = React.useState(0);
   const [capturing, setCapturing] = React.useState(false);
   const [showAngles, setShowAngles] = React.useState(false);
-  const [sweepCaptures, setSweepCaptures] = React.useState<GuidedCaptureItem[]>([]);
+  const [sweepState, setSweepState] = React.useState<ContinuousSweepState>(() => createContinuousSweepState());
+  const [sweepPrompt, setSweepPrompt] = React.useState<string>("");
+  const [sweepTrackingOk, setSweepTrackingOk] = React.useState(false);
+  const [capturedBucketsCount, setCapturedBucketsCount] = React.useState(0);
   const [flashDone, setFlashDone] = React.useState(false);
 
-  const activeStep: SweepStepId = SWEEP_STEPS[sweepStepIndex] ?? "front";
-  const activeSpec = SWEEP_STEP_SPECS[activeStep];
-  const effectiveMode: CaptureMode = sweep ? activeSpec.mode : mode;
-  const activeDirection: TurnDirection = sweep ? activeSpec.direction : mode === "side" ? "right" : "center";
+  const effectiveMode: CaptureMode = sweep ? "front" : mode;
+  const activeDirection: ContinuousSweepDirection = sweep
+    ? sweepState.nextDirection
+    : mode === "side"
+      ? "right"
+      : "center";
 
   const modeOptions = React.useMemo(
     () => [
@@ -243,6 +466,29 @@ export function GuidedCamera({
     ],
     [L],
   );
+
+  const resetSweepBuffers = React.useCallback(() => {
+    const fresh = createContinuousSweepState();
+    sweepStateRef.current = fresh;
+    setSweepState(fresh);
+    setSweepPrompt("");
+    setSweepTrackingOk(false);
+    setCapturedBucketsCount(0);
+    setFlashDone(false);
+    finalizingSweepRef.current = false;
+    bucketBuffersRef.current = {
+      front: [],
+      threeQuarterLeft: [],
+      threeQuarterRight: [],
+      sideLeft: [],
+      sideRight: [],
+    };
+    pitchFramesRef.current = [];
+    keyframesRef.current = {};
+    snapshotBusyRef.current.clear();
+    smoothedArRef.current = null;
+    setBufferedFrames(0);
+  }, []);
 
   const stopStream = React.useCallback(() => {
     requestIdRef.current += 1;
@@ -338,21 +584,17 @@ export function GuidedCamera({
       stopStream();
       setCameraError(null);
       setStartingCamera(false);
-      setSweepCaptures([]);
-      setSweepStepIndex(0);
-      setFlashDone(false);
-      recentYawRef.current = null;
+      setDetectorUnavailable(false);
+      resetSweepBuffers();
       return;
     }
     setMode(initialMode);
-    setSweepStepIndex(0);
     setAutoCapture(sweep || initialMode === "front");
     setEvaluation(null);
     setStableCount(0);
-    setSweepCaptures([]);
-    setFlashDone(false);
-    recentYawRef.current = null;
-  }, [open, initialMode, sweep, stopStream]);
+    setDetectorUnavailable(false);
+    resetSweepBuffers();
+  }, [open, initialMode, sweep, stopStream, resetSweepBuffers]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -371,8 +613,94 @@ export function GuidedCamera({
     }
   }, [cameraReady, cameraError]);
 
-  const finishSweep = React.useCallback(
-    async (items: GuidedCaptureItem[]) => {
+  const snapshotVideoToFile = React.useCallback(async (video: HTMLVideoElement, nameTag: string): Promise<File> => {
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D context is unavailable");
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
+    return new File([blob], `guided-${nameTag}-${Date.now()}.jpg`, { type: "image/jpeg" });
+  }, []);
+
+  const buildStabilizedSet = React.useCallback(
+    (frames: readonly LandmarkFrameInput[], targetView: ViewType): { set?: LandmarkSet; usedFrames: number } => {
+      if (frames.length >= 2) {
+        const stabilized = stabilizeLandmarkFrames(frames, { view: targetView });
+        if (Object.keys(stabilized.points).length > 0) {
+          return {
+            usedFrames: stabilized.usedFrameCount,
+            set: {
+              view: targetView,
+              points: stabilized.points,
+              customDefs: [],
+              ...(stabilized.pose ? { pose: stabilized.pose } : {}),
+              ...(stabilized.blendshapes ? { blendshapes: stabilized.blendshapes } : {}),
+              ...(stabilized.mesh3d ? { mesh3d: stabilized.mesh3d } : {}),
+              detection: { provider: "mediapipe", at: Date.now() },
+            },
+          };
+        }
+      } else if (frames.length === 1) {
+        const single = frames[0]!;
+        if (Object.keys(single.points).length > 0) {
+          return {
+            usedFrames: 1,
+            set: {
+              view: targetView,
+              points: { ...single.points },
+              customDefs: [],
+              ...(single.pose ? { pose: single.pose } : {}),
+              ...(single.blendshapes ? { blendshapes: single.blendshapes } : {}),
+              ...(single.mesh3d
+                ? { mesh3d: single.mesh3d.map(([x, y, z]) => [x, y, z] as [number, number, number]) }
+                : {}),
+              detection: { provider: "mediapipe", at: Date.now() },
+            },
+          };
+        }
+      }
+      return { usedFrames: 0 };
+    },
+    [],
+  );
+
+  const finishContinuousSweep = React.useCallback(async () => {
+    if (finalizingSweepRef.current || capturing) return;
+    finalizingSweepRef.current = true;
+    setCapturing(true);
+    try {
+      // Ensure we always have a front keyframe if the camera is running.
+      const video = videoRef.current;
+      if (!keyframesRef.current.front && video && video.videoWidth > 0 && video.videoHeight > 0) {
+        const frontFile = await snapshotVideoToFile(video, "front");
+        keyframesRef.current.front = { file: frontFile, score: 50, pose: livePose, capturedAt: Date.now() };
+      }
+
+      const items: GuidedCaptureItem[] = [];
+      for (const bucket of ALL_BUCKETS) {
+        const snap = keyframesRef.current[bucket];
+        if (!snap) continue;
+        const targetView = BUCKET_TARGET_VIEW[bucket];
+        const frames = bucketBuffersRef.current[bucket];
+        const { set: stabilizedSet, usedFrames } = buildStabilizedSet(frames, targetView);
+        items.push({
+          file: snap.file,
+          mode: BUCKET_CAPTURE_MODE[bucket],
+          step: bucket,
+          pose: snap.pose,
+          stabilizedSet,
+          stabilizedFrames: usedFrames,
+        });
+      }
+
+      if (items.length === 0) {
+        finalizingSweepRef.current = false;
+        setCapturing(false);
+        return;
+      }
+
       stopStream();
       if (onSweepComplete) {
         await onSweepComplete(items);
@@ -382,40 +710,25 @@ export function GuidedCamera({
         }
       }
       onCancel();
-    },
-    [onCancel, onCapture, onSweepComplete, stopStream],
-  );
-
-  const resetStepBuffer = React.useCallback(() => {
-    setStableCount(0);
-    setEvaluation(null);
-    setLivePose(null);
-    setExpressionIssues([]);
-    frameBufferRef.current = [];
-    recentYawRef.current = null;
-    setBufferedFrames(0);
-  }, []);
-
-  const advanceSweepStep = React.useCallback(
-    (nextIndex: number) => {
-      resetStepBuffer();
-      const target = SWEEP_STEPS[nextIndex];
-      if (target) {
-        setSweepStepIndex(nextIndex);
-        setMode(SWEEP_STEP_SPECS[target].mode);
-      }
-    },
-    [resetStepBuffer],
-  );
-
-  const skipStep = React.useCallback(() => {
-    if (!sweep || capturing) return;
-    if (sweepStepIndex >= SWEEP_STEPS.length - 1) {
-      if (sweepCaptures.length > 0) void finishSweep(sweepCaptures);
-      return;
+    } catch (error) {
+      finalizingSweepRef.current = false;
+      setCameraError(
+        error instanceof Error ? error.message : L("Could not finalize 3D scan.", "Nie udało się zapisać skanu 3D."),
+      );
+    } finally {
+      setCapturing(false);
     }
-    advanceSweepStep(sweepStepIndex + 1);
-  }, [sweep, capturing, sweepStepIndex, sweepCaptures, finishSweep, advanceSweepStep]);
+  }, [
+    capturing,
+    livePose,
+    snapshotVideoToFile,
+    buildStabilizedSet,
+    stopStream,
+    onSweepComplete,
+    onCapture,
+    onCancel,
+    L,
+  ]);
 
   const handleFallbackFiles = React.useCallback(
     async (files: File[]) => {
@@ -437,83 +750,13 @@ export function GuidedCamera({
     [capturing, effectiveMode, onCancel, onCapture, stopStream, L],
   );
 
-  const captureFrame = React.useCallback(async () => {
+  const captureSingleFrame = React.useCallback(async () => {
     const video = videoRef.current;
     if (!video || video.videoWidth <= 0 || video.videoHeight <= 0 || capturing) return;
     setCapturing(true);
     try {
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("Canvas 2D context is unavailable");
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
-      const nameTag = sweep ? activeStep : effectiveMode;
-      const file = new File([blob], `guided-${nameTag}-${Date.now()}.jpg`, { type: "image/jpeg" });
-
-      const targetView = sweep ? activeSpec.targetView : effectiveMode;
-      let stabilizedSet: LandmarkSet | undefined;
-      let stabilizedFrames = 0;
-      if (frameBufferRef.current.length >= 2) {
-        const stabilized = stabilizeLandmarkFrames(frameBufferRef.current, { view: targetView });
-        if (Object.keys(stabilized.points).length > 0) {
-          stabilizedFrames = stabilized.usedFrameCount;
-          stabilizedSet = {
-            view: targetView,
-            points: stabilized.points,
-            customDefs: [],
-            ...(stabilized.pose ? { pose: stabilized.pose } : {}),
-            ...(stabilized.blendshapes ? { blendshapes: stabilized.blendshapes } : {}),
-            ...(stabilized.mesh3d ? { mesh3d: stabilized.mesh3d } : {}),
-            detection: { provider: "mediapipe", at: Date.now() },
-          };
-        }
-      } else if (frameBufferRef.current.length === 1) {
-        const single = frameBufferRef.current[0]!;
-        if (Object.keys(single.points).length > 0) {
-          stabilizedFrames = 1;
-          stabilizedSet = {
-            view: targetView,
-            points: { ...single.points },
-            customDefs: [],
-            ...(single.pose ? { pose: single.pose } : {}),
-            ...(single.blendshapes ? { blendshapes: single.blendshapes } : {}),
-            ...(single.mesh3d
-              ? { mesh3d: single.mesh3d.map(([x, y, z]) => [x, y, z] as [number, number, number]) }
-              : {}),
-            detection: { provider: "mediapipe", at: Date.now() },
-          };
-        }
-      }
-
-      const item: GuidedCaptureItem = {
-        file,
-        mode: effectiveMode,
-        step: sweep ? activeStep : undefined,
-        pose: livePose,
-        stabilizedSet,
-        stabilizedFrames,
-      };
-
-      if (sweep) {
-        const nextList = [...sweepCaptures.filter((c) => c.step !== activeStep), item];
-        setSweepCaptures(nextList);
-        const isLast = sweepStepIndex >= SWEEP_STEPS.length - 1;
-        if (isLast) {
-          await finishSweep(nextList);
-          return;
-        }
-        setFlashDone(true);
-        resetStepBuffer();
-        const nextIdx = sweepStepIndex + 1;
-        window.setTimeout(() => {
-          setFlashDone(false);
-          advanceSweepStep(nextIdx);
-        }, 520);
-        return;
-      }
-
+      const file = await snapshotVideoToFile(video, effectiveMode);
+      const { set: stabilizedSet } = buildStabilizedSet(frameBufferRef.current, effectiveMode);
       stopStream();
       await onCapture(file, effectiveMode, stabilizedSet);
       onCancel();
@@ -526,23 +769,7 @@ export function GuidedCamera({
     } finally {
       setCapturing(false);
     }
-  }, [
-    capturing,
-    sweep,
-    activeStep,
-    activeSpec.targetView,
-    effectiveMode,
-    livePose,
-    sweepCaptures,
-    sweepStepIndex,
-    finishSweep,
-    resetStepBuffer,
-    advanceSweepStep,
-    stopStream,
-    onCapture,
-    onCancel,
-    L,
-  ]);
+  }, [capturing, effectiveMode, snapshotVideoToFile, buildStabilizedSet, stopStream, onCapture, onCancel, L]);
 
   const detectConfig = React.useMemo(
     () => ({
@@ -552,12 +779,219 @@ export function GuidedCamera({
     [detection.modelUrls, detection.delegate],
   );
 
+  // Continuous real-time VIDEO-mode sweep loop with live AR face mesh rendering (~24 fps).
   React.useEffect(() => {
-    if (!open || !cameraReady || cameraError || capturing) return;
+    if (!sweep || !open || !cameraReady || cameraError || capturing) return;
+    let active = true;
+    let rafId = 0;
+    let lastArTs = 0;
+    let lastStatsTs = 0;
+    let cachedStats: PixelStats = DEFAULT_PIXEL_STATS;
+
+    if (!statsCanvasRef.current && typeof document !== "undefined") {
+      statsCanvasRef.current = document.createElement("canvas");
+    }
+
+    const normalizeMirrorPose = (pose: HeadPose | null): HeadPose | null => {
+      if (!pose) return null;
+      return facing === "user" ? { ...pose, yaw: -pose.yaw } : pose;
+    };
+
+    const pushBucketFrame = (bucket: ContinuousSweepBucket, frame: LandmarkFrameInput) => {
+      const buf = bucketBuffersRef.current[bucket];
+      buf.push(frame);
+      if (buf.length > STABILIZE_BUFFER_MAX) buf.shift();
+      const total = ALL_BUCKETS.reduce((sum, key) => sum + bucketBuffersRef.current[key].length, 0);
+      setBufferedFrames(total);
+    };
+
+    const maybeCaptureKeyframe = (
+      video: HTMLVideoElement,
+      bucket: ContinuousSweepBucket,
+      score: number,
+      pose: HeadPose | null,
+    ) => {
+      const existing = keyframesRef.current[bucket];
+      const now = performance.now();
+      if (snapshotBusyRef.current.has(bucket)) return;
+      if (existing && (now - existing.capturedAt < KEYFRAME_CAPTURE_COOLDOWN_MS || score <= existing.score + 4)) {
+        return;
+      }
+      snapshotBusyRef.current.add(bucket);
+      void snapshotVideoToFile(video, bucket)
+        .then((file) => {
+          if (!active) return;
+          const latest = keyframesRef.current[bucket];
+          if (!latest || score > latest.score) {
+            keyframesRef.current[bucket] = { file, score, pose, capturedAt: performance.now() };
+            setCapturedBucketsCount(Object.keys(keyframesRef.current).length);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          snapshotBusyRef.current.delete(bucket);
+        });
+    };
+
+    const startLoop = async () => {
+      let session = videoSessionRef.current;
+      if (!session) {
+        try {
+          session = await createVideoLandmarkerSession(detectConfig);
+          if (!active) {
+            session.dispose();
+            return;
+          }
+          videoSessionRef.current = session;
+          setDetectorUnavailable(false);
+        } catch {
+          if (active) {
+            setDetectorUnavailable(true);
+            setSweepPrompt(
+              L(
+                "Live 3D tracker unavailable — tap Capture below or upload photos.",
+                "Śledzenie 3D na żywo niedostępne — użyj przycisku poniżej lub wgraj zdjęcia.",
+              ),
+            );
+          }
+          return;
+        }
+      }
+
+      const tick = (now: number) => {
+        if (!active) return;
+        rafId = window.requestAnimationFrame(tick);
+
+        if (now - lastArTs < AR_FRAME_INTERVAL_MS) return;
+        lastArTs = now;
+
+        const video = videoRef.current;
+        if (!video || video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) return;
+
+        if (now - lastStatsTs >= PIXEL_STATS_INTERVAL_MS) {
+          lastStatsTs = now;
+          const nextStats = sampleVideoPixelStats(video, statsCanvasRef.current);
+          if (nextStats) cachedStats = nextStats;
+        }
+
+        const frame = session!.detectFrame(video, now, "front");
+        const arCanvas = arCanvasRef.current;
+
+        if (!frame) {
+          if (arCanvas) {
+            drawLiveArMesh(
+              arCanvas,
+              null,
+              smoothedArRef,
+              video.videoWidth,
+              video.videoHeight,
+              facing === "user",
+              sweepStateRef.current.progress,
+              sweepStateRef.current.complete,
+            );
+          }
+          const stepped = advanceContinuousSweep(sweepStateRef.current, {
+            faceCount: 0,
+            box: null,
+            pose: null,
+            stats: cachedStats,
+            locale,
+          });
+          setSweepTrackingOk(false);
+          setSweepPrompt(stepped.prompt);
+          setLivePose(null);
+          return;
+        }
+
+        const displayPose = normalizeMirrorPose(frame.pose);
+        const box = faceBoxFromPoints(Object.values(frame.points), frame.width, frame.height);
+        const stepped = advanceContinuousSweep(sweepStateRef.current, {
+          faceCount: frame.faceCount,
+          box,
+          pose: displayPose,
+          stats: cachedStats,
+          neutralExpression: frame.assessment.neutralExpression,
+          expressionIssues: frame.assessment.expressionIssues,
+          locale,
+        });
+
+        sweepStateRef.current = stepped.state;
+        setSweepState(stepped.state);
+        setSweepPrompt(stepped.prompt);
+        setSweepTrackingOk(stepped.trackingOk);
+        setLivePose(displayPose);
+        setExpressionIssues(stepped.state.milestones.front ? [] : frame.assessment.expressionIssues);
+
+        if (arCanvas) {
+          drawLiveArMesh(
+            arCanvas,
+            frame.mesh3d ?? null,
+            smoothedArRef,
+            video.videoWidth,
+            video.videoHeight,
+            facing === "user",
+            stepped.state.progress,
+            stepped.state.complete,
+          );
+        }
+
+        if (stepped.trackingOk && frame.faceCount === 1 && Object.keys(frame.points).length > 10) {
+          const landmarkFrame: LandmarkFrameInput = {
+            points: frame.points,
+            pose: frame.pose,
+            blendshapes: frame.blendshapes,
+            mesh3d: frame.mesh3d,
+            timestampMs: frame.timestampMs,
+            qualityScore: stepped.frameQuality,
+          };
+          if (stepped.bucket) {
+            pushBucketFrame(stepped.bucket, landmarkFrame);
+            maybeCaptureKeyframe(video, stepped.bucket, stepped.frameQuality, frame.pose);
+          } else if (displayPose && Math.abs(displayPose.pitch) >= 6.5) {
+            pitchFramesRef.current.push(landmarkFrame);
+            if (pitchFramesRef.current.length > STABILIZE_BUFFER_MAX) pitchFramesRef.current.shift();
+          }
+        }
+
+        if (stepped.state.complete && !finalizingSweepRef.current) {
+          setFlashDone(true);
+          window.setTimeout(() => {
+            if (active) void finishContinuousSweep();
+          }, 480);
+        }
+      };
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    void startLoop();
+
+    return () => {
+      active = false;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      videoSessionRef.current?.dispose();
+      videoSessionRef.current = null;
+    };
+  }, [
+    sweep,
+    open,
+    cameraReady,
+    cameraError,
+    capturing,
+    facing,
+    locale,
+    detectConfig,
+    snapshotVideoToFile,
+    finishContinuousSweep,
+    L,
+  ]);
+
+  // Single-photo modal mode loop (unchanged behavior for non-sweep captures).
+  React.useEffect(() => {
+    if (sweep || !open || !cameraReady || cameraError || capturing) return;
     let active = true;
     let sessionFailed = false;
     frameBufferRef.current = [];
-    recentYawRef.current = null;
     setBufferedFrames(0);
     setLivePose(null);
     setExpressionIssues([]);
@@ -581,7 +1015,6 @@ export function GuidedCamera({
 
     const normalizeMirrorPose = (pose: HeadPose | null): HeadPose | null => {
       if (!pose) return null;
-      // Front-facing preview is mirrored (-scale-x-100); invert yaw so screen-left turns read negative.
       return facing === "user" ? { ...pose, yaw: -pose.yaw } : pose;
     };
 
@@ -607,8 +1040,7 @@ export function GuidedCamera({
         bitmap = await createImageBitmap(video);
         const stats = pixelStats(bitmap);
 
-        // Single-shot side mode stays manual so existing modal behavior is unchanged.
-        if (!sweep && effectiveMode === "side") {
+        if (effectiveMode === "side") {
           const next = evaluateGuidedFrame({ mode: "side", faceCount: 0, box: null, pose: null, stats });
           if (active) {
             setEvaluation(next);
@@ -619,38 +1051,22 @@ export function GuidedCamera({
           return;
         }
 
-        const targetView = sweep ? activeSpec.targetView : "front";
         const session = await ensureVideoSession();
         if (session && active) {
-          const frame = session.detectFrame(video, performance.now(), targetView);
+          const frame = session.detectFrame(video, performance.now(), "front");
           if (frame) {
             const box = faceBoxFromPoints(Object.values(frame.points), frame.width, frame.height);
             const displayPose = normalizeMirrorPose(frame.pose);
-            if (displayPose && Number.isFinite(displayPose.yaw)) {
-              recentYawRef.current = displayPose.yaw;
-            }
-            const next = sweep
-              ? evaluateSweepFrame(activeStep, {
-                  faceCount: frame.faceCount,
-                  box,
-                  pose: displayPose,
-                  stats,
-                  detectorAvailable: true,
-                  recentYawDeg: recentYawRef.current,
-                  locale,
-                })
-              : evaluateGuidedFrame({
-                  mode: effectiveMode,
-                  faceCount: frame.faceCount,
-                  box,
-                  pose: displayPose,
-                  stats,
-                  detectorAvailable: true,
-                });
-            const neutralOk = activeStep === "front" || !sweep ? frame.assessment.neutralExpression : true;
-            const ready = next.ready && neutralOk;
-            // Buffer frames when ready, or whenever a valid face is tracked in 3/4/side sweep steps.
-            if (ready || (sweep && frame.faceCount === 1 && Object.keys(frame.points).length > 10)) {
+            const next = evaluateGuidedFrame({
+              mode: effectiveMode,
+              faceCount: frame.faceCount,
+              box,
+              pose: displayPose,
+              stats,
+              detectorAvailable: true,
+            });
+            const ready = next.ready && frame.assessment.neutralExpression;
+            if (ready) {
               pushBuffer({
                 points: frame.points,
                 pose: frame.pose,
@@ -659,58 +1075,40 @@ export function GuidedCamera({
                 timestampMs: frame.timestampMs,
               });
             }
+            if (arCanvasRef.current) {
+              drawLiveArMesh(
+                arCanvasRef.current,
+                frame.mesh3d ?? null,
+                smoothedArRef,
+                video.videoWidth,
+                video.videoHeight,
+                facing === "user",
+                ready ? 1 : 0.2,
+                ready,
+              );
+            }
             setLivePose(displayPose);
-            setExpressionIssues(activeStep === "front" || !sweep ? frame.assessment.expressionIssues : []);
+            setExpressionIssues(frame.assessment.expressionIssues);
             setEvaluation({ ...next, ready });
             setStableCount((current) => nextStableCount(current, ready));
-            return;
-          }
-          if (sweep) {
-            // No face in this frame — allow profile-lock assist when the user already rotated past ±38°.
-            const next = evaluateSweepFrame(activeStep, {
-              faceCount: 0,
-              box: null,
-              pose: null,
-              stats,
-              detectorAvailable: true,
-              recentYawDeg: recentYawRef.current,
-              locale,
-            });
-            setLivePose(null);
-            setExpressionIssues([]);
-            setEvaluation(next);
-            setStableCount((current) => nextStableCount(current, next.ready));
             return;
           }
         }
 
         try {
-          const result = await detectLandmarks(bitmap, targetView, detectConfig);
+          const result = await detectLandmarks(bitmap, "front", detectConfig);
           const box = faceBoxFromPoints(Object.values(result.points), bitmap.width, bitmap.height);
           const displayPose = normalizeMirrorPose(result.pose);
-          if (displayPose && Number.isFinite(displayPose.yaw)) {
-            recentYawRef.current = displayPose.yaw;
-          }
-          const next = sweep
-            ? evaluateSweepFrame(activeStep, {
-                faceCount: result.faceCount ?? (Object.keys(result.points).length > 0 ? 1 : 0),
-                box,
-                pose: displayPose,
-                stats,
-                detectorAvailable: true,
-                recentYawDeg: recentYawRef.current,
-                locale,
-              })
-            : evaluateGuidedFrame({
-                mode: effectiveMode,
-                faceCount: result.faceCount ?? (Object.keys(result.points).length > 0 ? 1 : 0),
-                box,
-                pose: displayPose,
-                stats,
-                detectorAvailable: true,
-              });
+          const next = evaluateGuidedFrame({
+            mode: effectiveMode,
+            faceCount: result.faceCount ?? (Object.keys(result.points).length > 0 ? 1 : 0),
+            box,
+            pose: displayPose,
+            stats,
+            detectorAvailable: true,
+          });
           if (!active) return;
-          if (next.ready || (sweep && Object.keys(result.points).length > 10)) {
+          if (next.ready) {
             pushBuffer({
               points: result.points,
               pose: result.pose,
@@ -726,28 +1124,18 @@ export function GuidedCamera({
         } catch (error: unknown) {
           if (!active) return;
           const noFace = Boolean(error && typeof error === "object" && (error as { code?: string }).code === "no-face");
-          const next = sweep
-            ? evaluateSweepFrame(activeStep, {
-                faceCount: 0,
-                box: null,
-                pose: null,
-                stats,
-                detectorAvailable: noFace,
-                recentYawDeg: recentYawRef.current,
-                locale,
-              })
-            : evaluateGuidedFrame({
-                mode: effectiveMode,
-                faceCount: 0,
-                box: null,
-                pose: null,
-                stats,
-                detectorAvailable: noFace,
-              });
+          const next = evaluateGuidedFrame({
+            mode: effectiveMode,
+            faceCount: 0,
+            box: null,
+            pose: null,
+            stats,
+            detectorAvailable: noFace,
+          });
           setLivePose(null);
           setExpressionIssues([]);
           setEvaluation(next);
-          setStableCount((current) => (sweep && next.ready ? nextStableCount(current, true) : 0));
+          setStableCount(0);
         }
       } catch {
         // Ignore transient frame decode failures while camera settles.
@@ -764,88 +1152,104 @@ export function GuidedCamera({
       videoSessionRef.current?.dispose();
       videoSessionRef.current = null;
     };
-  }, [
-    open,
-    cameraReady,
-    cameraError,
-    capturing,
-    effectiveMode,
-    sweep,
-    activeStep,
-    activeSpec.targetView,
-    facing,
-    locale,
-    detectConfig,
-  ]);
+  }, [sweep, open, cameraReady, cameraError, capturing, effectiveMode, facing, detectConfig]);
 
   React.useEffect(() => {
-    const allowAuto = sweep || effectiveMode === "front";
-    if (open && allowAuto && autoCapture && stableCount >= AUTO_CAPTURE_STABLE_FRAMES && !capturing) {
-      void captureFrame();
+    if (sweep) return;
+    if (open && effectiveMode === "front" && autoCapture && stableCount >= AUTO_CAPTURE_STABLE_FRAMES && !capturing) {
+      void captureSingleFrame();
     }
-  }, [open, sweep, effectiveMode, autoCapture, stableCount, capturing, captureFrame]);
+  }, [open, sweep, effectiveMode, autoCapture, stableCount, capturing, captureSingleFrame]);
 
   const changeMode = (nextMode: CaptureMode) => {
     setMode(nextMode);
     setAutoCapture(nextMode === "front");
-    resetStepBuffer();
+    setStableCount(0);
+    setEvaluation(null);
+    setLivePose(null);
+    setExpressionIssues([]);
+    frameBufferRef.current = [];
+    setBufferedFrames(0);
   };
 
   if (!open) return null;
 
-  const frontDone = sweepCaptures.some((c) => c.step === "front" || c.mode === "front");
-  const canAutoCapture = sweep || effectiveMode === "front";
-  const ringProgress = canAutoCapture
-    ? Math.max(evaluation?.ready ? 0.25 : 0.06, stableCount / AUTO_CAPTURE_STABLE_FRAMES)
-    : cameraReady
-      ? 0.55
-      : 0;
+  const frontLocked = sweepState.milestones.front || capturedBucketsCount > 0;
+  const ringProgress = sweep
+    ? sweepState.progress
+    : effectiveMode === "front"
+      ? Math.max(evaluation?.ready ? 0.25 : 0.06, stableCount / AUTO_CAPTURE_STABLE_FRAMES)
+      : cameraReady
+        ? 0.55
+        : 0;
 
-  const nextSpec = sweepStepIndex < SWEEP_STEPS.length - 1 ? SWEEP_STEP_SPECS[SWEEP_STEPS[sweepStepIndex + 1]!] : null;
-  const statusPrompt = flashDone
-    ? nextSpec
-      ? L(`Saved! Now turn gently to ${nextSpec.labelEn}`, `Zapisano! Teraz obróć głowę: ${nextSpec.labelPl}`)
-      : L("Scan complete!", "Skan zakończony!")
+  const statusPrompt = sweep
+    ? flashDone || sweepState.complete
+      ? L("3D scan complete — building model…", "Skan 3D gotowy — tworzenie modelu…")
+      : sweepPrompt ||
+        L(
+          "Look straight ahead, then slowly turn left, right, up and down",
+          "Spójrz prosto, a potem powoli obróć głowę w lewo, prawo, w górę i w dół",
+        )
     : expressionIssues.length > 0
       ? L(`Relax your expression (${expressionIssues.join(", ")})`, `Rozluźnij twarz (${expressionIssues.join(", ")})`)
       : evaluation
         ? evaluation.prompt
-        : sweep
-          ? L(`Align your face for ${activeSpec.labelEn}`, `Ustaw twarz: ${activeSpec.labelPl}`)
-          : effectiveMode === "front"
-            ? L("Center your face in the ring", "Ustaw twarz w środku pierścienia")
-            : L("Turn gently 90° to the side and tap capture", "Obróć głowę o 90° bokiem i zrób zdjęcie");
+        : effectiveMode === "front"
+          ? L("Center your face in the ring", "Ustaw twarz w środku pierścienia")
+          : L("Turn gently 90° to the side and tap capture", "Obróć głowę o 90° bokiem i zrób zdjęcie");
+
+  const milestoneChips: { key: keyof ContinuousSweepState["milestones"]; label: string }[] = [
+    { key: "front", label: L("Front", "Przód") },
+    { key: "left", label: L("Left", "Lewo") },
+    { key: "right", label: L("Right", "Prawo") },
+    { key: "up", label: L("Up", "Góra") },
+    { key: "down", label: L("Down", "Dół") },
+  ];
+
+  const sweepPercent = Math.round(sweepState.progress * 100);
 
   const body = (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!sweep ? (
           <SegmentedControl value={mode} options={modeOptions} onChange={changeMode} size="sm" />
         ) : (
-          <span className="text-xs font-medium text-muted">
-            {L(
-              `Step ${sweepStepIndex + 1} of ${SWEEP_STEPS.length} · ${activeSpec.labelEn}`,
-              `Krok ${sweepStepIndex + 1} z ${SWEEP_STEPS.length} · ${activeSpec.labelPl}`,
-            )}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="numeric text-xs font-semibold text-ink">{`${sweepPercent}%`}</span>
+            <span className="text-xs text-muted">{L("Continuous 3D sweep", "Ciągły skan 3D")}</span>
+          </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {canAutoCapture && (
+          {!sweep && effectiveMode === "front" && (
             <Switch
               checked={autoCapture}
               onChange={setAutoCapture}
               label={L("Auto-capture when ready", "Auto-zdjęcie gdy gotowe")}
             />
           )}
-          <Button
-            size="xs"
-            variant="ghost"
-            className="min-h-[40px] sm:min-h-0"
-            onClick={() => setShowAngles((prev) => !prev)}
-            leadingIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
-          >
-            {L("Angles", "Kąty")}
-          </Button>
+          {expertMode && (
+            <Button
+              size="xs"
+              variant="ghost"
+              className="min-h-[40px] sm:min-h-0"
+              onClick={() => setShowAngles((prev) => !prev)}
+              leadingIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+            >
+              {L("Angles", "Kąty")}
+            </Button>
+          )}
+          {sweep && sweepState.progress > 0 && !capturing && (
+            <Button
+              size="xs"
+              variant="ghost"
+              className="min-h-[40px] sm:min-h-0"
+              onClick={resetSweepBuffers}
+              leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
+            >
+              {L("Restart", "Od nowa")}
+            </Button>
+          )}
           <Button
             size="xs"
             variant="secondary"
@@ -860,26 +1264,23 @@ export function GuidedCamera({
 
       {sweep && (
         <div
-          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-medium sm:justify-center"
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs font-medium sm:justify-center"
           data-testid="sweep-steps"
         >
-          {SWEEP_STEPS.map((stepId, idx) => {
-            const spec = SWEEP_STEP_SPECS[stepId];
-            const done = sweepCaptures.some((c) => c.step === stepId);
-            const isCurrent = idx === sweepStepIndex;
+          {milestoneChips.map((chip) => {
+            const done = sweepState.milestones[chip.key];
+            const isNext = (chip.key === "front" && activeDirection === "center") || chip.key === activeDirection;
             return (
-              <React.Fragment key={stepId}>
-                <span
-                  className={cn(
-                    "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5",
-                    done ? "bg-good/15 text-good" : isCurrent ? "bg-ink text-canvas" : "bg-raised text-muted",
-                  )}
-                >
-                  {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : <span>{idx + 1}</span>}
-                  {L(spec.labelEn, spec.labelPl)}
-                </span>
-                {idx < SWEEP_STEPS.length - 1 && <ArrowRight className="h-3 w-3 shrink-0 text-faint" aria-hidden />}
-              </React.Fragment>
+              <span
+                key={chip.key}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 transition-colors",
+                  done ? "bg-good/15 text-good" : isNext ? "bg-ink text-canvas" : "bg-raised text-muted",
+                )}
+              >
+                {done && <Check className="h-3 w-3" aria-hidden />}
+                {chip.label}
+              </span>
             );
           })}
         </div>
@@ -921,6 +1322,13 @@ export function GuidedCamera({
               className={cn("h-full w-full object-cover", facing === "user" && "-scale-x-100")}
             />
 
+            <canvas
+              ref={arCanvasRef}
+              data-testid="live-ar-mesh"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              aria-hidden
+            />
+
             <div
               aria-hidden
               className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_44%,rgba(7,8,12,0.72)_100%)]"
@@ -928,24 +1336,41 @@ export function GuidedCamera({
 
             <FaceIdRing
               progress={ringProgress}
-              ready={Boolean(evaluation?.ready)}
-              captured={flashDone}
+              ready={sweep ? sweepTrackingOk : Boolean(evaluation?.ready)}
+              captured={flashDone || sweepState.complete}
               mode={effectiveMode}
               direction={activeDirection}
+              sectorMask={sweep ? sweepState.ringSectors : undefined}
             />
 
-            {cameraReady && activeDirection === "left" && (
-              <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center" aria-hidden>
-                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
-                  <ArrowLeft className="h-5 w-5 animate-pulse" />
+            {cameraReady && activeDirection === "left" && !flashDone && (
+              <div className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center" aria-hidden>
+                <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
+                  <ArrowLeft className="h-4 w-4 animate-pulse" />
                 </span>
               </div>
             )}
 
-            {cameraReady && activeDirection === "right" && (
-              <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center" aria-hidden>
-                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
-                  <ArrowRight className="h-5 w-5 animate-pulse" />
+            {cameraReady && activeDirection === "right" && !flashDone && (
+              <div className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center" aria-hidden>
+                <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
+                  <ArrowRight className="h-4 w-4 animate-pulse" />
+                </span>
+              </div>
+            )}
+
+            {cameraReady && activeDirection === "up" && !flashDone && (
+              <div className="pointer-events-none absolute inset-x-0 top-4 flex justify-center" aria-hidden>
+                <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
+                  <ArrowUp className="h-4 w-4 animate-pulse" />
+                </span>
+              </div>
+            )}
+
+            {cameraReady && activeDirection === "down" && !flashDone && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-16 flex justify-center" aria-hidden>
+                <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
+                  <ArrowDown className="h-4 w-4 animate-pulse" />
                 </span>
               </div>
             )}
@@ -976,7 +1401,7 @@ export function GuidedCamera({
               </div>
             )}
 
-            {cameraReady && showAngles && livePose && (
+            {cameraReady && expertMode && showAngles && livePose && (
               <div
                 className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-1.5"
                 data-testid="guided-pose-hud"
@@ -986,7 +1411,9 @@ export function GuidedCamera({
                 </span>
                 {bufferedFrames > 0 && (
                   <span className="rounded-lg bg-emerald-950/90 px-2 py-1 text-xs font-medium text-emerald-300">
-                    {`${bufferedFrames}/${STABILIZE_BUFFER_MAX}`}
+                    {sweep
+                      ? `${bufferedFrames} pts · ${SWEEP_RING_SECTORS}s`
+                      : `${bufferedFrames}/${STABILIZE_BUFFER_MAX}`}
                   </span>
                 )}
               </div>
@@ -995,9 +1422,13 @@ export function GuidedCamera({
             {cameraReady && (
               <div className="absolute inset-x-3 bottom-3 rounded-2xl border border-white/15 bg-black/70 px-3.5 py-2.5 text-center text-sm font-medium text-white backdrop-blur-md">
                 <span>{statusPrompt}</span>
-                {canAutoCapture && autoCapture && stableCount > 0 && stableCount < AUTO_CAPTURE_STABLE_FRAMES && (
-                  <span className="ml-2 text-xs text-emerald-300">{`(${stableCount}/${AUTO_CAPTURE_STABLE_FRAMES})`}</span>
-                )}
+                {!sweep &&
+                  effectiveMode === "front" &&
+                  autoCapture &&
+                  stableCount > 0 &&
+                  stableCount < AUTO_CAPTURE_STABLE_FRAMES && (
+                    <span className="ml-2 text-xs text-emerald-300">{`(${stableCount}/${AUTO_CAPTURE_STABLE_FRAMES})`}</span>
+                  )}
               </div>
             )}
           </div>
@@ -1018,7 +1449,7 @@ export function GuidedCamera({
         </div>
       )}
 
-      {evaluation && (
+      {!sweep && evaluation && (
         <div className="flex flex-wrap justify-center gap-1.5" data-testid="guided-checks">
           {CHECK_ORDER.map((id) => {
             const check = evaluation.checks[id];
@@ -1044,37 +1475,45 @@ export function GuidedCamera({
       >
         {L("Cancel", "Anuluj")}
       </Button>
-      {sweep && frontDone && sweepStepIndex < SWEEP_STEPS.length - 1 && (
+      {sweep ? (
+        <>
+          {frontLocked && (
+            <Button
+              variant="primary"
+              className="min-h-[44px] sm:min-h-0"
+              onClick={() => void finishContinuousSweep()}
+              disabled={capturing}
+              loading={capturing}
+              leadingIcon={!capturing ? <Check className="h-4 w-4" /> : undefined}
+            >
+              {L(`Finish scan (${sweepPercent}%)`, `Zakończ skan (${sweepPercent}%)`)}
+            </Button>
+          )}
+          {detectorUnavailable && (
+            <Button
+              variant="secondary"
+              className="min-h-[44px] sm:min-h-0"
+              onClick={() => void captureSingleFrame()}
+              disabled={!cameraReady || Boolean(cameraError) || capturing}
+              loading={capturing}
+              leadingIcon={<Camera className="h-4 w-4" />}
+            >
+              {L("Capture photo", "Zrób zdjęcie")}
+            </Button>
+          )}
+        </>
+      ) : (
         <Button
-          variant="ghost"
+          variant="primary"
           className="min-h-[44px] sm:min-h-0"
-          onClick={skipStep}
-          disabled={capturing}
-          leadingIcon={<SkipForward className="h-4 w-4" />}
+          onClick={() => void captureSingleFrame()}
+          disabled={!cameraReady || Boolean(cameraError) || capturing}
+          loading={capturing}
+          leadingIcon={<Camera className="h-4 w-4" />}
         >
-          {L("Skip angle", "Pomiń kąt")}
+          {L("Take photo", "Zrób zdjęcie")}
         </Button>
       )}
-      {sweep && frontDone && (
-        <Button
-          variant="secondary"
-          className="min-h-[44px] sm:min-h-0"
-          onClick={() => void finishSweep(sweepCaptures)}
-          disabled={capturing}
-        >
-          {L(`Finish (${sweepCaptures.length})`, `Zakończ (${sweepCaptures.length})`)}
-        </Button>
-      )}
-      <Button
-        variant="primary"
-        className="min-h-[44px] sm:min-h-0"
-        onClick={() => void captureFrame()}
-        disabled={!cameraReady || Boolean(cameraError) || capturing}
-        loading={capturing}
-        leadingIcon={<Camera className="h-4 w-4" />}
-      >
-        {sweep ? L(`Capture ${activeSpec.labelEn}`, `Zapisz: ${activeSpec.labelPl}`) : L("Take photo", "Zrób zdjęcie")}
-      </Button>
     </>
   );
 
@@ -1089,8 +1528,8 @@ export function GuidedCamera({
             <h2 className="text-lg font-semibold text-ink">{L("Live face scan", "Skan twarzy na żywo")}</h2>
             <p className="text-xs text-muted">
               {L(
-                "Runs privately on this device. Nothing is uploaded.",
-                "Działa prywatnie na tym urządzeniu. Nic nie jest wysyłane.",
+                "Turn your head smoothly inside the ring — key angles capture automatically.",
+                "Obracaj głowę płynnie w pierścieniu — kluczowe ujęcia zapisują się automatycznie.",
               )}
             </p>
           </div>
