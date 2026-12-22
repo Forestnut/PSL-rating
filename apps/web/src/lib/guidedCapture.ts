@@ -669,12 +669,21 @@ export const classifyContinuousPoseBucket = (
   }
   const { yaw, pitch, roll } = pose;
   if (Math.abs(yaw) <= 12 && Math.abs(pitch) <= 12 && Math.abs(roll) <= 10) return "front";
-  if (yaw <= -16 && yaw >= -46 && Math.abs(pitch) <= 18) return "threeQuarterLeft";
-  if (yaw >= 16 && yaw <= 46 && Math.abs(pitch) <= 18) return "threeQuarterRight";
-  if (yaw < -46 && yaw >= -82 && Math.abs(pitch) <= 20) return "sideLeft";
-  if (yaw > 46 && yaw <= 82 && Math.abs(pitch) <= 20) return "sideRight";
+  if (yaw <= -16 && yaw >= -46 && Math.abs(pitch) <= 22) return "threeQuarterLeft";
+  if (yaw >= 16 && yaw <= 46 && Math.abs(pitch) <= 22) return "threeQuarterRight";
+  if (yaw < -46 && yaw >= -82 && Math.abs(pitch) <= 22) return "sideLeft";
+  if (yaw > 46 && yaw <= 82 && Math.abs(pitch) <= 22) return "sideRight";
   return null;
 };
+
+/** Partitions sweep captures into explicit front, 3/4, and side buckets without mistaking 3/4 (mode: "front") for front. */
+export const partitionSweepCaptures = <T extends { step?: SweepStepId; mode: CaptureMode }>(
+  captures: readonly T[],
+): { front?: T; threeQuarters: T[]; sides: T[] } => ({
+  front: captures.find((c) => c.step === "front" || (!c.step && c.mode === "front")),
+  threeQuarters: captures.filter((c) => c.step === "threeQuarterLeft" || c.step === "threeQuarterRight"),
+  sides: captures.filter((c) => c.step === "sideLeft" || c.step === "sideRight" || (!c.step && c.mode === "side")),
+});
 
 /** Scores a live sweep frame (`0..100`) to pick the sharpest, best-aligned keyframe per angle bucket. */
 export const scoreSweepKeyframe = (

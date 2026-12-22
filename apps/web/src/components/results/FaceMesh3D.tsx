@@ -1,5 +1,6 @@
 import * as React from "react";
-import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Indicators";
 import { useExpertMode } from "@/hooks/useExpertMode";
@@ -158,6 +159,28 @@ export const FaceMesh3D = ({
   const [showLandmarks, setShowLandmarks] = React.useState(true);
   const [showProportions, setShowProportions] = React.useState(true);
   const [activeProportionId, setActiveProportionId] = React.useState<string | null>(null);
+  const [expanded, setExpanded] = React.useState(false);
+  const [rendererEpoch, setRendererEpoch] = React.useState(0);
+
+  React.useEffect(() => {
+    if (!expanded || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "contain";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setExpanded(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [expanded]);
 
   const prevCanTexturedRef = React.useRef(canTextured);
   React.useEffect(() => {
@@ -319,7 +342,7 @@ export const FaceMesh3D = ({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [expanded]);
 
   // Initialize and cleanly dispose WebGL2 renderer when dense 468-pt mesh is available.
   React.useEffect(() => {
@@ -335,30 +358,33 @@ export const FaceMesh3D = ({
     });
     rendererRef.current = renderer;
     setWebglActive(renderer !== null);
+    if (renderer) {
+      setRendererEpoch((n) => n + 1);
+    }
     return () => {
       renderer?.dispose();
       if (rendererRef.current === renderer) {
         rendererRef.current = null;
       }
     };
-  }, [hasDense]);
+  }, [hasDense, expanded]);
 
   const leftUvs = auxiliaryTextures?.left?.uvs;
   const rightUvs = auxiliaryTextures?.right?.uvs;
 
-  // Upload geometry buffers whenever vertices, normals, UVs, or symmetry change.
+  // Upload geometry buffers whenever vertices, normals, UVs, symmetry, or WebGL2 context change.
   React.useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer || !webglActive || !hasDense) return;
     renderer.updateGeometry(vertices, normals, meshUvs, symmetryHeatmap?.perVertexDeviation ?? [], leftUvs, rightUvs);
-  }, [webglActive, hasDense, vertices, normals, meshUvs, symmetryHeatmap, leftUvs, rightUvs]);
+  }, [webglActive, rendererEpoch, hasDense, vertices, normals, meshUvs, symmetryHeatmap, leftUvs, rightUvs]);
 
-  // Upload photo texture when loaded.
+  // Upload photo texture when loaded or when WebGL2 context is recreated.
   React.useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer || !webglActive) return;
     renderer.updateTexture(activePhoto);
-  }, [webglActive, activePhoto]);
+  }, [webglActive, rendererEpoch, activePhoto]);
 
   // Upload optional 3/4 left and right textures with automatic exposure equalization against front.
   React.useEffect(() => {
@@ -376,7 +402,7 @@ export const FaceMesh3D = ({
       left: activeLeftPhoto ? { image: activeLeftPhoto, gain: leftGain } : undefined,
       right: activeRightPhoto ? { image: activeRightPhoto, gain: rightGain } : undefined,
     });
-  }, [webglActive, activePhoto, meshUvs, activeLeftPhoto, leftUvs, activeRightPhoto, rightUvs]);
+  }, [webglActive, rendererEpoch, activePhoto, meshUvs, activeLeftPhoto, leftUvs, activeRightPhoto, rightUvs]);
 
   // Wheel zoom (desktop).
   React.useEffect(() => {
@@ -390,7 +416,7 @@ export const FaceMesh3D = ({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [updateCamera]);
+  }, [updateCamera, expanded]);
 
   // Render WebGL2 surface + 2D HUD overlay (or full Canvas2D fallback when WebGL2 is unavailable).
   React.useEffect(() => {
@@ -683,6 +709,7 @@ export const FaceMesh3D = ({
     vertices,
     hasDense,
     webglActive,
+    rendererEpoch,
     renderMode,
     activePhoto,
     symmetryHeatmap,
@@ -796,11 +823,22 @@ export const FaceMesh3D = ({
   const meanAsymPct = symmetryHeatmap ? (symmetryHeatmap.meanAsymmetry * 100).toFixed(1) : null;
   const maxAsymPct = symmetryHeatmap ? (symmetryHeatmap.maxAsymmetry * 100).toFixed(1) : null;
 
-  return (
-    <div className={cn("flex flex-col gap-2", className)} data-testid="face-mesh-3d">
+  const viewer = (
+    <div
+      className={cn(expanded ? "flex min-h-0 flex-1 flex-col gap-2.5" : "flex flex-col gap-2", !expanded && className)}
+      data-testid="face-mesh-3d"
+    >
       <div
-        className="relative aspect-square w-full overflow-hidden rounded-xl"
-        style={{ background: "radial-gradient(circle at 50% 45%, #192130 0%, #0b0f17 100%)" }}
+        className={
+          expanded
+            ? "relative min-h-0 w-full flex-1 overflow-hidden rounded-2xl"
+            : "relative aspect-[4/5] min-h-[52svh] w-full overflow-hidden rounded-xl sm:aspect-square sm:min-h-[400px]"
+        }
+        style={{
+          background: "radial-gradient(circle at 50% 45%, #192130 0%, #0b0f17 100%)",
+          touchAction: "none",
+          overscrollBehavior: "contain",
+        }}
         data-testid="mesh-3d-stage"
       >
         <div
@@ -813,14 +851,17 @@ export const FaceMesh3D = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerRelease}
           onPointerCancel={handlePointerRelease}
-          style={{ touchAction: "none" }}
-          className="relative h-full w-full cursor-grab rounded-xl focusring active:cursor-grabbing"
+          style={{ touchAction: "none", overscrollBehavior: "contain" }}
+          className="relative h-full w-full cursor-grab touch-none overscroll-contain rounded-xl focusring active:cursor-grabbing"
         >
-          <canvas ref={glCanvasRef} className="pointer-events-none absolute inset-0 block h-full w-full" />
-          <canvas ref={overlayCanvasRef} className="pointer-events-none absolute inset-0 block h-full w-full" />
+          <canvas ref={glCanvasRef} className="pointer-events-none absolute inset-0 block h-full w-full touch-none" />
+          <canvas
+            ref={overlayCanvasRef}
+            className="pointer-events-none absolute inset-0 block h-full w-full touch-none"
+          />
         </div>
         {diagnosticsVisible && (
-          <div className="pointer-events-none absolute left-2.5 top-2.5 flex max-w-[calc(100%-7.5rem)] flex-wrap items-center gap-1.5">
+          <div className="pointer-events-none absolute left-2.5 top-2.5 flex max-w-[calc(100%-10rem)] flex-wrap items-center gap-1.5">
             <Badge tone={hasDense ? "measured" : "neutral"}>{hasDense ? "468-pt mesh" : "Landmark depth"}</Badge>
             {hasDense && (
               <span
@@ -835,12 +876,27 @@ export const FaceMesh3D = ({
             </span>
           </div>
         )}
-        {onBack && (
-          <div
-            className="absolute right-2.5 top-2.5 z-10"
-            onPointerDown={(e) => e.stopPropagation()}
-            onPointerUp={(e) => e.stopPropagation()}
-          >
+        <div
+          className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1.5"
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+        >
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            className="min-h-[38px] min-w-[38px] rounded-full px-2.5 shadow-sm sm:min-h-0 sm:min-w-0"
+            data-testid="mesh-3d-fullscreen-toggle"
+            aria-expanded={expanded}
+            aria-label={expanded ? L("Exit full screen", "Zamknij pełny ekran") : L("Expand 3D view", "Pełny ekran 3D")}
+            title={expanded ? L("Exit full screen", "Zamknij pełny ekran") : L("Expand 3D view", "Pełny ekran 3D")}
+            leadingIcon={expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            onClick={(e) => {
+              e.stopPropagation();
+              setExpanded((prev) => !prev);
+            }}
+          />
+          {onBack && (
             <Button
               type="button"
               size="xs"
@@ -849,129 +905,228 @@ export const FaceMesh3D = ({
               data-testid="stage-2d-toggle"
               onClick={(e) => {
                 e.stopPropagation();
+                setExpanded(false);
                 onBack();
               }}
             >
               {L("2D photo", "Zdjęcie 2D")}
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      {/* Single-row horizontally scrollable pill bar on mobile; neatly spaced on desktop */}
+      {/* Clearly separated, wrapping control groups below the 3D model (never covered by BottomNav). */}
       <div
-        className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 py-0.5 sm:flex-wrap sm:justify-between"
+        className={cn(
+          "space-y-2.5 rounded-xl border border-line/60 bg-panel/80 p-2.5",
+          expanded && "max-h-[38dvh] shrink-0 overflow-y-auto overscroll-contain",
+        )}
         data-testid="mesh-3d-toolbar"
       >
-        <div className="flex shrink-0 flex-nowrap items-center gap-1" role="group" aria-label="3D render mode">
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
-            variant={renderMode === "textured" ? "primary" : "outline"}
-            aria-pressed={renderMode === "textured"}
-            disabled={!canTextured}
-            title={
-              canTextured
-                ? "Render your photograph onto the 3D face mesh"
-                : !hasDense
-                  ? "Face 3D texture requires a 468-point mesh"
-                  : "Face 3D texture requires the front photograph"
-            }
-            data-testid="mesh-3d-mode-textured"
-            onClick={() => {
-              if (canTextured) setRenderMode("textured");
-            }}
-          >
-            Face 3D
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
-            variant={renderMode === "clay" ? "primary" : "outline"}
-            aria-pressed={renderMode === "clay"}
-            disabled={!hasDense}
-            title={
-              hasDense ? "Sculpted matte clay shader with smooth normals" : "Studio Clay requires a 468-point mesh"
-            }
-            data-testid="mesh-3d-mode-clay"
-            onClick={() => {
-              if (hasDense) setRenderMode("clay");
-            }}
-          >
-            Studio Clay
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
-            variant={renderMode === "heatmap" ? "primary" : "outline"}
-            aria-pressed={renderMode === "heatmap"}
-            disabled={!hasDense}
-            title={
-              hasDense
-                ? "Visual 3D bilateral symmetry heatmap across 468 vertices"
-                : "Symmetry heatmap requires a 468-point mesh"
-            }
-            data-testid="mesh-3d-mode-heatmap"
-            onClick={() => {
-              if (hasDense) setRenderMode("heatmap");
-            }}
-          >
-            Symmetry
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
-            variant={renderMode === "wireframe" ? "primary" : "outline"}
-            aria-pressed={renderMode === "wireframe"}
-            data-testid="mesh-3d-mode-wireframe"
-            onClick={() => setRenderMode("wireframe")}
-          >
-            Wireframe
-          </Button>
+        <div className="space-y-1.5">
+          <div className="px-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{L("Mode", "Tryb")}</div>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={L("3D render mode", "Tryb 3D")}>
+            <Button
+              type="button"
+              size="xs"
+              className="min-h-[38px] whitespace-nowrap rounded-full px-3 sm:min-h-0"
+              variant={renderMode === "textured" ? "primary" : "outline"}
+              aria-pressed={renderMode === "textured"}
+              disabled={!canTextured}
+              title={
+                canTextured
+                  ? "Render your photograph onto the 3D face mesh"
+                  : !hasDense
+                    ? "Face 3D texture requires a 468-point mesh"
+                    : "Face 3D texture requires the front photograph"
+              }
+              data-testid="mesh-3d-mode-textured"
+              onClick={() => {
+                if (canTextured) setRenderMode("textured");
+              }}
+            >
+              Face 3D
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              className="min-h-[38px] whitespace-nowrap rounded-full px-3 sm:min-h-0"
+              variant={renderMode === "clay" ? "primary" : "outline"}
+              aria-pressed={renderMode === "clay"}
+              disabled={!hasDense}
+              title={
+                hasDense ? "Sculpted matte clay shader with smooth normals" : "Studio Clay requires a 468-point mesh"
+              }
+              data-testid="mesh-3d-mode-clay"
+              onClick={() => {
+                if (hasDense) setRenderMode("clay");
+              }}
+            >
+              Studio Clay
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              className="min-h-[38px] whitespace-nowrap rounded-full px-3 sm:min-h-0"
+              variant={renderMode === "heatmap" ? "primary" : "outline"}
+              aria-pressed={renderMode === "heatmap"}
+              disabled={!hasDense}
+              title={
+                hasDense
+                  ? "Visual 3D bilateral symmetry heatmap across 468 vertices"
+                  : "Symmetry heatmap requires a 468-point mesh"
+              }
+              data-testid="mesh-3d-mode-heatmap"
+              onClick={() => {
+                if (hasDense) setRenderMode("heatmap");
+              }}
+            >
+              Symmetry
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              className="min-h-[38px] whitespace-nowrap rounded-full px-3 sm:min-h-0"
+              variant={renderMode === "wireframe" ? "primary" : "outline"}
+              aria-pressed={renderMode === "wireframe"}
+              data-testid="mesh-3d-mode-wireframe"
+              onClick={() => setRenderMode("wireframe")}
+            >
+              Wireframe
+            </Button>
+          </div>
         </div>
 
-        <span className="h-5 w-px shrink-0 bg-line/80 sm:hidden" aria-hidden />
+        <div className="space-y-1.5 border-t border-line/50 pt-2">
+          <div className="px-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+            {L("View", "Widok")}
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={L("3D camera presets and zoom", "Ujęcia i przybliżenie 3D")}
+          >
+            {CAMERA_PRESETS.map((preset) => {
+              const active =
+                Math.abs(camera.yawDeg - preset.camera.yawDeg) < 2 &&
+                Math.abs(camera.pitchDeg - preset.camera.pitchDeg) < 2;
+              return (
+                <Button
+                  type="button"
+                  key={preset.id}
+                  size="xs"
+                  className="min-h-[38px] whitespace-nowrap rounded-full px-3 sm:min-h-0"
+                  variant={active ? "primary" : "secondary"}
+                  onClick={() => updateCamera((c) => ({ ...preset.camera, zoom: c.zoom }))}
+                >
+                  {preset.label}
+                </Button>
+              );
+            })}
+            <div className="ml-auto flex items-center gap-1">
+              <Button
+                type="button"
+                size="xs"
+                className="min-h-[38px] min-w-[38px] rounded-full sm:min-h-0 sm:min-w-0"
+                variant="ghost"
+                aria-label="Zoom out 3D preview"
+                leadingIcon={<ZoomOut className="h-3.5 w-3.5" />}
+                onClick={() =>
+                  updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom - 0.15) * 100) / 100, 0.75, 1.8) }))
+                }
+              />
+              <Button
+                type="button"
+                size="xs"
+                className="min-h-[38px] min-w-[38px] rounded-full sm:min-h-0 sm:min-w-0"
+                variant="ghost"
+                aria-label="Zoom in 3D preview"
+                leadingIcon={<ZoomIn className="h-3.5 w-3.5" />}
+                onClick={() =>
+                  updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom + 0.15) * 100) / 100, 0.75, 1.8) }))
+                }
+              />
+              <Button
+                type="button"
+                size="xs"
+                className="min-h-[38px] min-w-[38px] rounded-full sm:min-h-0 sm:min-w-0"
+                variant="ghost"
+                aria-label="Reset 3D angle"
+                leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                onClick={() => updateCamera(DEFAULT_CAMERA)}
+              />
+            </div>
+          </div>
+        </div>
 
-        <div className="flex shrink-0 flex-nowrap items-center gap-1" role="group" aria-label="3D overlays">
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
-            variant={showContours ? "primary" : "outline"}
-            aria-pressed={showContours}
-            onClick={() => setShowContours((v) => !v)}
-          >
-            {L("Contours", "Kontury")}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
-            variant={showLandmarks ? "primary" : "outline"}
-            aria-pressed={showLandmarks}
-            onClick={() => setShowLandmarks((v) => !v)}
-          >
-            {L("Landmarks", "Punkty")}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
-            variant={showProportions ? "primary" : "outline"}
-            aria-pressed={showProportions}
-            onClick={() => {
-              setShowProportions((v) => {
-                if (v) setActiveProportionId(null);
-                return !v;
-              });
-            }}
-          >
-            {L("Proportions", "Proporcje")}
-          </Button>
+        <div className="space-y-1.5 border-t border-line/50 pt-2">
+          <div className="px-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+            {L("Layers", "Warstwy")}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={L("3D overlays", "Warstwy 3D")}>
+            <Button
+              type="button"
+              size="xs"
+              className="min-h-[38px] whitespace-nowrap rounded-full px-3 sm:min-h-0"
+              variant={showContours ? "primary" : "outline"}
+              aria-pressed={showContours}
+              onClick={() => setShowContours((v) => !v)}
+            >
+              {L("Contours", "Kontury")}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              className="min-h-[38px] whitespace-nowrap rounded-full px-3 sm:min-h-0"
+              variant={showLandmarks ? "primary" : "outline"}
+              aria-pressed={showLandmarks}
+              onClick={() => setShowLandmarks((v) => !v)}
+            >
+              {L("Landmarks", "Punkty")}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              className="min-h-[38px] whitespace-nowrap rounded-full px-3 sm:min-h-0"
+              variant={showProportions ? "primary" : "outline"}
+              aria-pressed={showProportions}
+              onClick={() => {
+                setShowProportions((v) => {
+                  if (v) setActiveProportionId(null);
+                  return !v;
+                });
+              }}
+            >
+              {L("Proportions", "Proporcje")}
+            </Button>
+          </div>
+          {showProportions && PROPORTION_LINKS.length > 0 && (
+            <div
+              className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto pt-1 sm:flex-wrap"
+              role="group"
+              aria-label="Highlight 3D proportion plane"
+            >
+              {PROPORTION_LINKS.map((link) => {
+                const active = activeProportionId === link.id;
+                return (
+                  <button
+                    key={link.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setActiveProportionId((curr) => (curr === link.id ? null : link.id))}
+                    className={cn(
+                      "min-h-[34px] shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors focusring sm:min-h-0 sm:px-2.5 sm:py-0.5",
+                      active
+                        ? "border-accent bg-accent/15 font-medium text-ink"
+                        : "border-border bg-panel text-muted hover:text-ink",
+                    )}
+                  >
+                    {link.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -995,85 +1150,6 @@ export const FaceMesh3D = ({
         </div>
       )}
 
-      {showProportions && PROPORTION_LINKS.length > 0 && (
-        <div
-          className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 sm:flex-wrap sm:pb-0"
-          role="group"
-          aria-label="Highlight 3D proportion plane"
-        >
-          {PROPORTION_LINKS.map((link) => {
-            const active = activeProportionId === link.id;
-            return (
-              <button
-                key={link.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setActiveProportionId((curr) => (curr === link.id ? null : link.id))}
-                className={cn(
-                  "min-h-[34px] shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors focusring sm:min-h-0 sm:px-2.5 sm:py-0.5",
-                  active
-                    ? "border-accent bg-accent/15 font-medium text-ink"
-                    : "border-border bg-panel text-muted hover:text-ink",
-                )}
-              >
-                {link.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 sm:flex-wrap sm:pb-0">
-        {CAMERA_PRESETS.map((preset) => {
-          const active =
-            Math.abs(camera.yawDeg - preset.camera.yawDeg) < 2 &&
-            Math.abs(camera.pitchDeg - preset.camera.pitchDeg) < 2;
-          return (
-            <Button
-              type="button"
-              key={preset.id}
-              size="xs"
-              className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 sm:min-h-0"
-              variant={active ? "primary" : "secondary"}
-              onClick={() => updateCamera((c) => ({ ...preset.camera, zoom: c.zoom }))}
-            >
-              {preset.label}
-            </Button>
-          );
-        })}
-        <Button
-          type="button"
-          size="xs"
-          className="min-h-[36px] min-w-[36px] shrink-0 rounded-full sm:min-h-0 sm:min-w-0"
-          variant="ghost"
-          aria-label="Zoom out 3D preview"
-          leadingIcon={<ZoomOut className="h-3.5 w-3.5" />}
-          onClick={() =>
-            updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom - 0.15) * 100) / 100, 0.75, 1.8) }))
-          }
-        />
-        <Button
-          type="button"
-          size="xs"
-          className="min-h-[36px] min-w-[36px] shrink-0 rounded-full sm:min-h-0 sm:min-w-0"
-          variant="ghost"
-          aria-label="Zoom in 3D preview"
-          leadingIcon={<ZoomIn className="h-3.5 w-3.5" />}
-          onClick={() =>
-            updateCamera((c) => ({ ...c, zoom: clamp(Math.round((c.zoom + 0.15) * 100) / 100, 0.75, 1.8) }))
-          }
-        />
-        <Button
-          type="button"
-          size="xs"
-          className="min-h-[36px] min-w-[36px] shrink-0 rounded-full sm:min-h-0 sm:min-w-0"
-          variant="ghost"
-          aria-label="Reset 3D angle"
-          leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
-          onClick={() => updateCamera(DEFAULT_CAMERA)}
-        />
-      </div>
-
       {!canTextured && (
         <p className="px-1 text-xs leading-snug text-muted" data-testid="mesh-3d-mode-hint">
           {!hasDense
@@ -1096,4 +1172,22 @@ export const FaceMesh3D = ({
       </p>
     </div>
   );
+
+  if (expanded && typeof document !== "undefined") {
+    return createPortal(
+      <div
+        data-testid="mesh-3d-fullscreen-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={L("3D face preview", "Podgląd twarzy 3D")}
+        className="fixed inset-0 z-50 flex h-[100dvh] flex-col gap-2.5 overflow-hidden overscroll-contain bg-canvas/95 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl"
+        style={{ overscrollBehavior: "contain" }}
+      >
+        {viewer}
+      </div>,
+      document.body,
+    );
+  }
+
+  return viewer;
 };

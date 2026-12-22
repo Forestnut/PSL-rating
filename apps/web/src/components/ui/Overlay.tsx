@@ -243,6 +243,9 @@ const TOAST_TONE: Record<ToastTone, string> = {
   error: "border-bad/30 bg-bad/[0.08]",
 };
 
+export const TOASTER_CONTAINER_CLASS =
+  "pointer-events-none fixed inset-x-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[60] mx-auto flex w-[min(340px,calc(100vw-2rem))] flex-col gap-2 lg:inset-x-auto lg:bottom-4 lg:right-4 lg:mx-0";
+
 export const Toaster = () => {
   const toasts = useUIStore((s) => s.toasts);
   const dismiss = useUIStore((s) => s.dismissToast);
@@ -250,10 +253,7 @@ export const Toaster = () => {
   if (!target || toasts.length === 0) return null;
   return createPortal(
     // Never wider than the screen: at 320 px a fixed 340 px column started 36 px left of the edge and cut every message.
-    <div
-      className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(340px,calc(100vw-2rem))] flex-col gap-2"
-      data-testid="toasts"
-    >
+    <div className={TOASTER_CONTAINER_CLASS} data-testid="toasts">
       {toasts.map((t) => (
         <div
           key={t.id}
