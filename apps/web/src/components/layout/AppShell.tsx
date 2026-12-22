@@ -3,6 +3,7 @@ import { useLocation } from "react-router";
 import { motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { TopNav } from "./TopNav";
+import { Sidebar } from "./Sidebar";
 import { BottomNav } from "./BottomNav";
 import { MoreMenu } from "./MoreMenu";
 import { SaveConflictNotice } from "./SaveConflictNotice";
@@ -18,7 +19,8 @@ export const AppShell = ({ children }: { children: React.ReactNode }) => {
   }, [pathname]);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col lg:pl-64">
+      <Sidebar />
       <TopNav />
       <SaveConflictNotice />
       {/* Room under the floating bar on a phone, where it covers the foot of every page. */}

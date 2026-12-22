@@ -117,33 +117,47 @@ describe("AccountPage & AdminPage M4", () => {
     expect(html).not.toContain('data-testid="account-profile"');
   });
 
-  it("renders consumer profile and RODO consents for signed-in regular user without admin link", () => {
+  it("renders ProfileHub on /account for signed-in regular user without admin link", () => {
     mockState.user = fakeUser();
     mockState.profile = fakeProfile({ role: "user" });
-    const html = renderAt(<AccountPage />, "/account");
-    expect(html).toContain('data-testid="account-profile"');
-    expect(html).toContain("@alex_dev");
-    expect(html).toContain('data-testid="account-consents"');
-    expect(html).toContain("Biometric privacy consents");
-    expect(html).not.toContain('data-testid="account-admin-link"');
+    const hub = renderAt(<AccountPage />, "/account");
+    expect(hub).toContain('data-testid="account-hub"');
+    expect(hub).toContain("@alex_dev");
+    expect(hub).toContain('data-testid="hub-sign-out"');
+    expect(hub).not.toContain('data-testid="hub-admin"');
+
+    const edit = renderAt(<AccountPage />, "/account?view=edit");
+    expect(edit).toContain('data-testid="account-profile"');
+    expect(edit).toContain("@alex_dev");
+    expect(edit).toContain('data-testid="account-consents"');
+    expect(edit).toContain("Biometric privacy consents");
+    expect(edit).not.toContain('data-testid="account-admin-link"');
   });
 
   it("renders /admin shortcut on AccountPage for active admin", () => {
     mockState.user = fakeUser();
     mockState.profile = fakeProfile({ role: "admin", age_confirmed_18_plus: true, status: "active" });
-    const html = renderAt(<AccountPage />, "/account");
-    expect(html).toContain('data-testid="account-admin-link"');
-    expect(html).toContain('href="/admin"');
+    const hub = renderAt(<AccountPage />, "/account");
+    expect(hub).toContain('data-testid="hub-admin"');
+    expect(hub).toContain('href="/admin"');
+
+    const edit = renderAt(<AccountPage />, "/account?view=edit");
+    expect(edit).toContain('data-testid="account-admin-link"');
+    expect(edit).toContain('href="/admin"');
   });
 
   it("localizes AccountPage to Polish when locale is pl", () => {
     mockState.locale = "pl";
     mockState.user = fakeUser();
     mockState.profile = fakeProfile({ role: "user" });
-    const html = renderAt(<AccountPage />, "/account");
-    expect(html).toContain("Konto");
-    expect(html).toContain("Zgody prywatności biometrycznej");
-    expect(html).toContain("Profil publiczny");
+    const hub = renderAt(<AccountPage />, "/account");
+    expect(hub).toContain("Wyloguj się");
+    expect(hub).toContain("Moje skany 3D");
+
+    const edit = renderAt(<AccountPage />, "/account?view=edit");
+    expect(edit).toContain("Konto");
+    expect(edit).toContain("Zgody prywatności biometrycznej");
+    expect(edit).toContain("Profil publiczny");
   });
 
   it("blocks AdminPage when signed out, regular user, unconfirmed staff, or suspended staff", () => {

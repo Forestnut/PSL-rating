@@ -1,6 +1,7 @@
 import { ImportDialog, type PendingImport } from "./ImportDialog";
 import { DeleteDialog } from "./DeleteDialog";
 import * as React from "react";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { Download, HardDrive, Trash2, Upload } from "lucide-react";
 import { useSettingsStore } from "@/store/settings";
 import { useAnalysisStore } from "@/store/analysis";
@@ -22,6 +23,7 @@ import { Field, FileInput, Select, Switch } from "@/components/ui/Controls";
 import { FreeUpSpace } from "@/components/settings/FreeUpSpace";
 
 export function DataSettings() {
+  const expert = useExpertMode();
   const { settings, update } = useSettingsStore();
   const beforeExport = useAnalysisStore((s) => s.beforeExport);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
@@ -112,88 +114,90 @@ export function DataSettings() {
           }}
         />
 
-        <Panel>
-          <PanelHeader
-            title="Export & import"
-            subtitle="A single JSON file contains analyses, images, profiles, chats and prompts."
-            dense
-          />
-          <div className="flex flex-wrap gap-2 p-3">
-            <Button
-              size="sm"
-              variant="secondary"
-              leadingIcon={<Download className="h-3.5 w-3.5" />}
-              onClick={async () => {
-                try {
-                  // The file is read from storage, so a change still waiting to be written would be
-                  // missing from it. Pending changes are written first; one that cannot be written
-                  // is named instead of being left out silently.
-                  const pending = await beforeExport();
-                  const data = await exportAllData();
-                  // Settings live in localStorage (synchronous hydration) but belong in a backup.
-                  const payload = {
-                    ...data,
-                    settings: [
-                      ...data.settings.filter((record) => record.key !== SETTINGS_BACKUP_KEY),
-                      ...settingsToRecords(settings),
-                    ],
-                  };
-                  downloadJson(payload, `facelab-backup-${new Date().toISOString().slice(0, 10)}.json`);
-                  toast.success(
-                    "Backup exported",
-                    `Format v${payload.version} · ${payload.analyses.length} analyses · ${payload.images.length} images`,
-                  );
-                  if (!pending.stored) {
-                    toast.warn(
-                      "Some changes are not in the file",
-                      `${pending.missing.slice(0, 3).join(", ")}${pending.missing.length > 3 ? "…" : ""} could not be written to local storage before the export, so the file has the last saved version.`,
-                    );
-                  }
-                  if (payload.skipped.length) {
-                    toast.warn(
-                      "Some records were not exported",
-                      `${payload.skipped.length} unreadable record(s) were left out: ${payload.skipped[0].reason}`,
-                    );
-                  }
-                } catch (error) {
-                  toast.error("Export failed", error instanceof Error ? error.message : "Unknown error");
-                }
-              }}
-            >
-              Export everything
-            </Button>
-            <FileInput
-              variant="button"
-              accept="application/json"
-              label={importing ? "Importing…" : "Import backup"}
-              icon={<Upload className="h-3.5 w-3.5" />}
-              disabled={importing}
-              onFiles={async ([file]) => {
-                setImporting(true);
-                try {
-                  const text = await file.text();
-                  // Validate and migrate before touching the database, so the dialog can show
-                  // exactly what is in the file and a bad file never opens a transaction.
-                  const payload = migratePortableExport(JSON.parse(text));
-                  setImportPolicy("skip");
-                  setPendingImport({ fileName: file.name, payload });
-                } catch (error) {
-                  toast.error("Import failed", error instanceof Error ? error.message : "Invalid file");
-                } finally {
-                  setImporting(false);
-                }
-              }}
+        {expert && (
+          <Panel>
+            <PanelHeader
+              title="Export & import"
+              subtitle="A single JSON file contains analyses, images, profiles, chats and prompts."
+              dense
             />
-            <Button
-              size="sm"
-              variant="danger"
-              leadingIcon={<Trash2 className="h-3.5 w-3.5" />}
-              onClick={() => setDeleteOpen(true)}
-            >
-              Delete all local data
-            </Button>
-          </div>
-        </Panel>
+            <div className="flex flex-wrap gap-2 p-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                leadingIcon={<Download className="h-3.5 w-3.5" />}
+                onClick={async () => {
+                  try {
+                    // The file is read from storage, so a change still waiting to be written would be
+                    // missing from it. Pending changes are written first; one that cannot be written
+                    // is named instead of being left out silently.
+                    const pending = await beforeExport();
+                    const data = await exportAllData();
+                    // Settings live in localStorage (synchronous hydration) but belong in a backup.
+                    const payload = {
+                      ...data,
+                      settings: [
+                        ...data.settings.filter((record) => record.key !== SETTINGS_BACKUP_KEY),
+                        ...settingsToRecords(settings),
+                      ],
+                    };
+                    downloadJson(payload, `facelab-backup-${new Date().toISOString().slice(0, 10)}.json`);
+                    toast.success(
+                      "Backup exported",
+                      `Format v${payload.version} · ${payload.analyses.length} analyses · ${payload.images.length} images`,
+                    );
+                    if (!pending.stored) {
+                      toast.warn(
+                        "Some changes are not in the file",
+                        `${pending.missing.slice(0, 3).join(", ")}${pending.missing.length > 3 ? "…" : ""} could not be written to local storage before the export, so the file has the last saved version.`,
+                      );
+                    }
+                    if (payload.skipped.length) {
+                      toast.warn(
+                        "Some records were not exported",
+                        `${payload.skipped.length} unreadable record(s) were left out: ${payload.skipped[0].reason}`,
+                      );
+                    }
+                  } catch (error) {
+                    toast.error("Export failed", error instanceof Error ? error.message : "Unknown error");
+                  }
+                }}
+              >
+                Export everything
+              </Button>
+              <FileInput
+                variant="button"
+                accept="application/json"
+                label={importing ? "Importing…" : "Import backup"}
+                icon={<Upload className="h-3.5 w-3.5" />}
+                disabled={importing}
+                onFiles={async ([file]) => {
+                  setImporting(true);
+                  try {
+                    const text = await file.text();
+                    // Validate and migrate before touching the database, so the dialog can show
+                    // exactly what is in the file and a bad file never opens a transaction.
+                    const payload = migratePortableExport(JSON.parse(text));
+                    setImportPolicy("skip");
+                    setPendingImport({ fileName: file.name, payload });
+                  } catch (error) {
+                    toast.error("Import failed", error instanceof Error ? error.message : "Invalid file");
+                  } finally {
+                    setImporting(false);
+                  }
+                }}
+              />
+              <Button
+                size="sm"
+                variant="danger"
+                leadingIcon={<Trash2 className="h-3.5 w-3.5" />}
+                onClick={() => setDeleteOpen(true)}
+              >
+                Delete all local data
+              </Button>
+            </div>
+          </Panel>
+        )}
       </div>
       <ImportDialog
         pendingImport={pendingImport}

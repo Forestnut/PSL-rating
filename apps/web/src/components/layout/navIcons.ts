@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Compass,
   Crosshair,
   FileText,
   Flame,
@@ -27,6 +28,7 @@ import {
 
 export const NAV_ICONS: Record<string, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
   BookOpen,
+  Compass,
   LayoutDashboard,
   History,
   GitCompareArrows,
