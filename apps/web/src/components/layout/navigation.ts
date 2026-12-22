@@ -9,12 +9,24 @@ export interface NavItem {
   badge?: string;
 }
 
+/** Phone bottom bar: exactly five slots (Discover, 3D scan, AI, Community, Profile). */
 export const WORKSPACE_NAV: NavItem[] = [
-  { href: "/", label: "Home", icon: "LayoutDashboard", description: "Your analyses and recent progress" },
+  { href: "/app", label: "Discover", icon: "Compass", description: "Your analyses and recent progress" },
   { href: "/new", label: "Scan", icon: "ScanFace", description: "Live 3D face scan or photo upload" },
   { href: "/facegpt", label: "AI", icon: "Sparkles", description: "Personal AI coach and analysis chat" },
-  { href: "/community", label: "Community", icon: "Flame", description: "Feed, reels, forum, guides and products" },
-  { href: "/account", label: "Account", icon: "UserRound", description: "Profile, cloud sync and privacy" },
+  { href: "/community", label: "Community", icon: "Users", description: "Feed, reels, forum and products" },
+  { href: "/account", label: "Profile", icon: "UserRound", description: "Profile, cloud sync and privacy" },
+];
+
+/** Desktop sidebar: the main sections, in the order shown in the design mock-ups. */
+export const SIDEBAR_NAV: NavItem[] = [
+  { href: "/app", label: "Discover", icon: "Compass", description: "Your analyses and recent progress" },
+  { href: "/new", label: "3D scan", icon: "ScanFace", description: "Live 3D face scan or photo upload" },
+  { href: "/facegpt", label: "FaceLab AI", icon: "Sparkles", description: "Personal AI coach and analysis chat" },
+  { href: "/progress", label: "Progress", icon: "TrendingUp", description: "Habits, streaks and score trends" },
+  { href: "/guides", label: "Knowledge base", icon: "BookOpen", description: "Guides and articles" },
+  { href: "/community", label: "Community", icon: "Users", description: "Feed, reels, forum and products" },
+  { href: "/rate", label: "Rate faces", icon: "UsersRound", description: "Pick the better face in pairs" },
 ];
 
 export const analysisNav = (id: string): NavItem[] => [
@@ -75,6 +87,7 @@ export const analysisSecondaryNav = (id: string): NavItem[] => [
 export const isNavItemActive = (item: NavItem, pathname: string, siblings: readonly NavItem[] = []): boolean => {
   if (pathname === item.href) return true;
   if (item.href === "/") return false;
+  if (item.href === "/app" && pathname === "/") return true;
   if (item.href === "/facegpt" && pathname === "/ai") return true;
   const deeper = siblings.some(
     (other) =>
@@ -120,8 +133,8 @@ export const CONFIG_NAV: NavItem[] = [...SECONDARY_QUICK_NAV, ...ADVANCED_NAV];
 export const ALL_NAV = [...WORKSPACE_NAV, ...CONFIG_NAV];
 
 const STATIC_NAV_KEYS: Record<string, I18nKey> = {
-  "/": "nav.home",
-  "/app": "nav.home",
+  "/": "nav.discover",
+  "/app": "nav.discover",
   "/new": "nav.scan",
   "/history": "nav.history",
   "/compare": "nav.compare",
@@ -134,7 +147,7 @@ const STATIC_NAV_KEYS: Record<string, I18nKey> = {
   "/profiles": "nav.profiles",
   "/library": "nav.library",
   "/rate": "nav.rate",
-  "/account": "nav.account",
+  "/account": "nav.profile",
   "/auth": "nav.account",
   "/admin": "nav.admin",
   "/settings": "nav.settings",

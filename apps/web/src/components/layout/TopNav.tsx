@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link, useLocation } from "react-router";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { ChevronDown, Command, Globe, MoreHorizontal, ScanFace, Search } from "lucide-react";
+import { ChevronDown, Command, Globe, ScanFace, Search } from "lucide-react";
 import { StatusDot } from "@/components/ui/Indicators";
 import { pickLocale, t, useLocale, useLocaleStore } from "@/lib/i18n";
 import { useAnalysisStore } from "@/store/analysis";
@@ -10,10 +10,8 @@ import { useUIStore } from "@/store/ui";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "./BrandMark";
 import { AnalysisSwitcher } from "./AnalysisSwitcher";
-import { MoreMenu } from "./MoreMenu";
 import { NAV_ICONS } from "./navIcons";
 import {
-  WORKSPACE_NAV,
   analysisNav,
   analysisSecondaryNav,
   isNavItemActive,
@@ -279,7 +277,6 @@ export const TopNav = () => {
   const analysisId = pathname.match(/^\/analysis\/([^/]+)/)?.[1] ?? null;
   const active = useAnalysisStore((s) => s.active);
   const setPaletteOpen = useUIStore((s) => s.setPaletteOpen);
-  const [menuOpen, setMenuOpen] = React.useState(false);
   const [toolsOpen, setToolsOpen] = React.useState(false);
 
   React.useEffect(() => {
@@ -287,7 +284,6 @@ export const TopNav = () => {
   }, []);
 
   React.useEffect(() => {
-    setMenuOpen(false);
     setToolsOpen(false);
   }, [pathname]);
 
@@ -298,14 +294,16 @@ export const TopNav = () => {
   return (
     <header className="no-print sticky top-0 z-30 border-b border-line/80 bg-canvas/85 backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-3 px-4 lg:px-6">
-        <Link to="/" className="focusring flex shrink-0 items-center gap-2 rounded-full" aria-label="FaceLab home">
+        <Link
+          to="/"
+          className="focusring flex shrink-0 items-center gap-2 rounded-full lg:hidden"
+          aria-label="FaceLab home"
+        >
           <BrandMark className="h-6 w-6" />
           <span className="text-sm font-semibold tracking-[0.16em] text-ink">FACELAB</span>
         </Link>
 
-        <div className="hidden min-w-0 flex-1 items-center justify-center lg:flex">
-          <TabPills items={WORKSPACE_NAV} label="Places" group="places-tabs" />
-        </div>
+        <div className="hidden min-w-0 flex-1 lg:block" aria-hidden />
 
         <div className="min-w-0 flex-1 lg:hidden">
           {analysisId && active?.id === analysisId && (
@@ -348,22 +346,6 @@ export const TopNav = () => {
               <span>{pickLocale(locale, { en: "New scan", pl: "Nowy skan" })}</span>
             </Link>
           )}
-          <div className="relative hidden lg:block">
-            <button
-              type="button"
-              onClick={() => {
-                setToolsOpen(false);
-                setMenuOpen((v) => !v);
-              }}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-label={locale === "en" ? "More" : t("nav.more", locale)}
-              className={chip + " w-9 justify-center"}
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </button>
-            <MoreMenu variant="popover" open={menuOpen} onClose={() => setMenuOpen(false)} />
-          </div>
         </div>
       </div>
 
@@ -380,7 +362,6 @@ export const TopNav = () => {
               analysisId={analysisId}
               open={toolsOpen}
               onToggle={() => {
-                setMenuOpen(false);
                 setToolsOpen((v) => !v);
               }}
               onClose={() => setToolsOpen(false)}

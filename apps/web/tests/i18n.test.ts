@@ -116,8 +116,8 @@ describe("i18n", () => {
   });
 
   it("picks copy by locale with pickLocale", () => {
-    expect(pickLocale("en", { en: "Guides", pl: "Przewodniki" })).toBe("Guides");
-    expect(pickLocale("pl", { en: "Guides", pl: "Przewodniki" })).toBe("Przewodniki");
+    expect(pickLocale("en", { en: "Guides", pl: "Baza wiedzy" })).toBe("Guides");
+    expect(pickLocale("pl", { en: "Guides", pl: "Baza wiedzy" })).toBe("Baza wiedzy");
   });
 
   it("toggles, sets, and hydrates locale state through useLocaleStore", () => {
@@ -129,7 +129,7 @@ describe("i18n", () => {
     useLocaleStore.getState().hydrate();
     expect(useLocaleStore.getState().locale).toBe("pl");
     expect(useLocaleStore.getState().hydrated).toBe(true);
-    expect(t("nav.guides")).toBe("Przewodniki");
+    expect(t("nav.guides")).toBe("Baza wiedzy");
 
     useLocaleStore.getState().toggleLocale();
     expect(useLocaleStore.getState().locale).toBe("en");

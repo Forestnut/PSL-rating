@@ -5,6 +5,7 @@ import { Page } from "@/components/layout/Page";
 import { Glass } from "@/components/ui/Glass";
 import { Callout } from "@/components/ui/Surfaces";
 import { cn } from "@/lib/utils";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { useSettingsStore } from "@/store/settings";
 import { AboutSettings } from "./settings/AboutSettings";
 import { AiSettings } from "./settings/AiSettings";
@@ -15,7 +16,7 @@ import { DetectionSettings } from "./settings/DetectionSettings";
 
 type Tab = "defaults" | "interface" | "privacy" | "advanced" | "about";
 
-const TABS: { id: Tab; label: string }[] = [
+const ALL_TABS: { id: Tab; label: string }[] = [
   { id: "defaults", label: "Analysis defaults" },
   { id: "interface", label: "Appearance" },
   { id: "privacy", label: "Privacy & data" },
@@ -70,6 +71,9 @@ const Accordion = ({
 export default function SettingsPage() {
   const hydrate = useSettingsStore((s) => s.hydrate);
   const { hash } = useLocation();
+  // Engine, provider and raw-export options are for experts and staff only.
+  const expert = useExpertMode();
+  const TABS = expert ? ALL_TABS : ALL_TABS.filter((item) => item.id !== "advanced");
   const [tab, setTab] = React.useState<Tab>(() => tabForHash(hash) ?? "defaults");
 
   React.useEffect(() => {
@@ -110,7 +114,7 @@ export default function SettingsPage() {
       {tab === "defaults" && <DefaultsSettings />}
       {tab === "interface" && <AppearanceSettings />}
       {tab === "privacy" && <DataSettings />}
-      {tab === "advanced" && (
+      {tab === "advanced" && expert && (
         <div className="space-y-3">
           <Callout tone="neutral" title="Most people never need this">
             Technical options for people who run their own AI server or want to tune face detection. FaceLab works fully

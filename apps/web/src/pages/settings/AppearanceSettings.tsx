@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { useSettingsStore } from "@/store/settings";
 import { toast } from "@/store/ui";
 import { Button } from "@/components/ui/Button";
@@ -8,6 +9,7 @@ import { LOCALES, LOCALE_LABELS, isLocale, pickLocale, useLocale, useLocaleStore
 import { applyTheme, readTheme, saveTheme, THEMES, THEME_LABELS, isTheme, type Theme } from "@/lib/theme";
 
 export function AppearanceSettings() {
+  const expert = useExpertMode();
   const { settings, update, reset } = useSettingsStore();
   const [theme, setTheme] = React.useState<Theme>(() => readTheme());
   const locale = useLocale();
@@ -22,29 +24,31 @@ export function AppearanceSettings() {
       <Panel>
         <PanelHeader title={pickLocale(locale, { en: "Appearance", pl: "Wygląd" })} dense />
         <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
-          <Field
-            label={pickLocale(locale, { en: "Theme", pl: "Motyw" })}
-            hint={pickLocale(locale, {
-              en: "Kept in this browser only. Light is the default.",
-              pl: "Zapisywany tylko w tej przeglądarce. Domyślny jest motyw jasny.",
-            })}
-          >
-            <Select
-              value={theme}
-              onChange={(event) => {
-                if (!isTheme(event.target.value)) return;
-                setTheme(event.target.value);
-                saveTheme(event.target.value);
-                applyTheme(event.target.value);
-              }}
+          {expert && (
+            <Field
+              label={pickLocale(locale, { en: "Theme", pl: "Motyw" })}
+              hint={pickLocale(locale, {
+                en: "Kept in this browser only. Light is the default.",
+                pl: "Zapisywany tylko w tej przeglądarce. Domyślny jest motyw jasny.",
+              })}
             >
-              {THEMES.map((t) => (
-                <option key={t} value={t}>
-                  {THEME_LABELS[t]}
-                </option>
-              ))}
-            </Select>
-          </Field>
+              <Select
+                value={theme}
+                onChange={(event) => {
+                  if (!isTheme(event.target.value)) return;
+                  setTheme(event.target.value);
+                  saveTheme(event.target.value);
+                  applyTheme(event.target.value);
+                }}
+              >
+                {THEMES.map((t) => (
+                  <option key={t} value={t}>
+                    {THEME_LABELS[t]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Field
             label={pickLocale(locale, { en: "Language", pl: "Język" })}
             hint={pickLocale(locale, {

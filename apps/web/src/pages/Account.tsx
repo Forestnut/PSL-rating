@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import { ProfileHub } from "@/components/account/ProfileHub";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Field, FileInput, Input, SegmentedControl, Switch, Textarea } from "@/components/ui/Controls";
@@ -769,8 +770,13 @@ export default function AccountPage() {
             </div>
           </form>
         </Panel>
+      ) : user && searchParams.get("view") !== "edit" ? (
+        <ProfileHub />
       ) : user ? (
         <div className="flex flex-col gap-5" data-testid="account-profile">
+          <Link to="/account" className="focusring w-fit rounded text-sm font-medium text-accent hover:underline">
+            ← {pickLocale(locale, { en: "Back to profile", pl: "Wróć do profilu" })}
+          </Link>
           {/* Profile Hero Card */}
           <Panel className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-4">

@@ -158,7 +158,7 @@ describe("Community bookmark helpers and catalog", () => {
 describe("Wave 6 navigation and router parity", () => {
   it("keeps WORKSPACE_NAV at 5 items and wires Progress and Community into navigation, NAV_ICONS, and router.tsx", () => {
     expect(WORKSPACE_NAV).toHaveLength(5);
-    expect(WORKSPACE_NAV.map((item) => item.label)).toEqual(["Home", "Scan", "AI", "Community", "Account"]);
+    expect(WORKSPACE_NAV.map((item) => item.label)).toEqual(["Discover", "Scan", "AI", "Community", "Profile"]);
 
     const progressItem = CONFIG_NAV.find((item) => item.href === "/progress");
     const communityItem = WORKSPACE_NAV.find((item) => item.href === "/community");
@@ -172,8 +172,8 @@ describe("Wave 6 navigation and router parity", () => {
     expect(communityItem).toEqual({
       href: "/community",
       label: "Community",
-      icon: "Flame",
-      description: "Feed, reels, forum, guides and products",
+      icon: "Users",
+      description: "Feed, reels, forum and products",
     });
 
     expect(Object.prototype.hasOwnProperty.call(NAV_ICONS, "TrendingUp")).toBe(true);

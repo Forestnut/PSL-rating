@@ -140,7 +140,7 @@ describe("Wave 5 commercial landing, legal pages, navigation & i18n wiring", () 
 
   it("keeps WORKSPACE_NAV at 5 items, moves secondary tools to CONFIG_NAV, and registers all NAV_ICONS", () => {
     expect(WORKSPACE_NAV).toHaveLength(5);
-    expect(WORKSPACE_NAV.map((item) => item.label)).toEqual(["Home", "Scan", "AI", "Community", "Account"]);
+    expect(WORKSPACE_NAV.map((item) => item.label)).toEqual(["Discover", "Scan", "AI", "Community", "Profile"]);
 
     const configHrefs = CONFIG_NAV.map((item) => item.href);
     expect(configHrefs).toContain("/guides");
