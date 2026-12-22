@@ -2,13 +2,57 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
+import type { AuthState, ProfileRow } from "../src/store/auth";
+
+const mockStoreState = vi.hoisted(() => ({
+  expertMode: false,
+  profile: null as ProfileRow | null,
+}));
+
+vi.mock("@/store/settings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/store/settings")>();
+  type SettingsStoreState = ReturnType<typeof actual.useSettingsStore.getState>;
+  const mockUseSettingsStore = <T,>(selector: (state: SettingsStoreState) => T): T => {
+    const base = actual.useSettingsStore.getState();
+    return selector({
+      ...base,
+      settings: { ...base.settings, ui: { ...base.settings.ui, expertMode: mockStoreState.expertMode } },
+    });
+  };
+  return {
+    ...actual,
+    useSettingsStore: Object.assign(mockUseSettingsStore, {
+      getState: () => {
+        const base = actual.useSettingsStore.getState();
+        return {
+          ...base,
+          settings: { ...base.settings, ui: { ...base.settings.ui, expertMode: mockStoreState.expertMode } },
+        };
+      },
+      setState: actual.useSettingsStore.setState,
+    }),
+  };
+});
+
+vi.mock("@/store/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/store/auth")>();
+  const mockUseAuthStore = <T,>(selector: (state: AuthState) => T): T =>
+    selector({ ...actual.useAuthStore.getState(), profile: mockStoreState.profile });
+  return {
+    ...actual,
+    useAuthStore: Object.assign(mockUseAuthStore, {
+      getState: () => ({ ...actual.useAuthStore.getState(), profile: mockStoreState.profile }),
+      setState: actual.useAuthStore.setState,
+    }),
+    useIsStaff: () => actual.isStaffProfile(mockStoreState.profile),
+  };
+});
+
 import { FaceMesh3D } from "../src/components/results/FaceMesh3D";
 import { FaceStage } from "../src/components/results/FaceStage";
 import { BottomNav } from "../src/components/layout/BottomNav";
 import { TOASTER_CONTAINER_CLASS } from "../src/components/ui/Overlay";
 import { useLocaleStore } from "../src/lib/i18n";
-import { useAuthStore, type ProfileRow } from "../src/store/auth";
-import { useSettingsStore } from "../src/store/settings";
 import {
   CANONICAL_EDGE_MASK,
   CANONICAL_TRIANGLE_INDICES,
@@ -400,9 +444,6 @@ describe("mesh3dWebgl canonical buffers and SSR safety", () => {
   });
 
   it("hides 3D technical badges even for admin accounts until ui.expertMode is manually enabled", () => {
-    const prevAuth = useAuthStore.getState();
-    const prevSettingsState = useSettingsStore.getState();
-    const prevSettings = prevSettingsState.settings;
     const adminProfile: ProfileRow = {
       id: "u-admin",
       username: "admin_user",
@@ -422,16 +463,9 @@ describe("mesh3dWebgl canonical buffers and SSR safety", () => {
       updated_at: "2026-01-01T00:00:00.000Z",
     };
 
-    const disabledSettings = { ...prevSettings, ui: { ...prevSettings.ui, expertMode: false } };
-    const enabledSettings = { ...prevSettings, ui: { ...prevSettings.ui, expertMode: true } };
-    const authSpy = vi.spyOn(useAuthStore, "getInitialState").mockReturnValue({ ...prevAuth, profile: adminProfile });
-    const settingsSpy = vi
-      .spyOn(useSettingsStore, "getInitialState")
-      .mockReturnValue({ ...prevSettingsState, settings: disabledSettings });
-
     try {
-      useAuthStore.setState({ profile: adminProfile });
-      useSettingsStore.setState({ settings: disabledSettings });
+      mockStoreState.profile = adminProfile;
+      mockStoreState.expertMode = false;
 
       const hiddenHtml = renderToString(
         <FaceMesh3D
@@ -446,8 +480,7 @@ describe("mesh3dWebgl canonical buffers and SSR safety", () => {
       expect(hiddenHtml).not.toContain("852 tris");
       expect(hiddenHtml).not.toContain("0° · 0°");
 
-      settingsSpy.mockReturnValue({ ...prevSettingsState, settings: enabledSettings });
-      useSettingsStore.setState({ settings: enabledSettings });
+      mockStoreState.expertMode = true;
       const shownHtml = renderToString(
         <FaceMesh3D
           landmarkSet={setWithMesh()}
@@ -461,10 +494,8 @@ describe("mesh3dWebgl canonical buffers and SSR safety", () => {
       expect(shownHtml).toContain("852 tris");
       expect(shownHtml).toContain("0° · 0°");
     } finally {
-      authSpy.mockRestore();
-      settingsSpy.mockRestore();
-      useAuthStore.setState({ profile: prevAuth.profile });
-      useSettingsStore.setState({ settings: prevSettings });
+      mockStoreState.profile = null;
+      mockStoreState.expertMode = false;
     }
   });
 });
