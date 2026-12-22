@@ -79,7 +79,7 @@ describe("glossary data", () => {
 });
 
 describe("GuidesPage SSR", () => {
-  it("renders Beginner mode cleanly with controls, key terms, and photo protocol", () => {
+  it("renders editorial knowledge base without Beginner/Pro toggle", () => {
     const html = normalizeHtml(
       renderToString(
         <MemoryRouter initialEntries={["/guides"]}>
@@ -88,33 +88,21 @@ describe("GuidesPage SSR", () => {
       ),
     );
 
-    expect(html).toContain('data-testid="guides-level-toggle"');
+    expect(html).not.toContain('data-testid="guides-level-toggle"');
+    expect(html).not.toContain("Pro / Looksmaxer");
+    expect(html).toContain('data-testid="guides-editorial"');
     expect(html).toContain('data-testid="guides-search"');
-    expect(html).toContain("Beginner (plain language)");
-    expect(html).toContain("Pro / Looksmaxer (clinical & PSL terms)");
+    expect(html).toContain('data-testid="guides-categories"');
+    expect(html).toContain('data-testid="guides-hero"');
+    expect(html).toContain('data-testid="guides-grid"');
     expect(html).toContain("Canthal tilt");
     expect(html).toContain("Gonial angle");
     expect(html).toContain("Midface ratio");
-    expect(html).toContain("Photo acquisition protocol");
-    expect(html).toContain('href="/new"');
-    expect(html).toContain('href="/library"');
+    expect(html).toContain("2m photo protocol");
+    expect(html).toContain("Bookmark article");
   });
 
-  it("renders Pro mode with clinical/PSL terminology cleanly", () => {
-    const html = normalizeHtml(
-      renderToString(
-        <MemoryRouter initialEntries={["/guides"]}>
-          <GuidesPage initialLevel="pro" />
-        </MemoryRouter>,
-      ),
-    );
-
-    expect(html).toContain("endocanthion to exocanthion");
-    expect(html).toContain("condylion");
-    expect(html).toContain("Ricketts");
-  });
-
-  it("renders bilingual action checklists alongside glossary on /guides", () => {
+  it("renders curated community checklists cleanly below the editorial grid", () => {
     const html = normalizeHtml(
       renderToString(
         <MemoryRouter initialEntries={["/guides"]}>
@@ -123,7 +111,6 @@ describe("GuidesPage SSR", () => {
       ),
     );
 
-    expect(html).toContain('data-testid="guides-curated-checklists"');
     expect(html).toContain('data-testid="curated-guides-checklists"');
     expect(html).toContain('data-testid="curated-guide-skin-barrier-spf-foundation"');
   });
