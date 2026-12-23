@@ -10,7 +10,7 @@ import { Glass } from "@/components/ui/Glass";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
 import { Checkbox, Field, FileInput, Select } from "@/components/ui/Controls";
 import { PhotoPrep } from "@/components/analysis/PhotoPrep";
-import { CLOUD_PROBLEM } from "@/lib/cloud";
+import { describeCloudProblem } from "@/lib/cloud";
 import { pickLocale, useLocale } from "@/lib/i18n";
 import { cloudConfig, supabase } from "@/lib/supabase";
 import { decodeBlobImage, decodeFile, prepareUploadBlobs, type DecodedImage } from "@/lib/image";
@@ -313,7 +313,7 @@ export default function RatePage() {
       <Page width="form" className="gap-5">
         {subNav}
         <h1 className="sr-only">Rate faces</h1>
-        <Callout tone="warn">{CLOUD_PROBLEM[cloudConfig.reason]}</Callout>
+        <Callout tone="warn">{describeCloudProblem(cloudConfig.reason, locale)}</Callout>
       </Page>
     );
   }
