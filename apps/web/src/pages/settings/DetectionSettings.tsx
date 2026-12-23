@@ -1,9 +1,11 @@
+import { useExpertMode } from "@/hooks/useExpertMode";
 import { useSettingsStore } from "@/store/settings";
 import { Panel, PanelHeader } from "@/components/ui/Surfaces";
-import { Field, Select, Switch, Textarea } from "@/components/ui/Controls";
+import { Field, Input, Select, Switch, Textarea } from "@/components/ui/Controls";
 
 export function DetectionSettings() {
   const { settings, update } = useSettingsStore();
+  const expertMode = useExpertMode();
   return (
     <Panel>
       <PanelHeader title="Face point detection" subtitle="Runs in your browser, nothing is uploaded." dense />
@@ -53,6 +55,24 @@ export function DetectionSettings() {
             label="Detect automatically when the editor opens"
           />
         </Field>
+        {expertMode && (
+          <Field
+            label="Remote 3D reconstruction endpoint (optional)"
+            hint="Used only when configured and healthy (/health). Falls back automatically to the local browser 3D engine."
+          >
+            <Input
+              type="url"
+              value={settings.detection.recon3dUrl ?? ""}
+              onChange={(event) =>
+                update((draft) => {
+                  draft.detection.recon3dUrl = event.target.value.trim() || undefined;
+                })
+              }
+              placeholder="https://recon.example.com"
+              className="font-mono text-xs"
+            />
+          </Field>
+        )}
         <p className="text-xs leading-relaxed text-faint">
           The model file is downloaded once and cached by the browser. Without it, detection fails with an explicit
           message and you can place every landmark manually — measurements work identically either way.

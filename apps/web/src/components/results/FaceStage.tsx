@@ -29,7 +29,9 @@ import type { ViewType } from "@facelab/domain/landmarks/types";
 import type { LandmarkSet } from "@facelab/domain/landmarks/types";
 import { LANDMARK_BY_ID } from "@facelab/domain/landmarks/catalog";
 import { has3dPreview } from "@facelab/domain/geometry/mesh3d";
+import { loadRecon3dModel, type StoredRecon3dModel } from "@/lib/recon3dStorage";
 import { FaceMesh3D, type FaceMesh3DProps } from "./FaceMesh3D";
+import { MeshLabViewer } from "./MeshLabViewer";
 import { focusOf, frameFor } from "./model";
 import { pickLocale, useLocale } from "@/lib/i18n";
 import { localizeMetricGroup, localizeMetricLabel, localizeScoreBand } from "@/lib/metricLabels";
@@ -95,6 +97,7 @@ const composeStageTransform = (frame: StageFrame, userZoom: number, pan: PanOffs
  * the frame to the part of the face it measures.
  */
 export const FaceStage = ({
+  analysisId,
   view,
   image,
   imageUrl,
@@ -106,6 +109,7 @@ export const FaceStage = ({
   selected,
   overview,
 }: {
+  analysisId?: string;
   view: ViewType;
   image: { width: number; height: number; rotation: number } | null;
   imageUrl: string | null;
@@ -130,13 +134,32 @@ export const FaceStage = ({
   const [isDragging, setIsDragging] = React.useState(false);
   const [showOverview, setShowOverview] = React.useState(false);
   const [show3d, setShow3d] = React.useState(false);
+  const [preferCanonical3d, setPreferCanonical3d] = React.useState(false);
+  const [reconModel, setReconModel] = React.useState<StoredRecon3dModel | null>(null);
   const [isolateFace, setIsolateFace] = React.useState(false);
   const stageRef = React.useRef<HTMLDivElement>(null);
   const dragRef = React.useRef<{ pointerId: number; clientX: number; clientY: number; startPan: PanOffset } | null>(
     null,
   );
   const overviewOn = showOverview && !!overview;
-  const canShow3d = view === "front" && has3dPreview(landmarkSet);
+  const canShow3d = view === "front" && (has3dPreview(landmarkSet) || Boolean(reconModel));
+
+  React.useEffect(() => {
+    if (!analysisId) {
+      setReconModel(null);
+      return;
+    }
+    let cancelled = false;
+    void loadRecon3dModel(analysisId).then((loaded) => {
+      if (!cancelled) {
+        setReconModel(loaded);
+        setPreferCanonical3d(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [analysisId]);
 
   const cutoutClipPath = React.useMemo(() => {
     if (view !== "front" || !image || !landmarkSet) return null;
@@ -271,18 +294,42 @@ export const FaceStage = ({
 
   return (
     <Glass className="overflow-hidden p-2 max-lg:!bg-panel/95">
-      {show3d && canShow3d && landmarkSet ? (
-        <FaceMesh3D
-          landmarkSet={landmarkSet}
-          imageWidth={image.width}
-          imageHeight={image.height}
-          imageUrl={imageUrl}
-          imageRotation={image.rotation}
-          auxiliaryTextures={auxiliaryTextures}
-          selectedLandmarkIds={selectedLandmarkIds}
+      {show3d && reconModel && !preferCanonical3d ? (
+        <MeshLabViewer
+          buffer={reconModel.buffer}
+          format={reconModel.format}
+          engineLabel={reconModel.engine}
+          durationMs={reconModel.durationMs}
+          peakVramMb={reconModel.peakVramMb}
           showDiagnostics={expertMode}
           onBack={() => setShow3d(false)}
+          onSwitchToCanonical={has3dPreview(landmarkSet) ? () => setPreferCanonical3d(true) : undefined}
         />
+      ) : show3d && canShow3d && landmarkSet ? (
+        <div className="space-y-1.5">
+          {reconModel && (
+            <div className="flex justify-end px-1">
+              <button
+                type="button"
+                onClick={() => setPreferCanonical3d(false)}
+                className="focusring rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs font-medium text-accent hover:bg-accent/15"
+              >
+                {L(`Switch to ${reconModel.engine}`, `Przełącz na ${reconModel.engine}`)}
+              </button>
+            </div>
+          )}
+          <FaceMesh3D
+            landmarkSet={landmarkSet}
+            imageWidth={image.width}
+            imageHeight={image.height}
+            imageUrl={imageUrl}
+            imageRotation={image.rotation}
+            auxiliaryTextures={auxiliaryTextures}
+            selectedLandmarkIds={selectedLandmarkIds}
+            showDiagnostics={expertMode}
+            onBack={() => setShow3d(false)}
+          />
+        </div>
       ) : (
         <>
           <div
