@@ -276,5 +276,52 @@ class TestCompareGeometry(unittest.TestCase):
         self.assertIn("## 4. Metric Scale vs Scale-Free Proportions", md)
 
 
+class TestColabNotebook(unittest.TestCase):
+    def test_notebook_json_structure_and_workflow_steps(self) -> None:
+        nb_path = POC_DIR / "colab_uvfacefusion.ipynb"
+        self.assertTrue(nb_path.is_file(), f"Missing notebook: {nb_path}")
+        nb = json.loads(nb_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(nb.get("nbformat"), 4)
+        self.assertIsInstance(nb.get("nbformat_minor"), int)
+        self.assertIsInstance(nb.get("metadata"), dict)
+        self.assertEqual(nb["metadata"].get("accelerator"), "GPU")
+
+        cells = nb.get("cells")
+        self.assertIsInstance(cells, list)
+        self.assertGreaterEqual(len(cells), 6)
+
+        ids = [cell.get("id") for cell in cells]
+        self.assertEqual(len(ids), len(set(ids)), "Cell IDs must be unique")
+
+        code_sources: list[str] = []
+        for cell in cells:
+            self.assertIn(cell.get("cell_type"), ("markdown", "code"))
+            self.assertIsInstance(cell.get("metadata"), dict)
+            self.assertIsInstance(cell.get("source"), list)
+            if cell["cell_type"] == "code":
+                self.assertIn("outputs", cell)
+                self.assertIn("execution_count", cell)
+                code_sources.append("".join(cell["source"]))
+
+        combined = "\n".join(code_sources)
+        for token in (
+            "nvidia-smi",
+            "nvdiffrast",
+            "open3d",
+            "facer",
+            "pixel3dmm",
+            "vggt_weights.pt",
+            "fusion_net.pth",
+            "prepare_views.py",
+            "run_uvfacefusion.py",
+            "--stage",
+            "telemetry.json",
+            "result.ply",
+            "files.download",
+        ):
+            self.assertIn(token, combined, f"Missing expected notebook token: {token}")
+
+
 if __name__ == "__main__":
     unittest.main()
