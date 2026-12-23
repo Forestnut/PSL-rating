@@ -9,6 +9,26 @@ Izolowane środowisko R&D do lokalnego uruchomienia **UVFaceFusion** (`https://g
 
 ---
 
+## Szybki start w Google Colab (0 MB na dysku, bez instalacji WSL/CUDA)
+
+Jeśli nie chcesz instalować WSL, CUDA ani pobierać wag lokalnie, uruchom gotowy notebook [`colab_uvfacefusion.ipynb`](./colab_uvfacefusion.ipynb) na darmowym GPU w Google Colab (**T4 15 GB VRAM**, Linux CUDA):
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Forestnut/PSL-rating/blob/main/experiments/recon3d-poc/colab_uvfacefusion.ipynb)
+
+1. Kliknij powyższy badge (lub otwórz `experiments/recon3d-poc/colab_uvfacefusion.ipynb` w [Google Colab](https://colab.research.google.com/) → *File → Open notebook → GitHub*).
+2. Ustaw runtime GPU: *Runtime → Change runtime type → T4 GPU* (albo L4 / A100, jeśli dostępne).
+3. Uruchamiaj komórki po kolei:
+   - sprawdzenie `nvidia-smi`, CUDA i PyTorch,
+   - klonowanie repozytoriów oraz instalacja `open3d`, `pyfacer`, `nvdiffrast`, `Pixel3DMM` i `VGGT`,
+   - pobranie wag do dokładnych ścieżek `./pretrained_weights/vggt_weights.pt` i `./pretrained_weights/fusion_net.pth` (z opcjonalnym odczytem z Google Drive),
+   - wgranie krótkiego filmu z telefonu lub 16 zdjęć (upload w Colabie albo z Google Drive),
+   - uruchomienie `prepare_views.py` → `run_uvfacefusion.py --stage all` z pomiarem czasu i peak VRAM,
+   - pobranie gotowych plików `result.ply` i `telemetry.json`.
+
+> **Uwaga dot. T4:** karta T4 (Turing, CC 7.5) ma 15 GB VRAM, ale nie wspiera natywnie sprzętowego `bfloat16` — notebook wypisuje ostrzeżenie z Kroku 1, aby w razie potrzeby użyć runtime L4/A100.
+
+---
+
 ## 1. Co zostało sprawdzone statycznie vs. co wymaga RTX 3060
 
 Ponieważ środowisko CI / VM deweloperska nie posiada GPU CUDA, tabela rozdziela zakres weryfikacji:
