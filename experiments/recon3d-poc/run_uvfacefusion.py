@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Thin, faithful wrapper around upstream grignarder/UVFaceFusion scripts.
+
+Runs the real upstream `preprocess.py` and `infer.py` as separate subprocesses (so Pixel3DMM
+and pyfacer free CUDA VRAM before VGGT-1B loads), records per-stage wall-clock timing and
+peak VRAM telemetry when CUDA is available, and fails clearly on missing weights, contract
+mismatches (.jpg vs .png bug in upstream infer.py:456), or 12 GB VRAM OOM errors.
+
+Does NOT alter or degrade the original UVFaceFusion algorithm.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Iterable, List, Optional, Tuple
+
+EXPECTED_UPSTREAM_SCRIPTS = ("preprocess.py", "infer.py", "models.py")
+EXPECTED_WEIGHTS = (
+    "pretrained_weights/vggt_weights.pt",
+    "pretrained_weights/fusion_net.pth",
+)
+EXPECTED_ASSETS = (
+    "assets/canonical_mesh_flame.ply",
+    "assets/canonical_mesh_flame_uvs.npy",
+)
+SUPPORTED_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+
+
+@dataclass
+class PreflightReport:
+    """Static validation result before invoking upstream UVFaceFusion."""
+
+    ok: bool
+    missing_scripts: List[str]
+    missing_weights: List[str]
+    missing_assets: List[str]
+    view_issues: List[str]
+    notes: List[str]
+
+
+@dataclass
+class StageTelemetry:
+    """Timing and VRAM telemetry captured for one stage."""
+
+    stage: str
+    command: List[str]
+    exit_code: int
+    duration_s: float
+    peak_vram_mb: Optional[float]
+    oom_detected: bool
+    error_summary: Optional[str] = None
+
+
+def check_views_png_contract(views_dir: Path, expected_count: int = 16) -> List[str]:
+    """Validate that input views satisfy both preprocess.py and infer.py (.png hardcoded)."""
+    issues: List[str] = []
+    if not views_dir.is_dir():
+        return [f"Views directory not found: {views_dir}"]
+    files = sorted(p for p in views_dir.iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED_IMAGE_EXTS)
+    if not files:
+        return [f"No image files found in {views_dir}"]
+    if len(files) != expected_count:
+        issues.append(f"Found {len(files)} images; UVFaceFusion expects {expected_count} views.")
+    non_png = [p.name for p in files if p.suffix.lower() != ".png"]
+    if non_png:
+        issues.append(
+            f"Non-PNG files detected ({non_png[:5]}). Upstream infer.py:456 hardcodes .png in mv_image/. "
+            "Run prepare_views.py first to convert all views to 512x512 PNG."
+        )
+    return issues
+
+
+def run_preflight(
+    repo_dir: Path,
+    views_dir: Optional[Path] = None,
+    stage: str = "all",
+    expected_views: int = 16,
+) -> PreflightReport:
+    """Check upstream repository layout, required weights, assets, and view contract."""
+    missing_scripts: List[str] = []
+    missing_weights: List[str] = []
+    missing_assets: List[str] = []
+    view_issues: List[str] = []
+    notes: List[str] = []
+
+    if not repo_dir.is_dir():
+        return PreflightReport(
+            ok=False,
+            missing_scripts=list(EXPECTED_UPSTREAM_SCRIPTS),
+            missing_weights=list(EXPECTED_WEIGHTS),
+            missing_assets=list(EXPECTED_ASSETS),
+            view_issues=[],
+            notes=[f"UVFaceFusion repo directory does not exist: {repo_dir}"],
+        )
+
+    for rel in EXPECTED_UPSTREAM_SCRIPTS:
+        if not (repo_dir / rel).is_file():
+            missing_scripts.append(rel)
+
+    if stage in ("infer", "all"):
+        for rel in EXPECTED_WEIGHTS:
+            if not (repo_dir / rel).is_file():
+                missing_weights.append(rel)
+        for rel in EXPECTED_ASSETS:
+            if not (repo_dir / rel).is_file():
+                missing_assets.append(rel)
+
+    if stage in ("preprocess", "all"):
+        if views_dir is None:
+            view_issues.append("--views-dir is required for stage 'preprocess' or 'all'.")
+        else:
+            view_issues.extend(check_views_png_contract(views_dir, expected_count=expected_views))
+        notes.append(
+            "Pixel3DMM UV predictor checkpoint (env_paths.CKPT_UV_PRED) is checked at runtime inside preprocess.py; "
+            "FLAME2023 assets are NOT required."
+        )
+
+    if stage in ("infer", "all"):
+        notes.append(
+            "VRAM note: infer.py runs VGGT-1B aggregator on (1, 16, 3, 518, 518) in a single pass. "
+            "On RTX 3060 (12 GB VRAM) this is the primary OOM risk."
+        )
+
+    ok = not (missing_scripts or missing_weights or missing_assets or view_issues)
+    return PreflightReport(
+        ok=ok,
+        missing_scripts=missing_scripts,
+        missing_weights=missing_weights,
+        missing_assets=missing_assets,
+        view_issues=view_issues,
+        notes=notes,
+    )
+
+
+def detect_cuda_oom(output_text: str) -> bool:
+    """Detect common PyTorch / CUDA out-of-memory signatures."""
+    low = output_text.lower()
+    return (
+        "cuda out of memory" in low
+        or "outofmemoryerror" in low
+        or "cublas_status_alloc_failed" in low
+        or "cudamalloc failed" in low
+    )
+
+
+def format_oom_guidance() -> str:
+    """Return actionable, honest RTX 3060 12 GB VRAM guidance without degrading UVFaceFusion."""
+    return (
+        "CUDA Out-Of-Memory detected on this GPU. Upstream UVFaceFusion runs VGGT-1B aggregator over all 16 "
+        "518x518 views in a single batch inside infer.py, which commonly exceeds 12 GB VRAM (RTX 3060). "
+        "Recommended non-destructive steps:\n"
+        "  1) Run `--stage preprocess` and `--stage infer` as separate invocations so Pixel3DMM/pyfacer free VRAM.\n"
+        "  2) Check whether third_party/vggt includes the upstream May 2026 memory fix.\n"
+        "  3) Benchmark the unmodified 16-view pipeline on a 16-24 GB GPU before considering reduced view counts."
+    )
+
+
+def build_stage_command(
+    stage: str,
+    repo_dir: Path,
+    views_dir: Optional[Path],
+    work_dir: Path,
+    python_exe: str = sys.executable,
+    measure_vram: bool = True,
+) -> List[str]:
+    """Construct the exact command invoking upstream preprocess.py or infer.py."""
+    if stage == "preprocess":
+        if views_dir is None:
+            raise ValueError("--views-dir is required for stage 'preprocess'")
+        script_args = [
+            str(repo_dir / "preprocess.py"),
+            "--image_folder",
+            str(views_dir.resolve()),
+            "--output_folder",
+            str(work_dir.resolve()),
+        ]
+    elif stage == "infer":
+        script_args = [
+            str(repo_dir / "infer.py"),
+            "--BASE_PATHS",
+            str(work_dir.resolve()),
+        ]
+    else:
+        raise ValueError(f"Unsupported stage: {stage}")
+
+    if not measure_vram:
+        return [python_exe, *script_args]
+
+    # Thin Python harness that runs the upstream script unchanged and prints peak VRAM marker.
+    harness = (
+        "import json, runpy, sys\n"
+        "script, *argv = sys.argv[1:]\n"
+        "sys.argv = [script, *argv]\n"
+        "peak_mb = None\n"
+        "try:\n"
+        "    import torch\n"
+        "    if torch.cuda.is_available():\n"
+        "        torch.cuda.reset_peak_memory_stats()\n"
+        "except Exception:\n"
+        "    torch = None\n"
+        "try:\n"
+        "    runpy.run_path(script, run_name='__main__')\n"
+        "finally:\n"
+        "    if torch is not None and torch.cuda.is_available():\n"
+        "        peak_mb = round(torch.cuda.max_memory_allocated() / (1024 * 1024), 2)\n"
+        "    print('__UVFF_PEAK_VRAM_MB__=' + json.dumps(peak_mb), flush=True)\n"
+    )
+    return [python_exe, "-c", harness, *script_args]
+
+
+def extract_peak_vram_mb(stdout_text: str) -> Optional[float]:
+    """Parse peak VRAM telemetry emitted by the thin harness."""
+    marker = "__UVFF_PEAK_VRAM_MB__="
+    for line in reversed(stdout_text.splitlines()):
+        if line.startswith(marker):
+            raw = line[len(marker) :].strip()
+            try:
+                value = json.loads(raw)
+                return float(value) if value is not None else None
+            except (ValueError, TypeError):
+                return None
+    return None
+
+
+def execute_stage(stage: str, cmd: List[str], cwd: Path) -> StageTelemetry:
+    """Execute one upstream stage subprocess and collect timing/VRAM telemetry."""
+    start = time.perf_counter()
+    proc = subprocess.run(
+        cmd,
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+    )
+    duration = round(time.perf_counter() - start, 3)
+    combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    oom = detect_cuda_oom(combined)
+    peak_vram = extract_peak_vram_mb(proc.stdout or "")
+    err_summary = None
+    if proc.returncode != 0:
+        err_summary = format_oom_guidance() if oom else combined.strip()[-1000:]
+    return StageTelemetry(
+        stage=stage,
+        command=cmd,
+        exit_code=proc.returncode,
+        duration_s=duration,
+        peak_vram_mb=peak_vram,
+        oom_detected=oom,
+        error_summary=err_summary,
+    )
+
+
+def parse_args(argv: Optional[Iterable[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Thin wrapper for grignarder/UVFaceFusion with timing/VRAM telemetry."
+    )
+    parser.add_argument("--uvfacefusion-repo", type=Path, required=True, help="Path to cloned UVFaceFusion repo.")
+    parser.add_argument("--views-dir", type=Path, default=None, help="Directory with 16 prepared 512x512 PNG views.")
+    parser.add_argument("--work-dir", type=Path, required=True, help="Preprocessed output dir (receives result.ply).")
+    parser.add_argument("--stage", choices=("preprocess", "infer", "all"), default="all")
+    parser.add_argument("--expected-views", type=int, default=16)
+    parser.add_argument("--python-exe", type=str, default=sys.executable)
+    parser.add_argument("--dry-run", action="store_true", help="Validate repo/weights/contract without running GPU.")
+    parser.add_argument("--telemetry-out", type=Path, default=None, help="Optional JSON telemetry output path.")
+    return parser.parse_args(list(argv) if argv is not None else None)
+
+
+def main(argv: Optional[Iterable[str]] = None) -> int:
+    args = parse_args(argv)
+    preflight = run_preflight(
+        repo_dir=args.uvfacefusion_repo,
+        views_dir=args.views_dir,
+        stage=args.stage,
+        expected_views=args.expected_views,
+    )
+
+    stages_to_run = ["preprocess", "infer"] if args.stage == "all" else [args.stage]
+    payload = {
+        "schema_version": 1,
+        "repo_dir": str(args.uvfacefusion_repo),
+        "work_dir": str(args.work_dir),
+        "stage": args.stage,
+        "dry_run": args.dry_run,
+        "preflight": asdict(preflight),
+        "stages": [],
+    }
+
+    if not preflight.ok:
+        print("Preflight FAILED:", file=sys.stderr)
+        print(json.dumps(asdict(preflight), indent=2), file=sys.stderr)
+        if args.telemetry_out:
+            args.telemetry_out.parent.mkdir(parents=True, exist_ok=True)
+            args.telemetry_out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        return 2
+
+    if args.dry_run:
+        print("Preflight PASSED (dry-run; no GPU execution performed).")
+        for st in stages_to_run:
+            cmd = build_stage_command(st, args.uvfacefusion_repo, args.views_dir, args.work_dir, args.python_exe)
+            payload["stages"].append({"stage": st, "planned_command": cmd})
+        if args.telemetry_out:
+            args.telemetry_out.parent.mkdir(parents=True, exist_ok=True)
+            args.telemetry_out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        return 0
+
+    args.work_dir.mkdir(parents=True, exist_ok=True)
+    for st in stages_to_run:
+        cmd = build_stage_command(st, args.uvfacefusion_repo, args.views_dir, args.work_dir, args.python_exe)
+        print(f"Running stage: {st} ...")
+        tel = execute_stage(st, cmd, cwd=args.uvfacefusion_repo)
+        payload["stages"].append(asdict(tel))
+        print(f"  exit={tel.exit_code}, duration={tel.duration_s:.2f}s, peak_vram_mb={tel.peak_vram_mb}")
+        if tel.exit_code != 0:
+            if tel.error_summary:
+                print(tel.error_summary, file=sys.stderr)
+            if args.telemetry_out:
+                args.telemetry_out.parent.mkdir(parents=True, exist_ok=True)
+                args.telemetry_out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            return tel.exit_code
+
+    result_ply = args.work_dir / "result.ply"
+    payload["result_ply"] = str(result_ply)
+    payload["result_ply_exists"] = result_ply.is_file()
+    if args.telemetry_out:
+        args.telemetry_out.parent.mkdir(parents=True, exist_ok=True)
+        args.telemetry_out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
