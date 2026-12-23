@@ -18,6 +18,7 @@ function buildAsciiPly(): ArrayBuffer {
     "0 0 0 255 0 0",
     "2 0 0 0 255 0",
     "0 2 0 0 0 255",
+    "3 0 1 2",
   ].join("\n");
   return new TextEncoder().encode(text).buffer;
 }

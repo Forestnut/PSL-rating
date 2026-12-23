@@ -193,7 +193,12 @@ export const MeshLabViewer = ({
     if (!canvas || !model) return;
     const gl = canvas.getContext("webgl2", { antialias: true, alpha: true });
     if (!gl) {
-      setWebglError(L("WebGL2 is unavailable on this device.", "WebGL2 jest niedostępny na tym urządzeniu."));
+      setWebglError(
+        pickLocale(locale, {
+          en: "WebGL2 is unavailable on this device.",
+          pl: "WebGL2 jest niedostępny na tym urządzeniu.",
+        }),
+      );
       return;
     }
     setWebglError(null);
