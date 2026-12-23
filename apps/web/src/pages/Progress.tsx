@@ -320,9 +320,9 @@ export default function ProgressPage({ todayIso: todayIsoProp, nowTs: nowTsProp 
           ].map((kpi) => (
             <div
               key={kpi.label}
-              className="rounded-2xl border border-line/70 bg-panel/80 px-3 py-2.5 text-center shadow-sm backdrop-blur-xl"
+              className="min-w-0 rounded-2xl border border-white/60 bg-panel/80 px-1.5 py-2.5 text-center shadow-sm backdrop-blur-xl sm:px-3"
             >
-              <div className="numeric text-lg font-semibold leading-tight text-ink">{kpi.value}</div>
+              <div className="numeric text-base font-semibold leading-tight text-ink sm:text-lg">{kpi.value}</div>
               <div className="mt-0.5 truncate text-[11px] font-medium text-muted">{kpi.label}</div>
             </div>
           ))}

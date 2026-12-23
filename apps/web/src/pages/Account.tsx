@@ -13,24 +13,28 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { ProfileHub } from "@/components/account/ProfileHub";
 import { Page } from "@/components/layout/Page";
 import { Button } from "@/components/ui/Button";
 import { Field, FileInput, Input, SegmentedControl, Switch, Textarea } from "@/components/ui/Controls";
 import { Badge, type Tone } from "@/components/ui/Indicators";
 import { Callout, Panel, PanelHeader } from "@/components/ui/Surfaces";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   MIN_PASSWORD,
   checkEmail,
   checkPassword,
   checkRepeat,
+  localizePasswordStrengthLabel,
   passwordStrength,
   signUpProblem,
 } from "@/lib/account-validation";
-import { CLOUD_PROBLEM, describeAuthError } from "@/lib/cloud";
+import { describeAuthError, describeCloudProblem } from "@/lib/cloud";
 import { pickLocale, useLocale, type Locale } from "@/lib/i18n";
 import { AVATARS_BUCKET, AVATAR_MAX_BYTES, describeSocialError, getPublicAvatarUrl } from "@/lib/social";
 import { cloudConfig, googleEnabled, supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 import { useAnalysisLibrary } from "@/store/analysis";
 import {
   rememberPendingAgeConfirmation,
@@ -213,7 +217,7 @@ function PasswordField({
               />
             ))}
           </span>
-          <span className="text-sm text-muted">{strength.label}</span>
+          <span className="text-sm text-muted">{localizePasswordStrengthLabel(strength.label, locale)}</span>
         </div>
       )}
     </Field>
@@ -234,6 +238,7 @@ const initialsOf = (
 export default function AccountPage() {
   const client = supabase();
   const locale = useLocale();
+  const reduced = useReducedMotion();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextPath = safeNextPath(searchParams.get("next"));
@@ -263,6 +268,7 @@ export default function AccountPage() {
   const [touched, setTouched] = React.useState({ email: false, password: false, repeat: false });
   const [sent, setSent] = React.useState<Sent | null>(null);
   const [signupAge18, setSignupAge18] = React.useState(false);
+  const [signupAgeAttempted, setSignupAgeAttempted] = React.useState(false);
   const [wait, setWait] = React.useState(0);
   const [newPassword, setNewPassword] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -329,24 +335,25 @@ export default function AccountPage() {
   }, [wait]);
 
   const touch = (field: keyof typeof touched) => setTouched((current) => ({ ...current, [field]: true }));
-  const emailError = checkEmail(email);
-  const passwordError = mode === "up" ? checkPassword(password) : null;
-  const repeatError = mode === "up" ? checkRepeat(password, repeat) : null;
+  const emailError = checkEmail(email, locale);
+  const passwordError = mode === "up" ? checkPassword(password, locale) : null;
+  const repeatError = mode === "up" ? checkRepeat(password, repeat, locale) : null;
   const problem =
     mode === "up"
-      ? signUpProblem(email, password, repeat)
+      ? signUpProblem(email, password, repeat, locale)
       : mode === "forgot"
         ? emailError
         : (emailError ?? (password ? null : pickLocale(locale, { en: "Enter your password.", pl: "Wpisz hasło." })));
 
   const fail = (error: Parameters<typeof describeAuthError>[0]) =>
-    setMessage({ tone: "bad", text: describeAuthError(error) });
+    setMessage({ tone: "bad", text: describeAuthError(error, locale) });
 
   const submit = async () => {
     if (!client) return;
     setTouched({ email: true, password: true, repeat: true });
     if (problem) return;
     if (mode === "up" && !signupAge18) {
+      setSignupAgeAttempted(true);
       setMessage({
         tone: "bad",
         text: pickLocale(locale, {
@@ -404,6 +411,7 @@ export default function AccountPage() {
     setMode(next);
     setMessage(null);
     setSent(null);
+    setSignupAgeAttempted(false);
     setTouched({ email: false, password: false, repeat: false });
     setRepeat("");
   };
@@ -694,8 +702,8 @@ export default function AccountPage() {
       setMessage({
         tone: "bad",
         text: pickLocale(locale, {
-          en: `Could not delete the account: ${describeAuthError(e as { message?: string })}. Nothing else was changed.`,
-          pl: `Nie udało się usunąć konta: ${describeAuthError(e as { message?: string })}. Pozostałe dane nie zostały zmienione.`,
+          en: `Could not delete the account: ${describeAuthError(e as { message?: string }, "en")}. Nothing else was changed.`,
+          pl: `Nie udało się usunąć konta: ${describeAuthError(e as { message?: string }, "pl")}. Pozostałe dane nie zostały zmienione.`,
         }),
       });
     } finally {
@@ -1297,7 +1305,7 @@ export default function AccountPage() {
           </Panel>
 
           {/* Cloud Sign-In / Sign-Up Card */}
-          <Panel className="p-5">
+          <Panel className="min-w-0 p-5">
             <PanelHeader
               className="px-0 pt-0"
               title={pickLocale(locale, { en: "Cloud account", pl: "Konto w chmurze" })}
@@ -1309,177 +1317,56 @@ export default function AccountPage() {
 
             <div className="mt-4">
               {!cloudConfig.ok ? (
-                <Callout tone="warn">{CLOUD_PROBLEM[cloudConfig.reason]}</Callout>
-              ) : sent ? (
-                <div className="flex flex-col gap-3" role="status">
-                  <h3 className="text-lg font-medium text-ink">
-                    {pickLocale(locale, { en: "Check your inbox", pl: "Sprawdź skrzynkę e-mail" })}
-                  </h3>
-                  <p className="text-md text-muted">
-                    {sent.kind === "signup"
-                      ? pickLocale(locale, {
-                          en: "We sent a confirmation link to ",
-                          pl: "Wysłaliśmy link potwierdzający na adres ",
-                        })
-                      : pickLocale(locale, {
-                          en: "If that address has an account, a link to set a new password is on its way to ",
-                          pl: "Jeśli konto istnieje, link do zmiany hasła został wysłany na adres ",
-                        })}
-                    <span className="text-ink">{sent.email}</span>.{" "}
-                    {pickLocale(locale, {
-                      en: "Open it on this device to finish.",
-                      pl: "Otwórz go na tym urządzeniu, aby dokończyć.",
-                    })}
-                  </p>
-                  <p className="text-base text-faint">
-                    {pickLocale(locale, {
-                      en: "Nothing there after a minute? Check spam or promotions.",
-                      pl: "Nie widzisz wiadomości po minucie? Sprawdź folder spam lub oferty.",
-                    })}
-                  </p>
-                  {message && <Callout tone={message.tone}>{message.text}</Callout>}
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button variant="secondary" disabled={busy || wait > 0} onClick={() => void resend()}>
-                      {wait > 0
-                        ? pickLocale(locale, { en: `Send again in ${wait}s`, pl: `Wyślij ponownie za ${wait}s` })
-                        : pickLocale(locale, { en: "Send again", pl: "Wyślij ponownie" })}
-                    </Button>
-                    <button
-                      type="button"
-                      className="focusring rounded text-base text-accent hover:underline"
-                      onClick={() => switchMode("in")}
-                    >
-                      {pickLocale(locale, { en: "Back to sign in", pl: "Wróć do logowania" })}
-                    </button>
-                  </div>
-                </div>
+                <Callout tone="warn">{describeCloudProblem(cloudConfig.reason, locale)}</Callout>
               ) : (
-                <div className="flex flex-col gap-4">
-                  {mode === "forgot" ? (
-                    <div>
+                <AnimatePresence initial={false} mode="wait">
+                  {sent ? (
+                    <motion.div
+                      key={`sent-${sent.kind}`}
+                      initial={reduced ? false : { opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }}
+                      className="flex flex-col gap-3"
+                      role="status"
+                    >
                       <h3 className="text-lg font-medium text-ink">
-                        {pickLocale(locale, { en: "Reset your password", pl: "Zresetuj hasło" })}
+                        {pickLocale(locale, { en: "Check your inbox", pl: "Sprawdź skrzynkę e-mail" })}
                       </h3>
-                      <p className="text-base text-muted">
+                      <p className="text-md text-muted">
+                        {sent.kind === "signup"
+                          ? pickLocale(locale, {
+                              en: "We sent a confirmation link to ",
+                              pl: "Wysłaliśmy link potwierdzający na adres ",
+                            })
+                          : pickLocale(locale, {
+                              en: "If that address has an account, a link to set a new password is on its way to ",
+                              pl: "Jeśli konto istnieje, link do zmiany hasła został wysłany na adres ",
+                            })}
+                        <span className="break-all text-ink">{sent.email}</span>.{" "}
                         {pickLocale(locale, {
-                          en: "We will send a link to set a new one.",
-                          pl: "Wyślemy link do ustawienia nowego hasła.",
+                          en: "Open it on this device to finish.",
+                          pl: "Otwórz go na tym urządzeniu, aby dokończyć.",
                         })}
                       </p>
-                    </div>
-                  ) : (
-                    <SegmentedControl
-                      value={mode}
-                      onChange={switchMode}
-                      options={[
-                        { value: "in", label: pickLocale(locale, { en: "Sign in", pl: "Zaloguj się" }) },
-                        { value: "up", label: pickLocale(locale, { en: "Create account", pl: "Utwórz konto" }) },
-                      ]}
-                      fullWidth
-                    />
-                  )}
-                  {googleEnabled && mode !== "forgot" && (
-                    <>
-                      <Button type="button" variant="outline" disabled={busy} onClick={() => void google()}>
-                        <GoogleMark />
-                        {pickLocale(locale, { en: "Continue with Google", pl: "Kontynuuj przez Google" })}
-                      </Button>
-                      <div className="flex items-center gap-3 text-sm text-faint" aria-hidden>
-                        <span className="h-px flex-1 bg-line" />
-                        {pickLocale(locale, { en: "or with e-mail", pl: "lub przez e-mail" })}
-                        <span className="h-px flex-1 bg-line" />
-                      </div>
-                    </>
-                  )}
-                  <form
-                    className="flex flex-col gap-3"
-                    noValidate
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void (mode === "forgot" ? forgot() : submit());
-                    }}
-                  >
-                    <Field
-                      label={pickLocale(locale, { en: "E-mail", pl: "E-mail" })}
-                      htmlFor="account-email"
-                      error={touched.email ? emailError : null}
-                    >
-                      <Input
-                        id="account-email"
-                        type="email"
-                        autoComplete="email"
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        onBlur={() => touch("email")}
-                      />
-                    </Field>
-                    {mode !== "forgot" && (
-                      <PasswordField
-                        id="account-password"
-                        label={pickLocale(locale, { en: "Password", pl: "Hasło" })}
-                        value={password}
-                        onChange={setPassword}
-                        autoComplete={mode === "in" ? "current-password" : "new-password"}
-                        error={mode === "up" && touched.password ? passwordError : null}
-                        hint={
-                          mode === "up"
-                            ? pickLocale(locale, {
-                                en: `At least ${MIN_PASSWORD} characters. A longer phrase is better.`,
-                                pl: `Co najmniej ${MIN_PASSWORD} znaków. Dłuższa fraza jest bezpieczniejsza.`,
-                              })
-                            : undefined
-                        }
-                        meter={mode === "up"}
-                        locale={locale}
-                      />
-                    )}
-                    {mode === "up" && (
-                      <PasswordField
-                        id="account-repeat"
-                        label={pickLocale(locale, { en: "Repeat password", pl: "Powtórz hasło" })}
-                        value={repeat}
-                        onChange={setRepeat}
-                        autoComplete="new-password"
-                        error={touched.repeat ? repeatError : null}
-                        locale={locale}
-                      />
-                    )}
-                    {mode === "up" && (
-                      <Switch
-                        id="signup-age-18"
-                        checked={signupAge18}
-                        onChange={setSignupAge18}
-                        label={pickLocale(locale, { en: "I am 18 or older", pl: "Mam ukończone 18 lat" })}
-                        description={pickLocale(locale, {
-                          en: "FaceLab is for adults only. Required to create an account.",
-                          pl: "FaceLab jest tylko dla osób pełnoletnich. Wymagane do założenia konta.",
+                      <p className="text-base text-faint">
+                        {pickLocale(locale, {
+                          en: "Nothing there after a minute? Check spam or promotions.",
+                          pl: "Nie widzisz wiadomości po minucie? Sprawdź folder spam lub oferty.",
                         })}
-                      />
-                    )}
-                    {message && (
-                      <Callout tone={message.tone}>
-                        <span role={message.tone === "bad" ? "alert" : "status"}>{message.text}</span>
-                      </Callout>
-                    )}
-                    <div className="flex flex-wrap items-center gap-3">
-                      <Button type="submit" disabled={busy || Boolean(problem)} title={problem ?? undefined}>
-                        {mode === "in"
-                          ? pickLocale(locale, { en: "Sign in", pl: "Zaloguj się" })
-                          : mode === "up"
-                            ? pickLocale(locale, { en: "Create account", pl: "Utwórz konto" })
-                            : pickLocale(locale, { en: "Send reset link", pl: "Wyślij link resetujący" })}
-                      </Button>
-                      {mode === "in" && (
-                        <button
-                          type="button"
-                          className="focusring rounded text-base text-accent hover:underline"
-                          disabled={busy}
-                          onClick={() => switchMode("forgot")}
+                      </p>
+                      {message && <Callout tone={message.tone}>{message.text}</Callout>}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          variant="secondary"
+                          className="min-h-[44px] sm:min-h-0"
+                          disabled={busy || wait > 0}
+                          onClick={() => void resend()}
                         >
-                          {pickLocale(locale, { en: "Forgot password?", pl: "Nie pamiętasz hasła?" })}
-                        </button>
-                      )}
-                      {mode === "forgot" && (
+                          {wait > 0
+                            ? pickLocale(locale, { en: `Send again in ${wait}s`, pl: `Wyślij ponownie za ${wait}s` })
+                            : pickLocale(locale, { en: "Send again", pl: "Wyślij ponownie" })}
+                        </Button>
                         <button
                           type="button"
                           className="focusring rounded text-base text-accent hover:underline"
@@ -1487,13 +1374,193 @@ export default function AccountPage() {
                         >
                           {pickLocale(locale, { en: "Back to sign in", pl: "Wróć do logowania" })}
                         </button>
+                      </div>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key={mode}
+                      initial={reduced ? false : { opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }}
+                      className="flex flex-col gap-4"
+                    >
+                      {mode === "forgot" ? (
+                        <div>
+                          <h3 className="text-lg font-medium text-ink">
+                            {pickLocale(locale, { en: "Reset your password", pl: "Zresetuj hasło" })}
+                          </h3>
+                          <p className="text-base text-muted">
+                            {pickLocale(locale, {
+                              en: "We will send a link to set a new one.",
+                              pl: "Wyślemy link do ustawienia nowego hasła.",
+                            })}
+                          </p>
+                        </div>
+                      ) : (
+                        <SegmentedControl
+                          value={mode}
+                          onChange={switchMode}
+                          options={[
+                            { value: "in", label: pickLocale(locale, { en: "Sign in", pl: "Zaloguj się" }) },
+                            { value: "up", label: pickLocale(locale, { en: "Create account", pl: "Utwórz konto" }) },
+                          ]}
+                          fullWidth
+                        />
                       )}
-                    </div>
-                    {problem && (touched.email || touched.password || touched.repeat) && (
-                      <p className="text-sm text-faint">{problem}</p>
-                    )}
-                  </form>
-                </div>
+                      {googleEnabled && mode !== "forgot" && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-[44px] sm:min-h-0"
+                            disabled={busy}
+                            onClick={() => void google()}
+                          >
+                            <GoogleMark />
+                            {pickLocale(locale, { en: "Continue with Google", pl: "Kontynuuj przez Google" })}
+                          </Button>
+                          <div className="flex items-center gap-3 text-sm text-faint" aria-hidden>
+                            <span className="h-px flex-1 bg-line" />
+                            {pickLocale(locale, { en: "or with e-mail", pl: "lub przez e-mail" })}
+                            <span className="h-px flex-1 bg-line" />
+                          </div>
+                        </>
+                      )}
+                      <form
+                        className="flex flex-col gap-3"
+                        noValidate
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void (mode === "forgot" ? forgot() : submit());
+                        }}
+                      >
+                        <Field
+                          label={pickLocale(locale, { en: "E-mail", pl: "E-mail" })}
+                          htmlFor="account-email"
+                          error={touched.email ? emailError : null}
+                        >
+                          <Input
+                            id="account-email"
+                            type="email"
+                            autoComplete="email"
+                            value={email}
+                            onChange={(event) => setEmail(event.target.value)}
+                            onBlur={() => touch("email")}
+                          />
+                        </Field>
+                        {mode !== "forgot" && (
+                          <PasswordField
+                            id="account-password"
+                            label={pickLocale(locale, { en: "Password", pl: "Hasło" })}
+                            value={password}
+                            onChange={setPassword}
+                            autoComplete={mode === "in" ? "current-password" : "new-password"}
+                            error={mode === "up" && touched.password ? passwordError : null}
+                            hint={
+                              mode === "up"
+                                ? pickLocale(locale, {
+                                    en: `At least ${MIN_PASSWORD} characters. A longer phrase is better.`,
+                                    pl: `Co najmniej ${MIN_PASSWORD} znaków. Dłuższa fraza jest bezpieczniejsza.`,
+                                  })
+                                : undefined
+                            }
+                            meter={mode === "up"}
+                            locale={locale}
+                          />
+                        )}
+                        {mode === "up" && (
+                          <PasswordField
+                            id="account-repeat"
+                            label={pickLocale(locale, { en: "Repeat password", pl: "Powtórz hasło" })}
+                            value={repeat}
+                            onChange={setRepeat}
+                            autoComplete="new-password"
+                            error={touched.repeat ? repeatError : null}
+                            locale={locale}
+                          />
+                        )}
+                        {mode === "up" && (
+                          <div
+                            className={cn(
+                              "rounded-2xl border px-3.5 py-3 transition-colors",
+                              signupAge18
+                                ? "border-good/35 bg-good/5"
+                                : signupAgeAttempted
+                                  ? "border-bad/50 bg-bad/5"
+                                  : "border-line/80 bg-canvas/50",
+                            )}
+                          >
+                            <div className="mb-1.5 flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
+                              <ShieldCheck className="h-3.5 w-3.5 text-accent" aria-hidden />
+                              {pickLocale(locale, {
+                                en: "Age verification · Required step",
+                                pl: "Potwierdzenie wieku · Wymagany krok",
+                              })}
+                            </div>
+                            <Switch
+                              id="signup-age-18"
+                              checked={signupAge18}
+                              onChange={(checked) => {
+                                setSignupAge18(checked);
+                                if (checked) {
+                                  setSignupAgeAttempted(false);
+                                  setMessage(null);
+                                }
+                              }}
+                              label={pickLocale(locale, { en: "I am 18 or older", pl: "Mam ukończone 18 lat" })}
+                              description={pickLocale(locale, {
+                                en: "FaceLab is for adults only. Required to create an account.",
+                                pl: "FaceLab jest tylko dla osób pełnoletnich. Wymagane do założenia konta.",
+                              })}
+                            />
+                          </div>
+                        )}
+                        {message && (
+                          <Callout tone={message.tone}>
+                            <span role={message.tone === "bad" ? "alert" : "status"}>{message.text}</span>
+                          </Callout>
+                        )}
+                        <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                          <Button
+                            type="submit"
+                            className="min-h-[44px] sm:min-h-0"
+                            disabled={busy || Boolean(problem)}
+                            title={problem ?? undefined}
+                          >
+                            {mode === "in"
+                              ? pickLocale(locale, { en: "Sign in", pl: "Zaloguj się" })
+                              : mode === "up"
+                                ? pickLocale(locale, { en: "Create account", pl: "Utwórz konto" })
+                                : pickLocale(locale, { en: "Send reset link", pl: "Wyślij link resetujący" })}
+                          </Button>
+                          {mode === "in" && (
+                            <button
+                              type="button"
+                              className="focusring rounded text-base text-accent hover:underline"
+                              disabled={busy}
+                              onClick={() => switchMode("forgot")}
+                            >
+                              {pickLocale(locale, { en: "Forgot password?", pl: "Nie pamiętasz hasła?" })}
+                            </button>
+                          )}
+                          {mode === "forgot" && (
+                            <button
+                              type="button"
+                              className="focusring rounded text-base text-accent hover:underline"
+                              onClick={() => switchMode("in")}
+                            >
+                              {pickLocale(locale, { en: "Back to sign in", pl: "Wróć do logowania" })}
+                            </button>
+                          )}
+                        </div>
+                        {problem && (touched.email || touched.password || touched.repeat) && (
+                          <p className="text-sm text-faint">{problem}</p>
+                        )}
+                      </form>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               )}
             </div>
           </Panel>

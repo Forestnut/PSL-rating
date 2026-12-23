@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeAuthError, googleSignInEnabled, pickCloudEnv } from "../src/lib/cloud";
+import { describeAuthError, describeCloudProblem, googleSignInEnabled, pickCloudEnv } from "../src/lib/cloud";
 
 describe("describeAuthError", () => {
   it("explains wrong credentials and unconfirmed addresses", () => {
@@ -28,6 +28,13 @@ describe("describeAuthError", () => {
     expect(describeAuthError({ message: "Some new thing" })).toBe("Some new thing");
     expect(describeAuthError({})).toBe("Something went wrong. Try again.");
     expect(describeAuthError(null)).toBe("");
+  });
+
+  it("returns friendly Polish messages without raw technical fallback text", () => {
+    expect(describeAuthError({ code: "invalid_credentials" }, "pl")).toMatch(/Nieprawidłowy e-mail lub hasło/);
+    expect(describeAuthError({ message: "PGERR_RAW_TRACE" }, "pl")).not.toMatch(/PGERR_RAW_TRACE/);
+    expect(describeCloudProblem("not-configured", "pl")).not.toMatch(/FACELAB_SUPABASE_URL|\.env\.local/);
+    expect(describeCloudProblem("not-configured", "en")).not.toMatch(/FACELAB_SUPABASE_URL|\.env\.local/);
   });
 });
 
