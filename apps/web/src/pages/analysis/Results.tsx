@@ -343,6 +343,14 @@ const ResultsContent = ({ id }: { id: string }) => {
           >
             {L("Snapshot", "Migawka")}
           </Button>
+          <Link
+            to={`/messages?share=${encodeURIComponent(analysis.id)}`}
+            data-testid="results-share-group"
+            className="focusring inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3.5 text-sm font-medium text-accent transition-colors hover:bg-accent/15 sm:min-h-0 sm:h-8 sm:px-3 sm:text-xs"
+          >
+            <Share2 className="h-3.5 w-3.5" aria-hidden />
+            {L("Share in group", "Udostępnij w grupie")}
+          </Link>
           <Link to={`/analysis/${id}/card`}>
             <Button
               size="sm"

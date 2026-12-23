@@ -26,6 +26,7 @@ export const SIDEBAR_NAV: NavItem[] = [
   { href: "/progress", label: "Progress", icon: "TrendingUp", description: "Habits, streaks and score trends" },
   { href: "/guides", label: "Knowledge base", icon: "BookOpen", description: "Guides and articles" },
   { href: "/community", label: "Community", icon: "Users", description: "Feed, reels, forum and products" },
+  { href: "/messages", label: "Messages", icon: "MessageCircle", description: "Chats, groups and shared scan cards" },
   { href: "/rate", label: "Rate faces", icon: "UsersRound", description: "Pick the better face in pairs" },
 ];
 

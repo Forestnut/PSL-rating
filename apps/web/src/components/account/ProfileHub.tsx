@@ -7,6 +7,7 @@ import {
   Check,
   ChevronRight,
   LogOut,
+  MessageCircle,
   ScanFace,
   Settings,
   Shield,
@@ -385,6 +386,12 @@ export function ProfileHub() {
           to="/progress"
           icon={Activity}
           label={pickLocale(locale, { en: "Habit tracker & routine", pl: "Tracker nawyków i rutyna" })}
+        />
+        <Row
+          to="/messages"
+          icon={MessageCircle}
+          label={pickLocale(locale, { en: "Messages & groups", pl: "Wiadomości i grupy" })}
+          testId="hub-messages"
         />
         <Row
           to="/guides"
