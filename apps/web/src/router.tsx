@@ -76,6 +76,7 @@ export const routes: RouteObject[] = [
               { path: "post/:postId", ...page(() => import("@/pages/PostDetail")) },
               { path: "forum/:threadId", ...page(() => import("@/pages/ForumThread")) },
               { path: "groups", ...page(() => import("@/pages/Groups")) },
+              { path: "messages", ...page(() => import("@/pages/Messages")) },
               { path: "rate", ...page(() => import("@/pages/Rate")) },
               { path: "account", ...page(() => import("@/pages/Account")) },
               { path: "auth", ...page(() => import("@/pages/Account")) },

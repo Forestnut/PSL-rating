@@ -14,6 +14,7 @@ const SIDEBAR_LABELS: Record<string, { en: string; pl: string }> = {
   "/progress": { en: "Progress", pl: "Postępy" },
   "/guides": { en: "Knowledge base", pl: "Baza wiedzy" },
   "/community": { en: "Community", pl: "Społeczność" },
+  "/messages": { en: "Messages", pl: "Wiadomości" },
   "/rate": { en: "Rating", pl: "Ocenianie" },
 };
 
