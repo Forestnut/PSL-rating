@@ -393,6 +393,7 @@ const ResultsContent = ({ id }: { id: string }) => {
       <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="min-w-0 lg:sticky lg:top-32 lg:z-20">
           <FaceStage
+            analysisId={analysis.id}
             view={view}
             image={image ? { width: image.width, height: image.height, rotation: image.transform.rotation } : null}
             imageUrl={imageUrl}
