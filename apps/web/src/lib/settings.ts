@@ -50,6 +50,8 @@ export interface AppSettings {
      */
     delegateChosen?: boolean;
     autoRunOnOpen: boolean;
+    /** Optional remote 3D reconstruction HTTP endpoint (expert mode override; falls back to VITE_RECON3D_URL). */
+    recon3dUrl?: string;
   };
   ui: {
     /**
