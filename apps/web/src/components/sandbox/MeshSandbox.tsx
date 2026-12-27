@@ -62,11 +62,15 @@ export interface MeshSandboxLoadedState {
 }
 
 export interface MeshSandboxProps {
-  /** Optional initial loaded mesh (handy for deterministic SSR tests). */
+  /** Optional initial loaded mesh in Slot A (handy for deterministic SSR tests). */
   initialMesh?: MeshSandboxLoadedState | null;
+  /** Optional initial loaded mesh in Slot B for A/B comparison tests. */
+  initialMeshB?: MeshSandboxLoadedState | null;
   /** Optional initial ZIP inspection payload (handy for deterministic SSR tests). */
   initialBundle?: { fileName: string; inspection: ViewBundleInspection } | null;
 }
+
+type SandboxSlotId = "A" | "B";
 
 interface ViewerErrorBoundaryState {
   error: string | null;
@@ -115,6 +119,17 @@ function isCameraNear(a: MeshLabCamera, b: MeshLabCamera): boolean {
   return Math.abs(a.yaw - b.yaw) <= 1 && Math.abs(a.pitch - b.pitch) <= 1 && Math.abs(a.zoom - b.zoom) <= 0.05;
 }
 
+function formatRatio(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  return value.toFixed(2);
+}
+
+function formatSignedDelta(value: number | null, digits = 2, suffix = ""): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${value.toFixed(digits)}${suffix}`;
+}
+
 function createObjectUrlSafe(bytes: Uint8Array<ArrayBuffer>, mimeType: string): string | null {
   if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return null;
   try {
@@ -125,23 +140,32 @@ function createObjectUrlSafe(bytes: Uint8Array<ArrayBuffer>, mimeType: string): 
   }
 }
 
-export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSandboxProps) => {
+export const MeshSandbox = ({ initialMesh = null, initialMeshB = null, initialBundle = null }: MeshSandboxProps) => {
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
 
   const viewerRef = React.useRef<MeshLabViewerHandle>(null);
   const meshInputRef = React.useRef<HTMLInputElement>(null);
+  const slotBInputRef = React.useRef<HTMLInputElement>(null);
   const zipInputRef = React.useRef<HTMLInputElement>(null);
   const dragDepthRef = React.useRef(0);
 
-  const [meshState, setMeshState] = React.useState<MeshSandboxLoadedState | null>(initialMesh);
+  const [slots, setSlots] = React.useState<{ A: MeshSandboxLoadedState | null; B: MeshSandboxLoadedState | null }>({
+    A: initialMesh,
+    B: initialMeshB,
+  });
+  const [activeSlot, setActiveSlot] = React.useState<SandboxSlotId>("A");
+  const meshState = slots[activeSlot];
+  const otherSlotId: SandboxSlotId = activeSlot === "A" ? "B" : "A";
+  const otherMeshState = slots[otherSlotId];
+
   const [bundleState, setBundleState] = React.useState<{ fileName: string; inspection: ViewBundleInspection } | null>(
     initialBundle,
   );
   const [selectedImageName, setSelectedImageName] = React.useState<string | null>(null);
   const [thumbnailUrls, setThumbnailUrls] = React.useState<Record<string, string>>({});
 
-  const [mode, setMode] = React.useState<MeshLabRenderMode>("textured");
+  const [mode, setMode] = React.useState<MeshLabRenderMode>(initialMesh?.model.colors ? "textured" : "clay");
   const [camera, setCamera] = React.useState<MeshLabCamera>(DEFAULT_SANDBOX_CAMERA);
   const [isDragging, setIsDragging] = React.useState(false);
   const [busy, setBusy] = React.useState<"mesh" | "zip" | null>(null);
@@ -184,34 +208,54 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
     });
   }, [meshState]);
 
+  const otherDiagnostics = React.useMemo<MeshDiagnosticsSummary | null>(() => {
+    if (!otherMeshState) return null;
+    return summarizeMeshDiagnostics(otherMeshState.model, {
+      fileName: otherMeshState.fileName,
+      fileSizeBytes: otherMeshState.fileSizeBytes,
+      parseMs: otherMeshState.parseMs,
+    });
+  }, [otherMeshState]);
+
   const loadMeshBuffer = React.useCallback(
-    (buffer: ArrayBuffer, fileName: string, fileSizeBytes: number, formatHint?: "ply" | "glb") => {
+    (
+      buffer: ArrayBuffer,
+      fileName: string,
+      fileSizeBytes: number,
+      formatHint?: "ply" | "glb",
+      targetSlot: SandboxSlotId = activeSlot,
+      preserveCamera = false,
+    ) => {
       const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
       const model = parseMeshModel(buffer, formatHint);
       const endedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
       const parseMs = Math.max(0, endedAt - startedAt);
-      setMeshState({
+      const loaded: MeshSandboxLoadedState = {
         buffer,
         model,
         fileName,
         fileSizeBytes,
         parseMs,
-      });
-      setCamera(DEFAULT_SANDBOX_CAMERA);
+      };
+      setSlots((prev) => ({ ...prev, [targetSlot]: loaded }));
+      setActiveSlot(targetSlot);
+      if (!preserveCamera) {
+        setCamera(DEFAULT_SANDBOX_CAMERA);
+      }
       setMode(model.colors ? "textured" : "clay");
       setErrorMessage(null);
       setStatusNotice(
         pickLocale(locale, {
-          en: `Loaded ${fileName} (${model.vertexCount.toLocaleString()} vertices, ${model.triangleCount.toLocaleString()} faces).`,
-          pl: `Wczytano ${fileName} (${model.vertexCount.toLocaleString()} wierzchołków, ${model.triangleCount.toLocaleString()} ścianek).`,
+          en: `Slot ${targetSlot}: loaded ${fileName} (${model.vertexCount.toLocaleString()} vertices, ${model.triangleCount.toLocaleString()} faces).`,
+          pl: `Slot ${targetSlot}: wczytano ${fileName} (${model.vertexCount.toLocaleString()} wierzchołków, ${model.triangleCount.toLocaleString()} ścianek).`,
         }),
       );
     },
-    [locale],
+    [locale, activeSlot],
   );
 
   const handleLoadMeshFile = React.useCallback(
-    async (file: File) => {
+    async (file: File, targetSlot: SandboxSlotId = activeSlot, preserveCamera = false) => {
       const kind = classifySandboxFile(file.name);
       if (kind !== "ply" && kind !== "glb") {
         setErrorMessage(describeMeshSandboxError(new Error("unsupported file"), locale));
@@ -233,14 +277,14 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
       setBusy("mesh");
       try {
         const buffer = await file.arrayBuffer();
-        loadMeshBuffer(buffer, file.name, file.size, kind);
+        loadMeshBuffer(buffer, file.name, file.size, kind, targetSlot, preserveCamera);
       } catch (err) {
         setErrorMessage(describeMeshSandboxError(err, locale));
       } finally {
         setBusy(null);
       }
     },
-    [loadMeshBuffer, locale],
+    [loadMeshBuffer, locale, activeSlot],
   );
 
   const handleLoadZipFile = React.useCallback(
@@ -288,35 +332,42 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
       const files = Array.from(fileList);
       if (files.length === 0) return;
 
-      const meshFile = files.find((f) => {
+      const meshFiles = files.filter((f) => {
         const kind = classifySandboxFile(f.name);
         return kind === "ply" || kind === "glb";
       });
       const zipFile = files.find((f) => classifySandboxFile(f.name) === "zip");
 
-      if (!meshFile && !zipFile) {
+      if (meshFiles.length === 0 && !zipFile) {
         setErrorMessage(describeMeshSandboxError(new Error("unsupported file"), locale));
         return;
       }
 
-      if (meshFile) {
-        await handleLoadMeshFile(meshFile);
+      if (meshFiles.length >= 2) {
+        await handleLoadMeshFile(meshFiles[0]!, "A", false);
+        await handleLoadMeshFile(meshFiles[1]!, "B", true);
+      } else if (meshFiles.length === 1) {
+        await handleLoadMeshFile(meshFiles[0]!, activeSlot, Boolean(slots[otherSlotId]));
       }
       if (zipFile) {
         await handleLoadZipFile(zipFile);
       }
     },
-    [handleLoadMeshFile, handleLoadZipFile, locale],
+    [handleLoadMeshFile, handleLoadZipFile, locale, activeSlot, slots, otherSlotId],
   );
 
-  const handleLoadSample = React.useCallback(() => {
-    try {
-      const sample = buildSampleHeadPly();
-      loadMeshBuffer(sample, "sample-face-bust.ply", sample.byteLength, "ply");
-    } catch (err) {
-      setErrorMessage(describeMeshSandboxError(err, locale));
-    }
-  }, [loadMeshBuffer, locale]);
+  const handleLoadSample = React.useCallback(
+    (withColors: boolean, targetSlot: SandboxSlotId = activeSlot) => {
+      try {
+        const sample = buildSampleHeadPly({ withColors });
+        const name = withColors ? "sample-face-rgb.ply" : "sample-face-geometry.ply";
+        loadMeshBuffer(sample, name, sample.byteLength, "ply", targetSlot, targetSlot === "B" && Boolean(slots.A));
+      } catch (err) {
+        setErrorMessage(describeMeshSandboxError(err, locale));
+      }
+    },
+    [loadMeshBuffer, locale, activeSlot, slots.A],
+  );
 
   const handleScreenshot = React.useCallback(() => {
     const dataUrl = viewerRef.current?.capturePng({ background: "studio" });
@@ -355,7 +406,9 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
   const renderModeLabel = (item: MeshLabRenderMode): string => {
     switch (item) {
       case "textured":
-        return diagnostics?.hasVertexColors ? L("Color", "Kolor") : L("Solid", "Pełny");
+        return diagnostics?.hasVertexColors
+          ? L("Full (Color)", "Pełny (Kolor)")
+          : L("Full (no RGB)", "Pełny (brak RGB)");
       case "clay":
         return L("Clay", "Glina");
       case "normals":
@@ -404,6 +457,16 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
           onFiles={(files) => void handleIncomingFiles(files)}
         />
         <FileInput
+          ref={slotBInputRef}
+          variant="hidden"
+          accept=".ply,.glb"
+          ariaLabel={L("Select .ply or .glb file for Slot B", "Wybierz plik .ply lub .glb do Slotu B")}
+          onFiles={(files) => {
+            const file = files[0];
+            if (file) void handleLoadMeshFile(file, "B", Boolean(slots.A));
+          }}
+        />
+        <FileInput
           ref={zipInputRef}
           variant="hidden"
           accept=".zip"
@@ -427,16 +490,16 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
             <div className="min-w-0 space-y-1">
               <div className="text-md font-medium text-ink">
                 {isDragging
-                  ? L("Drop file to inspect locally", "Upuść plik, aby otworzyć lokalnie")
+                  ? L("Drop file(s) to inspect locally", "Upuść plik(i), aby otworzyć lokalnie")
                   : L(
-                      "Drop .ply / .glb mesh or 16-view .zip bundle",
-                      "Upuść siatkę .ply / .glb lub paczkę .zip (16 widoków)",
+                      "Drop .ply / .glb mesh (up to 2 for A/B) or 16-view .zip",
+                      "Upuść siatkę .ply / .glb (lub 2 dla A/B) albo paczkę .zip (16 widoków)",
                     )}
               </div>
               <p className="text-sm leading-relaxed text-muted">
                 {L(
-                  "Everything runs 100% in your browser — ideal for checking tomorrow's UVFaceFusion result.ply and captured PNG views.",
-                  "Wszystko działa w 100% lokalnie w przeglądarce — idealne do sprawdzenia jutrzejszego result.ply z UVFaceFusion oraz paczki 16 klatek PNG.",
+                  "Runs 100% locally in your browser — inspect UVFaceFusion result.ply / result_colored.ply and compare two scans with the same camera.",
+                  "Działa w 100% lokalnie w przeglądarce — podgląd result.ply / result_colored.ply z UVFaceFusion oraz szybkie porównanie dwóch skanów na tej samej kamerze.",
                 )}
               </p>
             </div>
@@ -464,10 +527,19 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
             <Button
               size="sm"
               variant="outline"
+              data-testid="sandbox-sample-rgb"
               leadingIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden />}
-              onClick={handleLoadSample}
+              onClick={() => handleLoadSample(true)}
             >
-              {L("Sample .ply", "Przykładowe .ply")}
+              {L("Sample .ply (RGB)", "Przykładowe .ply (RGB)")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="sandbox-sample-clay"
+              onClick={() => handleLoadSample(false, slots.A && !slots.B ? "B" : activeSlot)}
+            >
+              {L("Sample .ply (Clay)", "Przykładowe .ply (bez RGB)")}
             </Button>
           </div>
         </div>
@@ -521,10 +593,56 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
       {/* Main 3D Stage + Diagnostics Grid */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-3">
+          {/* Slot A / Slot B Comparison Switcher (preserves camera & render mode) */}
+          <Panel
+            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+            data-testid="sandbox-slot-switcher"
+          >
+            <div
+              role="group"
+              aria-label={L("Compare mesh slots", "Porównanie slotów siatki")}
+              className="flex min-w-0 flex-wrap items-center gap-1.5"
+            >
+              {(["A", "B"] as const).map((slotId) => {
+                const entry = slots[slotId];
+                const isActive = activeSlot === slotId;
+                return (
+                  <button
+                    key={slotId}
+                    type="button"
+                    data-testid={`sandbox-slot-${slotId.toLowerCase()}`}
+                    aria-pressed={isActive}
+                    onClick={() => setActiveSlot(slotId)}
+                    className={cn(
+                      "focusring inline-flex max-w-[220px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                      isActive
+                        ? "border-accent/50 bg-accent/12 text-accent"
+                        : "border-line bg-canvas/70 text-muted hover:text-ink",
+                    )}
+                  >
+                    <span className="font-semibold">Slot {slotId}</span>
+                    <span className="truncate font-mono text-2xs opacity-80">
+                      {entry ? entry.fileName : L("Empty", "Pusty")}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <Button
+              size="xs"
+              variant="secondary"
+              leadingIcon={<Upload className="h-3.5 w-3.5" aria-hidden />}
+              onClick={() => slotBInputRef.current?.click()}
+            >
+              {slots.B ? L("Replace Slot B", "Podmień Slot B") : L("Load Slot B", "Załaduj Slot B")}
+            </Button>
+          </Panel>
+
           {meshState ? (
             <>
               <MeshViewerErrorBoundary
-                onReset={() => setMeshState(null)}
+                onReset={() => setSlots((prev) => ({ ...prev, [activeSlot]: null }))}
                 resetLabel={L("Clear mesh", "Wyczyść siatkę")}
                 errorTitle={L("3D viewport error", "Błąd podglądu 3D")}
               >
@@ -533,7 +651,7 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
                   buffer={meshState.buffer}
                   format={meshState.model.format}
                   preparsedModel={meshState.model}
-                  engineLabel={meshState.fileName}
+                  engineLabel={`${activeSlot}: ${meshState.fileName}`}
                   mode={mode}
                   onModeChange={setMode}
                   availableModes={SANDBOX_RENDER_MODES}
@@ -629,7 +747,7 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
                       aria-label={L("Clear mesh", "Wyczyść siatkę")}
                       leadingIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden />}
                       onClick={() => {
-                        setMeshState(null);
+                        setSlots((prev) => ({ ...prev, [activeSlot]: null }));
                         setStatusNotice(null);
                       }}
                     >
@@ -643,10 +761,14 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
             <Panel className="min-h-[380px] flex items-center justify-center">
               <EmptyState
                 icon={<Box className="h-5 w-5" aria-hidden />}
-                title={L("No 3D mesh loaded yet", "Brak załadowanej siatki 3D")}
+                title={
+                  activeSlot === "B"
+                    ? L("Slot B is empty", "Slot B jest pusty")
+                    : L("No 3D mesh loaded yet", "Brak załadowanej siatki 3D")
+                }
                 description={L(
-                  "Drop a .ply (ASCII or binary little-endian) or binary .glb file above — such as tomorrow's UVFaceFusion result.ply — or open the procedural sample mesh to test modes, presets, and screenshots.",
-                  "Upuść plik .ply (ASCII lub binary little-endian) albo binarny .glb powyżej — np. jutrzejszy result.ply z UVFaceFusion — lub otwórz przykładową siatkę, aby sprawdzić tryby, presety i screenshoty.",
+                  "Drop a .ply (ASCII or binary little-endian) or binary .glb file above — such as UVFaceFusion result.ply / result_colored.ply — or open the procedural RGB sample mesh to test Color vs Clay, metrics, and A/B switching.",
+                  "Upuść plik .ply (ASCII lub binary little-endian) albo binarny .glb powyżej — np. result.ply / result_colored.ply z UVFaceFusion — lub otwórz przykładową siatkę RGB, aby sprawdzić tryb Kolor vs Glina, metryki i porównanie A/B.",
                 )}
                 action={
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -654,7 +776,9 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
                       size="sm"
                       variant="primary"
                       leadingIcon={<Upload className="h-3.5 w-3.5" aria-hidden />}
-                      onClick={() => meshInputRef.current?.click()}
+                      onClick={() =>
+                        activeSlot === "B" ? slotBInputRef.current?.click() : meshInputRef.current?.click()
+                      }
                     >
                       {L("Choose file", "Wybierz plik")}
                     </Button>
@@ -662,9 +786,9 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
                       size="sm"
                       variant="secondary"
                       leadingIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden />}
-                      onClick={handleLoadSample}
+                      onClick={() => handleLoadSample(true, activeSlot)}
                     >
-                      {L("Load sample .ply", "Załaduj przykładowe .ply")}
+                      {L("Load sample .ply (RGB)", "Załaduj przykładowe .ply (RGB)")}
                     </Button>
                   </div>
                 }
@@ -775,6 +899,132 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
                     </div>
                   </div>
                 </div>
+
+                {/* 3D Geometry Metrics */}
+                <div className="space-y-2" data-testid="mesh-geometry-metrics">
+                  <div className="flex items-center justify-between">
+                    <span className="micro-label">{L("3D geometry metrics", "Metryki geometrii 3D")}</span>
+                    <span className="text-2xs text-faint">{L("Scale-free", "Bez skali")}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="panel-inset p-2 text-center">
+                      <div className="text-2xs uppercase tracking-wider text-faint">W/H</div>
+                      <div className="numeric text-sm font-medium text-ink">
+                        {formatRatio(diagnostics.geometryMetrics.whRatio)}
+                      </div>
+                    </div>
+                    <div className="panel-inset p-2 text-center">
+                      <div className="text-2xs uppercase tracking-wider text-faint">D/W</div>
+                      <div className="numeric text-sm font-medium text-ink">
+                        {formatRatio(diagnostics.geometryMetrics.dwRatio)}
+                      </div>
+                    </div>
+                    <div className="panel-inset p-2 text-center">
+                      <div className="text-2xs uppercase tracking-wider text-faint">D/H</div>
+                      <div className="numeric text-sm font-medium text-ink">
+                        {formatRatio(diagnostics.geometryMetrics.dhRatio)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="panel-inset space-y-1.5 p-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted">{L("L–R symmetry (est.)", "Symetria L–P (szac.)")}</span>
+                      <span className="numeric font-semibold text-ink">
+                        {diagnostics.geometryMetrics.symmetryIndex !== null
+                          ? `${diagnostics.geometryMetrics.symmetryIndex.toFixed(1)}%`
+                          : "—"}
+                      </span>
+                    </div>
+                    {diagnostics.geometryMetrics.symmetryIndex !== null && (
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-raised" aria-hidden="true">
+                        <div
+                          className="h-full rounded-full bg-accent transition-all duration-300"
+                          style={{
+                            width: `${Math.min(100, Math.max(0, diagnostics.geometryMetrics.symmetryIndex))}%`,
+                          }}
+                        />
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between text-2xs text-faint">
+                      <span>{L("Mesh reflection error", "Odchylenie odbicia")}</span>
+                      <span className="numeric">
+                        {diagnostics.geometryMetrics.meanMirrorDeviationPct !== null
+                          ? `±${diagnostics.geometryMetrics.meanMirrorDeviationPct.toFixed(2)}% diag`
+                          : "—"}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-2xs leading-snug text-faint">
+                    {L(
+                      "Scale-free mesh geometry estimate (not clinical landmarks).",
+                      "Estymacja geometrii siatki — bez skali metrycznej i landmarków klinicznych.",
+                    )}
+                  </p>
+                </div>
+
+                {/* Slot A vs B Comparison Delta */}
+                {otherDiagnostics && (
+                  <div
+                    className="space-y-1.5 rounded-xl border border-accent/25 bg-accent/[0.05] p-2.5"
+                    data-testid="mesh-compare-delta"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-2xs font-medium text-accent">
+                      <span>
+                        {L(`Δ Slot ${activeSlot} vs ${otherSlotId}`, `Δ Slot ${activeSlot} względem ${otherSlotId}`)}
+                      </span>
+                      <span className="truncate font-mono text-faint">{otherDiagnostics.fileName}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-2xs">
+                      <div className="flex justify-between">
+                        <span className="text-faint">Δ W/H</span>
+                        <span className="text-ink">
+                          {formatSignedDelta(
+                            diagnostics.geometryMetrics.whRatio !== null &&
+                              otherDiagnostics.geometryMetrics.whRatio !== null
+                              ? diagnostics.geometryMetrics.whRatio - otherDiagnostics.geometryMetrics.whRatio
+                              : null,
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-faint">Δ D/W</span>
+                        <span className="text-ink">
+                          {formatSignedDelta(
+                            diagnostics.geometryMetrics.dwRatio !== null &&
+                              otherDiagnostics.geometryMetrics.dwRatio !== null
+                              ? diagnostics.geometryMetrics.dwRatio - otherDiagnostics.geometryMetrics.dwRatio
+                              : null,
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-faint">Δ D/H</span>
+                        <span className="text-ink">
+                          {formatSignedDelta(
+                            diagnostics.geometryMetrics.dhRatio !== null &&
+                              otherDiagnostics.geometryMetrics.dhRatio !== null
+                              ? diagnostics.geometryMetrics.dhRatio - otherDiagnostics.geometryMetrics.dhRatio
+                              : null,
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-faint">{L("Δ Sym", "Δ Symetria")}</span>
+                        <span className="text-ink">
+                          {formatSignedDelta(
+                            diagnostics.geometryMetrics.symmetryIndex !== null &&
+                              otherDiagnostics.geometryMetrics.symmetryIndex !== null
+                              ? diagnostics.geometryMetrics.symmetryIndex -
+                                  otherDiagnostics.geometryMetrics.symmetryIndex
+                              : null,
+                            1,
+                            "%",
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Attributes & camera state */}
                 <div className="space-y-2">
@@ -936,7 +1186,14 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
                       variant="primary"
                       onClick={() => {
                         try {
-                          loadMeshBuffer(mesh.buffer, mesh.basename, mesh.sizeBytes, mesh.format);
+                          loadMeshBuffer(
+                            mesh.buffer,
+                            mesh.basename,
+                            mesh.sizeBytes,
+                            mesh.format,
+                            activeSlot,
+                            Boolean(otherMeshState),
+                          );
                         } catch (err) {
                           setErrorMessage(describeMeshSandboxError(err, locale));
                         }

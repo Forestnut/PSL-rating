@@ -24,25 +24,32 @@ import { FileInput, Switch } from "@/components/ui/Controls";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   CAPTURE16_COUNT,
-  CAPTURE16_SLOTS,
+  CAPTURE16_SWEEP_DURATION_MS,
   CAPTURE16_TARGET_SIZE,
-  CAPTURE16_YAW_MAX,
-  CAPTURE16_YAW_MIN,
+  CAPTURE16_YAW_PRESETS,
   buildCapture16Manifest,
+  buildCapture16Slots,
   buildCapture16ZipBlob,
   buildWorkerFormData,
   captureVideoSquarePng,
+  computeGuidedSweepProgress,
+  createYawSmootherState,
   describeCapture16CameraError,
   evaluateCapture16Frame,
+  evaluateGuidedSweepFrame,
   formatCapture16Filename,
   imageFileToSquarePng,
+  pushYawSample,
   sortCapture16Frames,
   summarizeCapture16Quality,
   type Capture16Evaluation,
   type Capture16Manifest,
+  type Capture16Mode,
   type Capture16Phase,
   type Capture16SlotSpec,
+  type Capture16YawPresetId,
   type Captured16Frame,
+  type GuidedSweepProgress,
 } from "@/lib/capture16";
 import { downloadBlob, downloadJson } from "@/lib/export";
 import { faceBoxFromPoints } from "@/lib/guidedCapture";
@@ -56,8 +63,9 @@ import type { HeadPose } from "@facelab/domain/analysis/types";
 
 const DETECT_INTERVAL_MS = 50;
 const STATS_INTERVAL_MS = 260;
-const AUTO_CAPTURE_COOLDOWN_MS = 240;
-const COACH_DEBOUNCE_MS = 350;
+const AUTO_CAPTURE_COOLDOWN_MS = 220;
+const SWEEP_CAPTURE_COOLDOWN_MS = 90;
+const COACH_DEBOUNCE_MS = 260;
 
 const DEFAULT_PIXEL_STATS: PixelStats = {
   laplacianVariance: 160,
@@ -120,10 +128,17 @@ function sampleVideoStats(video: HTMLVideoElement, canvas: HTMLCanvasElement | n
   return analysePixels(ctx.getImageData(0, 0, w, h).data, w, h);
 }
 
-/** Polar coordinate along the top semicircle arc (`-64°` left -> `0°` top -> `+64°` right). */
-function yawToArcPoint(yawDeg: number, cx: number, cy: number, radius: number): { x: number; y: number } {
-  const clamped = Math.max(CAPTURE16_YAW_MIN, Math.min(CAPTURE16_YAW_MAX, yawDeg));
-  const t = (clamped - CAPTURE16_YAW_MIN) / (CAPTURE16_YAW_MAX - CAPTURE16_YAW_MIN);
+/** Polar coordinate along the top semicircle arc (`yawMin` left -> `0°` top -> `yawMax` right). */
+function yawToArcPoint(
+  yawDeg: number,
+  cx: number,
+  cy: number,
+  radius: number,
+  yawMin: number,
+  yawMax: number,
+): { x: number; y: number } {
+  const clamped = Math.max(yawMin, Math.min(yawMax, yawDeg));
+  const t = (clamped - yawMin) / Math.max(1, yawMax - yawMin);
   const angleRad = Math.PI * (0.14 + (1 - t) * 0.72);
   return {
     x: cx + Math.cos(angleRad) * radius,
@@ -131,27 +146,48 @@ function yawToArcPoint(yawDeg: number, cx: number, cy: number, radius: number): 
   };
 }
 
-function describeArcSegment(yawStart: number, yawEnd: number, cx: number, cy: number, radius: number): string {
-  const p1 = yawToArcPoint(yawStart, cx, cy, radius);
-  const p2 = yawToArcPoint(yawEnd, cx, cy, radius);
+function describeArcSegment(
+  yawStart: number,
+  yawEnd: number,
+  cx: number,
+  cy: number,
+  radius: number,
+  yawMin: number,
+  yawMax: number,
+): string {
+  const p1 = yawToArcPoint(yawStart, cx, cy, radius, yawMin, yawMax);
+  const p2 = yawToArcPoint(yawEnd, cx, cy, radius, yawMin, yawMax);
   return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${radius} ${radius} 0 0 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
 }
 
 function YawArcOverlay({
+  slots,
+  yawMin,
+  yawMax,
   framesBySlot,
   activeSlotIndex,
   liveYaw,
+  sweepGuideYaw,
   aligned,
 }: {
+  slots: readonly Capture16SlotSpec[];
+  yawMin: number;
+  yawMax: number;
   framesBySlot: Record<number, Captured16Frame | undefined>;
   activeSlotIndex: number;
   liveYaw: number | null;
+  sweepGuideYaw: number | null;
   aligned: boolean;
 }) {
   const cx = 160;
   const cy = 196;
   const arcRadius = 128;
-  const livePoint = liveYaw !== null && Number.isFinite(liveYaw) ? yawToArcPoint(liveYaw, cx, cy, arcRadius) : null;
+  const livePoint =
+    liveYaw !== null && Number.isFinite(liveYaw) ? yawToArcPoint(liveYaw, cx, cy, arcRadius, yawMin, yawMax) : null;
+  const guidePoint =
+    sweepGuideYaw !== null && Number.isFinite(sweepGuideYaw)
+      ? yawToArcPoint(sweepGuideYaw, cx, cy, arcRadius, yawMin, yawMax)
+      : null;
 
   return (
     <svg
@@ -160,18 +196,18 @@ function YawArcOverlay({
       aria-hidden="true"
       data-testid="capture16-yaw-arc"
     >
-      {/* Subtle 16-segment yaw sweep arc from left profile (-64°) to right profile (+64°). */}
-      {CAPTURE16_SLOTS.map((slot) => {
-        const halfGap = 0.7;
-        const step = (CAPTURE16_YAW_MAX - CAPTURE16_YAW_MIN) / (CAPTURE16_COUNT - 1);
-        const start = Math.max(CAPTURE16_YAW_MIN, slot.targetYawDeg - step / 2 + halfGap);
-        const end = Math.min(CAPTURE16_YAW_MAX, slot.targetYawDeg + step / 2 - halfGap);
+      {/* 16-segment yaw sweep arc from left profile (yawMin) to right profile (yawMax). */}
+      {slots.map((slot) => {
+        const halfGap = 0.6;
+        const step = (yawMax - yawMin) / (CAPTURE16_COUNT - 1);
+        const start = Math.max(yawMin, slot.targetYawDeg - step / 2 + halfGap);
+        const end = Math.min(yawMax, slot.targetYawDeg + step / 2 - halfGap);
         const captured = Boolean(framesBySlot[slot.index]);
         const isActive = slot.index === activeSlotIndex;
         return (
           <path
             key={slot.index}
-            d={describeArcSegment(start, end, cx, cy, arcRadius)}
+            d={describeArcSegment(start, end, cx, cy, arcRadius, yawMin, yawMax)}
             fill="none"
             stroke={captured ? "#34d399" : isActive ? "#38bdf8" : "rgba(255,255,255,0.22)"}
             strokeWidth={isActive ? 7.5 : captured ? 6 : 4.5}
@@ -193,6 +229,20 @@ function YawArcOverlay({
         strokeDasharray={aligned ? undefined : "6 6"}
         className="transition-colors duration-200"
       />
+
+      {/* Moving guide marker during Guided Sweep */}
+      {guidePoint && (
+        <g>
+          <circle
+            cx={guidePoint.x.toFixed(1)}
+            cy={guidePoint.y.toFixed(1)}
+            r="11"
+            fill="none"
+            stroke="rgba(56,189,248,0.85)"
+            strokeWidth="2"
+          />
+        </g>
+      )}
 
       {/* Live yaw marker dot */}
       {livePoint && (
@@ -241,6 +291,8 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
   const videoSessionRef = React.useRef<VideoLandmarkerSession | null>(null);
   const framesRef = React.useRef<Record<number, Captured16Frame | undefined>>({});
   const recentYawRef = React.useRef<number | null>(null);
+  const yawSmootherRef = React.useRef(createYawSmootherState());
+  const stableCountRef = React.useRef<{ slotIndex: number; count: number }>({ slotIndex: -1, count: 0 });
   const captureCooldownRef = React.useRef<Record<number, number>>({});
   const captureBusyRef = React.useRef(false);
   const mountedRef = React.useRef(true);
@@ -251,8 +303,25 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
   localeRef.current = locale;
   const coachTimerRef = React.useRef<number | null>(null);
   const pendingCoachRef = React.useRef<string>("");
+  const sweepStartTsRef = React.useRef<number | null>(null);
 
   const [facing, setFacing] = React.useState<"user" | "environment">("user");
+  const [yawPreset, setYawPreset] = React.useState<Capture16YawPresetId>("standard");
+  const yawPresetRef = React.useRef<Capture16YawPresetId>(yawPreset);
+  yawPresetRef.current = yawPreset;
+  const activePreset = CAPTURE16_YAW_PRESETS[yawPreset];
+  const activeSlots = React.useMemo(() => buildCapture16Slots(yawPreset), [yawPreset]);
+  const activeSlotsRef = React.useRef(activeSlots);
+  activeSlotsRef.current = activeSlots;
+
+  const [captureMode, setCaptureMode] = React.useState<Capture16Mode>("step");
+  const captureModeRef = React.useRef<Capture16Mode>(captureMode);
+  captureModeRef.current = captureMode;
+  const [sweepActive, setSweepActive] = React.useState(false);
+  const sweepActiveRef = React.useRef(sweepActive);
+  sweepActiveRef.current = sweepActive;
+  const [sweepProgress, setSweepProgress] = React.useState<GuidedSweepProgress | null>(null);
+
   const [cameraActive, setCameraActive] = React.useState(false);
   const [startingCamera, setStartingCamera] = React.useState(false);
   const [cameraError, setCameraError] = React.useState<string | null>(null);
@@ -268,8 +337,8 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
   const [livePose, setLivePose] = React.useState<HeadPose | null>(null);
   const [livePrompt, setLivePrompt] = React.useState<string>(() =>
     L(
-      "Start the camera to begin the 16-frame guided sweep (left profile → front → right profile).",
-      "Uruchom kamerę, aby rozpocząć skan 16 klatek (lewy profil → przód → prawy profil).",
+      "Start the camera or try Guided Sweep (left → center → right).",
+      "Uruchom kamerę lub wypróbuj Płynny obrót (lewo → środek → prawo).",
     ),
   );
   const [statusNotice, setStatusNotice] = React.useState<string | null>(null);
@@ -310,6 +379,12 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    yawSmootherRef.current = createYawSmootherState();
+    stableCountRef.current = { slotIndex: -1, count: 0 };
+    sweepStartTsRef.current = null;
+    sweepActiveRef.current = false;
+    setSweepActive(false);
+    setSweepProgress(null);
     setCameraActive(false);
     setStartingCamera(false);
   }, []);
@@ -377,6 +452,11 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
     framesRef.current = {};
     captureCooldownRef.current = {};
     recentYawRef.current = null;
+    yawSmootherRef.current = createYawSmootherState();
+    stableCountRef.current = { slotIndex: -1, count: 0 };
+    sweepStartTsRef.current = null;
+    setSweepActive(false);
+    setSweepProgress(null);
     setFramesBySlot({});
     setSelectedSlot(null);
     setFocusedSlot(null);
@@ -387,6 +467,17 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
     setWorkerResult(null);
     setStatusNotice(L("All 16 slots cleared.", "Wyczyszczono wszystkie 16 klatek."));
   }, [revokeAllUrls, L]);
+
+  const handlePresetChange = React.useCallback(
+    (nextPreset: Capture16YawPresetId) => {
+      setYawPreset(nextPreset);
+      yawSmootherRef.current = createYawSmootherState();
+      stableCountRef.current = { slotIndex: -1, count: 0 };
+      const p = CAPTURE16_YAW_PRESETS[nextPreset];
+      setStatusNotice(L(`Yaw range set to ${p.labelEn}.`, `Zakres kątów ustawiono na ${p.labelPl}.`));
+    },
+    [L],
+  );
 
   const startCamera = React.useCallback(
     async (requestedFacing: "user" | "environment" = facing) => {
@@ -542,39 +633,126 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
         }
 
         const frame = session!.detectFrame(video, now, "front");
-        const mirroredPose: HeadPose | null =
+        const rawPose: HeadPose | null =
           frame?.pose && facing === "user" ? { ...frame.pose, yaw: -frame.pose.yaw } : (frame?.pose ?? null);
 
-        if (mirroredPose && Number.isFinite(mirroredPose.yaw)) {
-          recentYawRef.current = mirroredPose.yaw;
+        let smoothedPose: HeadPose | null = rawPose;
+        if (rawPose && Number.isFinite(rawPose.yaw)) {
+          const smoothed = pushYawSample(yawSmootherRef.current, rawPose.yaw, { windowSize: 5, alpha: 0.42 });
+          yawSmootherRef.current = smoothed.state;
+          const yawDeg = smoothed.smoothedYawDeg ?? rawPose.yaw;
+          recentYawRef.current = yawDeg;
+          smoothedPose = { ...rawPose, yaw: yawDeg };
         }
 
         const box = frame ? faceBoxFromPoints(Object.values(frame.points), frame.width, frame.height) : null;
-        const evaluation = evaluateCapture16Frame({
-          faceCount: frame?.faceCount ?? 0,
-          box,
-          pose: mirroredPose,
-          stats: cachedStats,
-          blendshapes: frame?.blendshapes,
-          capturedSlots: framesRef.current,
-          focusedSlotIndex: focusedSlotRef.current,
-          recentYawDeg: recentYawRef.current,
-          detectorAvailable: true,
-          locale: localeRef.current,
-        });
+        const slotsNow = activeSlotsRef.current;
+        const presetNow = yawPresetRef.current;
+        const inSweep = captureModeRef.current === "sweep" && sweepActiveRef.current;
 
-        setLivePose(mirroredPose);
+        let evaluation: Capture16Evaluation;
+        let cooldownMs = AUTO_CAPTURE_COOLDOWN_MS;
+
+        if (inSweep) {
+          cooldownMs = SWEEP_CAPTURE_COOLDOWN_MS;
+          if (sweepStartTsRef.current === null) {
+            sweepStartTsRef.current = now;
+          }
+          const elapsed = now - sweepStartTsRef.current;
+          const prog = computeGuidedSweepProgress(elapsed, presetNow, CAPTURE16_SWEEP_DURATION_MS);
+          setSweepProgress(prog);
+
+          evaluation = evaluateGuidedSweepFrame({
+            faceCount: frame?.faceCount ?? 0,
+            box,
+            pose: smoothedPose,
+            stats: cachedStats,
+            blendshapes: frame?.blendshapes,
+            capturedSlots: framesRef.current,
+            recentYawDeg: recentYawRef.current,
+            yawPreset: presetNow,
+            sweepGuideYawDeg: prog.guideYawDeg,
+            locale: localeRef.current,
+          });
+
+          if (prog.finished || (evaluation.allComplete && elapsed >= 5000)) {
+            sweepStartTsRef.current = null;
+            sweepActiveRef.current = false;
+            setSweepActive(false);
+            setSweepProgress(null);
+            const capturedNow = Object.values(framesRef.current).filter(Boolean).length;
+            setStatusNotice(
+              capturedNow >= CAPTURE16_COUNT
+                ? pickLocale(localeRef.current, {
+                    en: "Guided sweep complete — all 16 angles captured.",
+                    pl: "Płynny obrót zakończony — zebrano wszystkie 16 ujęć.",
+                  })
+                : pickLocale(localeRef.current, {
+                    en: `Guided sweep finished (${capturedNow}/16). Fill any remaining slot in step mode or sweep again.`,
+                    pl: `Płynny obrót zakończony (${capturedNow}/16). Uzupełnij brakujące sloty lub powtórz obrót.`,
+                  }),
+            );
+          }
+        } else {
+          // Track consecutive ready frames on core slots; edge profiles require 1 frame.
+          const prelim = evaluateCapture16Frame({
+            faceCount: frame?.faceCount ?? 0,
+            box,
+            pose: smoothedPose,
+            stats: cachedStats,
+            blendshapes: frame?.blendshapes,
+            capturedSlots: framesRef.current,
+            focusedSlotIndex: focusedSlotRef.current,
+            recentYawDeg: recentYawRef.current,
+            detectorAvailable: true,
+            yawPreset: presetNow,
+            locale: localeRef.current,
+          });
+          if (
+            prelim.matchedSlotIndex !== null &&
+            prelim.checks.faceOk &&
+            prelim.checks.framingOk &&
+            prelim.checks.lightingOk &&
+            prelim.checks.sharpnessOk &&
+            prelim.checks.neutralOk
+          ) {
+            if (stableCountRef.current.slotIndex === prelim.matchedSlotIndex) {
+              stableCountRef.current.count += 1;
+            } else {
+              stableCountRef.current = { slotIndex: prelim.matchedSlotIndex, count: 1 };
+            }
+          } else {
+            stableCountRef.current = { slotIndex: -1, count: 0 };
+          }
+          evaluation = evaluateCapture16Frame({
+            faceCount: frame?.faceCount ?? 0,
+            box,
+            pose: smoothedPose,
+            stats: cachedStats,
+            blendshapes: frame?.blendshapes,
+            capturedSlots: framesRef.current,
+            focusedSlotIndex: focusedSlotRef.current,
+            recentYawDeg: recentYawRef.current,
+            detectorAvailable: true,
+            yawPreset: presetNow,
+            consecutiveStableFrames: stableCountRef.current.count,
+            locale: localeRef.current,
+          });
+        }
+
+        setLivePose(smoothedPose);
         setLiveEval(evaluation);
         scheduleCoachAnnouncement(evaluation.prompt);
 
+        const autoEnabled = inSweep || autoCaptureRef.current;
         if (
-          autoCaptureRef.current &&
+          autoEnabled &&
           evaluation.shouldCaptureSlot !== null &&
           !captureBusyRef.current &&
-          now - (captureCooldownRef.current[evaluation.shouldCaptureSlot] ?? 0) >= AUTO_CAPTURE_COOLDOWN_MS
+          now - (captureCooldownRef.current[evaluation.shouldCaptureSlot] ?? 0) >= cooldownMs
         ) {
           const slotIndex = evaluation.shouldCaptureSlot;
-          const slot = CAPTURE16_SLOTS[slotIndex]!;
+          const slot = slotsNow[slotIndex]!;
           const wasFocusedRetake = focusedSlotRef.current === slotIndex;
           captureBusyRef.current = true;
           captureCooldownRef.current[slotIndex] = now;
@@ -591,7 +769,7 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
                 height,
                 sizeBytes: blob.size,
                 targetYawDeg: slot.targetYawDeg,
-                measuredPose: mirroredPose,
+                measuredPose: smoothedPose,
                 neutralExpression: evaluation.expression.neutral,
                 expressionIssues: [...evaluation.expression.issues],
                 qualityScore: evaluation.frameQuality,
@@ -632,14 +810,40 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
     if (focusedSlot !== null) return focusedSlot;
     return summary.missingSlots[0] ?? CAPTURE16_COUNT - 1;
   }, [focusedSlot, summary.missingSlots]);
-  const activeSlotSpec = CAPTURE16_SLOTS[activeSlotIndex]!;
+  const activeSlotSpec = activeSlots[activeSlotIndex]!;
   const selectedFrame = selectedSlot !== null ? (framesBySlot[selectedSlot] ?? null) : null;
+
+  const handleToggleSweep = React.useCallback(() => {
+    if (sweepActive) {
+      sweepStartTsRef.current = null;
+      sweepActiveRef.current = false;
+      setSweepActive(false);
+      setSweepProgress(null);
+      setStatusNotice(L("Guided sweep paused.", "Płynny obrót zatrzymany."));
+      return;
+    }
+    setCaptureMode("sweep");
+    setFocusedSlot(null);
+    sweepStartTsRef.current = null;
+    sweepActiveRef.current = true;
+    setSweepActive(true);
+    setSweepProgress(computeGuidedSweepProgress(0, yawPreset, CAPTURE16_SWEEP_DURATION_MS));
+    if (!cameraActive) {
+      void startCamera(facing);
+    }
+    setStatusNotice(
+      L(
+        "Turn smoothly from left profile to right profile over ~7.5 s.",
+        "Obracaj płynnie głowę od lewego do prawego profilu przez ok. 7,5 s.",
+      ),
+    );
+  }, [sweepActive, yawPreset, cameraActive, startCamera, facing, L]);
 
   const captureManualSlot = React.useCallback(async () => {
     const video = videoRef.current;
     if (!video || video.videoWidth <= 0 || video.videoHeight <= 0 || captureBusyRef.current) return;
     captureBusyRef.current = true;
-    const slot = CAPTURE16_SLOTS[activeSlotIndex]!;
+    const slot = activeSlots[activeSlotIndex]!;
     try {
       const { blob, width, height } = await captureVideoSquarePng(video, CAPTURE16_TARGET_SIZE);
       const stats = sampleVideoStats(video, statsCanvasRef.current) ?? DEFAULT_PIXEL_STATS;
@@ -651,6 +855,7 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
         capturedSlots: framesRef.current,
         focusedSlotIndex: slot.index,
         detectorAvailable: !detectorUnavailable,
+        yawPreset,
         locale,
       });
       commitFrame({
@@ -687,7 +892,7 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
     } finally {
       captureBusyRef.current = false;
     }
-  }, [activeSlotIndex, livePose, detectorUnavailable, locale, commitFrame, focusedSlot, L]);
+  }, [activeSlots, activeSlotIndex, livePose, detectorUnavailable, yawPreset, locale, commitFrame, focusedSlot, L]);
 
   const handleImportFiles = React.useCallback(
     async (rawFiles: File[]) => {
@@ -709,7 +914,7 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
         for (let i = 0; i < targets.length; i++) {
           const slotIndex = targets[i]!;
           const file = files[i]!;
-          const slot = CAPTURE16_SLOTS[slotIndex]!;
+          const slot = activeSlots[slotIndex]!;
           const { blob, width, height } = await imageFileToSquarePng(file, CAPTURE16_TARGET_SIZE);
           if (!mountedRef.current) return;
           commitFrame({
@@ -746,7 +951,7 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
         if (mountedRef.current) setImportingFiles(false);
       }
     },
-    [commitFrame, L],
+    [activeSlots, commitFrame, L],
   );
 
   const handleToggleCameraFacing = React.useCallback(() => {
@@ -761,7 +966,7 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
     if (sortedFrames.length === 0 || exportingZip) return;
     setExportingZip(true);
     try {
-      const zip = await buildCapture16ZipBlob(sortedFrames, { facing });
+      const zip = await buildCapture16ZipBlob(sortedFrames, { facing, yawPreset });
       downloadBlob(zip.blob, zip.filename);
       onZipExported?.({ filename: zip.filename, sizeBytes: zip.blob.size, fileCount: zip.fileCount });
       setStatusNotice(
@@ -773,18 +978,18 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
     } finally {
       if (mountedRef.current) setExportingZip(false);
     }
-  }, [sortedFrames, exportingZip, facing, onZipExported, L]);
+  }, [sortedFrames, exportingZip, facing, yawPreset, onZipExported, L]);
 
   const handleDownloadManifest = React.useCallback(() => {
     if (sortedFrames.length === 0) return;
-    const manifest = buildCapture16Manifest(sortedFrames, { facing });
+    const manifest = buildCapture16Manifest(sortedFrames, { facing, yawPreset });
     downloadJson(manifest, "manifest.json");
     setStatusNotice(L("Downloaded manifest.json.", "Pobrano manifest.json."));
-  }, [sortedFrames, facing, L]);
+  }, [sortedFrames, facing, yawPreset, L]);
 
   const handlePrepareWorkerBlobs = React.useCallback(() => {
     if (sortedFrames.length === 0) return;
-    const payload = buildWorkerFormData(sortedFrames, { facing });
+    const payload = buildWorkerFormData(sortedFrames, { facing, yawPreset });
     setPayloadReceipt({
       field: "views",
       filenames: payload.filenames,
@@ -804,7 +1009,7 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
         `Przygotowano ${payload.blobs.length} blobów PNG (${formatBytes(payload.totalBytes)}) pod worker 3D.`,
       ),
     );
-  }, [sortedFrames, facing, onBlobsReady, L]);
+  }, [sortedFrames, facing, yawPreset, onBlobsReady, L]);
 
   const handleWorkerHealth = React.useCallback(async () => {
     setWorkerBusy(true);
@@ -907,11 +1112,81 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
             })}
           </ol>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge tone={summary.complete ? "good" : "accent"}>
               {summary.captured} / {CAPTURE16_COUNT} {L("frames", "klatek")}
             </Badge>
+            <Badge tone="neutral">{activePreset.labelEn.replace("Standard ", "").replace("Wide ", "")}</Badge>
             <Badge tone="neutral">512×512 PNG</Badge>
+          </div>
+        </div>
+
+        {/* Mode & Yaw range segmented switches */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-line/60 pt-3">
+          <div
+            role="group"
+            aria-label={L("Capture mode", "Tryb przechwytywania")}
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-line bg-canvas/70 p-0.5"
+          >
+            <button
+              type="button"
+              data-testid="capture16-mode-step"
+              aria-pressed={captureMode === "step"}
+              onClick={() => {
+                setCaptureMode("step");
+                sweepStartTsRef.current = null;
+                sweepActiveRef.current = false;
+                setSweepActive(false);
+                setSweepProgress(null);
+              }}
+              className={cn(
+                "focusring rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
+                captureMode === "step" ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
+              )}
+            >
+              {L("Step-by-step", "Krok po kroku")}
+            </button>
+            <button
+              type="button"
+              data-testid="capture16-mode-sweep"
+              aria-pressed={captureMode === "sweep"}
+              onClick={() => {
+                setCaptureMode("sweep");
+                setFocusedSlot(null);
+              }}
+              className={cn(
+                "focusring rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
+                captureMode === "sweep" ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
+              )}
+            >
+              {L("Guided Sweep (~7.5 s)", "Płynny obrót (Guided Sweep)")}
+            </button>
+          </div>
+
+          <div
+            role="group"
+            aria-label={L("Yaw range preset", "Zakres kątów yaw")}
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-line bg-canvas/70 p-0.5"
+          >
+            {(["standard", "wide"] as const).map((presetId) => {
+              const preset = CAPTURE16_YAW_PRESETS[presetId];
+              const active = yawPreset === presetId;
+              return (
+                <button
+                  key={presetId}
+                  type="button"
+                  data-testid={`capture16-preset-${presetId}`}
+                  aria-pressed={active}
+                  onClick={() => handlePresetChange(presetId)}
+                  className={cn(
+                    "focusring rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
+                    active ? "bg-accent text-white shadow-sm" : "text-muted hover:text-ink",
+                  )}
+                >
+                  {pickLocale(locale, { en: preset.labelEn, pl: preset.labelPl })}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -928,6 +1203,31 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
             {summary.captured} / {CAPTURE16_COUNT}
           </progress>
         </div>
+
+        {captureMode === "sweep" && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/25 bg-accent/8 px-3 py-2 text-xs">
+            <span className="text-ink">
+              {sweepActive && sweepProgress
+                ? L(
+                    `Sweep in progress · ${Math.ceil(sweepProgress.remainingMs / 1000)}s left · guide ${formatYaw(sweepProgress.guideYawDeg)}`,
+                    `Obrót trwa · zostało ${Math.ceil(sweepProgress.remainingMs / 1000)} s · cel ${formatYaw(sweepProgress.guideYawDeg)}`,
+                  )
+                : L(
+                    "Tap Start Sweep and rotate smoothly left → center → right over ~7.5 s.",
+                    "Kliknij Start płynnego obrotu i obracaj głowę lewo → środek → prawo (~7,5 s).",
+                  )}
+            </span>
+            <Button
+              type="button"
+              size="xs"
+              variant={sweepActive ? "secondary" : "primary"}
+              data-testid="capture16-sweep-toggle"
+              onClick={handleToggleSweep}
+            >
+              {sweepActive ? L("Stop sweep", "Zatrzymaj obrót") : L("Start sweep", "Start płynnego obrotu")}
+            </Button>
+          </div>
+        )}
 
         <p
           role="status"
@@ -952,10 +1252,15 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
                 {L("Guided 16-angle camera", "Kierowana kamera 16 ujęć")}
               </h2>
               <p className="text-xs text-muted">
-                {L(
-                  `Next target: ${getSlotLabel(activeSlotSpec, locale)} (${formatYaw(activeSlotSpec.targetYawDeg)}) · neutral expression`,
-                  `Cel: ${getSlotLabel(activeSlotSpec, locale)} (${formatYaw(activeSlotSpec.targetYawDeg)}) · neutralna mina`,
-                )}
+                {captureMode === "sweep"
+                  ? L(
+                      `Guided Sweep (${activePreset.labelEn}) · auto-keeps sharpest frame per bucket`,
+                      `Płynny obrót (${activePreset.labelPl}) · automatycznie zapisuje najostrzejsze klatki`,
+                    )
+                  : L(
+                      `Next target: ${getSlotLabel(activeSlotSpec, locale)} (${formatYaw(activeSlotSpec.targetYawDeg)}) · neutral expression`,
+                      `Cel: ${getSlotLabel(activeSlotSpec, locale)} (${formatYaw(activeSlotSpec.targetYawDeg)}) · neutralna mina`,
+                    )}
               </p>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full border border-good/30 bg-good/10 px-2.5 py-0.5 text-[11px] font-medium text-good">
@@ -978,9 +1283,13 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
             />
 
             <YawArcOverlay
+              slots={activeSlots}
+              yawMin={activePreset.yawMin}
+              yawMax={activePreset.yawMax}
               framesBySlot={framesBySlot}
               activeSlotIndex={activeSlotIndex}
               liveYaw={livePose?.yaw ?? null}
+              sweepGuideYaw={sweepActive ? (sweepProgress?.guideYawDeg ?? null) : null}
               aligned={alignedReady}
             />
 
@@ -1179,7 +1488,7 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
               aria-label={L("16 captured frame slots", "16 slotów klatek")}
               className="grid grid-cols-4 gap-2"
             >
-              {CAPTURE16_SLOTS.map((slot) => {
+              {activeSlots.map((slot) => {
                 const frame = framesBySlot[slot.index];
                 const isSelected = selectedSlot === slot.index;
                 const isTarget = activeSlotIndex === slot.index && !summary.complete;
@@ -1310,8 +1619,8 @@ export function Capture16Studio({ onBlobsReady, onZipExported, className }: Capt
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/80 bg-canvas/70 p-3 text-xs">
                   <span className="text-muted">
                     {L(
-                      `Slot ${selectedSlot + 1} (${formatCapture16Filename(selectedSlot)}) is empty · target ${formatYaw(CAPTURE16_SLOTS[selectedSlot]!.targetYawDeg)}`,
-                      `Slot ${selectedSlot + 1} (${formatCapture16Filename(selectedSlot)}) jest pusty · cel ${formatYaw(CAPTURE16_SLOTS[selectedSlot]!.targetYawDeg)}`,
+                      `Slot ${selectedSlot + 1} (${formatCapture16Filename(selectedSlot)}) is empty · target ${formatYaw(activeSlots[selectedSlot]!.targetYawDeg)}`,
+                      `Slot ${selectedSlot + 1} (${formatCapture16Filename(selectedSlot)}) jest pusty · cel ${formatYaw(activeSlots[selectedSlot]!.targetYawDeg)}`,
                     )}
                   </span>
                   <Button type="button" size="xs" variant="secondary" onClick={() => setFocusedSlot(selectedSlot)}>

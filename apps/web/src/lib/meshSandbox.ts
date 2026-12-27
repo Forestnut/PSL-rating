@@ -7,6 +7,7 @@
 import type { MeshLabCamera, MeshLabRenderMode } from "@/components/results/MeshLabViewer";
 import type { LoadedMeshModel, MeshBoundingBox, MeshModelFormat } from "@/components/results/meshModelLoader";
 import { pickLocale, type Locale } from "@/lib/i18n";
+import { computeMeshGeometryMetrics, type MeshGeometryMetrics } from "@/lib/meshGeometryMetrics";
 
 export type SandboxFileKind = "ply" | "glb" | "zip" | "unsupported";
 
@@ -35,6 +36,7 @@ export interface MeshDiagnosticsSummary {
   hasUvs: boolean;
   bounds: MeshBoundingBox;
   aspectWH: number | null;
+  geometryMetrics: MeshGeometryMetrics;
   parseMs: number | null;
   warnings: LocalizedText[];
 }
@@ -106,6 +108,7 @@ export function summarizeMeshDiagnostics(
   const hasUvs = model.uvs !== null;
   const [sx, sy] = model.bounds.size;
   const aspectWH = sy > 1e-6 ? sx / sy : null;
+  const geometryMetrics = computeMeshGeometryMetrics(model);
   const warnings: LocalizedText[] = [];
 
   if (isPointCloud) {
@@ -116,8 +119,8 @@ export function summarizeMeshDiagnostics(
   }
   if (!hasVertexColors) {
     warnings.push({
-      en: "No vertex colors found — Color mode falls back to neutral clay shading.",
-      pl: "Brak kolorów wierzchołków — tryb Kolor używa neutralnego cieniowania gliny.",
+      en: "No vertex colors found — Full (Color) mode falls back to neutral clay shading.",
+      pl: "Brak kolorów wierzchołków — tryb Pełny (Kolor) używa neutralnego cieniowania gliny.",
     });
   }
   if (model.bounds.maxExtent < 1e-4) {
@@ -138,6 +141,7 @@ export function summarizeMeshDiagnostics(
     hasUvs,
     bounds: model.bounds,
     aspectWH,
+    geometryMetrics,
     parseMs: meta.parseMs ?? null,
     warnings,
   };
@@ -211,10 +215,11 @@ export function describeMeshSandboxError(error: unknown, locale: Locale): string
 }
 
 /**
- * Generates a self-contained sculpted stylized face-bust `.ply` (binary_little_endian with vertex colors)
- * so the sandbox can be exercised immediately without waiting for an external reconstruction file.
+ * Generates a self-contained sculpted stylized face-bust `.ply` (binary_little_endian).
+ * Pass `{ withColors: false }` to emit pure geometry matching raw UVFaceFusion `result.ply`.
  */
-export function buildSampleHeadPly(): ArrayBuffer {
+export function buildSampleHeadPly(options: { withColors?: boolean } = {}): ArrayBuffer {
+  const withColors = options.withColors ?? true;
   const cols = 25;
   const rows = 25;
   const vertexCount = cols * rows;
@@ -223,20 +228,20 @@ export function buildSampleHeadPly(): ArrayBuffer {
   const headerLines = [
     "ply",
     "format binary_little_endian 1.0",
-    "comment FaceLab procedural sample face mesh for sandbox testing",
+    withColors
+      ? "comment FaceLab procedural sample face mesh (RGB vertex colors) for sandbox testing"
+      : "comment FaceLab procedural sample face mesh (geometry only, no RGB) for sandbox testing",
     `element vertex ${vertexCount}`,
     "property float x",
     "property float y",
     "property float z",
-    "property uchar red",
-    "property uchar green",
-    "property uchar blue",
+    ...(withColors ? ["property uchar red", "property uchar green", "property uchar blue"] : []),
     `element face ${triangleCount}`,
     "property list uchar int vertex_indices",
     "end_header\n",
   ];
   const headerBytes = new TextEncoder().encode(headerLines.join("\n"));
-  const vertexStride = 15; // 3 * float32 + 3 * uint8
+  const vertexStride = withColors ? 15 : 12; // 3 * float32 (+ optional 3 * uint8)
   const faceStride = 13; // 1 * uint8 + 3 * int32
   const buf = new ArrayBuffer(headerBytes.length + vertexCount * vertexStride + triangleCount * faceStride);
   new Uint8Array(buf).set(headerBytes, 0);
@@ -259,11 +264,15 @@ export function buildSampleHeadPly(): ArrayBuffer {
 
       // Brow ridge
       const brow = Math.exp(-Math.pow((v - 0.3) / 0.06, 2)) * Math.exp(-Math.pow((u - 0.5) / 0.26, 2));
+      const browL = Math.exp(-Math.pow((v - 0.31) / 0.03, 2) - Math.pow((u - 0.35) / 0.09, 2));
+      const browR = Math.exp(-Math.pow((v - 0.31) / 0.03, 2) - Math.pow((u - 0.65) / 0.09, 2));
       z += brow * 0.045;
 
       // Subtle eye sockets
       const eyeL = Math.exp(-Math.pow((v - 0.38) / 0.055, 2) - Math.pow((u - 0.36) / 0.085, 2));
       const eyeR = Math.exp(-Math.pow((v - 0.38) / 0.055, 2) - Math.pow((u - 0.64) / 0.085, 2));
+      const irisL = Math.exp(-Math.pow((v - 0.38) / 0.028, 2) - Math.pow((u - 0.36) / 0.038, 2));
+      const irisR = Math.exp(-Math.pow((v - 0.38) / 0.028, 2) - Math.pow((u - 0.64) / 0.038, 2));
       z -= (eyeL + eyeR) * 0.05;
 
       // Nose bridge and tip
@@ -281,20 +290,47 @@ export function buildSampleHeadPly(): ArrayBuffer {
       const chin = Math.exp(-Math.pow((u - 0.5) / 0.1, 2) - Math.pow((v - 0.84) / 0.07, 2));
       z += lips * 0.04 + chin * 0.05;
 
-      // Natural warm studio-calibrated vertex color
-      const blush = Math.min(1, (cheekL + cheekR) * 0.65);
-      const lipTint = Math.min(1, lips * 0.9);
-      const eyeShade = Math.min(1, (eyeL + eyeR) * 0.75);
-      const red = Math.round(Math.min(255, Math.max(0, 224 + blush * 12 - eyeShade * 32)));
-      const green = Math.round(Math.min(255, Math.max(0, 192 - blush * 8 - lipTint * 52 - eyeShade * 32)));
-      const blue = Math.round(Math.min(255, Math.max(0, 174 - blush * 12 - lipTint * 48 - eyeShade * 28)));
-
       view.setFloat32(off, x, true);
       view.setFloat32(off + 4, y, true);
       view.setFloat32(off + 8, z, true);
-      view.setUint8(off + 12, red);
-      view.setUint8(off + 13, green);
-      view.setUint8(off + 14, blue);
+
+      if (withColors) {
+        // Distinct studio vertex colors so Full (Color) vs Clay toggle is unmistakable.
+        const browDark = Math.min(1, (browL + browR) * 0.95);
+        const irisMask = Math.min(1, (irisL + irisR) * 0.98);
+        const blush = Math.min(1, (cheekL + cheekR) * 0.75);
+        const lipTint = Math.min(1, lips * 0.95);
+        const eyeShade = Math.min(1, (eyeL + eyeR) * 0.6);
+        const highlight = Math.min(1, (noseBridge * 0.65 + noseTip * 0.9) * 0.45);
+        const red = Math.round(
+          Math.min(
+            255,
+            Math.max(0, 228 + blush * 16 + highlight * 14 - browDark * 135 - irisMask * 145 - eyeShade * 28),
+          ),
+        );
+        const green = Math.round(
+          Math.min(
+            255,
+            Math.max(
+              0,
+              188 + highlight * 12 - blush * 22 - lipTint * 78 - browDark * 120 - irisMask * 80 - eyeShade * 26,
+            ),
+          ),
+        );
+        const blue = Math.round(
+          Math.min(
+            255,
+            Math.max(
+              0,
+              162 + highlight * 10 - blush * 24 - lipTint * 66 - browDark * 105 - irisMask * 16 - eyeShade * 20,
+            ),
+          ),
+        );
+        view.setUint8(off + 12, red);
+        view.setUint8(off + 13, green);
+        view.setUint8(off + 14, blue);
+      }
+
       off += vertexStride;
     }
   }

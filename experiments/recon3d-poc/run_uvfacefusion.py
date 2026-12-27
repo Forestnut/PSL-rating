@@ -49,10 +49,22 @@ class PreflightReport:
     view_issues: List[str]
     notes: List[str]
     missing_env_vars: List[str] = None  # type: ignore[assignment]
+    weights_only_workaround_enabled: bool = True
 
     def __post_init__(self) -> None:
         if self.missing_env_vars is None:
             self.missing_env_vars = []
+
+
+def build_stage_env(base_env: Optional[dict] = None, strict_weights_only: bool = False) -> dict:
+    """Build subprocess environment with unbuffered logs and PyTorch >=2.6 checkpoint compat."""
+    env = dict(os.environ if base_env is None else base_env)
+    env["PYTHONUNBUFFERED"] = "1"
+    if strict_weights_only:
+        env.pop("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", None)
+    else:
+        env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
+    return env
 
 
 @dataclass
@@ -99,6 +111,7 @@ def run_preflight(
     stage: str = "all",
     expected_views: int = 16,
     env: Optional[dict] = None,
+    strict_weights_only: bool = False,
 ) -> PreflightReport:
     """Check upstream repository layout, required weights, assets, env vars, and view contract."""
     missing_scripts: List[str] = []
@@ -107,6 +120,7 @@ def run_preflight(
     view_issues: List[str] = []
     notes: List[str] = []
     missing_env_vars: List[str] = []
+    workaround_enabled = not strict_weights_only
 
     if not repo_dir.is_dir():
         return PreflightReport(
@@ -117,6 +131,7 @@ def run_preflight(
             view_issues=[],
             notes=[f"UVFaceFusion repo directory does not exist: {repo_dir}"],
             missing_env_vars=check_pixel3dmm_env_vars(env) if stage in ("preprocess", "all") else [],
+            weights_only_workaround_enabled=workaround_enabled,
         )
 
     for rel in EXPECTED_UPSTREAM_SCRIPTS:
@@ -147,11 +162,23 @@ def run_preflight(
             "preprocess.py; HF mirror: alexnasa/pixel3dmm (uv.ckpt). FLAME2023 assets are NOT required."
         )
 
+    if workaround_enabled:
+        notes.append(
+            "PyTorch >=2.6 compatibility: TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 is enabled by default for subprocesses "
+            "to prevent UnpicklingError (omegaconf.dictconfig.DictConfig) when loading Pixel3DMM uv.ckpt "
+            "(pass --strict-weights-only to disable)."
+        )
+    else:
+        notes.append(
+            "WARNING: --strict-weights-only is active; PyTorch >=2.6 will fail loading uv.ckpt with UnpicklingError "
+            "unless allowlisted or running PyTorch <2.6."
+        )
+
     if stage in ("infer", "all"):
         notes.append(
             "VRAM warning: infer.py runs VGGT-1B aggregator on (1, 16, 3, 518, 518) in a single pass. "
             "Measured on RTX 3060 12 GB (WSL2 Docker): fills 12056/12288 MiB and hangs (>10 min) in WDDM "
-            "shared-memory thrashing (native Linux 12 GB will OOM faster). Use a 16-24 GB GPU for the baseline run."
+            "shared-memory thrashing (Kaggle T4 14.56 GB peak VRAM: 12190.97 MB). Use a 16-24 GB GPU for the baseline run."
         )
 
     ok = not (missing_scripts or missing_weights or missing_assets or view_issues)
@@ -163,6 +190,7 @@ def run_preflight(
         view_issues=view_issues,
         notes=notes,
         missing_env_vars=missing_env_vars,
+        weights_only_workaround_enabled=workaround_enabled,
     )
 
 
@@ -258,27 +286,57 @@ def extract_peak_vram_mb(stdout_text: str) -> Optional[float]:
     return None
 
 
-def execute_stage(stage: str, cmd: List[str], cwd: Path) -> StageTelemetry:
+def execute_stage(
+    stage: str,
+    cmd: List[str],
+    cwd: Path,
+    stream_logs: bool = False,
+    strict_weights_only: bool = False,
+    env: Optional[dict] = None,
+) -> StageTelemetry:
     """Execute one upstream stage subprocess and collect timing/VRAM telemetry."""
+    child_env = build_stage_env(env, strict_weights_only=strict_weights_only)
     start = time.perf_counter()
-    proc = subprocess.run(
-        cmd,
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-        env={**os.environ, "PYTHONUNBUFFERED": "1"},
-    )
+    if stream_logs:
+        collected_lines: List[str] = []
+        with subprocess.Popen(
+            cmd,
+            cwd=str(cwd),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+            env=child_env,
+        ) as proc_p:
+            assert proc_p.stdout is not None
+            for line in proc_p.stdout:
+                collected_lines.append(line)
+                sys.stdout.write(line)
+                sys.stdout.flush()
+            exit_code = proc_p.wait()
+        stdout_text = "".join(collected_lines)
+        combined = stdout_text
+    else:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            env=child_env,
+        )
+        exit_code = proc.returncode
+        stdout_text = proc.stdout or ""
+        combined = stdout_text + "\n" + (proc.stderr or "")
     duration = round(time.perf_counter() - start, 3)
-    combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
     oom = detect_cuda_oom(combined)
-    peak_vram = extract_peak_vram_mb(proc.stdout or "")
+    peak_vram = extract_peak_vram_mb(stdout_text)
     err_summary = None
-    if proc.returncode != 0:
+    if exit_code != 0:
         err_summary = format_oom_guidance() if oom else combined.strip()[-1000:]
     return StageTelemetry(
         stage=stage,
         command=cmd,
-        exit_code=proc.returncode,
+        exit_code=exit_code,
         duration_s=duration,
         peak_vram_mb=peak_vram,
         oom_detected=oom,
@@ -297,6 +355,16 @@ def parse_args(argv: Optional[Iterable[str]] = None) -> argparse.Namespace:
     parser.add_argument("--expected-views", type=int, default=16)
     parser.add_argument("--python-exe", type=str, default=sys.executable)
     parser.add_argument("--dry-run", action="store_true", help="Validate repo/weights/contract without running GPU.")
+    parser.add_argument(
+        "--stream-logs",
+        action="store_true",
+        help="Stream subprocess stdout/stderr live with PYTHONUNBUFFERED=1.",
+    )
+    parser.add_argument(
+        "--strict-weights-only",
+        action="store_true",
+        help="Disable default TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 PyTorch >=2.6 compatibility workaround.",
+    )
     parser.add_argument("--telemetry-out", type=Path, default=None, help="Optional JSON telemetry output path.")
     return parser.parse_args(list(argv) if argv is not None else None)
 
@@ -308,6 +376,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         views_dir=args.views_dir,
         stage=args.stage,
         expected_views=args.expected_views,
+        strict_weights_only=args.strict_weights_only,
     )
 
     stages_to_run = ["preprocess", "infer"] if args.stage == "all" else [args.stage]
@@ -317,6 +386,8 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         "work_dir": str(args.work_dir),
         "stage": args.stage,
         "dry_run": args.dry_run,
+        "stream_logs": args.stream_logs,
+        "torch_force_no_weights_only_load": not args.strict_weights_only,
         "preflight": asdict(preflight),
         "stages": [],
     }
@@ -343,7 +414,13 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     for st in stages_to_run:
         cmd = build_stage_command(st, args.uvfacefusion_repo, args.views_dir, args.work_dir, args.python_exe)
         print(f"Running stage: {st} ...")
-        tel = execute_stage(st, cmd, cwd=args.uvfacefusion_repo)
+        tel = execute_stage(
+            st,
+            cmd,
+            cwd=args.uvfacefusion_repo,
+            stream_logs=args.stream_logs,
+            strict_weights_only=args.strict_weights_only,
+        )
         payload["stages"].append(asdict(tel))
         print(f"  exit={tel.exit_code}, duration={tel.duration_s:.2f}s, peak_vram_mb={tel.peak_vram_mb}")
         if tel.exit_code != 0:

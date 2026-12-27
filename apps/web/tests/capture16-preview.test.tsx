@@ -38,6 +38,12 @@ describe("Capture16Studio & Capture16PreviewPage (SSR)", () => {
     expect(html).toContain('data-testid="capture16-file-import"');
     expect(html).toContain('data-testid="capture16-export-zip"');
     expect(html).toContain('data-testid="capture16-prepare-blobs"');
+    expect(html).toContain('data-testid="capture16-mode-step"');
+    expect(html).toContain('data-testid="capture16-mode-sweep"');
+    expect(html).toContain('data-testid="capture16-preset-standard"');
+    expect(html).toContain('data-testid="capture16-preset-wide"');
+    expect(html).toContain("Standard ±48°");
+    expect(html).toContain("Wide ±58°");
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain("1. Left profile");
     expect(html).toContain("2. Front");
@@ -60,6 +66,9 @@ describe("Capture16Studio & Capture16PreviewPage (SSR)", () => {
     expect(html).toContain("1. Lewy profil");
     expect(html).toContain("2. Przód");
     expect(html).toContain("3. Prawy profil");
+    expect(html).toContain("Płynny obrót (Guided Sweep)");
+    expect(html).toContain("Standard ±48°");
+    expect(html).toContain("Szeroki ±58°");
     expect(html).toContain("Uruchom kamerę");
     expect(html).toContain("Importuj zdjęcia (test)");
     expect(html).toContain("Eksport pod przyszły worker 3D");
