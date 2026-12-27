@@ -1,0 +1,74 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderToString } from "react-dom/server";
+import { MemoryRouter, type RouteObject } from "react-router";
+import { Capture16Studio } from "../src/components/capture16/Capture16Studio";
+import { WORKSPACE_NAV } from "../src/components/layout/navigation";
+import * as i18n from "../src/lib/i18n";
+import Capture16PreviewPage from "../src/pages/Capture16Preview";
+import { routes } from "../src/router";
+
+function collectPaths(list: readonly RouteObject[], out = new Set<string>()): Set<string> {
+  for (const r of list) {
+    if (r.path) out.add(r.path);
+    if (r.children) collectPaths(r.children, out);
+  }
+  return out;
+}
+
+describe("Capture16Studio & Capture16PreviewPage (SSR)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    i18n.useLocaleStore.setState({ locale: "en", hydrated: false });
+  });
+
+  it("renders all 16 slots, phase indicators, neutral expression chip, and export controls in English", () => {
+    const html = renderToString(
+      <MemoryRouter initialEntries={["/preview/capture-16"]}>
+        <Capture16PreviewPage />
+      </MemoryRouter>,
+    );
+
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toContain("Dev / Preview");
+    expect(html).toContain("Isolated from /new");
+    expect(html).toContain('data-testid="capture16-studio"');
+    expect(html).toContain('data-testid="capture16-yaw-arc"');
+    expect(html).toContain('data-testid="capture16-start-camera"');
+    expect(html).toContain('data-testid="capture16-manual-shutter"');
+    expect(html).toContain('data-testid="capture16-file-import"');
+    expect(html).toContain('data-testid="capture16-export-zip"');
+    expect(html).toContain('data-testid="capture16-prepare-blobs"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain("1. Left profile");
+    expect(html).toContain("2. Front");
+    expect(html).toContain("3. Right profile");
+    expect(html).toContain("Export for future 3D worker");
+    expect(html).toContain('href="/new"');
+
+    for (let i = 0; i < 16; i++) {
+      expect(html).toContain(`data-testid="capture16-slot-${i}"`);
+    }
+  });
+
+  it("renders Polish labels cleanly when locale is pl", () => {
+    vi.spyOn(i18n, "useLocale").mockReturnValue("pl");
+    const html = renderToString(
+      <MemoryRouter>
+        <Capture16Studio />
+      </MemoryRouter>,
+    );
+    expect(html).toContain("1. Lewy profil");
+    expect(html).toContain("2. Przód");
+    expect(html).toContain("3. Prawy profil");
+    expect(html).toContain("Uruchom kamerę");
+    expect(html).toContain("Importuj zdjęcia (test)");
+    expect(html).toContain("Eksport pod przyszły worker 3D");
+  });
+
+  it("mounts /preview/capture-16 and /dev/capture-16 in router.tsx without changing WORKSPACE_NAV", () => {
+    const paths = collectPaths(routes);
+    expect(paths.has("preview/capture-16")).toBe(true);
+    expect(paths.has("dev/capture-16")).toBe(true);
+    expect(WORKSPACE_NAV).toHaveLength(5);
+  });
+});
