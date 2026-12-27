@@ -102,6 +102,8 @@ export const routes: RouteObject[] = [
                   { path: "report", ...page(() => import("@/pages/analysis/Report")) },
                 ],
               },
+              { path: "preview/mesh-sandbox", ...page(() => import("@/pages/MeshSandboxPreview")) },
+              { path: "dev/mesh-sandbox", element: <Navigate to="/preview/mesh-sandbox" replace /> },
             ],
           },
         ],
