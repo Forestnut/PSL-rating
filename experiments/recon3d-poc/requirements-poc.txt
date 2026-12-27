@@ -1,0 +1,23 @@
+# Python dependencies for UVFaceFusion R&D PoC (experiments/recon3d-poc/)
+# Base image already provides torch / torchvision with CUDA 12.4.
+# nvdiffrast 0.4.0 is installed separately in Dockerfile with --no-build-isolation.
+
+pytorch-lightning
+omegaconf
+hydra-core
+trimesh
+kornia
+environs
+loguru
+tyro
+yacs
+scikit-learn
+plyfile
+pandas
+libigl
+pyfacer
+open3d
+einops
+timm
+opencv-python-headless
+huggingface_hub
