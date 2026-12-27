@@ -1,0 +1,25 @@
+# Portable FaceLab Recon3D Worker dependencies (Docker / Modal / any GPU host)
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+huggingface_hub>=0.24.0
+
+# UVFaceFusion R&D engine dependencies (base CUDA image provides torch / torchvision)
+pytorch-lightning
+omegaconf
+hydra-core
+trimesh
+kornia
+environs
+loguru
+tyro
+yacs
+scikit-learn
+plyfile
+pandas
+libigl
+pyfacer
+open3d
+einops
+timm
+opencv-python-headless

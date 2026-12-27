@@ -451,3 +451,185 @@ describe("capture16 manifest, ZIP, worker FormData, summary, and camera errors",
     ).toMatch(/Nie wykryto kamery/i);
   });
 });
+
+import {
+  CAPTURE16_WARMUP_MS,
+  analyzeFaceRegionPixels,
+  buildCapture16CameraConstraints,
+  computeFaceSquareCrop,
+  createLandmarkMotionState,
+  evaluateAutonomousScanFrame,
+  faceBoxFromMesh3d,
+  updateLandmarkMotion,
+} from "../src/lib/capture16";
+
+function solidRgba(luma: number, w = 16, h = 16): Uint8ClampedArray {
+  const buf = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    buf[i * 4] = luma;
+    buf[i * 4 + 1] = luma;
+    buf[i * 4 + 2] = luma;
+    buf[i * 4 + 3] = 255;
+  }
+  return buf;
+}
+
+describe("autonomous Face ID quality gate, camera constraints, crop & Best-of-N", () => {
+  it("never forces a 1:1 square stream constraint for portrait or landscape cameras", () => {
+    const portrait = buildCapture16CameraConstraints("user", { width: 390, height: 844 });
+    expect((portrait[0]?.video as MediaTrackConstraints).width).toEqual({ ideal: 720 });
+    expect((portrait[0]?.video as MediaTrackConstraints).height).toEqual({ ideal: 1280 });
+    expect((portrait[0]?.video as MediaTrackConstraints).aspectRatio).toBeUndefined();
+
+    const landscape = buildCapture16CameraConstraints("user", { width: 1280, height: 720 });
+    expect((landscape[0]?.video as MediaTrackConstraints).width).toEqual({ ideal: 1280 });
+    expect((landscape[0]?.video as MediaTrackConstraints).height).toEqual({ ideal: 720 });
+  });
+
+  it("computes face-centered square crops with headroom and clamps cleanly inside frame bounds", () => {
+    const crop = computeFaceSquareCrop(1280, 720, {
+      width: 0.2,
+      height: 0.35,
+      area: 0.07,
+      centerX: 0.72,
+      centerY: 0.5,
+      clipped: false,
+    });
+    expect(crop.size).toBeGreaterThanOrEqual(400);
+    expect(crop.size).toBeLessThanOrEqual(720);
+    expect(crop.sx).toBeGreaterThanOrEqual(0);
+    expect(crop.sx + crop.size).toBeLessThanOrEqual(1280);
+    expect(crop.sy).toBeGreaterThanOrEqual(0);
+    expect(crop.sy + crop.size).toBeLessThanOrEqual(720);
+
+    // Fallback when faceBox is null matches center crop
+    expect(computeFaceSquareCrop(1280, 720, null)).toEqual(computeCenterSquareCrop(1280, 720));
+
+    // Mesh3D bounding box extraction
+    const mesh = Array.from(
+      { length: 60 },
+      (_, i) => [0.3 + (i % 10) * 0.04, 0.2 + Math.floor(i / 10) * 0.08, 0] as const,
+    );
+    const box = faceBoxFromMesh3d(mesh);
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeCloseTo(0.36, 2);
+  });
+
+  it("detects overexposed (>245) and underexposed (<20) pixels strictly inside face ROI", () => {
+    const bright = analyzeFaceRegionPixels(solidRgba(252), 16, 16);
+    expect(bright.overexposedRatio).toBe(1);
+    expect(bright.meanLuma).toBeGreaterThan(245);
+
+    const dark = analyzeFaceRegionPixels(solidRgba(10), 16, 16);
+    expect(dark.underexposedRatio).toBe(1);
+    expect(dark.meanLuma).toBeLessThan(20);
+  });
+
+  it("tracks landmark velocity and blocks blurry / shaky frames during autonomous scan", () => {
+    let m = createLandmarkMotionState();
+    const a1 = [
+      [0.5, 0.5],
+      [0.4, 0.4],
+      [0.6, 0.4],
+    ] as const;
+    const a2 = [
+      [0.58, 0.5],
+      [0.48, 0.4],
+      [0.68, 0.4],
+    ] as const;
+    m = updateLandmarkMotion(m, a1, 1000).state;
+    const fast = updateLandmarkMotion(m, a2, 1050);
+    expect(fast.velocityPerSec).toBeGreaterThan(0.5);
+
+    const goodMetrics = {
+      meanLuma: 128,
+      overexposedRatio: 0.01,
+      underexposedRatio: 0.01,
+      contrast: 50,
+      laplacianVariance: 240,
+      sharpness: 75,
+      exposure: 88,
+      width: 128,
+      height: 128,
+    };
+
+    // Warmup gate blocks first 1.5s
+    const warmup = evaluateAutonomousScanFrame({
+      faceCount: 1,
+      box: GOOD_BOX,
+      pose: { yaw: 0, pitch: 0, roll: 0 },
+      faceMetrics: goodMetrics,
+      landmarkVelocity: 0.02,
+      cameraElapsedMs: CAPTURE16_WARMUP_MS - 300,
+      capturedSlots: {},
+      locale: "pl",
+    });
+    expect(warmup.phase).toBe("warmup");
+    expect(warmup.shouldCaptureSlot).toBeNull();
+    expect(warmup.prompt).toMatch(/Stabilizowanie/i);
+
+    // Overexposed face rejected with actionable PL prompt
+    const blown = evaluateAutonomousScanFrame({
+      faceCount: 1,
+      box: GOOD_BOX,
+      pose: { yaw: 0, pitch: 0, roll: 0 },
+      faceMetrics: { ...goodMetrics, meanLuma: 230, overexposedRatio: 0.25 },
+      landmarkVelocity: 0.01,
+      cameraElapsedMs: CAPTURE16_WARMUP_MS + 500,
+      capturedSlots: {},
+      locale: "pl",
+    });
+    expect(blown.shouldCaptureSlot).toBeNull();
+    expect(blown.waitingReason).toBe("too-bright");
+    expect(blown.prompt).toMatch(/Za jasno/i);
+
+    // Fast movement rejected
+    const shaky = evaluateAutonomousScanFrame({
+      faceCount: 1,
+      box: GOOD_BOX,
+      pose: { yaw: 0, pitch: 0, roll: 0 },
+      faceMetrics: goodMetrics,
+      landmarkVelocity: fast.velocityPerSec,
+      cameraElapsedMs: CAPTURE16_WARMUP_MS + 500,
+      capturedSlots: {},
+      locale: "pl",
+    });
+    expect(shaky.motionOk).toBe(false);
+    expect(shaky.shouldCaptureSlot).toBeNull();
+    expect(shaky.waitingReason).toBe("moving-too-fast");
+
+    // Clean frame captures & upgrades unlocked slot (Best-of-N)
+    const clean = evaluateAutonomousScanFrame({
+      faceCount: 1,
+      box: GOOD_BOX,
+      pose: { yaw: -3, pitch: 0, roll: 0 },
+      faceMetrics: goodMetrics,
+      landmarkVelocity: 0.02,
+      cameraElapsedMs: CAPTURE16_WARMUP_MS + 500,
+      capturedSlots: { 7: { qualityScore: 52, sharpness: 40 } },
+      locale: "pl",
+    });
+    expect(clean.shouldCaptureSlot).toBe(7);
+    expect(clean.isUpgrade).toBe(true);
+
+    // Gap-filling guides user back toward nearest missing or weak slot
+    const allExceptLeft = Object.fromEntries(
+      Array.from({ length: 16 }, (_, i) => [i, { qualityScore: i === 2 ? 40 : 85, sharpness: 75 }]),
+    );
+    const fillGap = evaluateAutonomousScanFrame({
+      faceCount: 1,
+      box: GOOD_BOX,
+      pose: { yaw: 5, pitch: 0, roll: 0 },
+      faceMetrics: goodMetrics,
+      landmarkVelocity: 0.02,
+      cameraElapsedMs: CAPTURE16_WARMUP_MS + 2000,
+      capturedSlots: allExceptLeft,
+      visitedLeftEdge: true,
+      visitedRightEdge: true,
+      locale: "pl",
+    });
+    expect(fillGap.phase).toBe("fill-gaps");
+    expect(fillGap.arrow).toBe("left");
+    expect(fillGap.targetSlot.index).toBe(2);
+  });
+});
