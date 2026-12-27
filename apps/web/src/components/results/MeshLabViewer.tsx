@@ -11,18 +11,61 @@ import { pickLocale, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { parseMeshModel, type LoadedMeshModel, type MeshModelFormat } from "./meshModelLoader";
 
-export type MeshLabRenderMode = "textured" | "clay" | "wireframe";
+export type MeshLabRenderMode = "textured" | "clay" | "wireframe" | "normals" | "matcap";
+
+export interface MeshLabCamera {
+  yaw: number;
+  pitch: number;
+  zoom: number;
+}
+
+export interface MeshLabViewerHandle {
+  capturePng: (options?: { background?: "studio" | "transparent" }) => string | null;
+  resetCamera: () => void;
+}
 
 export interface MeshLabViewerProps {
   buffer: ArrayBuffer;
   format?: MeshModelFormat;
+  preparsedModel?: LoadedMeshModel | null;
   engineLabel?: string;
   durationMs?: number | null;
   peakVramMb?: number | null;
   showDiagnostics?: boolean;
+  mode?: MeshLabRenderMode;
+  onModeChange?: (mode: MeshLabRenderMode) => void;
+  availableModes?: readonly MeshLabRenderMode[];
+  camera?: MeshLabCamera;
+  onCameraChange?: (camera: MeshLabCamera) => void;
+  hideFooterToolbar?: boolean;
   onBack?: () => void;
   onSwitchToCanonical?: () => void;
   className?: string;
+}
+
+const DEFAULT_CAMERA: MeshLabCamera = { yaw: 0, pitch: 0, zoom: 1 };
+const DEFAULT_MODES: readonly MeshLabRenderMode[] = ["textured", "clay", "wireframe"];
+
+function clampCamera(next: MeshLabCamera): MeshLabCamera {
+  const yaw = Number.isFinite(next.yaw) ? next.yaw : 0;
+  const pitch = Math.min(80, Math.max(-80, Number.isFinite(next.pitch) ? next.pitch : 0));
+  const zoom = Math.min(3.5, Math.max(0.55, Number.isFinite(next.zoom) ? next.zoom : 1));
+  return { yaw, pitch, zoom };
+}
+
+function renderModeToUniform(mode: MeshLabRenderMode): number {
+  switch (mode) {
+    case "textured":
+      return 0;
+    case "clay":
+      return 1;
+    case "wireframe":
+      return 2;
+    case "normals":
+      return 3;
+    case "matcap":
+      return 4;
+  }
 }
 
 const VERT_SRC = `#version 300 es
@@ -73,6 +116,32 @@ void main() {
   vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal);
   vec3 v = normalize(-vViewPos);
 
+  if (uMode == 2) {
+    fragColor = vec4(0.16, 0.46, 0.94, 0.92);
+    return;
+  }
+
+  if (uMode == 3) {
+    fragColor = vec4(clamp(n * 0.5 + 0.5, 0.0, 1.0), 1.0);
+    return;
+  }
+
+  if (uMode == 4) {
+    // Procedural porcelain studio matcap driven purely by view-space normal
+    vec2 muv = n.xy * 0.5 + 0.5;
+    float baseDome = clamp(n.z * 0.55 + 0.45, 0.0, 1.0);
+    vec3 ceramic = mix(vec3(0.32, 0.36, 0.44), vec3(0.92, 0.90, 0.87), pow(baseDome, 0.85));
+    float softboxTop = smoothstep(0.45, 0.05, length((muv - vec2(0.36, 0.76)) * vec2(1.15, 1.75)));
+    float softboxSide = smoothstep(0.42, 0.06, length((muv - vec2(0.76, 0.56)) * vec2(1.8, 1.15)));
+    float catchlight = smoothstep(0.16, 0.02, length(muv - vec2(0.38, 0.72)));
+    float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+    vec3 col = ceramic
+      + vec3(0.98, 0.97, 0.95) * (softboxTop * 0.36 + catchlight * 0.42)
+      + vec3(0.76, 0.86, 1.0) * (softboxSide * 0.22 + fresnel * 0.32);
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    return;
+  }
+
   // 3-point studio lighting (key, fill, rim)
   vec3 keyDir = normalize(vec3(0.55, 0.72, 0.82));
   vec3 fillDir = normalize(vec3(-0.78, 0.18, 0.45));
@@ -83,11 +152,6 @@ void main() {
   float rim = pow(max(dot(n, rimDir), 0.0), 2.4);
   vec3 halfVec = normalize(keyDir + v);
   float spec = pow(max(dot(n, halfVec), 0.0), 36.0);
-
-  if (uMode == 2) {
-    fragColor = vec4(0.16, 0.46, 0.94, 0.92);
-    return;
-  }
 
   vec3 base = (uMode == 0 && uHasColor == 1) ? vColor : vec3(0.87, 0.84, 0.81);
   vec3 ambient = base * 0.28;
@@ -126,17 +190,27 @@ function compileShader(gl: WebGL2RenderingContext, type: number, source: string)
   return shader;
 }
 
-export const MeshLabViewer = ({
-  buffer,
-  format,
-  engineLabel = "UVFaceFusion",
-  durationMs,
-  peakVramMb,
-  showDiagnostics = false,
-  onBack,
-  onSwitchToCanonical,
-  className,
-}: MeshLabViewerProps) => {
+export const MeshLabViewer = React.forwardRef<MeshLabViewerHandle, MeshLabViewerProps>(function MeshLabViewer(
+  {
+    buffer,
+    format,
+    preparsedModel,
+    engineLabel = "UVFaceFusion",
+    durationMs,
+    peakVramMb,
+    showDiagnostics = false,
+    mode: controlledMode,
+    onModeChange,
+    availableModes = DEFAULT_MODES,
+    camera: controlledCamera,
+    onCameraChange,
+    hideFooterToolbar = false,
+    onBack,
+    onSwitchToCanonical,
+    className,
+  },
+  ref,
+) {
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
 
@@ -146,14 +220,55 @@ export const MeshLabViewer = ({
   const pointersRef = React.useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchRef = React.useRef<{ dist: number; zoom: number } | null>(null);
 
-  const [yaw, setYaw] = React.useState(0);
-  const [pitch, setPitch] = React.useState(0);
-  const [zoom, setZoom] = React.useState(1);
-  const [mode, setMode] = React.useState<MeshLabRenderMode>("textured");
+  const [uncontrolledCamera, setUncontrolledCamera] = React.useState<MeshLabCamera>(DEFAULT_CAMERA);
+  const [uncontrolledMode, setUncontrolledMode] = React.useState<MeshLabRenderMode>("textured");
   const [expanded, setExpanded] = React.useState(false);
   const [webglError, setWebglError] = React.useState<string | null>(null);
 
+  const activeCamera = React.useMemo(
+    () => clampCamera(controlledCamera ?? uncontrolledCamera),
+    [controlledCamera, uncontrolledCamera],
+  );
+  const activeMode = controlledMode ?? uncontrolledMode;
+
+  const cameraRef = React.useRef<MeshLabCamera>(activeCamera);
+  cameraRef.current = activeCamera;
+
+  const modeRef = React.useRef<MeshLabRenderMode>(activeMode);
+  modeRef.current = activeMode;
+
+  const updateCamera = React.useCallback(
+    (nextOrUpdater: MeshLabCamera | ((prev: MeshLabCamera) => MeshLabCamera)) => {
+      const prev = cameraRef.current;
+      const next = clampCamera(typeof nextOrUpdater === "function" ? nextOrUpdater(prev) : nextOrUpdater);
+      cameraRef.current = next;
+      if (controlledCamera === undefined) {
+        setUncontrolledCamera(next);
+      }
+      onCameraChange?.(next);
+    },
+    [controlledCamera, onCameraChange],
+  );
+
+  const updateMode = React.useCallback(
+    (next: MeshLabRenderMode) => {
+      modeRef.current = next;
+      if (controlledMode === undefined) {
+        setUncontrolledMode(next);
+      }
+      onModeChange?.(next);
+    },
+    [controlledMode, onModeChange],
+  );
+
+  const resetCamera = React.useCallback(() => {
+    updateCamera(DEFAULT_CAMERA);
+  }, [updateCamera]);
+
   const parsed = React.useMemo<{ model: LoadedMeshModel | null; error: string | null }>(() => {
+    if (preparsedModel) {
+      return { model: preparsedModel, error: null };
+    }
     try {
       return { model: parseMeshModel(buffer, format), error: null };
     } catch (err) {
@@ -162,7 +277,7 @@ export const MeshLabViewer = ({
         error: err instanceof Error ? err.message : "Could not parse 3D model.",
       };
     }
-  }, [buffer, format]);
+  }, [buffer, format, preparsedModel]);
 
   const model = parsed.model;
 
@@ -183,15 +298,56 @@ export const MeshLabViewer = ({
     };
   }, [expanded]);
 
-  const stateRef = React.useRef({ yaw, pitch, zoom, mode });
-  stateRef.current = { yaw, pitch, zoom, mode };
-
   const drawRef = React.useRef<(() => void) | null>(null);
+
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      capturePng: (options) => {
+        const canvas = canvasRef.current;
+        if (!canvas || !model || parsed.error || webglError) return null;
+        try {
+          drawRef.current?.();
+          if (options?.background === "transparent") {
+            return canvas.toDataURL("image/png");
+          }
+          if (typeof document === "undefined") return canvas.toDataURL("image/png");
+          const out = document.createElement("canvas");
+          out.width = canvas.width;
+          out.height = canvas.height;
+          const ctx = out.getContext("2d");
+          if (!ctx) return canvas.toDataURL("image/png");
+          const grad = ctx.createRadialGradient(
+            out.width * 0.5,
+            out.height * 0.3,
+            out.width * 0.04,
+            out.width * 0.5,
+            out.height * 0.5,
+            Math.max(out.width, out.height) * 0.72,
+          );
+          grad.addColorStop(0, "#f8fafc");
+          grad.addColorStop(1, "#dce3ec");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, out.width, out.height);
+          ctx.drawImage(canvas, 0, 0);
+          return out.toDataURL("image/png");
+        } catch {
+          return null;
+        }
+      },
+      resetCamera,
+    }),
+    [model, parsed.error, webglError, resetCamera],
+  );
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !model) return;
-    const gl = canvas.getContext("webgl2", { antialias: true, alpha: true });
+    const gl = canvas.getContext("webgl2", {
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+    });
     if (!gl) {
       setWebglError(
         pickLocale(locale, {
@@ -206,7 +362,11 @@ export const MeshLabViewer = ({
     const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
     const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
     const program = gl.createProgram();
-    if (!program) return;
+    if (!program) {
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return;
+    }
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.linkProgram(program);
@@ -264,17 +424,18 @@ export const MeshLabViewer = ({
 
       gl.useProgram(program);
       gl.bindVertexArray(vao);
-      const cur = stateRef.current;
-      gl.uniform1f(uYaw, (cur.yaw * Math.PI) / 180);
-      gl.uniform1f(uPitch, (cur.pitch * Math.PI) / 180);
-      gl.uniform1f(uZoom, cur.zoom);
+      const cam = cameraRef.current;
+      const curMode = modeRef.current;
+      gl.uniform1f(uYaw, (cam.yaw * Math.PI) / 180);
+      gl.uniform1f(uPitch, (cam.pitch * Math.PI) / 180);
+      gl.uniform1f(uZoom, cam.zoom);
       gl.uniform1f(uAspect, w / h);
-      gl.uniform1i(uMode, cur.mode === "textured" ? 0 : cur.mode === "clay" ? 1 : 2);
+      gl.uniform1i(uMode, renderModeToUniform(curMode));
       gl.uniform1i(uHasColor, model.colors ? 1 : 0);
 
       if (model.indices.length === 0) {
         gl.drawArrays(gl.POINTS, 0, model.vertexCount);
-      } else if (cur.mode === "wireframe") {
+      } else if (curMode === "wireframe") {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wireBuf);
         gl.drawElements(gl.LINES, wireIndices.length, gl.UNSIGNED_INT, 0);
       } else {
@@ -304,7 +465,22 @@ export const MeshLabViewer = ({
 
   React.useEffect(() => {
     drawRef.current?.();
-  }, [yaw, pitch, zoom, mode, expanded]);
+  }, [activeCamera.yaw, activeCamera.pitch, activeCamera.zoom, activeMode, expanded]);
+
+  const modeLabel = (item: MeshLabRenderMode): string => {
+    switch (item) {
+      case "textured":
+        return L("Color", "Kolor");
+      case "clay":
+        return L("Studio Clay", "Glina");
+      case "normals":
+        return L("Normals", "Normalne");
+      case "matcap":
+        return L("Matcap", "Matcap");
+      case "wireframe":
+        return L("Wireframe", "Siatka");
+    }
+  };
 
   const content = (
     <div
@@ -347,11 +523,7 @@ export const MeshLabViewer = ({
           <button
             type="button"
             aria-label={L("Reset view", "Resetuj widok")}
-            onClick={() => {
-              setYaw(0);
-              setPitch(0);
-              setZoom(1);
-            }}
+            onClick={resetCamera}
             className="focusring flex h-8 w-8 items-center justify-center rounded-full border border-line/70 bg-panel text-ink hover:bg-raised"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden />
@@ -386,19 +558,56 @@ export const MeshLabViewer = ({
         ) : (
           <canvas
             ref={canvasRef}
-            className="h-full w-full cursor-grab active:cursor-grabbing"
+            tabIndex={0}
+            aria-label={L(
+              "Interactive 3D mesh viewport. Drag or use arrow keys to rotate, plus or minus to zoom, zero to reset.",
+              "Interaktywny podgląd siatki 3D. Przeciągnij lub użyj strzałek, aby obracać, plus/minus do powiększenia, zero do resetu.",
+            )}
+            className="focusring h-full w-full cursor-grab active:cursor-grabbing"
             style={{ touchAction: "none" }}
+            onKeyDown={(event) => {
+              const step = event.shiftKey ? 15 : 6;
+              if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                updateCamera((cam) => ({ ...cam, yaw: cam.yaw - step }));
+              } else if (event.key === "ArrowRight") {
+                event.preventDefault();
+                updateCamera((cam) => ({ ...cam, yaw: cam.yaw + step }));
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                updateCamera((cam) => ({ ...cam, pitch: cam.pitch - step }));
+              } else if (event.key === "ArrowDown") {
+                event.preventDefault();
+                updateCamera((cam) => ({ ...cam, pitch: cam.pitch + step }));
+              } else if (event.key === "+" || event.key === "=") {
+                event.preventDefault();
+                updateCamera((cam) => ({ ...cam, zoom: cam.zoom + 0.2 }));
+              } else if (event.key === "-" || event.key === "_") {
+                event.preventDefault();
+                updateCamera((cam) => ({ ...cam, zoom: cam.zoom - 0.2 }));
+              } else if (event.key === "0") {
+                event.preventDefault();
+                resetCamera();
+              }
+            }}
             onPointerDown={(event) => {
               event.currentTarget.setPointerCapture?.(event.pointerId);
               pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
               if (pointersRef.current.size === 1) {
-                dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw, pitch };
+                const cam = cameraRef.current;
+                dragRef.current = {
+                  id: event.pointerId,
+                  x: event.clientX,
+                  y: event.clientY,
+                  yaw: cam.yaw,
+                  pitch: cam.pitch,
+                };
                 pinchRef.current = null;
               } else if (pointersRef.current.size === 2) {
                 const pts = Array.from(pointersRef.current.values());
                 pinchRef.current = {
                   dist: Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y),
-                  zoom,
+                  zoom: cameraRef.current.zoom,
                 };
                 dragRef.current = null;
               }
@@ -410,28 +619,32 @@ export const MeshLabViewer = ({
                 const pts = Array.from(pointersRef.current.values());
                 const dist = Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y);
                 if (pinchRef.current.dist > 1) {
-                  setZoom(Math.min(3.5, Math.max(0.55, pinchRef.current.zoom * (dist / pinchRef.current.dist))));
+                  const nextZoom = pinchRef.current.zoom * (dist / pinchRef.current.dist);
+                  updateCamera((cam) => ({ ...cam, zoom: nextZoom }));
                 }
                 return;
               }
               const drag = dragRef.current;
               if (!drag || drag.id !== event.pointerId) return;
-              setYaw(drag.yaw + (event.clientX - drag.x) * 0.42);
-              setPitch(Math.min(60, Math.max(-60, drag.pitch + (event.clientY - drag.y) * 0.36)));
+              updateCamera((cam) => ({
+                ...cam,
+                yaw: drag.yaw + (event.clientX - drag.x) * 0.42,
+                pitch: drag.pitch + (event.clientY - drag.y) * 0.36,
+              }));
             }}
             onPointerUp={(event) => {
               pointersRef.current.delete(event.pointerId);
               if (dragRef.current?.id === event.pointerId) dragRef.current = null;
               if (pointersRef.current.size < 2) pinchRef.current = null;
             }}
-            onPointerCancel={(event) => {
-              pointersRef.current.delete(event.pointerId);
+            onPointerCancel={() => {
+              pointersRef.current.clear();
               dragRef.current = null;
               pinchRef.current = null;
             }}
             onWheel={(event) => {
               event.preventDefault();
-              setZoom((z) => Math.min(3.5, Math.max(0.55, z + (event.deltaY < 0 ? 0.14 : -0.14))));
+              updateCamera((cam) => ({ ...cam, zoom: cam.zoom + (event.deltaY < 0 ? 0.14 : -0.14) }));
             }}
           />
         )}
@@ -457,52 +670,49 @@ export const MeshLabViewer = ({
       </div>
 
       {/* Bottom Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 bg-panel/75 px-3 py-2 backdrop-blur-xl">
-        <div
-          className="inline-flex items-center gap-1 rounded-full border border-line/70 bg-canvas/70 p-0.5"
-          role="group"
-        >
-          {(
-            [
-              { id: "textured", label: L("Color", "Kolor") },
-              { id: "clay", label: L("Studio Clay", "Glina") },
-              { id: "wireframe", label: L("Wireframe", "Siatka") },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={mode === item.id}
-              onClick={() => setMode(item.id)}
-              className={cn(
-                "focusring rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                mode === item.id ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+      {!hideFooterToolbar && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 bg-panel/75 px-3 py-2 backdrop-blur-xl">
+          <div
+            className="inline-flex flex-wrap items-center gap-1 rounded-full border border-line/70 bg-canvas/70 p-0.5"
+            role="group"
+            aria-label={L("Render mode", "Tryb renderowania")}
+          >
+            {availableModes.map((item) => (
+              <button
+                key={item}
+                type="button"
+                aria-pressed={activeMode === item}
+                onClick={() => updateMode(item)}
+                className={cn(
+                  "focusring rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  activeMode === item ? "bg-ink text-canvas shadow-sm" : "text-muted hover:text-ink",
+                )}
+              >
+                {modeLabel(item)}
+              </button>
+            ))}
+          </div>
 
-        <div className="inline-flex items-center gap-1">
-          <button
-            type="button"
-            aria-label={L("Zoom out", "Pomniejsz")}
-            onClick={() => setZoom((z) => Math.max(0.55, z - 0.25))}
-            className="focusring flex h-8 w-8 items-center justify-center rounded-full border border-line/70 bg-panel text-ink hover:bg-raised"
-          >
-            <ZoomOut className="h-3.5 w-3.5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            aria-label={L("Zoom in", "Powiększ")}
-            onClick={() => setZoom((z) => Math.min(3.5, z + 0.25))}
-            className="focusring flex h-8 w-8 items-center justify-center rounded-full border border-line/70 bg-panel text-ink hover:bg-raised"
-          >
-            <ZoomIn className="h-3.5 w-3.5" aria-hidden />
-          </button>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              aria-label={L("Zoom out", "Pomniejsz")}
+              onClick={() => updateCamera((cam) => ({ ...cam, zoom: cam.zoom - 0.25 }))}
+              className="focusring flex h-8 w-8 items-center justify-center rounded-full border border-line/70 bg-panel text-ink hover:bg-raised"
+            >
+              <ZoomOut className="h-3.5 w-3.5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              aria-label={L("Zoom in", "Powiększ")}
+              onClick={() => updateCamera((cam) => ({ ...cam, zoom: cam.zoom + 0.25 }))}
+              className="focusring flex h-8 w-8 items-center justify-center rounded-full border border-line/70 bg-panel text-ink hover:bg-raised"
+            >
+              <ZoomIn className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 
@@ -510,4 +720,6 @@ export const MeshLabViewer = ({
     return createPortal(content, document.body);
   }
   return content;
-};
+});
+
+MeshLabViewer.displayName = "MeshLabViewer";

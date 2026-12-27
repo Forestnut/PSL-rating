@@ -7,6 +7,15 @@
 
 export type MeshModelFormat = "ply" | "glb";
 
+export interface MeshBoundingBox {
+  min: readonly [number, number, number];
+  max: readonly [number, number, number];
+  size: readonly [number, number, number];
+  center: readonly [number, number, number];
+  maxExtent: number;
+  diagonal: number;
+}
+
 export interface LoadedMeshModel {
   format: MeshModelFormat;
   /** Interleaved XYZ positions centered at origin and scaled to unit radius. */
@@ -19,11 +28,17 @@ export interface LoadedMeshModel {
   uvs: Float32Array | null;
   /** Triangle indices (empty when source is a pure point cloud). */
   indices: Uint32Array;
+  /** Raw unnormalized bounding box computed from source vertex coordinates. */
+  bounds: MeshBoundingBox;
   /** Original vertex count before any normalization. */
   vertexCount: number;
   /** Original triangle count. */
   triangleCount: number;
 }
+
+const MAX_MESH_VERTICES = 5_000_000;
+const MAX_MESH_FACES = 10_000_000;
+const MAX_FACE_VERTS = 1024;
 
 const PLY_TYPE_SIZE: Record<string, number> = {
   char: 1,
@@ -44,7 +59,14 @@ const PLY_TYPE_SIZE: Record<string, number> = {
   float64: 8,
 };
 
-function readPlyScalar(view: DataView, offset: number, type: string, littleEndian: boolean): number {
+function readPlyScalarChecked(view: DataView, offset: number, type: string, littleEndian: boolean): number {
+  const size = PLY_TYPE_SIZE[type];
+  if (size === undefined) {
+    throw new Error(`Unsupported PLY property type: ${type}`);
+  }
+  if (offset < 0 || offset + size > view.byteLength) {
+    throw new Error("Corrupted or truncated PLY binary payload.");
+  }
   switch (type) {
     case "char":
     case "int8":
@@ -69,8 +91,9 @@ function readPlyScalar(view: DataView, offset: number, type: string, littleEndia
       return view.getFloat64(offset, littleEndian);
     case "float":
     case "float32":
-    default:
       return view.getFloat32(offset, littleEndian);
+    default:
+      throw new Error(`Unsupported PLY property type: ${type}`);
   }
 }
 
@@ -91,16 +114,19 @@ function findHeaderEnd(bytes: Uint8Array): number {
   const decoder = new TextDecoder("ascii");
   const probeLen = Math.min(bytes.length, 64 * 1024);
   const text = decoder.decode(bytes.subarray(0, probeLen));
-  const idx = text.indexOf("end_header");
-  if (idx === -1) throw new Error("Invalid PLY file: missing end_header.");
-  const lf = text.indexOf("\n", idx);
-  if (lf === -1) return idx + "end_header".length;
-  return lf + 1;
+  const match = /(?:^|\r?\n)end_header(?:\r?\n|$)/.exec(text);
+  if (!match) throw new Error("Invalid PLY file: missing end_header.");
+  return match.index + match[0].length;
 }
 
-function normalizePositions(positions: Float32Array): Float32Array {
+function computeBoundsAndNormalize(positions: Float32Array): {
+  positions: Float32Array;
+  bounds: MeshBoundingBox;
+} {
   const count = Math.floor(positions.length / 3);
-  if (count === 0) return positions;
+  if (count === 0) {
+    throw new Error("Mesh does not contain any vertices.");
+  }
   let minX = Infinity;
   let minY = Infinity;
   let minZ = Infinity;
@@ -119,19 +145,35 @@ function normalizePositions(positions: Float32Array): Float32Array {
     if (y > maxY) maxY = y;
     if (z > maxZ) maxZ = z;
   }
-  if (!Number.isFinite(minX)) return positions;
+  if (!Number.isFinite(minX)) {
+    throw new Error("Mesh contains no finite vertex coordinates.");
+  }
+  const sizeX = maxX - minX;
+  const sizeY = maxY - minY;
+  const sizeZ = maxZ - minZ;
   const cx = (minX + maxX) * 0.5;
   const cy = (minY + maxY) * 0.5;
   const cz = (minZ + maxZ) * 0.5;
-  const extent = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 1e-6);
-  const scale = 2.0 / extent;
+  const maxExtent = Math.max(sizeX, sizeY, sizeZ);
+  const diagonal = Math.hypot(sizeX, sizeY, sizeZ);
+  const scale = 2.0 / Math.max(maxExtent, 1e-6);
   const out = new Float32Array(positions.length);
   for (let i = 0; i < count; i += 1) {
     out[i * 3] = (positions[i * 3]! - cx) * scale;
     out[i * 3 + 1] = (positions[i * 3 + 1]! - cy) * scale;
     out[i * 3 + 2] = (positions[i * 3 + 2]! - cz) * scale;
   }
-  return out;
+  return {
+    positions: out,
+    bounds: {
+      min: [minX, minY, minZ],
+      max: [maxX, maxY, maxZ],
+      size: [sizeX, sizeY, sizeZ],
+      center: [cx, cy, cz],
+      maxExtent,
+      diagonal,
+    },
+  };
 }
 
 export function computeVertexNormals(positions: Float32Array, indices: Uint32Array): Float32Array {
@@ -181,6 +223,9 @@ export function computeVertexNormals(positions: Float32Array, indices: Uint32Arr
 }
 
 export function parsePly(buffer: ArrayBuffer): LoadedMeshModel {
+  if (buffer.byteLength === 0) {
+    throw new Error("Invalid PLY file: file is empty (0 bytes).");
+  }
   const bytes = new Uint8Array(buffer);
   const headerEnd = findHeaderEnd(bytes);
   const headerText = new TextDecoder("ascii").decode(bytes.subarray(0, headerEnd));
@@ -206,7 +251,17 @@ export function parsePly(buffer: ArrayBuffer): LoadedMeshModel {
         throw new Error(`Unsupported PLY format: ${parts[1] ?? "unknown"}`);
       }
     } else if (parts[0] === "element" && parts[1] && parts[2]) {
-      current = { name: parts[1], count: Number.parseInt(parts[2], 10), properties: [] };
+      const count = Number.parseInt(parts[2], 10);
+      if (!Number.isInteger(count) || count < 0 || !/^\d+$/.test(parts[2])) {
+        throw new Error(`Invalid PLY element count for '${parts[1]}': ${parts[2]}`);
+      }
+      if (parts[1] === "vertex" && count > MAX_MESH_VERTICES) {
+        throw new Error(`PLY vertex count exceeds supported limit (${MAX_MESH_VERTICES.toLocaleString()}).`);
+      }
+      if (parts[1] === "face" && count > MAX_MESH_FACES) {
+        throw new Error(`PLY face count exceeds supported limit (${MAX_MESH_FACES.toLocaleString()}).`);
+      }
+      current = { name: parts[1], count, properties: [] };
       elements.push(current);
     } else if (parts[0] === "property" && current) {
       if (parts[1] === "list" && parts[2] && parts[3] && parts[4]) {
@@ -253,54 +308,76 @@ export function parsePly(buffer: ArrayBuffer): LoadedMeshModel {
   const uvs = hasUvs ? new Float32Array(vertexEl.count * 2) : null;
   const faceIndices: number[] = [];
 
+  const isValidVertexIndex = (idx: number) => Number.isInteger(idx) && idx >= 0 && idx < vertexEl.count;
+
   if (format === "ascii") {
     const body = new TextDecoder("ascii").decode(bytes.subarray(headerEnd));
     const bodyLines = body.split(/\r?\n/);
     let cursor = 0;
+    const minCoordCol = Math.max(ix, iy, iz);
 
     for (const el of elements) {
       if (el.name === "vertex") {
         for (let i = 0; i < el.count; i += 1) {
           while (cursor < bodyLines.length && !bodyLines[cursor]!.trim()) cursor += 1;
-          const cols = (bodyLines[cursor] ?? "").trim().split(/\s+/);
+          if (cursor >= bodyLines.length) {
+            throw new Error("Truncated PLY file: unexpected end of vertex data.");
+          }
+          const cols = bodyLines[cursor]!.trim().split(/\s+/);
           cursor += 1;
-          positions[i * 3] = Number.parseFloat(cols[ix] ?? "0");
-          positions[i * 3 + 1] = Number.parseFloat(cols[iy] ?? "0");
-          positions[i * 3 + 2] = Number.parseFloat(cols[iz] ?? "0");
+          if (cols.length <= minCoordCol) {
+            throw new Error(`Truncated PLY file: vertex row ${i} is missing coordinates.`);
+          }
+          const vx = Number.parseFloat(cols[ix] ?? "");
+          const vy = Number.parseFloat(cols[iy] ?? "");
+          const vz = Number.parseFloat(cols[iz] ?? "");
+          if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) {
+            throw new Error(`Corrupted PLY file: vertex row ${i} contains non-finite coordinates.`);
+          }
+          positions[i * 3] = vx;
+          positions[i * 3 + 1] = vy;
+          positions[i * 3 + 2] = vz;
           if (rawNormals) {
-            rawNormals[i * 3] = Number.parseFloat(cols[inx] ?? "0");
-            rawNormals[i * 3 + 1] = Number.parseFloat(cols[iny] ?? "0");
-            rawNormals[i * 3 + 2] = Number.parseFloat(cols[inz] ?? "1");
+            rawNormals[i * 3] = Number.parseFloat(cols[inx] ?? "0") || 0;
+            rawNormals[i * 3 + 1] = Number.parseFloat(cols[iny] ?? "0") || 0;
+            rawNormals[i * 3 + 2] = Number.parseFloat(cols[inz] ?? "1") || 0;
           }
           if (colors) {
             const div = colorIsByte ? 255 : 1;
-            colors[i * 3] = Math.min(1, Math.max(0, Number.parseFloat(cols[ir] ?? "0") / div));
-            colors[i * 3 + 1] = Math.min(1, Math.max(0, Number.parseFloat(cols[ig] ?? "0") / div));
-            colors[i * 3 + 2] = Math.min(1, Math.max(0, Number.parseFloat(cols[ib] ?? "0") / div));
+            const r = Number.parseFloat(cols[ir] ?? "0");
+            const g = Number.parseFloat(cols[ig] ?? "0");
+            const b = Number.parseFloat(cols[ib] ?? "0");
+            colors[i * 3] = Math.min(1, Math.max(0, (Number.isFinite(r) ? r : 0) / div));
+            colors[i * 3 + 1] = Math.min(1, Math.max(0, (Number.isFinite(g) ? g : 0) / div));
+            colors[i * 3 + 2] = Math.min(1, Math.max(0, (Number.isFinite(b) ? b : 0) / div));
           }
           if (uvs) {
-            uvs[i * 2] = Number.parseFloat(cols[iu] ?? "0");
-            uvs[i * 2 + 1] = Number.parseFloat(cols[iv] ?? "0");
+            uvs[i * 2] = Number.parseFloat(cols[iu] ?? "0") || 0;
+            uvs[i * 2 + 1] = Number.parseFloat(cols[iv] ?? "0") || 0;
           }
         }
       } else if (el.name === "face") {
         for (let i = 0; i < el.count; i += 1) {
           while (cursor < bodyLines.length && !bodyLines[cursor]!.trim()) cursor += 1;
-          const cols = (bodyLines[cursor] ?? "").trim().split(/\s+/);
+          if (cursor >= bodyLines.length) break;
+          const cols = bodyLines[cursor]!.trim().split(/\s+/);
           cursor += 1;
           const n = Number.parseInt(cols[0] ?? "0", 10);
-          if (n >= 3) {
-            const v0 = Number.parseInt(cols[1] ?? "0", 10);
+          if (n >= 3 && n <= MAX_FACE_VERTS && cols.length >= n + 1) {
+            const v0 = Number.parseInt(cols[1] ?? "-1", 10);
             for (let k = 2; k < n; k += 1) {
-              const v1 = Number.parseInt(cols[k] ?? "0", 10);
-              const v2 = Number.parseInt(cols[k + 1] ?? "0", 10);
-              faceIndices.push(v0, v1, v2);
+              const v1 = Number.parseInt(cols[k] ?? "-1", 10);
+              const v2 = Number.parseInt(cols[k + 1] ?? "-1", 10);
+              if (isValidVertexIndex(v0) && isValidVertexIndex(v1) && isValidVertexIndex(v2)) {
+                faceIndices.push(v0, v1, v2);
+              }
             }
           }
         }
       } else {
         for (let i = 0; i < el.count; i += 1) {
           while (cursor < bodyLines.length && !bodyLines[cursor]!.trim()) cursor += 1;
+          if (cursor >= bodyLines.length) break;
           cursor += 1;
         }
       }
@@ -315,8 +392,27 @@ export function parsePly(buffer: ArrayBuffer): LoadedMeshModel {
         for (let i = 0; i < el.count; i += 1) {
           for (let p = 0; p < el.properties.length; p += 1) {
             const prop = el.properties[p]!;
-            const val = readPlyScalar(view, offset, prop.type, littleEndian);
-            offset += PLY_TYPE_SIZE[prop.type] ?? 4;
+            if (prop.isList) {
+              const countType = prop.countType ?? "uchar";
+              const countSize = PLY_TYPE_SIZE[countType];
+              const elemSize = PLY_TYPE_SIZE[prop.type];
+              if (countSize === undefined || elemSize === undefined) {
+                throw new Error(`Unsupported PLY property type: ${prop.type}`);
+              }
+              const count = readPlyScalarChecked(view, offset, countType, littleEndian);
+              if (!Number.isInteger(count) || count < 0 || count > MAX_FACE_VERTS) {
+                throw new Error("Corrupted or truncated PLY binary payload.");
+              }
+              offset += countSize;
+              const listBytes = count * elemSize;
+              if (offset + listBytes > view.byteLength) {
+                throw new Error("Corrupted or truncated PLY binary payload.");
+              }
+              offset += listBytes;
+              continue;
+            }
+            const val = readPlyScalarChecked(view, offset, prop.type, littleEndian);
+            offset += PLY_TYPE_SIZE[prop.type]!;
             if (p === ix) positions[i * 3] = val;
             else if (p === iy) positions[i * 3 + 1] = val;
             else if (p === iz) positions[i * 3 + 2] = val;
@@ -335,20 +431,37 @@ export function parsePly(buffer: ArrayBuffer): LoadedMeshModel {
           for (const prop of el.properties) {
             if (prop.isList) {
               const countType = prop.countType ?? "uchar";
-              const count = readPlyScalar(view, offset, countType, littleEndian);
-              offset += PLY_TYPE_SIZE[countType] ?? 1;
-              const elemSize = PLY_TYPE_SIZE[prop.type] ?? 4;
+              const countSize = PLY_TYPE_SIZE[countType];
+              const elemSize = PLY_TYPE_SIZE[prop.type];
+              if (countSize === undefined || elemSize === undefined) {
+                throw new Error(`Unsupported PLY face property type: ${prop.type}`);
+              }
+              const count = readPlyScalarChecked(view, offset, countType, littleEndian);
+              if (!Number.isInteger(count) || count < 0 || count > MAX_FACE_VERTS) {
+                throw new Error("Corrupted PLY face vertex count.");
+              }
+              offset += countSize;
+              const listBytes = count * elemSize;
+              if (offset + listBytes > view.byteLength) {
+                throw new Error("Corrupted or truncated PLY binary payload.");
+              }
               if (count >= 3 && (prop.name === "vertex_indices" || prop.name === "vertex_index")) {
-                const v0 = readPlyScalar(view, offset, prop.type, littleEndian);
+                const v0 = readPlyScalarChecked(view, offset, prop.type, littleEndian);
                 for (let k = 2; k < count; k += 1) {
-                  const v1 = readPlyScalar(view, offset + (k - 1) * elemSize, prop.type, littleEndian);
-                  const v2 = readPlyScalar(view, offset + k * elemSize, prop.type, littleEndian);
-                  faceIndices.push(v0, v1, v2);
+                  const v1 = readPlyScalarChecked(view, offset + (k - 1) * elemSize, prop.type, littleEndian);
+                  const v2 = readPlyScalarChecked(view, offset + k * elemSize, prop.type, littleEndian);
+                  if (isValidVertexIndex(v0) && isValidVertexIndex(v1) && isValidVertexIndex(v2)) {
+                    faceIndices.push(v0, v1, v2);
+                  }
                 }
               }
-              offset += count * elemSize;
+              offset += listBytes;
             } else {
-              offset += PLY_TYPE_SIZE[prop.type] ?? 4;
+              const elemSize = PLY_TYPE_SIZE[prop.type];
+              if (elemSize === undefined || offset + elemSize > view.byteLength) {
+                throw new Error("Corrupted or truncated PLY binary payload.");
+              }
+              offset += elemSize;
             }
           }
         }
@@ -357,11 +470,27 @@ export function parsePly(buffer: ArrayBuffer): LoadedMeshModel {
           for (const prop of el.properties) {
             if (prop.isList) {
               const countType = prop.countType ?? "uchar";
-              const count = readPlyScalar(view, offset, countType, littleEndian);
-              offset += PLY_TYPE_SIZE[countType] ?? 1;
-              offset += count * (PLY_TYPE_SIZE[prop.type] ?? 4);
+              const countSize = PLY_TYPE_SIZE[countType];
+              const elemSize = PLY_TYPE_SIZE[prop.type];
+              if (countSize === undefined || elemSize === undefined) {
+                throw new Error(`Unsupported PLY property type: ${prop.type}`);
+              }
+              const count = readPlyScalarChecked(view, offset, countType, littleEndian);
+              if (!Number.isInteger(count) || count < 0 || count > MAX_FACE_VERTS) {
+                throw new Error("Corrupted or truncated PLY binary payload.");
+              }
+              offset += countSize;
+              const listBytes = count * elemSize;
+              if (offset + listBytes > view.byteLength) {
+                throw new Error("Corrupted or truncated PLY binary payload.");
+              }
+              offset += listBytes;
             } else {
-              offset += PLY_TYPE_SIZE[prop.type] ?? 4;
+              const elemSize = PLY_TYPE_SIZE[prop.type];
+              if (elemSize === undefined || offset + elemSize > view.byteLength) {
+                throw new Error("Corrupted or truncated PLY binary payload.");
+              }
+              offset += elemSize;
             }
           }
         }
@@ -369,7 +498,7 @@ export function parsePly(buffer: ArrayBuffer): LoadedMeshModel {
     }
   }
 
-  const normalized = normalizePositions(positions);
+  const { positions: normalized, bounds } = computeBoundsAndNormalize(positions);
   const indices = new Uint32Array(faceIndices);
   const normals = rawNormals ?? computeVertexNormals(normalized, indices);
 
@@ -380,6 +509,7 @@ export function parsePly(buffer: ArrayBuffer): LoadedMeshModel {
     colors,
     uvs,
     indices,
+    bounds,
     vertexCount: vertexEl.count,
     triangleCount: Math.floor(indices.length / 3),
   };
@@ -431,10 +561,31 @@ function readGltfFloatArray(
   const bv = json.bufferViews?.[accessor.bufferView];
   if (!bv) throw new Error("Invalid GLB bufferView.");
   const compCount = GLTF_COMPONENTS[accessor.type];
-  const baseOffset = (bv.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+  if (!compCount) throw new Error(`Unsupported GLB accessor type: ${String(accessor.type)}`);
+  if (!Number.isInteger(accessor.count) || accessor.count < 0 || accessor.count > MAX_MESH_VERTICES * 3) {
+    throw new Error("GLB accessor count exceeds supported limit.");
+  }
+  const bvOffset = bv.byteOffset ?? 0;
+  const accOffset = accessor.byteOffset ?? 0;
+  if (bvOffset < 0 || accOffset < 0) {
+    throw new Error("Invalid negative GLB buffer offset.");
+  }
+  const baseOffset = bvOffset + accOffset;
   const compSize =
-    accessor.componentType === 5126 ? 4 : accessor.componentType === 5123 ? 2 : accessor.componentType === 5121 ? 1 : 4;
+    accessor.componentType === 5126 ? 4 : accessor.componentType === 5123 ? 2 : accessor.componentType === 5121 ? 1 : 0;
+  if (compSize === 0) {
+    throw new Error(`Unsupported GLB componentType: ${accessor.componentType}`);
+  }
   const stride = bv.byteStride ?? compCount * compSize;
+  if (stride < compCount * compSize) {
+    throw new Error("Invalid GLB bufferView byteStride.");
+  }
+  if (accessor.count > 0) {
+    const requiredEnd = baseOffset + (accessor.count - 1) * stride + compCount * compSize;
+    if (requiredEnd > bin.byteLength) {
+      throw new Error("Corrupted or truncated GLB binary buffer.");
+    }
+  }
   const view = new DataView(bin);
   const out = new Float32Array(accessor.count * targetComponents);
 
@@ -445,7 +596,7 @@ function readGltfFloatArray(
         out[i * targetComponents + c] = view.getFloat32(off, true);
       } else if (accessor.componentType === 5123) {
         out[i * targetComponents + c] = view.getUint16(off, true) / 65535;
-      } else if (accessor.componentType === 5121) {
+      } else {
         out[i * targetComponents + c] = view.getUint8(off) / 255;
       }
     }
@@ -453,23 +604,49 @@ function readGltfFloatArray(
   return out;
 }
 
-function readGltfIndices(json: GltfJson, bin: ArrayBuffer, accessorIndex: number): Uint32Array {
+function readGltfIndices(json: GltfJson, bin: ArrayBuffer, accessorIndex: number, vertexCount: number): Uint32Array {
   const accessor = json.accessors?.[accessorIndex];
   if (!accessor || accessor.bufferView === undefined) return new Uint32Array(0);
   const bv = json.bufferViews?.[accessor.bufferView];
   if (!bv) return new Uint32Array(0);
-  const baseOffset = (bv.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
-  const view = new DataView(bin);
-  const out = new Uint32Array(accessor.count);
-  for (let i = 0; i < accessor.count; i += 1) {
-    if (accessor.componentType === 5125) out[i] = view.getUint32(baseOffset + i * 4, true);
-    else if (accessor.componentType === 5123) out[i] = view.getUint16(baseOffset + i * 2, true);
-    else out[i] = view.getUint8(baseOffset + i);
+  if (!Number.isInteger(accessor.count) || accessor.count < 0 || accessor.count > MAX_MESH_FACES * 3) {
+    throw new Error("GLB index count exceeds supported limit.");
   }
-  return out;
+  const bvOffset = bv.byteOffset ?? 0;
+  const accOffset = accessor.byteOffset ?? 0;
+  if (bvOffset < 0 || accOffset < 0) {
+    throw new Error("Invalid negative GLB index offset.");
+  }
+  const baseOffset = bvOffset + accOffset;
+  const compSize =
+    accessor.componentType === 5125 ? 4 : accessor.componentType === 5123 ? 2 : accessor.componentType === 5121 ? 1 : 0;
+  if (compSize === 0) {
+    throw new Error(`Unsupported GLB index componentType: ${accessor.componentType}`);
+  }
+  if (baseOffset + accessor.count * compSize > bin.byteLength) {
+    throw new Error("Corrupted or truncated GLB index buffer.");
+  }
+  const view = new DataView(bin);
+  const triIndices: number[] = [];
+  const usableCount = Math.floor(accessor.count / 3) * 3;
+  for (let i = 0; i < usableCount; i += 3) {
+    const readAt = (idx: number) => {
+      if (accessor.componentType === 5125) return view.getUint32(baseOffset + idx * 4, true);
+      if (accessor.componentType === 5123) return view.getUint16(baseOffset + idx * 2, true);
+      return view.getUint8(baseOffset + idx);
+    };
+    const a = readAt(i);
+    const b = readAt(i + 1);
+    const c = readAt(i + 2);
+    if (a < vertexCount && b < vertexCount && c < vertexCount) {
+      triIndices.push(a, b, c);
+    }
+  }
+  return new Uint32Array(triIndices);
 }
 
 export function parseGlb(buffer: ArrayBuffer): LoadedMeshModel {
+  if (buffer.byteLength === 0) throw new Error("Invalid GLB file: file is empty (0 bytes).");
   if (buffer.byteLength < 12) throw new Error("Invalid GLB file: too short.");
   const header = new DataView(buffer, 0, 12);
   const magic = header.getUint32(0, true);
@@ -486,9 +663,16 @@ export function parseGlb(buffer: ArrayBuffer): LoadedMeshModel {
     const chunkLength = chunkView.getUint32(0, true);
     const chunkType = chunkView.getUint32(4, true);
     offset += 8;
+    if (chunkLength < 0 || offset + chunkLength > buffer.byteLength) {
+      throw new Error("Truncated GLB chunk.");
+    }
     const chunkData = buffer.slice(offset, offset + chunkLength);
     if (chunkType === 0x4e4f534a) {
-      json = JSON.parse(new TextDecoder("utf-8").decode(chunkData)) as GltfJson;
+      try {
+        json = JSON.parse(new TextDecoder("utf-8").decode(chunkData)) as GltfJson;
+      } catch {
+        throw new Error("Invalid GLB JSON chunk.");
+      }
     } else if (chunkType === 0x004e4942) {
       bin = chunkData;
     }
@@ -503,9 +687,13 @@ export function parseGlb(buffer: ArrayBuffer): LoadedMeshModel {
   }
 
   const rawPos = readGltfFloatArray(json, bin, posIdx, 3);
-  const positions = normalizePositions(rawPos);
-  const vertexCount = Math.floor(positions.length / 3);
-  const indices = primitive.indices !== undefined ? readGltfIndices(json, bin, primitive.indices) : new Uint32Array(0);
+  const vertexCount = Math.floor(rawPos.length / 3);
+  if (vertexCount === 0) {
+    throw new Error("GLB mesh does not contain any vertices.");
+  }
+  const { positions, bounds } = computeBoundsAndNormalize(rawPos);
+  const indices =
+    primitive.indices !== undefined ? readGltfIndices(json, bin, primitive.indices, vertexCount) : new Uint32Array(0);
   const normals =
     primitive.attributes?.NORMAL !== undefined
       ? readGltfFloatArray(json, bin, primitive.attributes.NORMAL, 3)
@@ -524,6 +712,7 @@ export function parseGlb(buffer: ArrayBuffer): LoadedMeshModel {
     colors,
     uvs,
     indices,
+    bounds,
     vertexCount,
     triangleCount: Math.floor(indices.length / 3),
   };
