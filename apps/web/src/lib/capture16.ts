@@ -26,13 +26,29 @@ export const CAPTURE16_SHARPNESS_MIN_EDGE = 11;
 export const CAPTURE16_SWEEP_DURATION_MS = 7500;
 export const CAPTURE16_SWEEP_UPGRADE_DELTA = 2;
 
+export const CAPTURE16_WARMUP_MS = 1500;
+export const CAPTURE16_LUMA_MIN = 52;
+export const CAPTURE16_LUMA_MAX = 212;
+export const CAPTURE16_OVEREXPOSED_PIXEL_THRESHOLD = 245;
+export const CAPTURE16_UNDEREXPOSED_PIXEL_THRESHOLD = 20;
+export const CAPTURE16_OVEREXPOSED_MAX = 0.08;
+export const CAPTURE16_UNDEREXPOSED_MAX = 0.28;
+export const CAPTURE16_MAX_VELOCITY_CORE = 0.38;
+export const CAPTURE16_MAX_VELOCITY_EDGE = 0.48;
+export const CAPTURE16_LOW_QUALITY_THRESHOLD = 58;
+export const CAPTURE16_AUTONOMOUS_SHARPNESS_CORE = 22;
+export const CAPTURE16_AUTONOMOUS_SHARPNESS_EDGE = 13;
+export const CAPTURE16_AUTONOMOUS_UPGRADE_DELTA = 2;
+export const CAPTURE16_MOTION_ANCHOR_INDICES: readonly number[] = [1, 33, 263, 61, 291, 152, 10];
+
 export type Capture16Phase = "left" | "front" | "right";
 export type Capture16Source = "auto" | "manual" | "upload";
-export type Capture16Mode = "step" | "sweep";
+export type Capture16Mode = "auto" | "step" | "sweep";
 export type Capture16YawPresetId = "standard" | "wide";
 export type ExpressionIssueId = "blink" | "mouth-open" | "smiling" | "raised-brows" | "pucker";
 export type Capture16WaitingReason =
   | "done"
+  | "warmup"
   | "detector-unavailable"
   | "no-face"
   | "multi-face"
@@ -40,6 +56,7 @@ export type Capture16WaitingReason =
   | "too-bright"
   | "lighting"
   | "blurry"
+  | "moving-too-fast"
   | "framing"
   | "expression"
   | "pitch"
@@ -247,9 +264,29 @@ export function evaluateNeutralExpression(
   };
 }
 
+export interface FaceQualityMetrics {
+  readonly meanLuma: number;
+  readonly overexposedRatio: number;
+  readonly underexposedRatio: number;
+  readonly contrast: number;
+  readonly laplacianVariance: number;
+  readonly sharpness: number;
+  readonly exposure: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface LandmarkMotionState {
+  readonly prevAnchors: readonly (readonly [number, number])[] | null;
+  readonly prevTimestampMs: number | null;
+  readonly emaVelocity: number;
+}
+
 export interface Capture16SlotSummary {
   qualityScore: number;
   sharpness?: number;
+  exposure?: number;
+  sampleCount?: number;
   locked?: boolean;
 }
 
@@ -266,6 +303,12 @@ export interface Capture16FrameInput {
   yawPreset?: Capture16YawPresetId;
   /** Number of consecutive ready frames observed for the matched slot (omit for stateless checks). */
   consecutiveStableFrames?: number;
+  /** Elapsed time since camera stream started (enforces 1.5 s exposure warmup when provided). */
+  cameraElapsedMs?: number;
+  /** Face-ROI pixel metrics (overrides whole-frame stats for exposure/sharpness when provided). */
+  faceMetrics?: FaceQualityMetrics | null;
+  /** Normalized landmark velocity per second (motion blur gate when provided). */
+  landmarkVelocity?: number | null;
   locale?: Locale;
 }
 
@@ -344,6 +387,7 @@ function slotLabel(slot: Capture16SlotSpec, locale: Locale): string {
 function evaluateLighting(
   stats: PixelStats,
   minSharpness = CAPTURE16_SHARPNESS_MIN_CORE,
+  faceMetrics?: FaceQualityMetrics | null,
 ): {
   exposure: number;
   sharpness: number;
@@ -352,6 +396,22 @@ function evaluateLighting(
   lightingOk: boolean;
   sharpnessOk: boolean;
 } {
+  if (faceMetrics) {
+    const tooDark =
+      faceMetrics.meanLuma < CAPTURE16_LUMA_MIN || faceMetrics.underexposedRatio > CAPTURE16_UNDEREXPOSED_MAX;
+    const tooBright =
+      faceMetrics.meanLuma > CAPTURE16_LUMA_MAX || faceMetrics.overexposedRatio > CAPTURE16_OVEREXPOSED_MAX;
+    const lightingOk = !tooDark && !tooBright && faceMetrics.exposure >= 40;
+    const sharpnessOk = faceMetrics.sharpness >= minSharpness;
+    return {
+      exposure: faceMetrics.exposure,
+      sharpness: faceMetrics.sharpness,
+      tooDark,
+      tooBright,
+      lightingOk,
+      sharpnessOk,
+    };
+  }
   const exposure = exposureScore(stats.meanLuma, stats.clippedHighlights, stats.clippedShadows);
   const sharpness = sharpnessScore(stats.laplacianVariance);
   const tooDark = stats.meanLuma < 46;
@@ -441,6 +501,9 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
     recentYawDeg = null,
     detectorAvailable = true,
     consecutiveStableFrames,
+    cameraElapsedMs,
+    faceMetrics = null,
+    landmarkVelocity = null,
   } = input;
 
   const { completedCount, allComplete, activeSlotIndex, targetSlot } = resolveSlotCounts(
@@ -456,8 +519,47 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
   const minSharpness = edgeRelaxed ? CAPTURE16_SHARPNESS_MIN_EDGE : CAPTURE16_SHARPNESS_MIN_CORE;
   const requiredStableFrames = edgeRelaxed ? CAPTURE16_STABLE_FRAMES_EDGE : CAPTURE16_STABLE_FRAMES_CORE;
 
-  const { exposure, sharpness, tooDark, tooBright, lightingOk, sharpnessOk } = evaluateLighting(stats, minSharpness);
+  const { exposure, sharpness, tooDark, tooBright, lightingOk, sharpnessOk } = evaluateLighting(
+    stats,
+    minSharpness,
+    faceMetrics,
+  );
   const expression = evaluateNeutralExpression(blendshapes, locale, { edgeRelaxed });
+  const maxVelocity = edgeRelaxed ? CAPTURE16_MAX_VELOCITY_EDGE : CAPTURE16_MAX_VELOCITY_CORE;
+  const motionOk =
+    landmarkVelocity === null || landmarkVelocity === undefined || !Number.isFinite(landmarkVelocity)
+      ? true
+      : landmarkVelocity <= maxVelocity;
+
+  if (cameraElapsedMs !== undefined && cameraElapsedMs < CAPTURE16_WARMUP_MS) {
+    return {
+      activeSlotIndex,
+      targetSlot,
+      matchedSlotIndex: null,
+      shouldCaptureSlot: null,
+      isUpgrade: false,
+      profileAssisted: false,
+      edgeRelaxed,
+      requiredStableFrames,
+      waitingReason: "warmup",
+      frameQuality: 0,
+      sharpness,
+      exposure,
+      expression,
+      checks: {
+        faceOk: faceCount === 1 && box !== null,
+        framingOk: evaluateFraming(box, faceCount === 1 && box !== null, edgeRelaxed),
+        lightingOk,
+        sharpnessOk,
+        neutralOk: expression.neutral,
+        angleOk: false,
+      },
+      turnHint: "hold",
+      prompt: L("Stabilizing camera exposure…", "Stabilizowanie ostrości i ekspozycji…"),
+      completedCount,
+      allComplete,
+    };
+  }
 
   // Profile-lock assist when MediaPipe drops landmarks near extreme profile yaw (slots 0, 1, 14, 15).
   const assistThreshold = Math.max(30, preset.yawMax - 14);
@@ -472,9 +574,9 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
     (!allComplete || focusedSlotIndex === activeSlotIndex) && faceCount === 0 && (isLeftAssist || isRightAssist);
 
   if (crossedEdge && (!capturedSlots[activeSlotIndex] || focusedSlotIndex === activeSlotIndex)) {
-    const edgeLighting = evaluateLighting(stats, CAPTURE16_SHARPNESS_MIN_EDGE);
+    const edgeLighting = evaluateLighting(stats, CAPTURE16_SHARPNESS_MIN_EDGE, faceMetrics);
     const frameQuality = clamp100(0.55 * edgeLighting.sharpness + 0.45 * edgeLighting.exposure);
-    const ready = edgeLighting.lightingOk && edgeLighting.sharpnessOk;
+    const ready = edgeLighting.lightingOk && edgeLighting.sharpnessOk && motionOk;
     return {
       activeSlotIndex,
       targetSlot,
@@ -559,7 +661,7 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
   );
 
   const readyToCapture =
-    faceOk && framingOk && lightingOk && sharpnessOk && expression.neutral && matchedSlotIndex !== null;
+    faceOk && framingOk && lightingOk && sharpnessOk && motionOk && expression.neutral && matchedSlotIndex !== null;
   const stableOk = consecutiveStableFrames === undefined || consecutiveStableFrames >= requiredStableFrames;
 
   let shouldCaptureSlot: number | null = null;
@@ -606,14 +708,17 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
   } else if (!lightingOk) {
     if (tooDark) {
       waitingReason = "too-dark";
-      prompt = L("Move to brighter light.", "Przejdź w jaśniejsze światło.");
+      prompt = L("Too dark — move to brighter light.", "Za ciemno — podejdź do światła.");
     } else if (tooBright) {
       waitingReason = "too-bright";
-      prompt = L("Avoid harsh backlight.", "Unikaj mocnego światła z tyłu.");
+      prompt = L("Too bright — turn away from the window.", "Za jasno — odwróć się od okna.");
     } else {
       waitingReason = "lighting";
       prompt = L("Even out the lighting.", "Wyrównaj oświetlenie twarzy.");
     }
+  } else if (!motionOk) {
+    waitingReason = "moving-too-fast";
+    prompt = L("Turn slower and hold your phone steady.", "Obracaj wolniej — trzymaj telefon stabilnie.");
   } else if (!sharpnessOk) {
     waitingReason = "blurry";
     prompt = L("Hold still for a moment.", "Zatrzymaj na chwilę.");
@@ -916,6 +1021,539 @@ export function evaluateGuidedSweepFrame(input: Capture16SweepFrameInput): Captu
   };
 }
 
+// ---------------------------------------------------------------------------
+// Autonomous Face ID Engine (Natural camera + Quality Gate + Best-of-N)
+// ---------------------------------------------------------------------------
+
+/**
+ * Builds natural HD getUserMedia constraints without forcing a square aspectRatio
+ * (forcing 1:1 triggers aggressive digital zoom/crop on Android Chrome front cameras).
+ */
+export function buildCapture16CameraConstraints(
+  facing: "user" | "environment",
+  viewport?: { width: number; height: number },
+): MediaStreamConstraints[] {
+  const isPortrait = Boolean(viewport && viewport.height > viewport.width);
+  if (isPortrait) {
+    return [
+      { video: { facingMode: { ideal: facing }, width: { ideal: 720 }, height: { ideal: 1280 } }, audio: false },
+      { video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+      { video: { facingMode: facing }, audio: false },
+      { video: true, audio: false },
+    ];
+  }
+  return [
+    { video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+    { video: { facingMode: facing }, audio: false },
+    { video: true, audio: false },
+  ];
+}
+
+/** Computes a normalized face bounding box directly from MediaPipe 468-pt `mesh3d` coordinates. */
+export function faceBoxFromMesh3d(
+  mesh3d: readonly (readonly [number, number, number])[] | undefined,
+): GuidedFaceBox | null {
+  if (!mesh3d || mesh3d.length < 40) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const pt of mesh3d) {
+    const x = pt[0];
+    const y = pt[1];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+  const width = Math.max(0, maxX - minX);
+  const height = Math.max(0, maxY - minY);
+  const edge = 0.015;
+  return {
+    width,
+    height,
+    area: width * height,
+    centerX: (minX + maxX) / 2,
+    centerY: (minY + maxY) / 2,
+    clipped: minX < edge || minY < edge || maxX > 1 - edge || maxY > 1 - edge,
+  };
+}
+
+/** Computes Rec.709 exposure, over/underexposed ratios (>245 / <20), contrast, and Laplacian sharpness inside a face ROI. */
+export function analyzeFaceRegionPixels(rgba: Uint8ClampedArray, width: number, height: number): FaceQualityMetrics {
+  const count = width * height;
+  if (count <= 0 || rgba.length < count * 4) {
+    return {
+      meanLuma: 0,
+      overexposedRatio: 0,
+      underexposedRatio: 1,
+      contrast: 0,
+      laplacianVariance: 0,
+      sharpness: 0,
+      exposure: 0,
+      width: Math.max(0, width),
+      height: Math.max(0, height),
+    };
+  }
+  const gray = new Float32Array(count);
+  let sum = 0;
+  let overexposed = 0;
+  let underexposed = 0;
+  for (let i = 0; i < count; i++) {
+    const r = rgba[i * 4] ?? 0;
+    const g = rgba[i * 4 + 1] ?? 0;
+    const b = rgba[i * 4 + 2] ?? 0;
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    gray[i] = luma;
+    sum += luma;
+    if (luma > CAPTURE16_OVEREXPOSED_PIXEL_THRESHOLD) overexposed += 1;
+    if (luma < CAPTURE16_UNDEREXPOSED_PIXEL_THRESHOLD) underexposed += 1;
+  }
+  const meanLuma = sum / count;
+  let varSum = 0;
+  for (let i = 0; i < count; i++) {
+    const d = gray[i]! - meanLuma;
+    varSum += d * d;
+  }
+  const contrast = Math.sqrt(varSum / count);
+
+  let lapSum = 0;
+  let lapSq = 0;
+  let lapCount = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      const lap = 4 * gray[i]! - gray[i - 1]! - gray[i + 1]! - gray[i - width]! - gray[i + width]!;
+      lapSum += lap;
+      lapSq += lap * lap;
+      lapCount += 1;
+    }
+  }
+  const lapMean = lapCount > 0 ? lapSum / lapCount : 0;
+  const laplacianVariance = Math.max(0, lapCount > 0 ? lapSq / lapCount - lapMean * lapMean : 0);
+  const overexposedRatio = overexposed / count;
+  const underexposedRatio = underexposed / count;
+
+  return {
+    meanLuma,
+    overexposedRatio,
+    underexposedRatio,
+    contrast,
+    laplacianVariance,
+    sharpness: sharpnessScore(laplacianVariance),
+    exposure: exposureScore(meanLuma, overexposedRatio, underexposedRatio),
+    width,
+    height,
+  };
+}
+
+/** Samples live `<video>` pixels strictly inside the detected face bounding box (inset 6% per side). */
+export function sampleFaceRegionStats(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement | null,
+  faceBox: GuidedFaceBox | null,
+): FaceQualityMetrics | null {
+  if (!canvas || video.videoWidth <= 0 || video.videoHeight <= 0) return null;
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+
+  let nx0 = 0.25;
+  let ny0 = 0.2;
+  let nw = 0.5;
+  let nh = 0.55;
+  if (faceBox && faceBox.width > 0.05 && faceBox.height > 0.05) {
+    const insetX = faceBox.width * 0.06;
+    const insetY = faceBox.height * 0.06;
+    nx0 = Math.max(0, faceBox.centerX - faceBox.width / 2 + insetX);
+    ny0 = Math.max(0, faceBox.centerY - faceBox.height / 2 + insetY);
+    nw = Math.max(0.05, Math.min(1 - nx0, faceBox.width - insetX * 2));
+    nh = Math.max(0.05, Math.min(1 - ny0, faceBox.height - insetY * 2));
+  }
+
+  const sx = Math.max(0, Math.min(vw - 8, Math.round(nx0 * vw)));
+  const sy = Math.max(0, Math.min(vh - 8, Math.round(ny0 * vh)));
+  const sw = Math.max(8, Math.min(vw - sx, Math.round(nw * vw)));
+  const sh = Math.max(8, Math.min(vh - sy, Math.round(nh * vh)));
+
+  const target = 128;
+  if (canvas.width !== target || canvas.height !== target) {
+    canvas.width = target;
+    canvas.height = target;
+  }
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, target, target);
+  const rgba = ctx.getImageData(0, 0, target, target).data;
+  return analyzeFaceRegionPixels(rgba, target, target);
+}
+
+export function createLandmarkMotionState(): LandmarkMotionState {
+  return { prevAnchors: null, prevTimestampMs: null, emaVelocity: 0 };
+}
+
+/** Extracts normalized 2D motion anchors from MediaPipe `mesh3d` (nose, eyes, mouth, chin, forehead). */
+export function extractMotionAnchors(
+  mesh3d: readonly (readonly [number, number, number])[] | undefined,
+): (readonly [number, number])[] | null {
+  if (!mesh3d || mesh3d.length < 300) return null;
+  const anchors: (readonly [number, number])[] = [];
+  for (const idx of CAPTURE16_MOTION_ANCHOR_INDICES) {
+    const pt = mesh3d[idx];
+    if (pt && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+      anchors.push([pt[0], pt[1]]);
+    }
+  }
+  return anchors.length >= 3 ? anchors : null;
+}
+
+/** Computes EMA-smoothed landmark displacement velocity (normalized frame units / second). */
+export function updateLandmarkMotion(
+  prev: LandmarkMotionState,
+  anchors: readonly (readonly [number, number])[] | null,
+  timestampMs: number,
+  alpha = 0.5,
+): { state: LandmarkMotionState; velocityPerSec: number } {
+  if (!anchors || anchors.length < 3 || !Number.isFinite(timestampMs)) {
+    return { state: createLandmarkMotionState(), velocityPerSec: 0 };
+  }
+  if (!prev.prevAnchors || prev.prevTimestampMs === null || prev.prevAnchors.length !== anchors.length) {
+    return {
+      state: { prevAnchors: anchors, prevTimestampMs: timestampMs, emaVelocity: 0 },
+      velocityPerSec: 0,
+    };
+  }
+  const dtSec = Math.max(0.015, (timestampMs - prev.prevTimestampMs) / 1000);
+  let distSum = 0;
+  for (let i = 0; i < anchors.length; i++) {
+    const a = anchors[i]!;
+    const b = prev.prevAnchors[i]!;
+    distSum += Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+  const rawVelocity = distSum / anchors.length / dtSec;
+  const clampedAlpha = Math.max(0.05, Math.min(1, alpha));
+  const emaVelocity = prev.emaVelocity + clampedAlpha * (rawVelocity - prev.emaVelocity);
+  return {
+    state: { prevAnchors: anchors, prevTimestampMs: timestampMs, emaVelocity },
+    velocityPerSec: Math.round(emaVelocity * 1000) / 1000,
+  };
+}
+
+export type AutonomousScanPhase =
+  "idle" | "warmup" | "center" | "sweep-left" | "sweep-right" | "fill-gaps" | "complete";
+export type AutonomousArrow = "center" | "left" | "right" | "done";
+
+export interface AutonomousScanFrameInput {
+  faceCount: number;
+  box: GuidedFaceBox | null;
+  pose: HeadPose | null;
+  faceMetrics: FaceQualityMetrics | null;
+  landmarkVelocity: number | null;
+  cameraElapsedMs: number;
+  blendshapes?: Readonly<Record<string, number>>;
+  capturedSlots: Readonly<Record<number, Capture16SlotSummary | undefined>>;
+  yawPreset?: Capture16YawPresetId;
+  visitedLeftEdge?: boolean;
+  visitedRightEdge?: boolean;
+  recentYawDeg?: number | null;
+  locale?: Locale;
+}
+
+export interface AutonomousScanEvaluation extends Capture16Evaluation {
+  readonly phase: AutonomousScanPhase;
+  readonly arrow: AutonomousArrow;
+  readonly motionOk: boolean;
+  readonly warmupDone: boolean;
+  readonly qualityBreakdown: {
+    readonly sharpness: number;
+    readonly exposure: number;
+    readonly stillness: number;
+    readonly framing: number;
+    readonly expression: number;
+  };
+  readonly weakOrMissingSlots: number[];
+}
+
+/**
+ * Evaluates a frame in autonomous Apple Face ID-style capture mode.
+ *
+ * Enforces:
+ * 1. 1.5s exposure/focus warmup after camera start.
+ * 2. Face-ROI anti-overexposure (>245) and anti-underexposure (<20) gate.
+ * 3. Motion-blur gate (landmarkVelocity + Laplacian sharpness).
+ * 4. Best-of-N continuous replacement across all 16 yaw buckets.
+ * 5. Automatic guidance back to any empty or low-quality yaw range.
+ */
+export function evaluateAutonomousScanFrame(input: AutonomousScanFrameInput): AutonomousScanEvaluation {
+  const locale: Locale = input.locale ?? "en";
+  const L = <T>(en: T, pl: T): T => pickLocale(locale, { en, pl });
+  const presetId: Capture16YawPresetId = input.yawPreset ?? "standard";
+  const preset = CAPTURE16_YAW_PRESETS[presetId];
+  const slots = presetId === "standard" ? CAPTURE16_SLOTS : buildCapture16Slots(presetId);
+
+  const {
+    faceCount,
+    box,
+    pose,
+    faceMetrics,
+    landmarkVelocity,
+    cameraElapsedMs,
+    blendshapes,
+    capturedSlots,
+    visitedLeftEdge = false,
+    visitedRightEdge = false,
+    recentYawDeg = null,
+  } = input;
+
+  let completedCount = 0;
+  const weakOrMissingSlots: number[] = [];
+  for (let i = 0; i < CAPTURE16_COUNT; i++) {
+    const entry = capturedSlots[i];
+    if (entry) {
+      completedCount += 1;
+      if (!entry.locked && entry.qualityScore < CAPTURE16_LOW_QUALITY_THRESHOLD) {
+        weakOrMissingSlots.push(i);
+      }
+    } else {
+      weakOrMissingSlots.push(i);
+    }
+  }
+  const allComplete = completedCount >= CAPTURE16_COUNT && weakOrMissingSlots.length === 0;
+
+  const hasPose =
+    pose !== null && Number.isFinite(pose.yaw) && Number.isFinite(pose.pitch) && Number.isFinite(pose.roll);
+  const currentYaw = hasPose ? pose!.yaw : (recentYawDeg ?? 0);
+
+  const hasCenterLock = Boolean(
+    (capturedSlots[7] && capturedSlots[7].qualityScore >= CAPTURE16_LOW_QUALITY_THRESHOLD) ||
+    (capturedSlots[8] && capturedSlots[8].qualityScore >= CAPTURE16_LOW_QUALITY_THRESHOLD),
+  );
+  const leftCovered = visitedLeftEdge || Array.from({ length: 4 }, (_, i) => i).some((i) => Boolean(capturedSlots[i]));
+  const rightCovered =
+    visitedRightEdge || Array.from({ length: 4 }, (_, i) => 12 + i).some((i) => Boolean(capturedSlots[i]));
+
+  const warmupDone = cameraElapsedMs >= CAPTURE16_WARMUP_MS && faceMetrics !== null;
+
+  let phase: AutonomousScanPhase;
+  let arrow: AutonomousArrow;
+  let targetSlot: Capture16SlotSpec;
+
+  if (allComplete) {
+    phase = "complete";
+    arrow = "done";
+    targetSlot = slots[7]!;
+  } else if (!warmupDone) {
+    phase = "warmup";
+    arrow = "center";
+    targetSlot = slots[7]!;
+  } else if (!hasCenterLock) {
+    phase = "center";
+    arrow = "center";
+    targetSlot = slots[7]!;
+  } else if (!leftCovered) {
+    phase = "sweep-left";
+    arrow = "left";
+    targetSlot = slots[0]!;
+  } else if (!rightCovered) {
+    phase = "sweep-right";
+    arrow = "right";
+    targetSlot = slots[CAPTURE16_COUNT - 1]!;
+  } else {
+    phase = "fill-gaps";
+    // Pick nearest empty or low-quality slot so arrow guides straight back to that angle.
+    let best = slots[weakOrMissingSlots[0] ?? 7]!;
+    let bestDist = Infinity;
+    for (const idx of weakOrMissingSlots) {
+      const candidate = slots[idx]!;
+      const dist = Math.abs(candidate.targetYawDeg - currentYaw);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = candidate;
+      }
+    }
+    targetSlot = best;
+    const delta = best.targetYawDeg - currentYaw;
+    arrow = Math.abs(delta) <= 4 ? "center" : delta < 0 ? "left" : "right";
+  }
+
+  const bucketSlot = hasPose ? findNearestYawSlot(pose!.yaw, slots) : targetSlot;
+  const edgeRelaxed = Boolean(bucketSlot.isEdgeProfile || Math.abs(currentYaw) >= preset.yawMax - 12);
+  const minSharpness = edgeRelaxed ? CAPTURE16_AUTONOMOUS_SHARPNESS_EDGE : CAPTURE16_AUTONOMOUS_SHARPNESS_CORE;
+  const maxVelocity = edgeRelaxed ? CAPTURE16_MAX_VELOCITY_EDGE : CAPTURE16_MAX_VELOCITY_CORE;
+
+  const fallbackStats: PixelStats = {
+    laplacianVariance: faceMetrics?.laplacianVariance ?? 0,
+    meanLuma: faceMetrics?.meanLuma ?? 0,
+    clippedHighlights: faceMetrics?.overexposedRatio ?? 0,
+    clippedShadows: faceMetrics?.underexposedRatio ?? 1,
+    contrast: faceMetrics?.contrast ?? 0,
+    width: faceMetrics?.width ?? 0,
+    height: faceMetrics?.height ?? 0,
+  };
+  const { exposure, sharpness, tooDark, tooBright, lightingOk, sharpnessOk } = evaluateLighting(
+    fallbackStats,
+    minSharpness,
+    faceMetrics,
+  );
+  const expression = evaluateNeutralExpression(blendshapes, locale, { edgeRelaxed });
+  const vel = landmarkVelocity !== null && Number.isFinite(landmarkVelocity) ? Math.max(0, landmarkVelocity) : 0;
+  const motionOk = vel <= maxVelocity;
+  const stillness = clamp100(100 - (vel / Math.max(0.05, maxVelocity * 1.4)) * 100);
+
+  const faceOk = faceCount === 1 && box !== null && hasPose;
+  const framingOk = evaluateFraming(box, faceOk, edgeRelaxed);
+  const pitchOk = !hasPose || Math.abs(pose!.pitch) <= (edgeRelaxed ? 24 : 18);
+  const rollOk = !hasPose || Math.abs(pose!.roll) <= (edgeRelaxed ? 20 : 15);
+  const angleOk = faceOk && pitchOk && rollOk;
+
+  const yawProx = hasPose ? Math.max(0, 100 - Math.abs(pose!.yaw - bucketSlot.targetYawDeg) * 5.5) : 0;
+  const centeringScore = box ? clamp100(100 - (Math.hypot(box.centerX - 0.5, box.centerY - 0.5) / 0.45) * 100) : 0;
+  const framingScore = clamp100(0.6 * yawProx + 0.4 * centeringScore);
+
+  const frameQuality = clamp100(
+    0.32 * sharpness + 0.22 * exposure + 0.18 * stillness + 0.16 * framingScore + 0.12 * expression.score,
+  );
+
+  // Best-of-N capture decision: write empty slot immediately or upgrade unlocked slot with a better/sharper shot.
+  let shouldCaptureSlot: number | null = null;
+  let isUpgrade = false;
+  if (warmupDone && faceOk && framingOk && lightingOk && sharpnessOk && motionOk && expression.neutral && angleOk) {
+    const existing = capturedSlots[bucketSlot.index];
+    if (!existing) {
+      shouldCaptureSlot = bucketSlot.index;
+      isUpgrade = false;
+    } else if (!existing.locked) {
+      const betterOverall = frameQuality > existing.qualityScore + CAPTURE16_AUTONOMOUS_UPGRADE_DELTA;
+      const muchSharper = sharpness > (existing.sharpness ?? 0) + 5 && exposure >= 55;
+      if (betterOverall || muchSharper) {
+        shouldCaptureSlot = bucketSlot.index;
+        isUpgrade = true;
+      }
+    }
+  }
+
+  let waitingReason: Capture16WaitingReason;
+  let prompt: string;
+  if (allComplete) {
+    waitingReason = "done";
+    prompt = L("Scan complete — building your 3D model.", "Skan gotowy — przygotowuję model 3D.");
+  } else if (!warmupDone) {
+    waitingReason = "warmup";
+    prompt = L("Hold steady — adjusting camera focus & exposure…", "Stabilizowanie ostrości i ekspozycji…");
+  } else if (faceCount > 1) {
+    waitingReason = "multi-face";
+    prompt = L("Only one person in frame.", "Zostaw tylko jedną osobę w kadrze.");
+  } else if (!faceOk || !box) {
+    waitingReason = "no-face";
+    prompt = edgeRelaxed
+      ? L("Turn slightly back toward the oval.", "Cofnij głowę lekko w stronę owalu.")
+      : L("Place your face inside the oval.", "Umieść twarz wewnątrz owalu.");
+  } else if (!lightingOk) {
+    if (tooBright) {
+      waitingReason = "too-bright";
+      prompt = L("Too bright — turn away from the window.", "Za jasno — odwróć się od okna.");
+    } else if (tooDark) {
+      waitingReason = "too-dark";
+      prompt = L("Too dark — move to brighter light.", "Za ciemno — podejdź do światła.");
+    } else {
+      waitingReason = "lighting";
+      prompt = L("Even out the light on your face.", "Wyrównaj światło na twarzy.");
+    }
+  } else if (!motionOk) {
+    waitingReason = "moving-too-fast";
+    prompt = L("Turn slower — keep your phone steady.", "Obracaj wolniej — trzymaj telefon stabilnie.");
+  } else if (!sharpnessOk) {
+    waitingReason = "blurry";
+    prompt = L("Keep your phone steady — image is blurry.", "Trzymaj telefon stabilnie — obraz rozmyty.");
+  } else if (!framingOk) {
+    waitingReason = "framing";
+    prompt = box.clipped
+      ? L("Move slightly back from the camera.", "Odsuń telefon nieco dalej.")
+      : box.area < 0.04
+        ? L("Move a little closer.", "Podejdź nieco bliżej.")
+        : L("Center your face in the oval.", "Wyśrodkuj twarz w owalu.");
+  } else if (!expression.neutral && expression.prompt) {
+    waitingReason = "expression";
+    prompt = expression.prompt;
+  } else if (!pitchOk) {
+    waitingReason = "pitch";
+    prompt =
+      pose!.pitch > 0
+        ? L("Lower your chin slightly.", "Opuść lekko podbródek.")
+        : L("Raise your chin slightly.", "Unieś lekko podbródek.");
+  } else if (!rollOk) {
+    waitingReason = "roll";
+    prompt = L("Keep your head straight.", "Trzymaj głowę prosto.");
+  } else if (phase === "center") {
+    waitingReason = "hold-steady";
+    prompt = L("Look straight at the camera.", "Patrz prosto w kamerę.");
+  } else if (phase === "sweep-left") {
+    waitingReason = "turn-left";
+    prompt = L("Slowly turn your head to the left.", "Powoli obróć głowę w lewo.");
+  } else if (phase === "sweep-right") {
+    waitingReason = "turn-right";
+    prompt = L("Slowly turn your head to the right.", "Powoli obróć głowę w prawo.");
+  } else if (arrow === "left") {
+    waitingReason = "turn-left";
+    prompt = L(
+      `Fill gap on the left (${formatYawTarget(targetSlot.targetYawDeg)}).`,
+      `Uzupełnij ujęcie po lewej (${formatYawTarget(targetSlot.targetYawDeg)}).`,
+    );
+  } else if (arrow === "right") {
+    waitingReason = "turn-right";
+    prompt = L(
+      `Fill gap on the right (${formatYawTarget(targetSlot.targetYawDeg)}).`,
+      `Uzupełnij ujęcie po prawej (${formatYawTarget(targetSlot.targetYawDeg)}).`,
+    );
+  } else {
+    waitingReason = shouldCaptureSlot !== null ? "capturing" : "hold-steady";
+    prompt = L("Hold still for a moment.", "Zatrzymaj na chwilę.");
+  }
+
+  const turnHint: "left" | "right" | "hold" | "done" = arrow === "done" ? "done" : arrow === "center" ? "hold" : arrow;
+
+  return {
+    activeSlotIndex: targetSlot.index,
+    targetSlot,
+    matchedSlotIndex: angleOk ? bucketSlot.index : null,
+    shouldCaptureSlot,
+    isUpgrade,
+    profileAssisted: false,
+    edgeRelaxed,
+    requiredStableFrames: 1,
+    waitingReason,
+    frameQuality,
+    sharpness,
+    exposure,
+    expression,
+    checks: {
+      faceOk,
+      framingOk,
+      lightingOk,
+      sharpnessOk,
+      neutralOk: expression.neutral,
+      angleOk,
+    },
+    turnHint,
+    prompt,
+    completedCount,
+    allComplete,
+    phase,
+    arrow,
+    motionOk,
+    warmupDone,
+    qualityBreakdown: {
+      sharpness,
+      exposure,
+      stillness,
+      framing: framingScore,
+      expression: expression.score,
+    },
+    weakOrMissingSlots,
+  };
+}
+
 /** Computes a centered square crop inside any rectangular video or image frame. */
 export function computeCenterSquareCrop(width: number, height: number): { sx: number; sy: number; size: number } {
   const safeW = Math.max(0, width);
@@ -928,12 +1566,42 @@ export function computeCenterSquareCrop(width: number, height: number): { sx: nu
   };
 }
 
-/** Captures an unmirrored center-square `512×512` PNG blob directly from an active `<video>` element. */
+/**
+ * Computes a face-centered square crop with generous head/neck headroom inside any camera frame.
+ * Falls back to `computeCenterSquareCrop` when no face bounding box is available.
+ */
+export function computeFaceSquareCrop(
+  frameWidth: number,
+  frameHeight: number,
+  faceBox: GuidedFaceBox | null,
+  paddingFactor = 1.95,
+): { sx: number; sy: number; size: number } {
+  const safeW = Math.max(0, frameWidth);
+  const safeH = Math.max(0, frameHeight);
+  if (!faceBox || faceBox.width <= 0 || faceBox.height <= 0 || safeW <= 0 || safeH <= 0) {
+    return computeCenterSquareCrop(safeW, safeH);
+  }
+  const maxSquare = Math.min(safeW, safeH);
+  const boxW = faceBox.width * safeW;
+  const boxH = faceBox.height * safeH;
+  const desired = Math.max(boxW, boxH) * Math.max(1.2, paddingFactor);
+  const side = Math.round(Math.max(Math.min(maxSquare, 160), Math.min(maxSquare, desired)));
+
+  // Slight upward bias leaves clean space for hair/forehead plus jawline/neck.
+  const cx = faceBox.centerX * safeW;
+  const cy = (faceBox.centerY - faceBox.height * 0.06) * safeH;
+  const sx = Math.round(Math.max(0, Math.min(safeW - side, cx - side / 2)));
+  const sy = Math.round(Math.max(0, Math.min(safeH - side, cy - side / 2)));
+  return { sx, sy, size: side };
+}
+
+/** Captures an unmirrored square `512×512` PNG blob cropped around the detected face (or center fallback). */
 export async function captureVideoSquarePng(
   video: HTMLVideoElement,
   size = CAPTURE16_TARGET_SIZE,
+  faceBox?: GuidedFaceBox | null,
 ): Promise<{ blob: Blob; width: number; height: number }> {
-  const { sx, sy, size: cropSize } = computeCenterSquareCrop(video.videoWidth, video.videoHeight);
+  const { sx, sy, size: cropSize } = computeFaceSquareCrop(video.videoWidth, video.videoHeight, faceBox ?? null);
   if (cropSize <= 0) {
     throw new Error("Video frame is not ready yet.");
   }
@@ -992,6 +1660,7 @@ export interface Captured16Frame {
   readonly exposure: number;
   readonly source: Capture16Source;
   readonly capturedAt: number;
+  readonly sampleCount?: number;
   readonly locked?: boolean;
 }
 
@@ -1011,6 +1680,7 @@ export interface Capture16ManifestEntry {
   readonly sharpness: number;
   readonly exposure: number;
   readonly source: Capture16Source;
+  readonly sampleCount?: number;
   readonly capturedAt: string;
 }
 
@@ -1087,6 +1757,7 @@ export function buildCapture16Manifest(
         sharpness: frame.sharpness,
         exposure: frame.exposure,
         source: frame.source,
+        ...(frame.sampleCount !== undefined ? { sampleCount: frame.sampleCount } : {}),
         capturedAt: new Date(frame.capturedAt).toISOString(),
       };
     }),
