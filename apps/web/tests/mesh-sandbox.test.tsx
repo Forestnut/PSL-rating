@@ -293,7 +293,7 @@ describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
     expect(html).toContain('data-testid="sandbox-reset-camera"');
     expect(html).toContain('data-testid="sandbox-screenshot-btn"');
     expect(html).toContain("625");
-    expect(html).toContain("1,152");
+    expect(html).toContain((1152).toLocaleString());
   });
 
   it("renders MeshLabViewer error state gracefully for corrupted buffers", () => {

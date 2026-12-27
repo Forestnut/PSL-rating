@@ -30,6 +30,7 @@ import {
 } from "@/components/results/MeshLabViewer";
 import { parseMeshModel, type LoadedMeshModel } from "@/components/results/meshModelLoader";
 import { Button } from "@/components/ui/Button";
+import { FileInput } from "@/components/ui/Controls";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Badge } from "@/components/ui/Indicators";
 import { Callout, EmptyState, Panel, PanelHeader } from "@/components/ui/Surfaces";
@@ -395,28 +396,21 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
           void handleIncomingFiles(event.dataTransfer.files);
         }}
       >
-        <input
+        <FileInput
           ref={meshInputRef}
-          type="file"
+          variant="hidden"
           accept=".ply,.glb,.zip"
-          className="sr-only"
-          aria-label={L("Select .ply, .glb, or .zip file", "Wybierz plik .ply, .glb lub .zip")}
-          onChange={(event) => {
-            const files = event.target.files;
-            if (files) void handleIncomingFiles(files);
-            event.target.value = "";
-          }}
+          ariaLabel={L("Select .ply, .glb, or .zip file", "Wybierz plik .ply, .glb lub .zip")}
+          onFiles={(files) => void handleIncomingFiles(files)}
         />
-        <input
+        <FileInput
           ref={zipInputRef}
-          type="file"
+          variant="hidden"
           accept=".zip"
-          className="sr-only"
-          aria-label={L("Select 16-view .zip bundle", "Wybierz paczkę .zip (16 widoków)")}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
+          ariaLabel={L("Select 16-view .zip bundle", "Wybierz paczkę .zip (16 widoków)")}
+          onFiles={(files) => {
+            const file = files[0];
             if (file) void handleLoadZipFile(file);
-            event.target.value = "";
           }}
         />
 
@@ -517,7 +511,7 @@ export const MeshSandbox = ({ initialMesh = null, initialBundle = null }: MeshSa
             type="button"
             aria-label={L("Dismiss notice", "Zamknij powiadomienie")}
             onClick={() => setStatusNotice(null)}
-            className="focusring inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-good/80 hover:text-good"
+            className="focusring inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-good hover:bg-good/15"
           >
             <X className="h-3 w-3" aria-hidden />
           </button>
