@@ -1,11 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, type RouteObject } from "react-router";
+
+const mockLocaleState = vi.hoisted(() => ({
+  locale: "en" as "en" | "pl",
+}));
+
+vi.mock("@/lib/i18n", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/i18n")>();
+  return {
+    ...actual,
+    useLocale: () => mockLocaleState.locale,
+  };
+});
+
 import { MeshLabViewer } from "../src/components/results/MeshLabViewer";
 import { parseGlb, parseMeshModel, parsePly } from "../src/components/results/meshModelLoader";
 import { MeshSandbox } from "../src/components/sandbox/MeshSandbox";
 import { SIDEBAR_NAV, WORKSPACE_NAV } from "../src/components/layout/navigation";
-import * as i18n from "../src/lib/i18n";
 import {
   buildSampleHeadPly,
   buildScreenshotFilename,
@@ -227,7 +239,7 @@ describe("meshSandbox helpers", () => {
 describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    i18n.useLocaleStore.setState({ locale: "en", hydrated: false });
+    mockLocaleState.locale = "en";
   });
 
   it("mounts /preview/mesh-sandbox and /dev/mesh-sandbox without touching main navigation", () => {
@@ -251,7 +263,7 @@ describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
     expect(enHtml).toContain("16-view .zip inspector");
     expect(enHtml).toContain("Sample .ply");
 
-    i18n.useLocaleStore.setState({ locale: "pl", hydrated: true });
+    mockLocaleState.locale = "pl";
     const plHtml = renderToString(
       <MemoryRouter initialEntries={["/preview/mesh-sandbox"]}>
         <MeshSandboxPreviewPage />
