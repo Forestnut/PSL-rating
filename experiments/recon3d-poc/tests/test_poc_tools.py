@@ -191,6 +191,47 @@ class TestRunUVFaceFusion(unittest.TestCase):
         self.assertEqual(runner.extract_peak_vram_mb("log\n__UVFF_PEAK_VRAM_MB__=9412.5\n"), 9412.5)
         self.assertIsNone(runner.extract_peak_vram_mb("__UVFF_PEAK_VRAM_MB__=null\n"))
 
+    def test_weights_only_workaround_env_and_stream_logs(self) -> None:
+        env_default = runner.build_stage_env({"EXISTING": "1"}, strict_weights_only=False)
+        self.assertEqual(env_default["PYTHONUNBUFFERED"], "1")
+        self.assertEqual(env_default["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"], "1")
+        self.assertEqual(env_default["EXISTING"], "1")
+
+        env_strict = runner.build_stage_env({"TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD": "1"}, strict_weights_only=True)
+        self.assertEqual(env_strict["PYTHONUNBUFFERED"], "1")
+        self.assertNotIn("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", env_strict)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = (
+                "import os, sys\n"
+                "print('ENV_VAL=' + os.environ.get('TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD', 'unset'), flush=True)\n"
+                "print('__UVFF_PEAK_VRAM_MB__=1234.5', flush=True)\n"
+            )
+            tel = runner.execute_stage(
+                "preprocess",
+                [sys.executable, "-c", stub],
+                cwd=Path(tmp),
+                stream_logs=True,
+                strict_weights_only=False,
+            )
+            self.assertEqual(tel.exit_code, 0)
+            self.assertEqual(tel.peak_vram_mb, 1234.5)
+            self.assertFalse(tel.oom_detected)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            views = Path(tmp) / "views"
+            views.mkdir(parents=True)
+            self._create_fake_repo(repo, with_weights=True)
+            for i in range(16):
+                (views / f"{i:05d}.png").write_bytes(b"png")
+            rep_default = runner.run_preflight(repo, views_dir=views, stage="all")
+            self.assertTrue(rep_default.weights_only_workaround_enabled)
+            self.assertTrue(any("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1" in n for n in rep_default.notes))
+            rep_strict = runner.run_preflight(repo, views_dir=views, stage="all", strict_weights_only=True)
+            self.assertFalse(rep_strict.weights_only_workaround_enabled)
+            self.assertTrue(any("--strict-weights-only" in n for n in rep_strict.notes))
+
 
 class TestCompareGeometry(unittest.TestCase):
     def test_ply_readers_ascii_and_binary_le(self) -> None:
@@ -331,6 +372,13 @@ class TestColabNotebook(unittest.TestCase):
             "telemetry.json",
             "result.ply",
             "files.download",
+            "/kaggle/working/weights",
+            "symlink",
+            "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD",
+            "--stream-logs",
+            "/kaggle/input",
+            "bake_vertex_colors.py",
+            "result_colored.ply",
         ):
             self.assertIn(token, combined, f"Missing expected notebook token: {token}")
 

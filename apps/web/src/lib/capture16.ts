@@ -15,14 +15,70 @@ import { buildZipBlob } from "@/lib/zipArchive";
 
 export const CAPTURE16_COUNT = 16;
 export const CAPTURE16_TARGET_SIZE = 512;
-export const CAPTURE16_YAW_MIN = -64;
-export const CAPTURE16_YAW_MAX = 64;
-export const CAPTURE16_YAW_TOLERANCE_DEG = 6.5;
+export const CAPTURE16_YAW_MIN = -48;
+export const CAPTURE16_YAW_MAX = 48;
+export const CAPTURE16_YAW_TOLERANCE_DEG = 7.5;
 export const CAPTURE16_QUALITY_UPGRADE_DELTA = 6;
+export const CAPTURE16_STABLE_FRAMES_CORE = 2;
+export const CAPTURE16_STABLE_FRAMES_EDGE = 1;
+export const CAPTURE16_SHARPNESS_MIN_CORE = 18;
+export const CAPTURE16_SHARPNESS_MIN_EDGE = 11;
+export const CAPTURE16_SWEEP_DURATION_MS = 7500;
+export const CAPTURE16_SWEEP_UPGRADE_DELTA = 2;
 
 export type Capture16Phase = "left" | "front" | "right";
 export type Capture16Source = "auto" | "manual" | "upload";
+export type Capture16Mode = "step" | "sweep";
+export type Capture16YawPresetId = "standard" | "wide";
 export type ExpressionIssueId = "blink" | "mouth-open" | "smiling" | "raised-brows" | "pucker";
+export type Capture16WaitingReason =
+  | "done"
+  | "detector-unavailable"
+  | "no-face"
+  | "multi-face"
+  | "too-dark"
+  | "too-bright"
+  | "lighting"
+  | "blurry"
+  | "framing"
+  | "expression"
+  | "pitch"
+  | "roll"
+  | "turn-left"
+  | "turn-right"
+  | "hold-steady"
+  | "capturing";
+
+export interface Capture16YawPreset {
+  readonly id: Capture16YawPresetId;
+  readonly yawMin: number;
+  readonly yawMax: number;
+  readonly toleranceDeg: number;
+  readonly edgeToleranceDeg: number;
+  readonly labelEn: string;
+  readonly labelPl: string;
+}
+
+export const CAPTURE16_YAW_PRESETS: Readonly<Record<Capture16YawPresetId, Capture16YawPreset>> = {
+  standard: {
+    id: "standard",
+    yawMin: -48,
+    yawMax: 48,
+    toleranceDeg: 7.5,
+    edgeToleranceDeg: 10.5,
+    labelEn: "Standard ±48°",
+    labelPl: "Standard ±48°",
+  },
+  wide: {
+    id: "wide",
+    yawMin: -58,
+    yawMax: 58,
+    toleranceDeg: 8.0,
+    edgeToleranceDeg: 11.5,
+    labelEn: "Wide ±58°",
+    labelPl: "Szeroki ±58°",
+  },
+};
 
 export interface Capture16SlotSpec {
   readonly index: number;
@@ -32,6 +88,7 @@ export interface Capture16SlotSpec {
   readonly maxYawDeg: number;
   readonly maxPitchDeg: number;
   readonly maxRollDeg: number;
+  readonly isEdgeProfile: boolean;
   readonly phase: Capture16Phase;
   readonly labelEn: string;
   readonly labelPl: string;
@@ -51,22 +108,64 @@ function slotLabels(index: number): { phase: Capture16Phase; labelEn: string; la
   return { phase: "right", labelEn: "Right profile", labelPl: "Prawy profil" };
 }
 
-export const CAPTURE16_SLOTS: readonly Capture16SlotSpec[] = Array.from({ length: CAPTURE16_COUNT }, (_, index) => {
-  const span = CAPTURE16_YAW_MAX - CAPTURE16_YAW_MIN;
-  const targetYawDeg = Math.round((CAPTURE16_YAW_MIN + (span * index) / (CAPTURE16_COUNT - 1)) * 10) / 10;
-  const isEdgeProfile = index <= 1 || index >= CAPTURE16_COUNT - 2;
-  const labels = slotLabels(index);
+/** Builds 16 symmetric yaw slots for the selected range preset (`standard ±48°` or `wide ±58°`). */
+export function buildCapture16Slots(presetId: Capture16YawPresetId = "standard"): readonly Capture16SlotSpec[] {
+  const preset = CAPTURE16_YAW_PRESETS[presetId];
+  const span = preset.yawMax - preset.yawMin;
+  return Array.from({ length: CAPTURE16_COUNT }, (_, index) => {
+    const targetYawDeg = Math.round((preset.yawMin + (span * index) / (CAPTURE16_COUNT - 1)) * 10) / 10;
+    const isEdgeProfile = index <= 1 || index >= CAPTURE16_COUNT - 2;
+    const tol = isEdgeProfile ? preset.edgeToleranceDeg : preset.toleranceDeg;
+    // Open the outer edge bounds to ±85° so turning slightly past target never misses slot 0 or 15.
+    const minYawDeg = index === 0 ? -85 : Math.round((targetYawDeg - tol) * 10) / 10;
+    const maxYawDeg = index === CAPTURE16_COUNT - 1 ? 85 : Math.round((targetYawDeg + tol) * 10) / 10;
+    const labels = slotLabels(index);
+    return {
+      index,
+      filename: formatCapture16Filename(index),
+      targetYawDeg,
+      minYawDeg,
+      maxYawDeg,
+      maxPitchDeg: isEdgeProfile ? 24 : 18,
+      maxRollDeg: isEdgeProfile ? 20 : 14,
+      isEdgeProfile,
+      ...labels,
+    };
+  });
+}
+
+export const CAPTURE16_SLOTS: readonly Capture16SlotSpec[] = buildCapture16Slots("standard");
+
+export interface YawSmootherState {
+  readonly samples: readonly number[];
+  readonly emaYawDeg: number | null;
+}
+
+export function createYawSmootherState(): YawSmootherState {
+  return { samples: [], emaYawDeg: null };
+}
+
+/** Smooths live yaw with a rolling median (outlier rejection) followed by EMA. */
+export function pushYawSample(
+  state: YawSmootherState,
+  rawYawDeg: number,
+  options: { windowSize?: number; alpha?: number } = {},
+): { state: YawSmootherState; smoothedYawDeg: number | null } {
+  if (!Number.isFinite(rawYawDeg)) {
+    return { state, smoothedYawDeg: state.emaYawDeg };
+  }
+  const windowSize = Math.max(1, options.windowSize ?? 5);
+  const alpha = Math.max(0.05, Math.min(1, options.alpha ?? 0.42));
+  const nextSamples = [...state.samples.slice(-(windowSize - 1)), rawYawDeg];
+  const sorted = [...nextSamples].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) * 0.5;
+  const emaYawDeg = state.emaYawDeg === null ? median : state.emaYawDeg + alpha * (median - state.emaYawDeg);
   return {
-    index,
-    filename: formatCapture16Filename(index),
-    targetYawDeg,
-    minYawDeg: Math.round((targetYawDeg - CAPTURE16_YAW_TOLERANCE_DEG) * 10) / 10,
-    maxYawDeg: Math.round((targetYawDeg + CAPTURE16_YAW_TOLERANCE_DEG) * 10) / 10,
-    maxPitchDeg: isEdgeProfile ? 20 : 16,
-    maxRollDeg: isEdgeProfile ? 16 : 12,
-    ...labels,
+    state: { samples: nextSamples, emaYawDeg },
+    smoothedYawDeg: Math.round(emaYawDeg * 100) / 100,
   };
-});
+}
 
 export interface NeutralExpressionEvaluation {
   readonly neutral: boolean;
@@ -79,18 +178,18 @@ function expressionPromptFor(issue: ExpressionIssueId, locale: Locale): string {
   switch (issue) {
     case "blink":
       return pickLocale(locale, {
-        en: "Keep your eyes open and relaxed.",
-        pl: "Otwórz oczy i patrz spokojnie.",
+        en: "Keep your eyes open.",
+        pl: "Otwórz oczy.",
       });
     case "mouth-open":
       return pickLocale(locale, {
-        en: "Close your mouth for a neutral expression.",
-        pl: "Zamknij usta (neutralna mina).",
+        en: "Close your mouth.",
+        pl: "Zamknij usta.",
       });
     case "smiling":
       return pickLocale(locale, {
-        en: "Relax your face — keep a neutral expression (no smile).",
-        pl: "Utrzymaj neutralną minę — nie uśmiechaj się.",
+        en: "Keep a neutral expression.",
+        pl: "Utrzymaj neutralną minę.",
       });
     case "raised-brows":
       return pickLocale(locale, {
@@ -109,28 +208,34 @@ function expressionPromptFor(issue: ExpressionIssueId, locale: Locale): string {
 export function evaluateNeutralExpression(
   blendshapes: Readonly<Record<string, number>> | undefined,
   locale: Locale = "en",
+  options: { edgeRelaxed?: boolean } = {},
 ): NeutralExpressionEvaluation {
   if (!blendshapes) {
     return { neutral: true, issues: [], score: 80, prompt: null };
   }
+  const edge = Boolean(options.edgeRelaxed);
   const issues: ExpressionIssueId[] = [];
-  if ((blendshapes.eyeBlinkLeft ?? 0) > 0.52 || (blendshapes.eyeBlinkRight ?? 0) > 0.52) {
+  const blinkL = blendshapes.eyeBlinkLeft ?? 0;
+  const blinkR = blendshapes.eyeBlinkRight ?? 0;
+  if (edge ? blinkL > 0.62 && blinkR > 0.62 : blinkL > 0.52 || blinkR > 0.52) {
     issues.push("blink");
   }
-  if ((blendshapes.jawOpen ?? 0) > 0.22) {
+  if ((blendshapes.jawOpen ?? 0) > (edge ? 0.26 : 0.22)) {
     issues.push("mouth-open");
   }
-  if ((blendshapes.mouthSmileLeft ?? 0) > 0.4 || (blendshapes.mouthSmileRight ?? 0) > 0.4) {
+  const smileThr = edge ? 0.52 : 0.4;
+  if ((blendshapes.mouthSmileLeft ?? 0) > smileThr || (blendshapes.mouthSmileRight ?? 0) > smileThr) {
     issues.push("smiling");
   }
   if (
-    (blendshapes.browInnerUp ?? 0) > 0.45 ||
-    (blendshapes.browOuterUpLeft ?? 0) > 0.5 ||
-    (blendshapes.browOuterUpRight ?? 0) > 0.5
+    !edge &&
+    ((blendshapes.browInnerUp ?? 0) > 0.45 ||
+      (blendshapes.browOuterUpLeft ?? 0) > 0.5 ||
+      (blendshapes.browOuterUpRight ?? 0) > 0.5)
   ) {
     issues.push("raised-brows");
   }
-  if ((blendshapes.mouthPucker ?? 0) > 0.4) {
+  if ((blendshapes.mouthPucker ?? 0) > (edge ? 0.52 : 0.4)) {
     issues.push("pucker");
   }
   const score = Math.max(0, Math.min(100, 100 - issues.length * 28));
@@ -144,6 +249,7 @@ export function evaluateNeutralExpression(
 
 export interface Capture16SlotSummary {
   qualityScore: number;
+  sharpness?: number;
   locked?: boolean;
 }
 
@@ -157,6 +263,9 @@ export interface Capture16FrameInput {
   focusedSlotIndex?: number | null;
   recentYawDeg?: number | null;
   detectorAvailable?: boolean;
+  yawPreset?: Capture16YawPresetId;
+  /** Number of consecutive ready frames observed for the matched slot (omit for stateless checks). */
+  consecutiveStableFrames?: number;
   locale?: Locale;
 }
 
@@ -176,6 +285,9 @@ export interface Capture16Evaluation {
   readonly shouldCaptureSlot: number | null;
   readonly isUpgrade: boolean;
   readonly profileAssisted: boolean;
+  readonly edgeRelaxed: boolean;
+  readonly requiredStableFrames: number;
+  readonly waitingReason: Capture16WaitingReason;
   readonly frameQuality: number;
   readonly sharpness: number;
   readonly exposure: number;
@@ -194,6 +306,7 @@ function clamp100(value: number): number {
 function resolveSlotCounts(
   capturedSlots: Readonly<Record<number, Capture16SlotSummary | undefined>>,
   focusedSlotIndex: number | null | undefined,
+  slots: readonly Capture16SlotSpec[],
 ): { completedCount: number; allComplete: boolean; activeSlotIndex: number; targetSlot: Capture16SlotSpec } {
   let completedCount = 0;
   let firstMissing = -1;
@@ -215,7 +328,7 @@ function resolveSlotCounts(
     completedCount,
     allComplete,
     activeSlotIndex,
-    targetSlot: CAPTURE16_SLOTS[activeSlotIndex]!,
+    targetSlot: slots[activeSlotIndex]!,
   };
 }
 
@@ -228,7 +341,10 @@ function slotLabel(slot: Capture16SlotSpec, locale: Locale): string {
   return pickLocale(locale, { en: slot.labelEn, pl: slot.labelPl });
 }
 
-function evaluateLighting(stats: PixelStats): {
+function evaluateLighting(
+  stats: PixelStats,
+  minSharpness = CAPTURE16_SHARPNESS_MIN_CORE,
+): {
   exposure: number;
   sharpness: number;
   tooDark: boolean;
@@ -238,16 +354,18 @@ function evaluateLighting(stats: PixelStats): {
 } {
   const exposure = exposureScore(stats.meanLuma, stats.clippedHighlights, stats.clippedShadows);
   const sharpness = sharpnessScore(stats.laplacianVariance);
-  const tooDark = stats.meanLuma < 50;
-  const tooBright = stats.meanLuma > 220 || stats.clippedHighlights > 0.25;
-  const lightingOk = !tooDark && !tooBright && exposure >= 42;
-  const sharpnessOk = sharpness >= 20;
+  const tooDark = stats.meanLuma < 46;
+  const tooBright = stats.meanLuma > 224 || stats.clippedHighlights > 0.28;
+  const lightingOk = !tooDark && !tooBright && exposure >= 38;
+  const sharpnessOk = sharpness >= minSharpness;
   return { exposure, sharpness, tooDark, tooBright, lightingOk, sharpnessOk };
 }
 
 function matchPoseToSlot(
   pose: HeadPose,
   focusedSlotIndex: number | null | undefined,
+  slots: readonly Capture16SlotSpec[],
+  options: { pitchAllowanceBonus?: number; rollAllowanceBonus?: number } = {},
 ): { matchedSlotIndex: number | null; yawError: number } {
   if (!Number.isFinite(pose.yaw) || !Number.isFinite(pose.pitch) || !Number.isFinite(pose.roll)) {
     return { matchedSlotIndex: null, yawError: Infinity };
@@ -258,15 +376,18 @@ function matchPoseToSlot(
     Number.isInteger(focusedSlotIndex) &&
     focusedSlotIndex >= 0 &&
     focusedSlotIndex < CAPTURE16_COUNT
-      ? [CAPTURE16_SLOTS[focusedSlotIndex]!]
-      : CAPTURE16_SLOTS;
+      ? [slots[focusedSlotIndex]!]
+      : slots;
+
+  const pitchBonus = options.pitchAllowanceBonus ?? 0;
+  const rollBonus = options.rollAllowanceBonus ?? 0;
 
   let bestIdx: number | null = null;
   let bestErr = Infinity;
   for (const slot of candidates) {
     if (pose.yaw < slot.minYawDeg || pose.yaw > slot.maxYawDeg) continue;
-    if (Math.abs(pose.pitch) > slot.maxPitchDeg) continue;
-    if (Math.abs(pose.roll) > slot.maxRollDeg) continue;
+    if (Math.abs(pose.pitch) > slot.maxPitchDeg + pitchBonus) continue;
+    if (Math.abs(pose.roll) > slot.maxRollDeg + rollBonus) continue;
     const err = Math.abs(pose.yaw - slot.targetYawDeg);
     if (err < bestErr) {
       bestErr = err;
@@ -276,12 +397,39 @@ function matchPoseToSlot(
   return { matchedSlotIndex: bestIdx, yawError: bestErr };
 }
 
+function evaluateFraming(box: GuidedFaceBox | null, faceOk: boolean, edgeRelaxed: boolean): boolean {
+  if (!faceOk || !box) return false;
+  if (edgeRelaxed) {
+    return (
+      box.area >= 0.025 &&
+      box.area <= 0.82 &&
+      box.centerX >= 0.1 &&
+      box.centerX <= 0.9 &&
+      box.centerY >= 0.12 &&
+      box.centerY <= 0.88
+    );
+  }
+  return (
+    !box.clipped &&
+    box.area >= 0.04 &&
+    box.area <= 0.75 &&
+    box.centerX >= 0.18 &&
+    box.centerX <= 0.82 &&
+    box.centerY >= 0.18 &&
+    box.centerY <= 0.82
+  );
+}
+
 /**
- * Evaluates one live video frame against the 16-slot guided sweep (`-64°` left -> `0°` front -> `+64°` right).
+ * Evaluates one live video frame against the 16-slot guided sweep (`-48°` default or `-58°` wide preset).
  */
 export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Evaluation {
   const locale: Locale = input.locale ?? "en";
   const L = <T>(en: T, pl: T): T => pickLocale(locale, { en, pl });
+  const presetId: Capture16YawPresetId = input.yawPreset ?? "standard";
+  const preset = CAPTURE16_YAW_PRESETS[presetId];
+  const slots = presetId === "standard" ? CAPTURE16_SLOTS : buildCapture16Slots(presetId);
+
   const {
     faceCount,
     box,
@@ -292,29 +440,41 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
     focusedSlotIndex = null,
     recentYawDeg = null,
     detectorAvailable = true,
+    consecutiveStableFrames,
   } = input;
 
   const { completedCount, allComplete, activeSlotIndex, targetSlot } = resolveSlotCounts(
     capturedSlots,
     focusedSlotIndex,
+    slots,
   );
-  const { exposure, sharpness, tooDark, tooBright, lightingOk, sharpnessOk } = evaluateLighting(stats);
-  const expression = evaluateNeutralExpression(blendshapes, locale);
 
-  // Profile-lock assist when MediaPipe drops landmarks at extreme profile yaw (±50°+).
-  const isEdgeTarget = activeSlotIndex === 0 || activeSlotIndex === CAPTURE16_COUNT - 1;
+  const { matchedSlotIndex } = pose ? matchPoseToSlot(pose, focusedSlotIndex, slots) : { matchedSlotIndex: null };
+  const matchedSlot = matchedSlotIndex !== null ? slots[matchedSlotIndex]! : null;
+  const nearExtremeYaw = pose !== null && Number.isFinite(pose.yaw) && Math.abs(pose.yaw) >= preset.yawMax - 12;
+  const edgeRelaxed = Boolean(targetSlot.isEdgeProfile || matchedSlot?.isEdgeProfile || nearExtremeYaw);
+  const minSharpness = edgeRelaxed ? CAPTURE16_SHARPNESS_MIN_EDGE : CAPTURE16_SHARPNESS_MIN_CORE;
+  const requiredStableFrames = edgeRelaxed ? CAPTURE16_STABLE_FRAMES_EDGE : CAPTURE16_STABLE_FRAMES_CORE;
+
+  const { exposure, sharpness, tooDark, tooBright, lightingOk, sharpnessOk } = evaluateLighting(stats, minSharpness);
+  const expression = evaluateNeutralExpression(blendshapes, locale, { edgeRelaxed });
+
+  // Profile-lock assist when MediaPipe drops landmarks near extreme profile yaw (slots 0, 1, 14, 15).
+  const assistThreshold = Math.max(30, preset.yawMax - 14);
+  const isLeftAssist =
+    targetSlot.index <= 1 && recentYawDeg !== null && Number.isFinite(recentYawDeg) && recentYawDeg <= -assistThreshold;
+  const isRightAssist =
+    targetSlot.index >= CAPTURE16_COUNT - 2 &&
+    recentYawDeg !== null &&
+    Number.isFinite(recentYawDeg) &&
+    recentYawDeg >= assistThreshold;
   const crossedEdge =
-    !allComplete || focusedSlotIndex === activeSlotIndex
-      ? isEdgeTarget &&
-        faceCount === 0 &&
-        recentYawDeg !== null &&
-        Number.isFinite(recentYawDeg) &&
-        (activeSlotIndex === 0 ? recentYawDeg <= -50 : recentYawDeg >= 50)
-      : false;
+    (!allComplete || focusedSlotIndex === activeSlotIndex) && faceCount === 0 && (isLeftAssist || isRightAssist);
 
   if (crossedEdge && (!capturedSlots[activeSlotIndex] || focusedSlotIndex === activeSlotIndex)) {
-    const frameQuality = clamp100(0.55 * sharpness + 0.45 * exposure);
-    const ready = lightingOk && sharpnessOk;
+    const edgeLighting = evaluateLighting(stats, CAPTURE16_SHARPNESS_MIN_EDGE);
+    const frameQuality = clamp100(0.55 * edgeLighting.sharpness + 0.45 * edgeLighting.exposure);
+    const ready = edgeLighting.lightingOk && edgeLighting.sharpnessOk;
     return {
       activeSlotIndex,
       targetSlot,
@@ -322,27 +482,30 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
       shouldCaptureSlot: ready ? activeSlotIndex : null,
       isUpgrade: Boolean(capturedSlots[activeSlotIndex]),
       profileAssisted: true,
+      edgeRelaxed: true,
+      requiredStableFrames: CAPTURE16_STABLE_FRAMES_EDGE,
+      waitingReason: ready ? "capturing" : !edgeLighting.lightingOk ? "lighting" : "blurry",
       frameQuality,
-      sharpness,
-      exposure,
+      sharpness: edgeLighting.sharpness,
+      exposure: edgeLighting.exposure,
       expression,
       checks: {
         faceOk: true,
         framingOk: true,
-        lightingOk,
-        sharpnessOk,
+        lightingOk: edgeLighting.lightingOk,
+        sharpnessOk: edgeLighting.sharpnessOk,
         neutralOk: true,
         angleOk: true,
       },
       turnHint: "hold",
       prompt: ready
         ? L(
-            `Profile captured (${formatYawTarget(targetSlot.targetYawDeg)}) — hold steady.`,
-            `Profil uchwycony (${formatYawTarget(targetSlot.targetYawDeg)}) — trzymaj chwilę.`,
+            `Profile captured (${formatYawTarget(targetSlot.targetYawDeg)}).`,
+            `Profil uchwycony (${formatYawTarget(targetSlot.targetYawDeg)}).`,
           )
-        : !lightingOk
-          ? L("Improve lighting on your face.", "Popraw oświetlenie twarzy.")
-          : L("Hold steady — image looks blurry.", "Nie ruszaj się — obraz jest rozmyty."),
+        : !edgeLighting.lightingOk
+          ? L("Add even light on your face.", "Doświetl równomiernie twarz.")
+          : L("Hold still for a moment.", "Zatrzymaj na chwilę."),
       completedCount,
       allComplete,
     };
@@ -356,6 +519,9 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
       shouldCaptureSlot: null,
       isUpgrade: false,
       profileAssisted: false,
+      edgeRelaxed,
+      requiredStableFrames,
+      waitingReason: "detector-unavailable",
       frameQuality: clamp100(0.55 * sharpness + 0.45 * exposure),
       sharpness,
       exposure,
@@ -370,8 +536,8 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
       },
       turnHint: allComplete && focusedSlotIndex == null ? "done" : "hold",
       prompt: L(
-        `Tracker unavailable — position for ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}) and tap Capture.`,
-        `Śledzenie niedostępne — ustaw ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}) i kliknij Zrób klatkę.`,
+        `Tracker unavailable — tap Capture for ${slotLabel(targetSlot, locale)}.`,
+        `Śledzenie niedostępne — kliknij Zrób klatkę (${slotLabel(targetSlot, locale)}).`,
       ),
       completedCount,
       allComplete,
@@ -379,31 +545,26 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
   }
 
   const faceOk = faceCount === 1 && box !== null;
-  const framingOk =
-    faceOk &&
-    !box.clipped &&
-    box.area >= 0.04 &&
-    box.area <= 0.75 &&
-    box.centerX >= 0.18 &&
-    box.centerX <= 0.82 &&
-    box.centerY >= 0.18 &&
-    box.centerY <= 0.82;
-
-  const { matchedSlotIndex } = pose ? matchPoseToSlot(pose, focusedSlotIndex) : { matchedSlotIndex: null };
+  const framingOk = evaluateFraming(box, faceOk, edgeRelaxed);
   const angleOk = faceOk && matchedSlotIndex !== null;
 
-  const qualityRefSlot = matchedSlotIndex !== null ? CAPTURE16_SLOTS[matchedSlotIndex]! : targetSlot;
+  const qualityRefSlot = matchedSlot ?? targetSlot;
+  const refTol = qualityRefSlot.isEdgeProfile ? preset.edgeToleranceDeg : preset.toleranceDeg;
   const yawProx = pose
-    ? Math.max(0, 100 - (Math.abs(pose.yaw - qualityRefSlot.targetYawDeg) / CAPTURE16_YAW_TOLERANCE_DEG) * 45)
+    ? Math.max(0, 100 - (Math.abs(pose.yaw - qualityRefSlot.targetYawDeg) / Math.max(1, refTol)) * 42)
     : 0;
-  const levelScore = pose ? Math.max(0, 100 - Math.abs(pose.pitch) * 2.4 - Math.abs(pose.roll) * 2.6) : 0;
+  const levelScore = pose ? Math.max(0, 100 - Math.abs(pose.pitch) * 2.2 - Math.abs(pose.roll) * 2.4) : 0;
   const frameQuality = clamp100(
     0.4 * yawProx + 0.15 * levelScore + 0.25 * sharpness + 0.1 * exposure + 0.1 * expression.score,
   );
 
+  const readyToCapture =
+    faceOk && framingOk && lightingOk && sharpnessOk && expression.neutral && matchedSlotIndex !== null;
+  const stableOk = consecutiveStableFrames === undefined || consecutiveStableFrames >= requiredStableFrames;
+
   let shouldCaptureSlot: number | null = null;
   let isUpgrade = false;
-  if (faceOk && framingOk && lightingOk && sharpnessOk && expression.neutral && matchedSlotIndex !== null) {
+  if (readyToCapture && stableOk && matchedSlotIndex !== null) {
     const existing = capturedSlots[matchedSlotIndex];
     if (!existing) {
       shouldCaptureSlot = matchedSlotIndex;
@@ -429,70 +590,75 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
     }
   }
 
+  let waitingReason: Capture16WaitingReason;
   let prompt: string;
   if (allComplete && focusedSlotIndex == null) {
-    prompt = L(
-      "All 16 frames captured! Review the grid or export ZIP.",
-      "Wszystkie 16 klatek gotowe! Sprawdź podgląd lub wyeksportuj ZIP.",
-    );
+    waitingReason = "done";
+    prompt = L("All 16 frames ready — export ZIP.", "Wszystkie 16 klatek gotowe — wyeksportuj ZIP.");
   } else if (faceCount > 1) {
-    prompt = L("Keep only one person in the frame.", "W kadrze powinna być jedna osoba.");
+    waitingReason = "multi-face";
+    prompt = L("Keep only one person in frame.", "Zostaw tylko jedną osobę w kadrze.");
   } else if (!faceOk || !box) {
-    prompt = L(
-      `Place your face inside the oval — start with ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}).`,
-      `Umieść twarz w owalu — cel: ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}).`,
-    );
+    waitingReason = "no-face";
+    prompt = edgeRelaxed
+      ? L("Turn slightly back into the oval.", "Cofnij głowę lekko w stronę owalu.")
+      : L("Place your face inside the oval.", "Umieść twarz wewnątrz owalu.");
   } else if (!lightingOk) {
-    prompt = tooDark
-      ? L("Move to brighter, even light.", "Przejdź w jaśniejsze, równe światło.")
-      : tooBright
-        ? L("Too bright — avoid harsh backlight.", "Za jasno — unikaj mocnego światła z tyłu.")
-        : L("Even out the lighting on your face.", "Wyrównaj oświetlenie twarzy.");
+    if (tooDark) {
+      waitingReason = "too-dark";
+      prompt = L("Move to brighter light.", "Przejdź w jaśniejsze światło.");
+    } else if (tooBright) {
+      waitingReason = "too-bright";
+      prompt = L("Avoid harsh backlight.", "Unikaj mocnego światła z tyłu.");
+    } else {
+      waitingReason = "lighting";
+      prompt = L("Even out the lighting.", "Wyrównaj oświetlenie twarzy.");
+    }
   } else if (!sharpnessOk) {
-    prompt = L("Turn more slowly — frame is blurry.", "Obracaj głowę wolniej — obraz rozmyty.");
+    waitingReason = "blurry";
+    prompt = L("Hold still for a moment.", "Zatrzymaj na chwilę.");
   } else if (!framingOk) {
+    waitingReason = "framing";
     prompt = box.clipped
-      ? L("Step back slightly so your whole face fits.", "Odsuń się nieco, aby cała twarz była w kadrze.")
+      ? L("Step back slightly.", "Odsuń się nieco dalej.")
       : box.area < 0.04
         ? L("Move a little closer.", "Podejdź nieco bliżej.")
         : box.area > 0.75
           ? L("Step back slightly.", "Odsuń się nieco dalej.")
-          : L("Center your face inside the oval.", "Wyśrodkuj twarz w owalu.");
+          : L("Center your face in the oval.", "Wyśrodkuj twarz w owalu.");
   } else if (!expression.neutral && expression.prompt) {
+    waitingReason = "expression";
     prompt = expression.prompt;
   } else if (shouldCaptureSlot !== null) {
-    const slot = CAPTURE16_SLOTS[shouldCaptureSlot]!;
+    waitingReason = "capturing";
+    const slot = slots[shouldCaptureSlot]!;
     prompt = isUpgrade
-      ? L(
-          `Sharpening slot ${slot.index + 1}/16 (${formatYawTarget(slot.targetYawDeg)})…`,
-          `Poprawiam klatkę ${slot.index + 1}/16 (${formatYawTarget(slot.targetYawDeg)})…`,
-        )
+      ? L(`Sharpening slot ${slot.index + 1}/16.`, `Poprawiam klatkę ${slot.index + 1}/16.`)
       : L(
-          `Capturing ${slot.index + 1}/16 — ${slotLabel(slot, locale)} (${formatYawTarget(slot.targetYawDeg)})…`,
-          `Zapisuję ${slot.index + 1}/16 — ${slotLabel(slot, locale)} (${formatYawTarget(slot.targetYawDeg)})…`,
+          `Captured ${slot.index + 1}/16 (${formatYawTarget(slot.targetYawDeg)}).`,
+          `Zapisuję ${slot.index + 1}/16 (${formatYawTarget(slot.targetYawDeg)}).`,
         );
+  } else if (readyToCapture && !stableOk) {
+    waitingReason = "hold-steady";
+    prompt = L("Hold still for a moment.", "Zatrzymaj na chwilę.");
   } else if (pose && Math.abs(pose.pitch) > targetSlot.maxPitchDeg) {
+    waitingReason = "pitch";
     prompt =
       pose.pitch > 0
         ? L("Lower your chin slightly.", "Opuść lekko podbródek.")
         : L("Raise your chin slightly.", "Unieś lekko podbródek.");
   } else if (pose && Math.abs(pose.roll) > targetSlot.maxRollDeg) {
-    prompt = L("Keep your head level.", "Trzymaj głowę prosto (nie przechylaj na bok).");
+    waitingReason = "roll";
+    prompt = L("Keep your head level.", "Wyprostuj głowę.");
   } else if (turnHint === "left") {
-    prompt = L(
-      `Slowly turn left toward ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}).`,
-      `Powoli obróć głowę w lewo → ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}).`,
-    );
+    waitingReason = "turn-left";
+    prompt = L("Turn slightly left.", "Obróć lekko w lewo.");
   } else if (turnHint === "right") {
-    prompt = L(
-      `Slowly turn right toward ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}).`,
-      `Powoli obróć głowę w prawo → ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}).`,
-    );
+    waitingReason = "turn-right";
+    prompt = L("Turn slightly right.", "Obróć lekko w prawo.");
   } else {
-    prompt = L(
-      `Hold steady for ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}).`,
-      `Trzymaj spokojnie: ${slotLabel(targetSlot, locale)} (${formatYawTarget(targetSlot.targetYawDeg)}).`,
-    );
+    waitingReason = "hold-steady";
+    prompt = L("Hold still for a moment.", "Zatrzymaj na chwilę.");
   }
 
   return {
@@ -502,6 +668,235 @@ export function evaluateCapture16Frame(input: Capture16FrameInput): Capture16Eva
     shouldCaptureSlot,
     isUpgrade,
     profileAssisted: false,
+    edgeRelaxed,
+    requiredStableFrames,
+    waitingReason,
+    frameQuality,
+    sharpness,
+    exposure,
+    expression,
+    checks: {
+      faceOk,
+      framingOk,
+      lightingOk,
+      sharpnessOk,
+      neutralOk: expression.neutral,
+      angleOk,
+    },
+    turnHint,
+    prompt,
+    completedCount,
+    allComplete,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Guided Sweep Mode ("Płynny obrót")
+// ---------------------------------------------------------------------------
+
+export interface GuidedSweepProgress {
+  readonly progress: number;
+  readonly remainingMs: number;
+  readonly guideYawDeg: number;
+  readonly finished: boolean;
+}
+
+/** Computes moving guide angle from left (`yawMin`) through center (`0°`) to right (`yawMax`). */
+export function computeGuidedSweepProgress(
+  elapsedMs: number,
+  yawPreset: Capture16YawPresetId = "standard",
+  durationMs = CAPTURE16_SWEEP_DURATION_MS,
+): GuidedSweepProgress {
+  const preset = CAPTURE16_YAW_PRESETS[yawPreset];
+  const safeDuration = Math.max(1000, durationMs);
+  const clampedElapsed = Math.max(0, Math.min(safeDuration, elapsedMs));
+  const progress = clampedElapsed / safeDuration;
+  const guideYawDeg = Math.round((preset.yawMin + (preset.yawMax - preset.yawMin) * progress) * 10) / 10;
+  return {
+    progress,
+    remainingMs: Math.max(0, safeDuration - clampedElapsed),
+    guideYawDeg,
+    finished: clampedElapsed >= safeDuration,
+  };
+}
+
+/** Maps any finite yaw angle to the closest of the 16 yaw buckets. */
+export function findNearestYawSlot(yawDeg: number, slots: readonly Capture16SlotSpec[]): Capture16SlotSpec {
+  let best = slots[0]!;
+  let bestErr = Infinity;
+  for (const slot of slots) {
+    const err = Math.abs(yawDeg - slot.targetYawDeg);
+    if (err < bestErr) {
+      bestErr = err;
+      best = slot;
+    }
+  }
+  return best;
+}
+
+export interface Capture16SweepFrameInput {
+  faceCount: number;
+  box: GuidedFaceBox | null;
+  pose: HeadPose | null;
+  stats: PixelStats;
+  blendshapes?: Readonly<Record<string, number>>;
+  capturedSlots: Readonly<Record<number, Capture16SlotSummary | undefined>>;
+  recentYawDeg?: number | null;
+  yawPreset?: Capture16YawPresetId;
+  sweepGuideYawDeg?: number | null;
+  locale?: Locale;
+}
+
+/**
+ * Evaluates a frame during continuous Guided Sweep mode (`left -> center -> right`),
+ * automatically filling and upgrading each of the 16 yaw buckets with the sharpest frame.
+ */
+export function evaluateGuidedSweepFrame(input: Capture16SweepFrameInput): Capture16Evaluation {
+  const locale: Locale = input.locale ?? "en";
+  const L = <T>(en: T, pl: T): T => pickLocale(locale, { en, pl });
+  const presetId: Capture16YawPresetId = input.yawPreset ?? "standard";
+  const preset = CAPTURE16_YAW_PRESETS[presetId];
+  const slots = presetId === "standard" ? CAPTURE16_SLOTS : buildCapture16Slots(presetId);
+
+  const {
+    faceCount,
+    box,
+    pose,
+    stats,
+    blendshapes,
+    capturedSlots,
+    recentYawDeg = null,
+    sweepGuideYawDeg = null,
+  } = input;
+  const { completedCount, allComplete } = resolveSlotCounts(capturedSlots, null, slots);
+
+  const { exposure, sharpness, tooDark, tooBright, lightingOk, sharpnessOk } = evaluateLighting(stats, 10);
+  const expression = evaluateNeutralExpression(blendshapes, locale, { edgeRelaxed: true });
+
+  const guideSlot = sweepGuideYawDeg !== null ? findNearestYawSlot(sweepGuideYawDeg, slots) : null;
+  const hasPose =
+    pose !== null && Number.isFinite(pose.yaw) && Number.isFinite(pose.pitch) && Number.isFinite(pose.roll);
+
+  // Assist outer edge slots when landmarks drop near extreme yaw during the sweep.
+  const assistThreshold = Math.max(30, preset.yawMax - 14);
+  if (
+    faceCount === 0 &&
+    recentYawDeg !== null &&
+    Number.isFinite(recentYawDeg) &&
+    Math.abs(recentYawDeg) >= assistThreshold
+  ) {
+    const assistSlot = recentYawDeg < 0 ? slots[0]! : slots[CAPTURE16_COUNT - 1]!;
+    const existing = capturedSlots[assistSlot.index];
+    const frameQuality = clamp100(0.6 * sharpness + 0.4 * exposure);
+    const shouldWrite =
+      lightingOk &&
+      sharpnessOk &&
+      !existing?.locked &&
+      (!existing || frameQuality > existing.qualityScore + CAPTURE16_SWEEP_UPGRADE_DELTA);
+    return {
+      activeSlotIndex: assistSlot.index,
+      targetSlot: guideSlot ?? assistSlot,
+      matchedSlotIndex: lightingOk && sharpnessOk ? assistSlot.index : null,
+      shouldCaptureSlot: shouldWrite ? assistSlot.index : null,
+      isUpgrade: Boolean(existing),
+      profileAssisted: true,
+      edgeRelaxed: true,
+      requiredStableFrames: 1,
+      waitingReason: shouldWrite ? "capturing" : "turn-right",
+      frameQuality,
+      sharpness,
+      exposure,
+      expression,
+      checks: { faceOk: true, framingOk: true, lightingOk, sharpnessOk, neutralOk: true, angleOk: true },
+      turnHint: recentYawDeg < 0 ? "right" : "left",
+      prompt: shouldWrite
+        ? L("Edge captured — keep rotating smoothly.", "Profil złapany — obracaj się płynnie dalej.")
+        : L("Rotate smoothly across the arc.", "Obracaj głowę płynnie po łuku."),
+      completedCount,
+      allComplete,
+    };
+  }
+
+  const faceOk = faceCount === 1 && box !== null && hasPose;
+  const framingOk = evaluateFraming(box, faceOk, true);
+  const bucketSlot = hasPose ? findNearestYawSlot(pose!.yaw, slots) : (guideSlot ?? slots[0]!);
+  const pitchOk = !hasPose || Math.abs(pose!.pitch) <= 26;
+  const rollOk = !hasPose || Math.abs(pose!.roll) <= 22;
+  const angleOk = faceOk && pitchOk && rollOk;
+
+  const yawProx = hasPose ? Math.max(0, 100 - Math.abs(pose!.yaw - bucketSlot.targetYawDeg) * 5) : 0;
+  const frameQuality = clamp100(0.3 * yawProx + 0.45 * sharpness + 0.15 * exposure + 0.1 * expression.score);
+
+  let shouldCaptureSlot: number | null = null;
+  let isUpgrade = false;
+  if (faceOk && framingOk && lightingOk && sharpnessOk && expression.neutral && angleOk) {
+    const existing = capturedSlots[bucketSlot.index];
+    if (!existing) {
+      shouldCaptureSlot = bucketSlot.index;
+      isUpgrade = false;
+    } else if (!existing.locked) {
+      const betterQuality = frameQuality > existing.qualityScore + CAPTURE16_SWEEP_UPGRADE_DELTA;
+      const sharperNearCenter =
+        sharpness > (existing.sharpness ?? 0) + 4 && Math.abs(pose!.yaw - bucketSlot.targetYawDeg) <= 5;
+      if (betterQuality || sharperNearCenter) {
+        shouldCaptureSlot = bucketSlot.index;
+        isUpgrade = true;
+      }
+    }
+  }
+
+  let turnHint: "left" | "right" | "hold" | "done" = "right";
+  if (allComplete) {
+    turnHint = "done";
+  } else if (hasPose && sweepGuideYawDeg !== null) {
+    const delta = sweepGuideYawDeg - pose!.yaw;
+    turnHint = Math.abs(delta) <= 5 ? "hold" : delta < 0 ? "left" : "right";
+  }
+
+  let waitingReason: Capture16WaitingReason;
+  let prompt: string;
+  if (allComplete) {
+    waitingReason = "done";
+    prompt = L(
+      "All 16 buckets filled — keeping sharpest frames.",
+      "Wszystkie 16 slotów pełne — dobieram najostrzejsze.",
+    );
+  } else if (!faceOk) {
+    waitingReason = "no-face";
+    prompt = L("Keep your face in the oval while turning.", "Trzymaj twarz w owalu podczas obrotu.");
+  } else if (!lightingOk) {
+    waitingReason = tooDark ? "too-dark" : tooBright ? "too-bright" : "lighting";
+    prompt = L("Keep your face evenly lit.", "Utrzymaj równe światło na twarzy.");
+  } else if (!sharpnessOk) {
+    waitingReason = "blurry";
+    prompt = L("Rotate slightly slower.", "Obracaj głowę nieco wolniej.");
+  } else if (!expression.neutral && expression.prompt) {
+    waitingReason = "expression";
+    prompt = expression.prompt;
+  } else if (!pitchOk) {
+    waitingReason = "pitch";
+    prompt = L("Keep your chin level.", "Trzymaj brodę na stałym poziomie.");
+  } else if (!rollOk) {
+    waitingReason = "roll";
+    prompt = L("Keep your head upright.", "Trzymaj głowę prosto.");
+  } else {
+    waitingReason = turnHint === "left" ? "turn-left" : "turn-right";
+    prompt =
+      turnHint === "left"
+        ? L("Rotate smoothly toward the left.", "Obracaj płynnie głowę w lewo.")
+        : L("Rotate smoothly toward the right.", "Obracaj płynnie głowę w prawo.");
+  }
+
+  return {
+    activeSlotIndex: bucketSlot.index,
+    targetSlot: guideSlot ?? bucketSlot,
+    matchedSlotIndex: angleOk ? bucketSlot.index : null,
+    shouldCaptureSlot,
+    isUpgrade,
+    profileAssisted: false,
+    edgeRelaxed: true,
+    requiredStableFrames: 1,
+    waitingReason,
     frameQuality,
     sharpness,
     exposure,
@@ -646,8 +1041,11 @@ export function sortCapture16Frames(frames: readonly Captured16Frame[]): Capture
 /** Builds a deterministic JSON manifest describing all captured frames and the 3D worker contract. */
 export function buildCapture16Manifest(
   frames: readonly Captured16Frame[],
-  meta: { facing?: "user" | "environment"; createdAt?: string } = {},
+  meta: { facing?: "user" | "environment"; createdAt?: string; yawPreset?: Capture16YawPresetId } = {},
 ): Capture16Manifest {
+  const presetId: Capture16YawPresetId = meta.yawPreset ?? "standard";
+  const preset = CAPTURE16_YAW_PRESETS[presetId];
+  const slots = presetId === "standard" ? CAPTURE16_SLOTS : buildCapture16Slots(presetId);
   const sorted = sortCapture16Frames(frames);
   const present = new Set(sorted.map((f) => f.slotIndex));
   const missingSlots: number[] = [];
@@ -667,12 +1065,12 @@ export function buildCapture16Manifest(
       mimeType: "image/png",
       colorOrder: "RGB",
       formField: "views",
-      yawRangeDeg: [CAPTURE16_YAW_MIN, CAPTURE16_YAW_MAX],
+      yawRangeDeg: [preset.yawMin, preset.yawMax],
       sweepOrder: "left-to-front-to-right",
     },
     missingSlots,
     views: sorted.map((frame) => {
-      const slot = CAPTURE16_SLOTS[frame.slotIndex]!;
+      const slot = slots[frame.slotIndex]!;
       return {
         index: frame.slotIndex,
         filename: frame.filename,
@@ -698,7 +1096,7 @@ export function buildCapture16Manifest(
 /** Bundles captured PNG frames (`00000.png`..`00015.png`) and `manifest.json` into a downloadable ZIP Blob. */
 export async function buildCapture16ZipBlob(
   frames: readonly Captured16Frame[],
-  meta: { facing?: "user" | "environment"; createdAt?: string } = {},
+  meta: { facing?: "user" | "environment"; createdAt?: string; yawPreset?: Capture16YawPresetId } = {},
 ): Promise<{ blob: Blob; filename: string; manifest: Capture16Manifest; fileCount: number }> {
   const sorted = sortCapture16Frames(frames);
   const manifest = buildCapture16Manifest(sorted, meta);
@@ -731,7 +1129,7 @@ export async function buildCapture16ZipBlob(
 /** Prepares a `FormData` payload matching `recon3dClient.ts` (`POST /reconstruct`, field `"views"`). */
 export function buildWorkerFormData(
   frames: readonly Captured16Frame[],
-  meta: { facing?: "user" | "environment"; createdAt?: string } = {},
+  meta: { facing?: "user" | "environment"; createdAt?: string; yawPreset?: Capture16YawPresetId } = {},
 ): {
   formData: FormData;
   blobs: Blob[];

@@ -199,23 +199,38 @@ describe("meshSandbox helpers", () => {
     expect(buildScreenshotFilename(null, "wireframe")).toBe("facelab-mesh-wireframe.png");
   });
 
-  it("generates a valid procedural sample head PLY and summarizes diagnostics", () => {
-    const sampleBuf = buildSampleHeadPly();
-    const model = parseMeshModel(sampleBuf, "ply");
-    expect(model.format).toBe("ply");
-    expect(model.vertexCount).toBe(625);
-    expect(model.triangleCount).toBe(1152);
-    expect(model.colors).not.toBeNull();
-    expect(model.bounds.diagonal).toBeGreaterThan(0.5);
+  it("generates RGB and geometry-only procedural sample head PLY variants and summarizes geometry metrics", () => {
+    const rgbBuf = buildSampleHeadPly({ withColors: true });
+    const rgbModel = parseMeshModel(rgbBuf, "ply");
+    expect(rgbModel.format).toBe("ply");
+    expect(rgbModel.vertexCount).toBe(625);
+    expect(rgbModel.triangleCount).toBe(1152);
+    expect(rgbModel.colors).not.toBeNull();
+    // Ensure colors are genuinely varied (brows, irises, cheeks, lips), not uniform flat color
+    let minR = 1;
+    let maxR = 0;
+    for (let i = 0; i < rgbModel.colors!.length; i += 3) {
+      minR = Math.min(minR, rgbModel.colors![i]!);
+      maxR = Math.max(maxR, rgbModel.colors![i]!);
+    }
+    expect(maxR - minR).toBeGreaterThan(0.25);
 
-    const summary = summarizeMeshDiagnostics(model, {
-      fileName: "sample-face-bust.ply",
-      fileSizeBytes: sampleBuf.byteLength,
+    const clayBuf = buildSampleHeadPly({ withColors: false });
+    const clayModel = parseMeshModel(clayBuf, "ply");
+    expect(clayModel.colors).toBeNull();
+
+    const summary = summarizeMeshDiagnostics(rgbModel, {
+      fileName: "sample-face-rgb.ply",
+      fileSizeBytes: rgbBuf.byteLength,
       parseMs: 4.2,
     });
     expect(summary.isPointCloud).toBe(false);
     expect(summary.hasVertexColors).toBe(true);
     expect(summary.warnings).toHaveLength(0);
+    expect(summary.geometryMetrics.whRatio).not.toBeNull();
+    expect(summary.geometryMetrics.dwRatio).not.toBeNull();
+    expect(summary.geometryMetrics.dhRatio).not.toBeNull();
+    expect(summary.geometryMetrics.symmetryIndex).toBeGreaterThanOrEqual(98);
 
     const pointCloudPly = new TextEncoder().encode(
       "ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n1 1 1\n",
@@ -252,7 +267,7 @@ describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
     expect(navHrefs).not.toContain("/dev/mesh-sandbox");
   });
 
-  it("renders empty sandbox in EN and PL with dropzone, diagnostics panel, and ZIP inspector", () => {
+  it("renders empty sandbox in EN and PL with dropzone, RGB/Clay sample buttons, Slot A/B bar, diagnostics, and ZIP inspector", () => {
     const enHtml = renderToString(
       <MemoryRouter initialEntries={["/preview/mesh-sandbox"]}>
         <MeshSandboxPreviewPage />
@@ -261,7 +276,12 @@ describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
     expect(enHtml).toContain("3D Mesh Sandbox");
     expect(enHtml).toContain("Mesh diagnostics");
     expect(enHtml).toContain("16-view .zip inspector");
-    expect(enHtml).toContain("Sample .ply");
+    expect(enHtml).toContain("Sample .ply (RGB)");
+    expect(enHtml).toContain('data-testid="sandbox-sample-rgb"');
+    expect(enHtml).toContain('data-testid="sandbox-sample-clay"');
+    expect(enHtml).toContain('data-testid="sandbox-slot-switcher"');
+    expect(enHtml).toContain('data-testid="sandbox-slot-a"');
+    expect(enHtml).toContain('data-testid="sandbox-slot-b"');
 
     mockLocaleState.locale = "pl";
     const plHtml = renderToString(
@@ -271,21 +291,32 @@ describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
     );
     expect(plHtml).toContain("Sandbox siatki 3D");
     expect(plHtml).toContain("Diagnostyka siatki");
+    expect(plHtml).toContain("Przykładowe .ply (RGB)");
     expect(plHtml).toContain("Inspektor paczki .zip");
   });
 
-  it("renders loaded mesh with mode toggles, angle presets, reset, screenshot, and diagnostics", () => {
-    const buffer = buildSampleHeadPly();
-    const model = parseMeshModel(buffer, "ply");
+  it("renders loaded mesh with Full (Color)/Clay mode toggles, geometry metrics, and dual-slot A/B comparison delta", () => {
+    const rgbBuf = buildSampleHeadPly({ withColors: true });
+    const rgbModel = parseMeshModel(rgbBuf, "ply");
+    const clayBuf = buildSampleHeadPly({ withColors: false });
+    const clayModel = parseMeshModel(clayBuf, "ply");
+
     const html = renderToString(
       <MemoryRouter initialEntries={["/preview/mesh-sandbox"]}>
         <MeshSandbox
           initialMesh={{
-            buffer,
-            model,
-            fileName: "result.ply",
-            fileSizeBytes: buffer.byteLength,
+            buffer: rgbBuf,
+            model: rgbModel,
+            fileName: "result_colored.ply",
+            fileSizeBytes: rgbBuf.byteLength,
             parseMs: 3.1,
+          }}
+          initialMeshB={{
+            buffer: clayBuf,
+            model: clayModel,
+            fileName: "example1.ply",
+            fileSizeBytes: clayBuf.byteLength,
+            parseMs: 2.4,
           }}
         />
       </MemoryRouter>,
@@ -297,6 +328,8 @@ describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
     expect(html).toContain('data-testid="sandbox-mode-normals"');
     expect(html).toContain('data-testid="sandbox-mode-matcap"');
     expect(html).toContain('data-testid="sandbox-mode-wireframe"');
+    expect(html).toContain("Full (Color)");
+    expect(html).toContain("Clay");
     expect(html).toContain('data-testid="sandbox-preset-front"');
     expect(html).toContain('data-testid="sandbox-preset-left-profile"');
     expect(html).toContain('data-testid="sandbox-preset-right-profile"');
@@ -304,8 +337,33 @@ describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
     expect(html).toContain('data-testid="sandbox-preset-three-quarter-right"');
     expect(html).toContain('data-testid="sandbox-reset-camera"');
     expect(html).toContain('data-testid="sandbox-screenshot-btn"');
+    expect(html).toContain('data-testid="mesh-geometry-metrics"');
+    expect(html).toContain("W/H");
+    expect(html).toContain("D/W");
+    expect(html).toContain("D/H");
+    expect(html).toContain('data-testid="mesh-compare-delta"');
+    expect(html).toContain("result_colored.ply");
+    expect(html).toContain("example1.ply");
     expect(html).toContain("625");
     expect(html).toContain((1152).toLocaleString());
+
+    mockLocaleState.locale = "pl";
+    const plHtml = renderToString(
+      <MemoryRouter initialEntries={["/preview/mesh-sandbox"]}>
+        <MeshSandbox
+          initialMesh={{
+            buffer: rgbBuf,
+            model: rgbModel,
+            fileName: "result_colored.ply",
+            fileSizeBytes: rgbBuf.byteLength,
+            parseMs: 3.1,
+          }}
+        />
+      </MemoryRouter>,
+    );
+    expect(plHtml).toContain("Pełny (Kolor)");
+    expect(plHtml).toContain("Glina");
+    expect(plHtml).toContain("Metryki geometrii 3D");
   });
 
   it("renders MeshLabViewer error state gracefully for corrupted buffers", () => {

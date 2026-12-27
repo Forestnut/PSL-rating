@@ -153,9 +153,17 @@ void main() {
   vec3 halfVec = normalize(keyDir + v);
   float spec = pow(max(dot(n, halfVec), 0.0), 36.0);
 
-  vec3 base = (uMode == 0 && uHasColor == 1) ? vColor : vec3(0.87, 0.84, 0.81);
-  vec3 ambient = base * 0.28;
-  vec3 lit = ambient + base * (key * 0.78 + fill * 0.34) + vec3(0.95, 0.97, 1.0) * (rim * 0.30 + spec * (uMode == 1 ? 0.16 : 0.10));
+  vec3 base = (uMode == 0 && uHasColor == 1) ? vColor : vec3(0.84, 0.81, 0.78);
+  vec3 lit;
+  if (uMode == 0 && uHasColor == 1) {
+    // Balanced softbox illumination that preserves true photographed / baked vertex RGB colors.
+    vec3 ambient = base * 0.68;
+    lit = ambient + base * (key * 0.28 + fill * 0.12) + vec3(0.98, 0.98, 1.0) * (rim * 0.08 + spec * 0.05);
+  } else {
+    // Sculptural matte studio clay with strong 3-point relief for inspecting pure geometry.
+    vec3 ambient = base * 0.26;
+    lit = ambient + base * (key * 0.76 + fill * 0.32) + vec3(0.95, 0.97, 1.0) * (rim * 0.28 + spec * 0.18);
+  }
   fragColor = vec4(clamp(lit, 0.0, 1.0), 1.0);
 }
 `;
@@ -470,9 +478,9 @@ export const MeshLabViewer = React.forwardRef<MeshLabViewerHandle, MeshLabViewer
   const modeLabel = (item: MeshLabRenderMode): string => {
     switch (item) {
       case "textured":
-        return L("Color", "Kolor");
+        return L("Full (Color)", "Pełny (Kolor)");
       case "clay":
-        return L("Studio Clay", "Glina");
+        return L("Clay", "Glina");
       case "normals":
         return L("Normals", "Normalne");
       case "matcap":

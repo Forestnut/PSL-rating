@@ -57,6 +57,18 @@ Obraz: `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel` (Docker na WSL2, Windows):
 | Etap `preprocess` (`examples/example1`, 16 widoków) | **OK** | `exit=0`, czas **115.13 s**, peak VRAM **4023 MB** |
 | Etap `infer` (VGGT-1B, 16 widoków naraz) | **ZABLOKOWANY** | VRAM **12056/12288 MiB** → WDDM shared-memory thrashing na Windows (100% GPU-Util, tylko ~54 W / 44 °C, zawieszenie >10 min) |
 
+### Zmierzone na Kaggle GPU T4 x2 — pełny baseline E2E (2026-12-27)
+
+Środowisko: **Tesla T4 14.56 GB VRAM**, Python **3.13.16**, PyTorch **2.11.0+cu130**:
+
+| Element | Wynik | Szczegóły |
+| --- | --- | --- |
+| Bloker PyTorch >= 2.6 (`weights_only=True`) | **ROZWIĄZANY** | `p3dmm_system.load_from_checkpoint(uv.ckpt)` rzucał `_pickle.UnpicklingError` (`Unsupported global: omegaconf.dictconfig.DictConfig`). Obejście: **`TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`** (domyślnie włączone w `run_uvfacefusion.py`, można wyłączyć flagą `--strict-weights-only`). |
+| Etap `preprocess` (`examples/example1`, 16 widoków) | **OK** | `exit=0`, czas **71.19 s**, peak VRAM **4024.22 MB** |
+| Etap `infer` (`examples/example1`, 16 widoków) | **OK** | `exit=0`, czas **46.14 s**, peak VRAM **12190.97 MB** (wyjaśnia, czemu RTX 3060 12 GB wisiał w swapie WDDM — zabrakło ok. 300–500 MB pod narzut CUDA/Windowsa). |
+| Wyjście `result.ply` | **OK** | `337.0 KB`, **6986** wierzchołków, **13632** ścianek (trójkąty, **brak RGB**, **brak UV**). |
+| Pełne E2E na prawdziwej twarzy (`/preview/capture-16`) | **OK** | Paczka `7.68 MB` `.zip` (`16× 512×512` PNG) → Kaggle UVFaceFusion → `result.ply` (`337 KB`, `6986` verts / `13632` faces) → wczytane i zweryfikowane w `/preview/mesh-sandbox` (siatka + inspektor `.zip`). |
+
 ---
 
 ## 2. Tabela licencji (4 kolumny)
@@ -194,17 +206,31 @@ python3 experiments/recon3d-poc/run_uvfacefusion.py \
   --dry-run
 ```
 
-Pełne uruchomienie na RTX 3060 z pomiarem czasu i szczytowego VRAM:
+Pełne uruchomienie na GPU 16–24 GB (np. Kaggle T4) z logami na żywo, pomiarem czasu i szczytowego VRAM:
 ```bash
 python3 experiments/recon3d-poc/run_uvfacefusion.py \
   --uvfacefusion-repo /path/to/UVFaceFusion \
   --views-dir ./poc_data/subject1/views \
   --work-dir ./poc_data/subject1/preprocessed \
   --stage all \
+  --stream-logs \
   --telemetry-out ./poc_data/subject1/telemetry.json
 ```
+Domyślnie wrapper ustawia `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` w środowisku podprocesów (obejście błędu PyTorch >= 2.6 dla `uv.ckpt`); aby wyłączyć, dodaj `--strict-weights-only`.
 
-### C. Rzetelne porównanie geometrii (`compare_geometry.py`)
+### C. Wypieczenie kolorów wierzchołków (`bake_vertex_colors.py`)
+```bash
+python3 experiments/recon3d-poc/bake_vertex_colors.py \
+  --mesh ./poc_data/subject1/preprocessed/result.ply \
+  --work-dir ./poc_data/subject1/preprocessed \
+  --views-dir ./poc_data/subject1/views \
+  --uvfacefusion-repo /path/to/UVFaceFusion \
+  --output-ply ./poc_data/subject1/preprocessed/result_colored.ply \
+  --report-json ./poc_data/subject1/color_report.json
+```
+Tworzy `result_colored.ply` (standardowe atrybuty `uchar red`, `uchar green`, `uchar blue` czytelne w `meshModelLoader.ts`) oraz raport pokrycia wierzchołków JSON. Preferuje `camera_projection` (gdy są macierze kamer), następnie natywne mapy UV z `work_dir` (`uv_map`), a na końcu bezpieczny fallback `orthographic_fallback`.
+
+### D. Rzetelne porównanie geometrii (`compare_geometry.py`)
 ```bash
 python3 experiments/recon3d-poc/compare_geometry.py \
   --mesh-a ./poc_data/subject1/run1/result.ply \
@@ -214,7 +240,7 @@ python3 experiments/recon3d-poc/compare_geometry.py \
 ```
 Opcjonalnie: `--mask-json` (wspólna maska regionu twarzy / indeksy wierzchołków), `--landmarks-a` / `--landmarks-b` (jawne mapowanie landmarków 3D — bez niego sekcja 2 raportuje jawnie `unavailable`), `--mode repeatability` lub `--mode cross-engine`.
 
-### D. Lekkie testy jednostkowe (bez GPU/PyTorch/wag)
+### E. Lekkie testy jednostkowe (bez GPU/PyTorch/wag)
 ```bash
 python3 -m unittest discover -s experiments/recon3d-poc/tests -v
 ```
