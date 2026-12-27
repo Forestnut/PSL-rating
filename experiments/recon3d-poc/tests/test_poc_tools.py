@@ -311,6 +311,18 @@ class TestColabNotebook(unittest.TestCase):
             "open3d",
             "facer",
             "pixel3dmm",
+            "alexnasa/pixel3dmm",
+            "uv.ckpt",
+            "PIXEL3DMM_CODE_BASE",
+            "PIXEL3DMM_PREPROCESSED_DATA",
+            "PIXEL3DMM_TRACKING_OUTPUT",
+            "pytorch-lightning",
+            "hydra-core",
+            "trimesh",
+            "opencv-python-headless",
+            "huggingface_hub",
+            "libosmesa6",
+            "build-essential",
             "vggt_weights.pt",
             "fusion_net.pth",
             "prepare_views.py",
@@ -321,6 +333,89 @@ class TestColabNotebook(unittest.TestCase):
             "files.download",
         ):
             self.assertIn(token, combined, f"Missing expected notebook token: {token}")
+
+
+class TestDockerArtifacts(unittest.TestCase):
+    def test_dockerfile_contains_required_apt_libs_and_env_vars(self) -> None:
+        dockerfile = POC_DIR / "Dockerfile"
+        self.assertTrue(dockerfile.is_file(), f"Missing Dockerfile: {dockerfile}")
+        content = dockerfile.read_text(encoding="utf-8")
+        for token in (
+            "FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel",
+            "git",
+            "wget",
+            "build-essential",
+            "ninja-build",
+            "libgl1",
+            "libglib2.0-0",
+            "libgomp1",
+            "libegl1",
+            "libopengl0",
+            "libglx0",
+            "libusb-1.0-0",
+            "libosmesa6",
+            "libx11-6",
+            "libxext6",
+            "libxrender1",
+            "libxrandr2",
+            "libxinerama1",
+            "libxcursor1",
+            "libxi6",
+            "PIXEL3DMM_CODE_BASE",
+            "PIXEL3DMM_PREPROCESSED_DATA",
+            "PIXEL3DMM_TRACKING_OUTPUT",
+            "nvdiffrast.git@v0.4.0",
+        ):
+            self.assertIn(token, content, f"Missing Dockerfile token: {token}")
+
+    def test_requirements_poc_contains_verified_packages(self) -> None:
+        req = POC_DIR / "requirements-poc.txt"
+        self.assertTrue(req.is_file(), f"Missing requirements-poc.txt: {req}")
+        lines = {
+            line.strip()
+            for line in req.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        }
+        for pkg in (
+            "pytorch-lightning",
+            "omegaconf",
+            "hydra-core",
+            "trimesh",
+            "kornia",
+            "environs",
+            "loguru",
+            "tyro",
+            "yacs",
+            "scikit-learn",
+            "plyfile",
+            "pandas",
+            "libigl",
+            "pyfacer",
+            "open3d",
+            "einops",
+            "timm",
+            "opencv-python-headless",
+            "huggingface_hub",
+        ):
+            self.assertIn(pkg, lines, f"Missing package in requirements-poc.txt: {pkg}")
+
+    def test_preflight_reports_missing_pixel3dmm_env_vars_and_vram_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            views = Path(tmp) / "views"
+            views.mkdir(parents=True)
+            TestRunUVFaceFusion()._create_fake_repo(repo, with_weights=True)
+            for i in range(16):
+                (views / f"{i:05d}.png").write_bytes(b"png")
+
+            report_missing = runner.run_preflight(repo, views_dir=views, stage="all", env={})
+            self.assertTrue(report_missing.ok)
+            self.assertEqual(set(report_missing.missing_env_vars), set(runner.REQUIRED_PIXEL3DMM_ENV_VARS))
+            self.assertTrue(any("12056/12288" in note for note in report_missing.notes))
+
+            full_env = {name: "/tmp/x" for name in runner.REQUIRED_PIXEL3DMM_ENV_VARS}
+            report_ok = runner.run_preflight(repo, views_dir=views, stage="all", env=full_env)
+            self.assertEqual(report_ok.missing_env_vars, [])
 
 
 if __name__ == "__main__":
