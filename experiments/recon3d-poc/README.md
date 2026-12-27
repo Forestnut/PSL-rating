@@ -25,7 +25,9 @@ Jeśli nie chcesz instalować WSL, CUDA ani pobierać wag lokalnie, uruchom goto
    - uruchomienie `prepare_views.py` → `run_uvfacefusion.py --stage all` z pomiarem czasu i peak VRAM,
    - pobranie gotowych plików `result.ply` i `telemetry.json`.
 
-> **Uwaga dot. T4:** karta T4 (Turing, CC 7.5) ma 15 GB VRAM, ale nie wspiera natywnie sprzętowego `bfloat16` — notebook wypisuje ostrzeżenie z Kroku 1, aby w razie potrzeby użyć runtime L4/A100.
+> **Uwaga dot. darmowego Colaba i T4:**
+> - **Darmowy Google Colab blokuje słowo `FaceFusion`** — do uruchomienia referencyjnego pipeline'u rozważ **Kaggle**, **płatny Colab L4/A100** albo inny worker GPU (16–24 GB VRAM).
+> - Karta T4 (Turing, CC 7.5) ma 15 GB VRAM, ale nie wspiera natywnie sprzętowego `bfloat16` — notebook wypisuje ostrzeżenie z Kroku 1, aby w razie potrzeby użyć runtime L4/A100.
 
 ---
 
@@ -41,6 +43,19 @@ Ponieważ środowisko CI / VM deweloperska nie posiada GPU CUDA, tabela rozdziel
 | `run_uvfacefusion.py` | Tak — `--dry-run`, walidacja struktury repozytorium, wag i `.png` | Faktyczny czas etapów i `torch.cuda.max_memory_allocated()` na CUDA |
 | `compare_geometry.py` | Tak — parser `.ply` (ASCII/binary LE), alignment sztywny i similarity, maskowany Chamfer Distance, 4 sekcje raportu | Porównanie rzeczywistych siatek `result.ply` między skanami / silnikami |
 | Wagi i jakość geometrii 3D | Nie (brak wag i GPU) | Pobranie checkpointów, wykonanie inferencji, ocena wizualna i ilościowa |
+
+### Zmierzone na RTX 3060 12 GB (2026-12-26, Docker WSL2)
+
+Obraz: `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel` (Docker na WSL2, Windows):
+
+| Element | Wynik | Szczegóły |
+| --- | --- | --- |
+| Kompilacja `nvdiffrast 0.4.0` + zależności | **OK** | Wymagała dodatkowych paczek `apt` (patrz [`Dockerfile`](./Dockerfile)) i Python ([`requirements-poc.txt`](./requirements-poc.txt)) |
+| `vggt_weights.pt` | **OK** | 4.7 GB, HF `facebook/VGGT-1B` |
+| `fusion_net.pth` | **OK** | 1.4 GB, Tsinghua Cloud |
+| `uv.ckpt` (Pixel3DMM) | **OK** | 2.1 GB — oficjalny link Google Drive ma rate-limit; działający mirror HF: **`alexnasa/pixel3dmm`** (`uv.ckpt`) |
+| Etap `preprocess` (`examples/example1`, 16 widoków) | **OK** | `exit=0`, czas **115.13 s**, peak VRAM **4023 MB** |
+| Etap `infer` (VGGT-1B, 16 widoków naraz) | **ZABLOKOWANY** | VRAM **12056/12288 MiB** → WDDM shared-memory thrashing na Windows (100% GPU-Util, tylko ~54 W / 44 °C, zawieszenie >10 min) |
 
 ---
 
@@ -77,49 +92,51 @@ Zweryfikowane w `preprocess.py` i `infer.py`:
 
 ---
 
-## 4. Instalacja i pobranie wag (Windows / Linux + CUDA, RTX 3060 12 GB)
+## 4. Instalacja i pobranie wag (Docker / WSL2 / Linux + CUDA)
 
-### Krok 1 — Środowisko Conda / venv z CUDA
-Zalecane **Python 3.10–3.11**, sterownik NVIDIA wspierający CUDA 12.x i `PyTorch` z obsługą `bfloat16` (Ampere CC 8.6 — **RTX 3060 obsługuje `bfloat16`**):
+Gotowa definicja obrazu znajduje się w [`Dockerfile`](./Dockerfile) (baza `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel`) oraz [`requirements-poc.txt`](./requirements-poc.txt).
+
+### Krok 1 — Pakiety systemowe (`apt`) i zmienne środowiskowe
+- **Bazowe do kompilacji `nvdiffrast` i OpenCV:** `git wget build-essential ninja-build libgl1 libglib2.0-0 libgomp1`
+- **Dla Open3D w trybie headless:** `libegl1 libopengl0 libglx0 libusb-1.0-0 libosmesa6 libx11-6 libxext6 libxrender1 libxrandr2 libxinerama1 libxcursor1 libxi6`
+- **Wymagane zmienne środowiskowe dla `pixel3dmm`:**
+  ```bash
+  export PIXEL3DMM_CODE_BASE=/workspace/pixel3dmm
+  export PIXEL3DMM_PREPROCESSED_DATA=/workspace/data/preprocessed
+  export PIXEL3DMM_TRACKING_OUTPUT=/workspace/data/tracking
+  ```
+
+### Krok 2 — Zależności Python i `UVFaceFusion`
+Zalecane **Python 3.10–3.11**, sterownik NVIDIA wspierający CUDA 12.x i `PyTorch` z obsługą `bfloat16`:
 
 ```bash
-conda create -n uvfacefusion python=3.11 -y
-conda activate uvfacefusion
+# 1) Wszystkie zweryfikowane pakiety Python (m.in. pytorch-lightning, omegaconf, hydra-core,
+#    trimesh, kornia, environs, loguru, tyro, yacs, scikit-learn, plyfile, pandas, libigl,
+#    pyfacer, open3d, einops, timm, opencv-python-headless, huggingface_hub)
+pip install -r experiments/recon3d-poc/requirements-poc.txt
 
-# Linux / Windows — dobierz build CUDA z https://pytorch.org/get-started/locally/
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-pip install numpy opencv-python open3d matplotlib scipy pytest
-```
+# 2) nvdiffrast 0.4.0 (wymaga CUDA Toolkit + kompilatora C++: gcc/g++/ninja na Linux, MSVC na Windows)
+pip install --no-build-isolation "git+https://github.com/NVlabs/nvdiffrast.git@v0.4.0"
 
-### Krok 2 — Klonowanie `UVFaceFusion` i zależności zewnętrznych
-```bash
+# 3) Repozytorium UVFaceFusion + Pixel3DMM (FLAME2023 NIE jest wymagany)
 git clone https://github.com/grignarder/UVFaceFusion.git
-cd UVFaceFusion
-
-# 1) pyfacer (detekcja twarzy + parsing maski)
-pip install git+https://github.com/FacePerceiver/facer.git
-
-# 2) nvdiffrast (wymaga CUDA Toolkit + kompilatora C++: gcc/g++ na Linux, MSVC Build Tools na Windows)
-pip install git+https://github.com/NVlabs/nvdiffrast.git
-
-# 3) Pixel3DMM — zgodnie z oficjalnym README pobierz WYŁĄCZNIE wagi UV predictor.
-#    Skrypt download_flame2023.sh NIE jest wymagany przez UVFaceFusion!
-#    Repo: https://github.com/SimonGiebenhain/pixel3dmm
+git clone https://github.com/SimonGiebenhain/pixel3dmm.git
 ```
 
-> **Windows tip:** kompilacja `nvdiffrast` najstabilniej działa w środowisku *x64 Native Tools Command Prompt for VS 2022* (lub w WSL2 Ubuntu).
+> **Windows tip:** kompilacja `nvdiffrast` najstabilniej działa w środowisku *x64 Native Tools Command Prompt for VS 2022* albo w Dockerze (`experiments/recon3d-poc/Dockerfile`).
 
 ### Krok 3 — Pobranie wag do dokładnych ścieżek upstream
 Umieść pliki w katalogu `./pretrained_weights/` wewnątrz sklonowanego `UVFaceFusion`:
 
 1. **VGGT** (`https://github.com/facebookresearch/vggt`):
-   - Do niekomercyjnego R&D: checkpoint `facebook/VGGT-1B` (lub po akceptacji warunków: `facebook/VGGT-1B-Commercial`).
+   - Do niekomercyjnego R&D: checkpoint `facebook/VGGT-1B` (4.7 GB; lub po akceptacji warunków: `facebook/VGGT-1B-Commercial`).
    - Zmień nazwę pliku i zapisz jako: `./pretrained_weights/vggt_weights.pt`.
-2. **UVFaceFusion (`fusion_net.pth`)**:
+2. **UVFaceFusion (`fusion_net.pth`, 1.4 GB)**:
    - Link z oficjalnego README: `https://cloud.tsinghua.edu.cn/f/a76f042852bb4191bf2f/`.
    - Zapisz jako: `./pretrained_weights/fusion_net.pth`.
-3. **Pixel3DMM UV predictor**:
+3. **Pixel3DMM UV predictor (`uv.ckpt`, 2.1 GB)**:
    - Skonfiguruj ścieżkę zgodnie z `pixel3dmm.env_paths.CKPT_UV_PRED` (bez pobierania FLAME2023).
+   - **Uwaga:** oficjalny link Google Drive z `pixel3dmm` ma rate-limit. Działający mirror na Hugging Face: **`alexnasa/pixel3dmm`**, plik **`uv.ckpt`**.
 4. **pyfacer**:
    - Pobierze automatycznie `retinaface/mobilenet` i `farl/celebm/448` przy pierwszym uruchomieniu `preprocess.py`.
 
@@ -127,20 +144,22 @@ Umieść pliki w katalogu `./pretrained_weights/` wewnątrz sklonowanego `UVFace
 
 ## 5. Analiza pamięci RTX 3060 (12 GB VRAM) i ograniczenia
 
-Na karcie **RTX 3060 12 GB** (`Compute Capability 8.6`, `bfloat16` aktywne w `infer.py`):
+Na karcie **RTX 3060 12 GB** (`Compute Capability 8.6`, `bfloat16` aktywne w `infer.py`) limit pamięci na etapie `infer` jest **potwierdzony pomiarowo** (test wykonany 2026-12-26 w Dockerze na WSL2):
 
-| Etap | Co zużywa VRAM | Ryzyko OOM na 12 GB | Uwaga |
+| Etap | Co zużywa VRAM | Status na 12 GB | Pomiar / Uwaga |
 | --- | --- | --- | --- |
-| `preprocess.py` | Pixel3DMM (`512×512`, B=1 + flip) + `pyfacer` (`retinaface/mobilenet` + `farl/celebm/448`, B=1) | **Niskie** | Uruchamiany osobno klatka po klatce (`for name in names:`). |
-| `infer.py` — **VGGT-1B** | `vggt_model.aggregator(images.float())` dla batcha `(1, 16, 3, 518, 518)` + `camera_head` + `depth_head` | **Wysokie (główne wąskie gardło)** | Same wagi `VGGT-1B` to ~2.5–5 GB (w zależności od precision przy ładowaniu), a `aggregator` dla 16 widoków naraz w **pełnym `torch.load` (FP32) + aktywacjach uwagi** może przekroczyć 12 GB VRAM. Warto zwrócić uwagę, że `infer.py` wrzuca `images.float()` wewnątrz `autocast(bfloat16)`. |
-| `infer.py` — `nvdiffrast` + `MultiViewFusionCompletionNet` | Rasteryzacja szablonu `512×512` + `fusion_net` (`base_channels=48`, 16 map UV `512×512`) | **Średnie / niskie** | Jeśli VGGT nadal rezyduje na GPU obok `fusion_net`, szczyt VRAM kumuluje się (VGGT + fusion_net + bufory UV). |
+| `preprocess.py` | Pixel3DMM (`512×512`, B=1 + flip) + `pyfacer` (`retinaface/mobilenet` + `farl/celebm/448`, B=1) | **OK** | `exit=0`, czas **115.13 s**, peak VRAM **4023 MB** (`examples/example1`, 16 widoków). |
+| `infer.py` — **VGGT-1B** | `vggt_model.aggregator(images.float())` dla batcha `(1, 16, 3, 518, 518)` + `camera_head` + `depth_head` | **ZABLOKOWANY (OOM / thrashing)** | Wypełnia **12056/12288 MiB**. Na Windows/WSL2 wpada w WDDM shared-memory thrashing (100% GPU-Util, ~54 W / 44 °C, proces wisi >10 min). Na natywnym Linuxie 12 GB po prostu szybciej rzuci OOM zamiast wisieć w swapie WDDM. |
+| `infer.py` — `nvdiffrast` + `MultiViewFusionCompletionNet` | Rasteryzacja szablonu `512×512` + `fusion_net` (`base_channels=48`, 16 map UV `512×512`) | Nieosiągnięty na 12 GB | Blokowany przez wcześniejsze przepełnienie VRAM przez VGGT-1B. |
 
-### Uczciwe alternatywy (bez degenerowania metody)
-1. **Zawsze uruchamiaj `preprocess.py` i `infer.py` jako osobne procesy** (`run_uvfacefusion.py --stage preprocess`, potem `--stage infer`), aby Pixel3DMM i pyfacer zwolniły VRAM przed załadowaniem VGGT.
-2. **Sprawdź telemetrię `run_uvfacefusion.py --telemetry-out telemetry.json`:** wrapper mierzy czas wall-clock każdego etapu i `torch.cuda.max_memory_allocated()`.
-3. **Jeśli wystąpi OOM w `VGGT-1B` na 12 GB VRAM:**
-   - W upstream `facebookresearch/vggt` (aktualizacja May 15, 2026) poprawiono bug z nadmiarowymi tensorami pośrednimi (~2–3× mniej VRAM na tej samej liczbie klatek) — warto sprawdzić czy `third_party/vggt` w `UVFaceFusion` zawiera ten fix.
-   - Zamiast sztucznie ucinać liczbę ujęć poniżej 16 (co zaburza porównanie z oryginalną metodą z pracy), przetestuj oryginalny pipeline na maszynie z **16–24 GB VRAM** (np. RTX 3090 / 4090 / A10G) jako referencję, a dopiero potem oceniaj wariant z mniejszą liczbą widoków.
+### Rekomendowana kolejność dalszych kroków (bez cichej degradacji metody)
+
+| Priorytet | Opcja | Opis | Uwaga |
+| --- | --- | --- | --- |
+| **1 (baseline)** | **Opcja B — GPU 16–24 GB** | Uruchomienie niezmodyfikowanego `infer.py` (16 widoków) jako punktu odniesienia zgodnego z metodą z papera | Test już leciał w Dockerze na WSL2 i 12 GB nie wystarcza. Zalecane GPU 16–24 GB: **Kaggle**, **płatny Colab L4/A100** albo inny worker GPU (**darmowy Colab blokuje słowo `FaceFusion`**). |
+| **2 (opcjonalnie)** | **Opcja A — odchudzenie `infer` na 3060** | Test lżejszego wariantu lokalnego (np. 8 widoków / `bf16` / chunking) jako cienki wrapper, bez forka upstream | **Wyłącznie po zebraniu baseline'u z B.** Musi być jawnie oznaczony jako wariant (nie 1:1 z paperem) i porównany z baseline'em przez `compare_geometry.py`. |
+
+Zawsze uruchamiaj `preprocess.py` i `infer.py` jako osobne procesy (`run_uvfacefusion.py --stage preprocess`, potem `--stage infer`) i zapisuj telemetrię przez `--telemetry-out telemetry.json`.
 
 ---
 

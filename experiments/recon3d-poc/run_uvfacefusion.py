@@ -30,6 +30,11 @@ EXPECTED_ASSETS = (
     "assets/canonical_mesh_flame.ply",
     "assets/canonical_mesh_flame_uvs.npy",
 )
+REQUIRED_PIXEL3DMM_ENV_VARS = (
+    "PIXEL3DMM_CODE_BASE",
+    "PIXEL3DMM_PREPROCESSED_DATA",
+    "PIXEL3DMM_TRACKING_OUTPUT",
+)
 SUPPORTED_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
 
@@ -43,6 +48,11 @@ class PreflightReport:
     missing_assets: List[str]
     view_issues: List[str]
     notes: List[str]
+    missing_env_vars: List[str] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.missing_env_vars is None:
+            self.missing_env_vars = []
 
 
 @dataclass
@@ -77,18 +87,26 @@ def check_views_png_contract(views_dir: Path, expected_count: int = 16) -> List[
     return issues
 
 
+def check_pixel3dmm_env_vars(env: Optional[dict] = None) -> List[str]:
+    """Return missing PIXEL3DMM_* environment variable names."""
+    source = os.environ if env is None else env
+    return [name for name in REQUIRED_PIXEL3DMM_ENV_VARS if not source.get(name)]
+
+
 def run_preflight(
     repo_dir: Path,
     views_dir: Optional[Path] = None,
     stage: str = "all",
     expected_views: int = 16,
+    env: Optional[dict] = None,
 ) -> PreflightReport:
-    """Check upstream repository layout, required weights, assets, and view contract."""
+    """Check upstream repository layout, required weights, assets, env vars, and view contract."""
     missing_scripts: List[str] = []
     missing_weights: List[str] = []
     missing_assets: List[str] = []
     view_issues: List[str] = []
     notes: List[str] = []
+    missing_env_vars: List[str] = []
 
     if not repo_dir.is_dir():
         return PreflightReport(
@@ -98,6 +116,7 @@ def run_preflight(
             missing_assets=list(EXPECTED_ASSETS),
             view_issues=[],
             notes=[f"UVFaceFusion repo directory does not exist: {repo_dir}"],
+            missing_env_vars=check_pixel3dmm_env_vars(env) if stage in ("preprocess", "all") else [],
         )
 
     for rel in EXPECTED_UPSTREAM_SCRIPTS:
@@ -117,15 +136,22 @@ def run_preflight(
             view_issues.append("--views-dir is required for stage 'preprocess' or 'all'.")
         else:
             view_issues.extend(check_views_png_contract(views_dir, expected_count=expected_views))
+        missing_env_vars = check_pixel3dmm_env_vars(env)
+        if missing_env_vars:
+            notes.append(
+                f"Missing Pixel3DMM env vars ({', '.join(missing_env_vars)}). "
+                "Set them before running preprocess.py (see Dockerfile / README.md)."
+            )
         notes.append(
-            "Pixel3DMM UV predictor checkpoint (env_paths.CKPT_UV_PRED) is checked at runtime inside preprocess.py; "
-            "FLAME2023 assets are NOT required."
+            "Pixel3DMM UV predictor checkpoint (uv.ckpt / env_paths.CKPT_UV_PRED) is checked at runtime inside "
+            "preprocess.py; HF mirror: alexnasa/pixel3dmm (uv.ckpt). FLAME2023 assets are NOT required."
         )
 
     if stage in ("infer", "all"):
         notes.append(
-            "VRAM note: infer.py runs VGGT-1B aggregator on (1, 16, 3, 518, 518) in a single pass. "
-            "On RTX 3060 (12 GB VRAM) this is the primary OOM risk."
+            "VRAM warning: infer.py runs VGGT-1B aggregator on (1, 16, 3, 518, 518) in a single pass. "
+            "Measured on RTX 3060 12 GB (WSL2 Docker): fills 12056/12288 MiB and hangs (>10 min) in WDDM "
+            "shared-memory thrashing (native Linux 12 GB will OOM faster). Use a 16-24 GB GPU for the baseline run."
         )
 
     ok = not (missing_scripts or missing_weights or missing_assets or view_issues)
@@ -136,6 +162,7 @@ def run_preflight(
         missing_assets=missing_assets,
         view_issues=view_issues,
         notes=notes,
+        missing_env_vars=missing_env_vars,
     )
 
 
@@ -154,11 +181,13 @@ def format_oom_guidance() -> str:
     """Return actionable, honest RTX 3060 12 GB VRAM guidance without degrading UVFaceFusion."""
     return (
         "CUDA Out-Of-Memory detected on this GPU. Upstream UVFaceFusion runs VGGT-1B aggregator over all 16 "
-        "518x518 views in a single batch inside infer.py, which commonly exceeds 12 GB VRAM (RTX 3060). "
+        "518x518 views in a single batch inside infer.py. Measured on RTX 3060 12 GB (WSL2 Docker): fills "
+        "12056/12288 MiB and stalls in WDDM shared-memory thrashing (native Linux 12 GB fails fast with OOM). "
         "Recommended non-destructive steps:\n"
         "  1) Run `--stage preprocess` and `--stage infer` as separate invocations so Pixel3DMM/pyfacer free VRAM.\n"
-        "  2) Check whether third_party/vggt includes the upstream May 2026 memory fix.\n"
-        "  3) Benchmark the unmodified 16-view pipeline on a 16-24 GB GPU before considering reduced view counts."
+        "  2) Run the unmodified 16-view baseline on a 16-24 GB GPU (Kaggle, paid Colab L4/A100, or cloud worker;\n"
+        "     note that free Colab blocks the keyword 'FaceFusion').\n"
+        "  3) Only after capturing the baseline, evaluate reduced-view/bf16/chunking variants separately."
     )
 
 
