@@ -58,6 +58,31 @@ describe("videoDetection", () => {
     expect(extractVideoFrameResult({ faceLandmarks: [] }, 640, 480, "front", 124)).toBeNull();
   });
 
+  it("selects the larger central face when a smaller bystander appears in frame", () => {
+    const bystanderMesh = Array.from({ length: 478 }, (_, i) => ({
+      x: 0.04 + (i % 20) * 0.004,
+      y: 0.05 + Math.floor(i / 20) * 0.004,
+      z: 0.1,
+    }));
+    const subjectMesh = makeSyntheticMesh(478);
+    const result = extractVideoFrameResult(
+      {
+        faceLandmarks: [bystanderMesh, subjectMesh],
+        faceBlendshapes: [
+          { categories: [{ categoryName: "eyeBlinkLeft", score: 0.99 }] },
+          { categories: [{ categoryName: "eyeBlinkLeft", score: 0.02 }] },
+        ],
+      },
+      640,
+      480,
+      "front",
+      200,
+    );
+    expect(result).not.toBeNull();
+    expect(result!.faceCount).toBe(2);
+    expect(result!.blendshapes?.eyeBlinkLeft).toBeCloseTo(0.02, 5);
+  });
+
   it("rejects browser-only video session creation cleanly outside a DOM environment", async () => {
     await expect(createVideoLandmarkerSession()).rejects.toThrow(/browser environment/i);
   });

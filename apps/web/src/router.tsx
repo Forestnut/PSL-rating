@@ -56,6 +56,8 @@ export const routes: RouteObject[] = [
       { path: "welcome", ...page(() => import("@/pages/Welcome")), errorElement: <RouteError /> },
       { path: "share", ...page(() => import("@/pages/PublicShare")), errorElement: <RouteError /> },
       { path: "invite/:token", ...page(() => import("@/pages/Invite")), errorElement: <RouteError /> },
+      { path: "preview/capture-16", ...page(() => import("@/pages/Capture16Preview")), errorElement: <RouteError /> },
+      { path: "dev/capture-16", element: <Navigate to="/preview/capture-16" replace /> },
       {
         element: <WorkspaceLayout />,
         children: [
@@ -82,8 +84,6 @@ export const routes: RouteObject[] = [
               { path: "auth", ...page(() => import("@/pages/Account")) },
               { path: "admin", ...page(() => import("@/pages/Admin")) },
               { path: "settings", ...page(() => import("@/pages/Settings")) },
-              { path: "preview/capture-16", ...page(() => import("@/pages/Capture16Preview")) },
-              { path: "dev/capture-16", element: <Navigate to="/preview/capture-16" replace /> },
               { path: "privacy", ...page(() => import("@/pages/Privacy")) },
               { path: "terms", ...page(() => import("@/pages/Terms")) },
               {

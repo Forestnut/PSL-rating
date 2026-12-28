@@ -1,7 +1,8 @@
 import { Page } from "@/components/layout/Page";
 import * as React from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
+  ArrowRight,
   Camera,
   Check,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
   Loader2,
   RefreshCw,
   ScanFace,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -771,6 +773,33 @@ export default function NewAnalysisPage() {
           )}
         </p>
       </div>
+
+      <Link
+        to="/preview/capture-16"
+        data-testid="new-capture16-beta-banner"
+        className="focusring group flex min-h-[48px] items-center justify-between gap-3 rounded-2xl border border-accent/35 bg-accent/[0.08] px-4 py-3 transition-colors hover:border-accent/60 hover:bg-accent/[0.12]"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/15 text-accent">
+            <Sparkles className="h-4 w-4" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-ink">
+                {L("Try the new 3D Scanner (Beta)", "Wypróbuj nowy Skaner 3D (Beta)")}
+              </span>
+              <Badge tone="accent">Beta</Badge>
+            </div>
+            <p className="mt-0.5 text-xs text-muted">
+              {L("Fullscreen Face ID · automatic 16-angle 3D capture", "Pełny ekran Face ID · automatyczne 16 ujęć 3D")}
+            </p>
+          </div>
+        </div>
+        <ArrowRight
+          className="h-4 w-4 shrink-0 text-accent transition-transform group-hover:translate-x-0.5"
+          aria-hidden
+        />
+      </Link>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.55fr_1fr]">
         <div className="space-y-4">
