@@ -7,8 +7,10 @@
  * in the browser without uploading files.
  */
 import * as React from "react";
+import { Link, useSearchParams } from "react-router";
 import {
   AlertTriangle,
+  ArrowLeft,
   Box,
   Camera,
   CheckCircle2,
@@ -22,6 +24,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { loadSandboxHandoffModel, type StoredRecon3dModel } from "@/lib/recon3dStorage";
 import {
   MeshLabViewer,
   type MeshLabCamera,
@@ -68,6 +71,8 @@ export interface MeshSandboxProps {
   initialMeshB?: MeshSandboxLoadedState | null;
   /** Optional initial ZIP inspection payload (handy for deterministic SSR tests). */
   initialBundle?: { fileName: string; inspection: ViewBundleInspection } | null;
+  /** Optional worker reconstruction telemetry metadata (e.g. from Capture16 handoff). */
+  initialWorkerMeta?: Omit<StoredRecon3dModel, "buffer" | "analysisId"> | null;
 }
 
 type SandboxSlotId = "A" | "B";
@@ -140,7 +145,13 @@ function createObjectUrlSafe(bytes: Uint8Array<ArrayBuffer>, mimeType: string): 
   }
 }
 
-export const MeshSandbox = ({ initialMesh = null, initialMeshB = null, initialBundle = null }: MeshSandboxProps) => {
+export const MeshSandbox = ({
+  initialMesh = null,
+  initialMeshB = null,
+  initialBundle = null,
+  initialWorkerMeta = null,
+}: MeshSandboxProps) => {
+  const [searchParams] = useSearchParams();
   const locale = useLocale();
   const L = <T,>(en: T, pl: T): T => pickLocale(locale, { en, pl });
 
@@ -149,6 +160,7 @@ export const MeshSandbox = ({ initialMesh = null, initialMeshB = null, initialBu
   const slotBInputRef = React.useRef<HTMLInputElement>(null);
   const zipInputRef = React.useRef<HTMLInputElement>(null);
   const dragDepthRef = React.useRef(0);
+  const handoffCheckedRef = React.useRef(false);
 
   const [slots, setSlots] = React.useState<{ A: MeshSandboxLoadedState | null; B: MeshSandboxLoadedState | null }>({
     A: initialMesh,
@@ -171,6 +183,10 @@ export const MeshSandbox = ({ initialMesh = null, initialMeshB = null, initialBu
   const [busy, setBusy] = React.useState<"mesh" | "zip" | null>(null);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [statusNotice, setStatusNotice] = React.useState<string | null>(null);
+  const [workerMeta, setWorkerMeta] = React.useState<Omit<StoredRecon3dModel, "buffer" | "analysisId"> | null>(
+    initialWorkerMeta,
+  );
+  const [availableHandoff, setAvailableHandoff] = React.useState<StoredRecon3dModel | null>(null);
 
   // Build and revoke blob URLs for ZIP thumbnails cleanly on bundle change or unmount.
   React.useEffect(() => {
@@ -253,6 +269,43 @@ export const MeshSandbox = ({ initialMesh = null, initialMeshB = null, initialBu
     },
     [locale, activeSlot],
   );
+
+  const applyHandoffModel = React.useCallback(
+    (stored: StoredRecon3dModel) => {
+      try {
+        const name =
+          stored.fileName || (stored.colored ? `result_colored.${stored.format}` : `result.${stored.format}`);
+        loadMeshBuffer(stored.buffer, name, stored.buffer.byteLength, stored.format, "A", false);
+        const { buffer: _buf, analysisId: _id, ...meta } = stored;
+        void _buf;
+        void _id;
+        setWorkerMeta(meta);
+        setAvailableHandoff(null);
+      } catch (err) {
+        setErrorMessage(describeMeshSandboxError(err, locale));
+      }
+    },
+    [loadMeshBuffer, locale],
+  );
+
+  // Automatically load the latest worker-reconstructed model when redirected from /preview/capture-16.
+  React.useEffect(() => {
+    if (handoffCheckedRef.current || initialMesh) return;
+    handoffCheckedRef.current = true;
+    const fromCapture = searchParams.get("source") === "capture16";
+    let cancelled = false;
+    void loadSandboxHandoffModel().then((stored) => {
+      if (cancelled || !stored || stored.buffer.byteLength === 0) return;
+      if (fromCapture) {
+        applyHandoffModel(stored);
+      } else {
+        setAvailableHandoff(stored);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialMesh, searchParams, applyHandoffModel]);
 
   const handleLoadMeshFile = React.useCallback(
     async (file: File, targetSlot: SandboxSlotId = activeSlot, preserveCamera = false) => {
@@ -588,6 +641,52 @@ export const MeshSandbox = ({ initialMesh = null, initialMeshB = null, initialBu
             <X className="h-3 w-3" aria-hidden />
           </button>
         </div>
+      )}
+
+      {/* Non-intrusive shortcut when a recent Capture16 scan is stored locally */}
+      {availableHandoff && !slots.A && (
+        <Panel className="flex flex-wrap items-center justify-between gap-2 border-accent/35 bg-accent/[0.06] px-4 py-3">
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-ink">
+            <Sparkles className="h-4 w-4 text-accent" aria-hidden />
+            {L(
+              "A reconstructed 3D scan from /preview/capture-16 is saved locally.",
+              "Zapisano lokalnie gotowy skan 3D z /preview/capture-16.",
+            )}
+          </span>
+          <Button size="xs" variant="primary" onClick={() => applyHandoffModel(availableHandoff)}>
+            {L("Open latest 3D scan", "Otwórz ostatni skan 3D")}
+          </Button>
+        </Panel>
+      )}
+
+      {/* Compact telemetry banner for worker-reconstructed models */}
+      {workerMeta && (
+        <Panel
+          className="flex flex-wrap items-center justify-between gap-2 border-good/35 bg-good/[0.06] px-4 py-2.5"
+          data-testid="sandbox-worker-meta"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge tone="good">{workerMeta.engine}</Badge>
+            {workerMeta.durationMs !== null && (
+              <span className="numeric text-muted">{`${(workerMeta.durationMs / 1000).toFixed(1)} s`}</span>
+            )}
+            {workerMeta.peakVramMb !== null && (
+              <span className="numeric text-muted">{`${Math.round(workerMeta.peakVramMb)} MB VRAM`}</span>
+            )}
+            {workerMeta.directCoveragePct !== null && workerMeta.directCoveragePct !== undefined && (
+              <span className="numeric text-muted">
+                {`${L("RGB coverage", "Pokrycie RGB")} ${workerMeta.directCoveragePct.toFixed(1)}%`}
+              </span>
+            )}
+          </div>
+          <Link
+            to="/preview/capture-16"
+            className="focusring inline-flex items-center gap-1 rounded-lg border border-line bg-panel px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-faint"
+          >
+            <ArrowLeft className="h-3 w-3" aria-hidden />
+            {L("New scan", "Nowy skan")}
+          </Link>
+        </Panel>
       )}
 
       {/* Main 3D Stage + Diagnostics Grid */}

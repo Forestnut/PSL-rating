@@ -349,7 +349,7 @@ describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
 
     mockLocaleState.locale = "pl";
     const plHtml = renderToString(
-      <MemoryRouter initialEntries={["/preview/mesh-sandbox"]}>
+      <MemoryRouter initialEntries={["/preview/mesh-sandbox?source=capture16"]}>
         <MeshSandbox
           initialMesh={{
             buffer: rgbBuf,
@@ -358,12 +358,26 @@ describe("MeshSandboxPreviewPage & isolation (SSR)", () => {
             fileSizeBytes: rgbBuf.byteLength,
             parseMs: 3.1,
           }}
+          initialWorkerMeta={{
+            format: "ply",
+            engine: "uvfacefusion",
+            durationMs: 46140,
+            peakVramMb: 12191,
+            createdAt: Date.UTC(2026, 11, 27, 23, 0, 0),
+            directCoveragePct: 91.5,
+          }}
         />
       </MemoryRouter>,
     );
     expect(plHtml).toContain("Pełny (Kolor)");
     expect(plHtml).toContain("Glina");
     expect(plHtml).toContain("Metryki geometrii 3D");
+    expect(plHtml).toContain('data-testid="sandbox-worker-meta"');
+    expect(plHtml).toContain("uvfacefusion");
+    expect(plHtml).toContain("46.1 s");
+    expect(plHtml).toContain("12191 MB VRAM");
+    expect(plHtml).toContain("91.5%");
+    expect(plHtml).toContain("Nowy skan");
   });
 
   it("renders MeshLabViewer error state gracefully for corrupted buffers", () => {

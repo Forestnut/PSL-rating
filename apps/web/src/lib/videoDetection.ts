@@ -24,7 +24,7 @@ import {
   type ValidatedModelAsset,
 } from "./detection";
 import { withNativeLogRouting, withNativeLogRoutingSync } from "./detectionLog";
-import { largestFaceIndex, meshBox, type MeshBox } from "./detectionQuality";
+import { meshBox, selectPrimaryFaceIndex, type MeshBox } from "./detectionQuality";
 
 export type PoseBucket = "front" | "threeQuarterLeft" | "threeQuarterRight" | "sideLeft" | "sideRight" | "offAxis";
 
@@ -132,7 +132,7 @@ export function extractVideoFrameResult(
   const faces = raw.faceLandmarks ?? [];
   if (faces.length === 0 || width <= 0 || height <= 0) return null;
 
-  const faceIndex = Math.max(0, largestFaceIndex(faces));
+  const faceIndex = Math.max(0, selectPrimaryFaceIndex(faces));
   const mesh = faces[faceIndex];
   if (!mesh || mesh.length < 400) return null;
 
@@ -193,7 +193,9 @@ const sourceSize = (source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap):
  * Create a browser-local MediaPipe `VIDEO`-mode session with sequential model probing,
  * GPU-to-CPU fallback, monotonic timestamps, and deterministic disposal.
  */
-export async function createVideoLandmarkerSession(config: DetectorConfig = {}): Promise<VideoLandmarkerSession> {
+export async function createVideoLandmarkerSession(
+  config: DetectorConfig & { numFaces?: number } = {},
+): Promise<VideoLandmarkerSession> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     throw new DetectionError(
       "unsupported-environment",
@@ -205,6 +207,7 @@ export async function createVideoLandmarkerSession(config: DetectorConfig = {}):
   const wasmBase = config.wasmBase ?? DEFAULT_WASM_BASE;
   const urls = config.modelUrls?.length ? config.modelUrls : DEFAULT_MODEL_URLS;
   const requestedDelegate: DetectionDelegate = config.delegate ?? DEFAULT_DELEGATE;
+  const numFaces = Math.max(1, Math.min(5, Math.round(config.numFaces ?? 1)));
   const environment = collectEnvironment();
 
   let mod: typeof import("@mediapipe/tasks-vision");
@@ -280,7 +283,7 @@ export async function createVideoLandmarkerSession(config: DetectorConfig = {}):
           mod.FaceLandmarker.createFromOptions(fileset, {
             baseOptions,
             runningMode: "VIDEO",
-            numFaces: 1,
+            numFaces,
             outputFaceBlendshapes: true,
             outputFacialTransformationMatrixes: true,
             minFaceDetectionConfidence: 0.4,

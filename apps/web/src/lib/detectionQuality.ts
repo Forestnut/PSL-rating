@@ -60,6 +60,42 @@ export const largestFaceIndex = (meshes: readonly (readonly MeshPoint[])[]): num
   return best;
 };
 
+/**
+ * Index of the primary subject face when multiple people appear in frame.
+ * Prefers the largest/closest face weighted by proximity to the frame center `(0.5, 0.5)`.
+ */
+export const selectPrimaryFaceIndex = (meshes: readonly (readonly MeshPoint[])[]): number => {
+  if (meshes.length === 0) return -1;
+  if (meshes.length === 1) return 0;
+
+  let best = -1;
+  let bestScore = -1;
+  meshes.forEach((mesh, index) => {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of mesh) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const width = Math.max(0, maxX - minX);
+    const height = Math.max(0, maxY - minY);
+    const area = width * height;
+    const centerX = (minX + maxX) * 0.5;
+    const centerY = (minY + maxY) * 0.5;
+    const centerWeight = Math.max(0.25, 1 - 0.85 * Math.hypot(centerX - 0.5, centerY - 0.5));
+    const score = area * centerWeight;
+    if (score > bestScore) {
+      bestScore = score;
+      best = index;
+    }
+  });
+  return best;
+};
+
 export interface QualityInput {
   mesh: readonly MeshPoint[];
   faceCount: number;
